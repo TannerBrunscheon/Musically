@@ -20,7 +20,10 @@
 | **Flyway** | `/build/Dockerfiles/Flyway.Dockerfile` + `seeds/` | `/build/Railway/flyway.railway.json` (migrations only) | `/build/Railway/flyway.railway.json` (migrations only) |
 | **API** | `http://localhost:5200` | Private internal URL (`http://${{API.RAILWAY_PRIVATE_DOMAIN}}:8080`) | Private internal URL (`http://${{API.RAILWAY_PRIVATE_DOMAIN}}:8080`) |
 | **Web (Caddy + Vue 3)** | `http://localhost:8080` | Public Railway `*.up.railway.app` HTTPS domain | Public Custom / Railway HTTPS domain |
+| **Auth** | Self-hosted `.NET 10` Cookie Auth (Postgres) | Self-hosted `.NET 10` Cookie Auth (Postgres) | Self-hosted `.NET 10` Cookie Auth (Postgres) |
 | **Railway Config Region** | — | `us-east4-eqdc4a` (configured in `*.railway.json`) | `us-east4-eqdc4a` |
+
+> **Zero External Auth Setup:** Because authentication is self-hosted in `Musically.API` + `PostgreSQL` (`HttpOnly` cookies over same-origin Caddy + `data_protection_keys` table), you do **not** need an external auth provider account to stand up Railway.
 
 ---
 
@@ -64,6 +67,7 @@
    * `ASPNETCORE_URLS` = `http://+:8080`
    * `DBConnectionString` = `Host=${{Postgres.PGHOST}};Port=${{Postgres.PGPORT}};Database=${{Postgres.PGDATABASE}};Username=${{Postgres.PGUSER}};Password=${{Postgres.PGPASSWORD}}`
    * `Cors__AllowedOrigins__0` = `https://<your-test-web-domain>` *(set after Step 5 generates the Web domain)*
+   * *(Optional, starting Card `002`)* `Auth__BootstrapAdminEmail` = `<your-email>` *(auto-promotes your account to `is_admin = true` on registration)*
 6. Deploy `API` and verify the `/health` check passes.
 
 ### Step 5: Add the `Web` Service (Vue 3 + Caddy 2)

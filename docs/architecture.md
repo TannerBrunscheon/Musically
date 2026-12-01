@@ -11,11 +11,11 @@ Musically follows the same clean 2-service + database deployment pattern used in
 
 ```mermaid
 flowchart TD
-    Host["Host Browser (Vue 3 + HTML5 Audio)"] -->|"HTTPS + WSS (skipNegotiation)"| Caddy["Web Service (Caddy 2 + Vue 3 Static SPA)"]
-    Players["50-100 Player Browsers per Room (Vue 3 Thin Client)"] -->|"HTTPS + WSS (skipNegotiation)"| Caddy
+    Host["Host Browser (Vue 3 + Cookie Session + HTML5 Audio)"] -->|"Same-Origin HTTPS + WSS (HttpOnly Cookie)"| Caddy["Web Service (Caddy 2 + Vue 3 Static SPA)"]
+    Players["50-100 Player Browsers per Room (Guest or Signed-In Profile)"] -->|"Same-Origin HTTPS + WSS (HttpOnly Cookie)"| Caddy
     Host -.->|"HTTP Range MP3 (Future R2)"| R2["Cloudflare R2 / S3 (Card 005)"]
-    Caddy -->|"/api/*, /hubs/*, /media/*"| API[".NET 10 LTS API + SignalR Hub"]
-    API -->|"PostgreSignalR LISTEN/NOTIFY + Npgsql Bulk Persistence"| PG[("PostgreSQL 17 (Railway Plugin)")]
+    Caddy -->|"/api/*, /hubs/*, /media/*"| API[".NET 10 LTS API + SignalR Hub + Cookie Auth"]
+    API -->|"PostgreSignalR LISTEN/NOTIFY + Auth/Profiles + Data Protection Keys + Npgsql Bulk Persistence"| PG[("PostgreSQL 17 (Railway Plugin)")]
     Flyway["Flyway 13 Migrator"] -->|"Schema Migrations (V1..VN)"| PG
 ```
 
@@ -168,24 +168,41 @@ The draft spec defines 4 tables (`rooms`, `room_players`, `tracks`, `round_resul
 
 ### Proposed Core Tables (`V2__core_game_tables.sql` — Card `002`)
 
+* **`users`**: `user_id` (`uuid PK DEFAULT gen_random_uuid()`), `email` (`text UNIQUE NOT NULL` — normalized lowercase), `password_hash` (`text NULL` — PBKDF2-HMAC-SHA512 via `PasswordHasher<User>`; nullable for future OAuth/Passkey-only users), `display_name` (`text NOT NULL`), `avatar_url` (`text`), `is_admin` (`boolean NOT NULL DEFAULT false`), `created_at_utc` (`timestamptz`), `updated_at_utc` (`timestamptz`)
+* **`user_external_logins`** *(extensible for optional Google OAuth)*: `provider` (`text`), `provider_key` (`text`), `user_id` (`uuid NOT NULL REFERENCES users(user_id) ON DELETE CASCADE`), `created_at_utc` (`timestamptz`), `PRIMARY KEY (provider, provider_key)`
+* **`data_protection_keys`**: `key_id` (`uuid PK`), `friendly_name` (`text`), `xml` (`text NOT NULL`), `created_at_utc` (`timestamptz`) — persists ASP.NET Core Data Protection keys so all API replicas encrypt/decrypt auth cookies consistently
 * **`tracks`**: `track_id` (`uuid PK`), `raw_title`, `clean_title`, `artist_name`, `audio_url`, `duration_ms`, `is_active`, `created_at_utc`
-* **`rooms`**: `room_code` (`varchar(12) PK`), `host_name`, `host_token_hash` (`text NOT NULL`), `status` (`text NOT NULL`), `current_round_number` (`int`), `total_rounds` (`int`), `owner_instance_id`, `heartbeat_utc`, `created_at_utc`
+* **`rooms`**: `room_code` (`varchar(12) PK`), `host_user_id` (`uuid NOT NULL REFERENCES users(user_id)`), `host_name`, `host_token_hash` (`text NOT NULL`), `status` (`text NOT NULL`), `current_round_number` (`int`), `total_rounds` (`int`), `owner_instance_id`, `heartbeat_utc`, `created_at_utc`
 * **`rounds`**: `round_id` (`uuid PK`), `room_code` (`FK -> rooms`), `round_number` (`int`), `track_id` (`FK -> tracks`), `reveal_seed` (`int`), `started_at_utc` (`timestamptz`), `ended_at_utc` (`timestamptz`), `UNIQUE (room_code, round_number)`
-* **`room_players`**: `room_code` (`FK -> rooms`), `player_session_id` (`text`), `display_name`, `total_score` (`int`), `is_connected` (`boolean`), `last_seen_utc` (`timestamptz`), `PRIMARY KEY (room_code, player_session_id)`
-* **`round_results`**: `round_id` (`FK -> rounds`), `room_code` (`FK -> rooms`), `track_id` (`FK -> tracks`), `player_session_id` (`text`), `points_awarded` (`int`), `solve_time_ms` (`int`), `created_at_utc` (`timestamptz`), `PRIMARY KEY (round_id, player_session_id)`
+* **`room_players`**: `room_code` (`FK -> rooms`), `player_session_id` (`text`), `public_player_id` (`uuid NOT NULL DEFAULT gen_random_uuid()`), `user_id` (`uuid NULL REFERENCES users(user_id)`), `display_name`, `total_score` (`int`), `is_connected` (`boolean`), `last_seen_utc` (`timestamptz`), `PRIMARY KEY (room_code, player_session_id)`
+* **`round_results`**: `round_id` (`FK -> rounds`), `room_code` (`FK -> rooms`), `track_id` (`FK -> tracks`), `player_session_id` (`text`), `user_id` (`uuid NULL REFERENCES users(user_id)`), `points_awarded` (`int`), `solve_time_ms` (`int`), `created_at_utc` (`timestamptz`), `PRIMARY KEY (round_id, player_session_id)`
 
 ---
 
 ## 8. Asynchronous Persistence Pipeline
 
-* When a player solves a round, `GameHub.SubmitGuess` updates `RoomRuntimeState` immediately in memory and calls `TryWrite` on a `Channel<RoundSolveEvent>`.
-* `RoundPersistenceHostedService` drains the channel in batches (every `500 ms` or `50` items, whichever comes first) and executes a single bulk `INSERT INTO round_results ... ON CONFLICT (round_id, player_session_id) DO NOTHING` plus an aggregated `UPDATE room_players SET total_score = ...` in a single Postgres transaction via Npgsql.
+* When a player solves a round, `GameHub.SubmitGuess` updates `RoomRuntimeState` immediately in memory and calls `TryWrite` on a `Channel<RoundSolveEvent>` (carrying the cached `UserId` if signed in, or `null` for guests).
+* `RoundPersistenceHostedService` drains the channel in batches (every `500 ms` or `50` items, whichever comes first) and executes a single bulk `INSERT INTO round_results (round_id, room_code, track_id, player_session_id, user_id, points_awarded, solve_time_ms, created_at_utc) ... ON CONFLICT (round_id, player_session_id) DO NOTHING` plus an aggregated `UPDATE room_players SET total_score = ...` in a single Postgres transaction via Npgsql.
 * This keeps database IOPS flat even if 1,000 players solve simultaneously.
 
 ---
 
-## 9. Security, Identity & Edge Cases
+## 9. Self-Hosted Authentication, Identity & Security
 
+### 9.1 Self-Hosted Cookie Authentication (`.NET 10` + Postgres + Caddy)
+* **Zero Third-Party Auth Vendor (`$0` MAU Ceiling):** User accounts, credentials, and profiles live in PostgreSQL (`users`, managed by Flyway + Dapper — no EF Core migration conflicts). Password hashing uses ASP.NET Core's `PasswordHasher<User>` (PBKDF2-HMAC-SHA512 with random per-user salts).
+* **Same-Origin `HttpOnly` Cookies Across WebSockets:** Because Caddy serves `Musically.Web` and reverse-proxies `/api/*` and `/hubs/*` under the **same origin**, `AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(...)` issues an `HttpOnly`, `Secure`, `SameSite=Lax` cookie (`musically.auth`) that browsers automatically send on both REST calls and SignalR WebSocket upgrades (`skipNegotiation: true`). No `?access_token=` query strings or token-in-log redaction hazards exist.
+* **Multi-Replica Cookie Encryption (`data_protection_keys`):** A lightweight Npgsql `IXmlRepository` persists ASP.NET Core Data Protection key-ring XML in `data_protection_keys`. Key rings are cached in memory per replica and rotated automatically, so multiple Railway `API` replicas decrypt auth cookies identically with zero hot-path DB calls.
+* **CSRF Protection:** `SameSite=Lax` + `HttpOnly` + `Secure` cookies paired with `Origin`/header validation (`X-Requested-With` or ASP.NET Core Antiforgery) on state-changing `/api/*` endpoints. API routes return `401 Unauthorized` (never HTML redirects) on `OnRedirectToLogin`.
+* **Extensibility:** `user_external_logins` (plus an optional `user_passkeys` migration later) lets us add **Google OAuth** (`AddGoogle`) or **Passkeys / WebAuthn** cleanly without changing the cookie session or game tables.
+
+### 9.2 Hot-Path AuthZ & Guest-First Profile Model
+* **Per-Method Hub Authorization (No Class-Level `[Authorize]`):** Do **not** place `[Authorize]` on the `GameHub` class itself—anonymous Guest Players must connect freely. Apply `[Authorize]` selectively to `CreateRoom`, and validate `hostToken` + `host_user_id` on host control methods (`StartNextRound`, `ConfirmPlaybackStarted`, `SyncPlaybackTime`).
+* **Zero Hot-Path DB Lookups:** `Context.User` (`user_id` claim inside the in-memory decrypted cookie) is read **once** during `CreateRoom` or `JoinRoomAsPlayer` and cached in `RoomRuntimeState` (`UserId?`). `SubmitGuess` and `RoomTickHostedService` never query the database.
+* **Public `playerId` vs. Secret `playerSessionId`:** Treat `playerSessionId` (`localStorage`) as a secret bearer identifier—never broadcast it in `PlayerSummaryDto` or `PlayerSolvedNotification`. Broadcast the server-assigned `public_player_id` (`Guid`) instead.
+* **Guest Session Claiming:** When a guest player registers or signs in, `POST /api/profile/claim-guest` verifies the authenticated session cookie and atomically sets `user_id = @userId` on `room_players` and `round_results` matching their `playerSessionId` where `user_id IS NULL`.
+
+### 9.3 Additional Resilience & Operational Safeguards
 * **Hashed Host Tokens:** `hostToken` is generated with `RandomNumberGenerator`, returned once to the Host client (`sessionStorage`), and stored as a SHA-256 hash (`host_token_hash`) in PostgreSQL and memory.
 * **Host Autoplay Restrictions:** Mobile and desktop browsers block `<audio>.play()` without a prior user gesture. The Host view includes an explicit **"Start Game / Enable Audio"** interaction before Round 1 so subsequent round `<audio>` plays succeed reliably.
 * **Room Cleanup TTL:** Inactive rooms older than a configurable TTL (e.g., 12 hours) are evicted from memory and archived/closed in Postgres (Card `007`).

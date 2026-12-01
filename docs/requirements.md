@@ -20,19 +20,20 @@
 
 | Actor | Identity / Persistence | Primary Responsibilities |
 | :--- | :--- | :--- |
-| **Host** | Server-issued `hostToken` stored in `sessionStorage` (SHA-256 hash stored in DB) | Creates rooms, starts rounds, drives HTML5 `<audio>` playback, emits playback heartbeats, views rich room telemetry (live guess feed, player count, scores). |
-| **Player** | Client-generated `playerSessionId` stored in `localStorage` + display name | Joins a room via `roomCode`, views masked song title, submits text guesses within cooldown rules, reconnects seamlessly across page refreshes or mobile network drops. |
-| **Operator / Admin** *(PoC -> Future)* | Local seed / environment / future admin interface | Manages active track catalog (`tracks` table) and MP3 storage assets (local static files in PoC, Cloudflare R2 / S3 in production). |
+| **Host** | Self-hosted authenticated account (`users` record + `HttpOnly` auth cookie) + server-issued per-room `hostToken` (`sessionStorage`, SHA-256 hashed in DB) | Signs in to create rooms, starts rounds, drives HTML5 `<audio>` playback, emits playback heartbeats, views rich room telemetry (live guess feed, player count, scores). |
+| **Player (Guest)** | Client-generated secret `playerSessionId` (`localStorage`) + chosen `displayName` + server-assigned public `playerId` | Joins a room immediately via `roomCode` without signing in, views masked song title, submits text guesses within cooldown rules, reconnects seamlessly across refreshes. |
+| **Player (Registered Profile)** | Self-hosted authenticated account (`users` record + `HttpOnly` auth cookie) linked to `playerSessionId` + public `playerId` | Plays with a persistent profile (`display_name`, `avatar_url`), accumulates lifetime stats (games played, rounds solved, average solve speed, total points), and can claim an active or recent guest `playerSessionId`. |
+| **Admin / Catalog Manager** | Self-hosted authenticated account with `is_admin = true` in `users` | Manages active track catalog (`tracks` table) and MP3 storage assets (local static files in PoC, Cloudflare R2 / S3 in production). |
 
 ---
 
 ## 3. Functional Requirements
 
 ### FR-1: Room Lifecycle & Membership
-1. A Host can create a new room (`CreateRoom(hostName)`) and receive a unique `roomCode` and secret `hostToken`.
-2. Players join an existing room using `roomCode`, `playerSessionId`, and `displayName` (`JoinRoomAsPlayer`).
+1. An authenticated **Host** (signed in via self-hosted cookie auth) can create a new room (`CreateRoom(hostName)`) and receive a unique `roomCode` and secret `hostToken`.
+2. Players join an existing room using `roomCode`, `playerSessionId`, and `displayName` (`JoinRoomAsPlayer`) — either as an anonymous **Guest** or as a **signed-in Player** (automatically linking their `user_id` to their score and round results).
 3. Both Host and Players receive a `FullStateSync` snapshot on initial join and on any reconnect (`JoinRoomAsHost` / `JoinRoomAsPlayer`).
-4. Room roster updates (`RoomRosterUpdated`) report active player count and top players to the Host without flooding all player clients on every join/leave.
+4. Room roster updates (`RoomRosterUpdated`) report active player count and top players (using public `playerId`, never secret `playerSessionId`) to the Host without flooding all player clients on every join/leave.
 
 ### FR-2: Host-Led Audio Playback & Synchronization
 1. When the Host triggers `StartNextRound`, the server selects the next track, cleans metadata, pre-computes the deterministic reveal schedule, sets room status to `Buffering`, and sends `LoadTrack(roundId, audioUrl, durationMs)` exclusively to the Host.
@@ -71,9 +72,16 @@ Players only guess the core song title. The unedited `DisplayTitle` and `Display
 2. On completion, status transitions to `RoundSummary`, `RoundEnded(roundId, title, artist, leaderboard)` is broadcast to Host and Players, and round results are persisted asynchronously to PostgreSQL.
 
 ### FR-8: Resilience, Reconnection & Host Recovery
-1. Player scores and host privileges are **never** keyed to `Context.ConnectionId`.
-2. On SignalR `onreconnected`, clients automatically re-invoke `JoinRoomAsPlayer` or `JoinRoomAsHost` and receive `FullStateSync` with the current mask, elapsed time, and score.
+1. Player scores and host privileges are **never** keyed to `Context.ConnectionId`. Secret `playerSessionId` is never broadcast to other players; public leaderboards and solve notifications use a server-assigned public `playerId`.
+2. On SignalR `onreconnected`, the browser automatically sends its same-origin `HttpOnly` auth cookie (when signed in) on the WebSocket handshake, re-invokes `JoinRoomAsPlayer` or `JoinRoomAsHost`, and receives `FullStateSync` with the current mask, elapsed time, and score.
 3. If the Host disconnects mid-round (without playback heartbeats), the server pauses reveal ticks after the configured timeout (`3 seconds` per spec §9 — see Open Question #3) and resumes from `lastKnownAudioOffsetMs` when the Host reconnects with `hostToken`.
+
+### FR-9: Self-Hosted Accounts, Player Profiles & Guest Session Claiming
+1. **Guest-First Play:** Players can join any room and play full games without creating an account.
+2. **Self-Hosted Authentication (`$0` SaaS / Postgres):** Users register and sign in directly against `Musically.API` + `PostgreSQL` using Email + Password (`PasswordHasher<User>` PBKDF2-HMAC-SHA512) with same-origin `HttpOnly; Secure; SameSite=Lax` cookies. The schema cleanly supports adding optional **Google OAuth** and **Passkeys (WebAuthn)** later.
+3. **Player Profile & Stats:** Signed-in players have a persistent profile (`display_name`, `avatar_url`) and lifetime stats (games played, rounds solved, total points, average solve time).
+4. **Guest Session Claiming:** When a guest player signs in or registers during or after a game, they can invoke `POST /api/profile/claim-guest` with their `playerSessionId` to link unclaimed (`user_id IS NULL`) `room_players` and `round_results` rows to their profile.
+5. **Host & Admin Gate:** Creating rooms (`CreateRoom`) requires an authenticated session; managing tracks requires an authenticated session whose `users` record has `is_admin = true`.
 
 ---
 
@@ -98,7 +106,7 @@ Please review these items before we start Milestone 1 (`Card 002`):
 | # | Decision Topic | Spec Gap / Tradeoff | Recommended Default |
 | :--- | :--- | :--- | :--- |
 | **1** | **Frontend Stack** | Spec defines SignalR JS client behavior but leaves UI framework open. | **Vue 3 + TypeScript + Vite + Pinia + Bootstrap 5 + Caddy 2** (consistent with `TeeTimeTally` and already scaffolded in `Musically.Web/`). |
-| **2** | **Host Authentication (v1)** | Spec §7.2 uses anonymous `CreateRoom(hostName) -> { roomCode, hostToken }` with no OAuth/Auth0. | Keep v1 **token-based (`hostToken`)** for frictionless party hosting; add optional Auth0/admin auth later only if public track upload/catalog management is exposed. |
+| **2** | **Host & Player Authentication** | **RESOLVED:** Use **self-hosted `.NET 10` Cookie Auth + PostgreSQL (Dapper/Flyway)** with **guest-first Player play + optional Profile Sign-In** (including guest session claiming), while **Host room creation and Admin track management require login**. | Resolved |
 | **3** | **Heartbeat vs. Disconnect Pause Timing** | Spec §5.1 says Host sends `SyncPlaybackTime` every **5s**, while §9 says server pauses reveals after **3s** without a `SyncPlaybackTime` heartbeat (which would false-trigger every round!). | Send `SyncPlaybackTime` every **2,000 ms** and pause reveals if **> 6,000 ms** pass without heartbeat **OR** immediately + 3s grace timer on Host SignalR `OnDisconnectedAsync`. |
 | **4** | **Game Length & Track Selection** | Spec includes `roundNumber` and `totalRounds` in `RoundStarted`, but does not specify how tracks are chosen or how many rounds a room plays. | Default to **10 rounds per room** (configurable `5–20` on `CreateRoom`), randomly selecting non-repeating active tracks per room. |
 | **5** | **PoC Media Hosting & Licensing** | Spec §2 lists local static MP3 assets (PoC) or S3/Cloudflare R2 with HTTP Range support. | Serve **sample/local MP3s via `/media/*`** (HTTP Range enabled) for Milestones 1–3, then add **Cloudflare R2** adapter in Card `005`. |

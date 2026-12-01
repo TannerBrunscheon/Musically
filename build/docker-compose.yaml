@@ -47,6 +47,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_URLS: http://+:5200
       DBConnectionString: "Host=db;Port=5432;Database=${POSTGRES_DB:-musicallydb};Username=${POSTGRES_USER:-musicallyuser};Password=${POSTGRES_PASSWORD:-localdevpassword}"
+      Auth__BootstrapAdminEmail: ${BOOTSTRAP_ADMIN_EMAIL:-}
       Cors__AllowedOrigins__0: http://localhost:8080
       Cors__AllowedOrigins__1: http://localhost:5173
     ports:
