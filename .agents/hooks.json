@@ -1,0 +1,17 @@
+{
+  "production-safety-guard": {
+    "enabled": true,
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ./scripts/pre-tool-guard.py",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

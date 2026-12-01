@@ -1,0 +1,81 @@
+services:
+  # PostgreSQL 17 Database (primary persistence + PostgreSignalR LISTEN/NOTIFY backplane)
+  db:
+    image: postgres:17
+    container_name: musically_db_local
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-musicallyuser}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-localdevpassword}
+      POSTGRES_DB: ${POSTGRES_DB:-musicallydb}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data_local:/var/lib/postgresql/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Flyway Migration Service
+  flyway:
+    build:
+      context: ..
+      dockerfile: build/Dockerfiles/Flyway.Dockerfile
+    container_name: musically_flyway_local
+    command: migrate
+    volumes:
+      # Local-only dev seed data (repeatable migration). Never mounted/copied for Railway.
+      - ../Musically.Database/seeds:/flyway/seeds:ro
+    environment:
+      FLYWAY_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-musicallydb}
+      FLYWAY_USER: ${POSTGRES_USER:-musicallyuser}
+      FLYWAY_PASSWORD: ${POSTGRES_PASSWORD:-localdevpassword}
+      FLYWAY_LOCATIONS: filesystem:/flyway/sql,filesystem:/flyway/seeds
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # .NET 10 LTS API + SignalR Hub
+  api:
+    build:
+      context: ..
+      dockerfile: build/Dockerfiles/API.Dockerfile
+    container_name: musically_api_local
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:5200
+      DBConnectionString: "Host=db;Port=5432;Database=${POSTGRES_DB:-musicallydb};Username=${POSTGRES_USER:-musicallyuser};Password=${POSTGRES_PASSWORD:-localdevpassword}"
+      Cors__AllowedOrigins__0: http://localhost:8080
+      Cors__AllowedOrigins__1: http://localhost:5173
+    ports:
+      - "${API_PORT:-5200}:5200"
+    depends_on:
+      flyway:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Vue 3 SPA served via Caddy (proxies /api/*, /hubs/*, /media/* to API)
+  web:
+    build:
+      context: ..
+      dockerfile: build/Dockerfiles/Web.Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-}
+        VITE_SIGNALR_URL: ${VITE_SIGNALR_URL:-}
+    container_name: musically_web_local
+    environment:
+      PORT: 8080
+      API_INTERNAL_URL: http://api:5200
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  postgres_data_local:
