@@ -30,61 +30,60 @@
 ## 3. Functional Requirements
 
 ### FR-1: Room Lifecycle & Membership
-1. An authenticated **Host** (signed in via self-hosted cookie auth) can create a new room (`CreateRoom(hostName)`) and receive a unique `roomCode` and secret `hostToken`.
-2. Players join an existing room using `roomCode`, `playerSessionId`, and `displayName` (`JoinRoomAsPlayer`) — either as an anonymous **Guest** or as a **signed-in Player** (automatically linking their `user_id` to their score and round results).
+1. An authenticated **Host** (signed in via self-hosted cookie auth) can create a new room (`CreateRoom(hostName, totalRounds = 10)`) and receive a unique `roomCode` and secret `hostToken`.
+2. Players join an existing room using `roomCode`, `playerSessionId` (CSPRNG UUIDv4 / `>= 128`-bit), and `displayName` (`JoinRoomAsPlayer`) — either as an anonymous **Guest** or as a **signed-in Player** (automatically linking their `user_id` to their score and round results).
 3. Both Host and Players receive a `FullStateSync` snapshot on initial join and on any reconnect (`JoinRoomAsHost` / `JoinRoomAsPlayer`).
-4. Room roster updates (`RoomRosterUpdated`) report active player count and top players (using public `playerId`, never secret `playerSessionId`) to the Host without flooding all player clients on every join/leave.
+4. Room roster updates (`RoomRosterUpdated`) report active player count and Top 15 players (using public `playerId`, never secret `playerSessionId`) to the Host without flooding all player clients on every join/leave.
 
 ### FR-2: Host-Led Audio Playback & Synchronization
 1. When the Host triggers `StartNextRound`, the server selects the next track, cleans metadata, pre-computes the deterministic reveal schedule, sets room status to `Buffering`, and sends `LoadTrack(roundId, audioUrl, durationMs)` exclusively to the Host.
 2. The server **must not** start the round countdown or reveal letters until the Host's HTML5 `<audio>` element fires its `playing` event and invokes `ConfirmPlaybackStarted(roomCode, hostToken, roundId)`.
 3. Once confirmed, the server sets `StartedAtUtc`, transitions status to `Playing`, and broadcasts `RoundStarted` to both Host and Players.
-4. During playback, the Host periodically invokes `SyncPlaybackTime(roomCode, hostToken, roundId, audioCurrentTimeMs)`. If `|audioCurrentTimeMs - serverElapsedMs| > 400 ms`, the server adjusts `DriftAdjustmentMs` so character reveals remain locked to the audio heard in the room.
+4. During playback, the Host invokes `SyncPlaybackTime(roomCode, hostToken, roundId, audioCurrentTimeMs)` every **2,000 ms**. If `|audioCurrentTimeMs - serverElapsedMs| > 400 ms`, the server adjusts `DriftAdjustmentMs` so character reveals stay locked to the audio heard in the room (deduplicating already-revealed indices on backward drift).
+5. **Pause & Resume:** If `> 6,000 ms` elapse without a heartbeat or after a **3-second grace window** on Host `OnDisconnectedAsync`, the server transitions status to `Paused`, records `PausedAtUtc`, and broadcasts `RoundPaused`. Guesses submitted while `Paused` are rejected (`RoomPaused`). When the Host resumes (`ResumePlayback` after an explicit click-to-resume gesture on hard refresh), the server accumulates `PausedDurationMs` without resetting `StartedAtUtc` or wiping the board, and broadcasts `RoundResumed`.
 
 ### FR-3: Song Title Metadata Sanitization
-Before generating masks or matching answers, the server strips parenthetical/bracketed tags and hyphenated suffixes matching:
-* `(feat\.|ft\.|remaster|radio edit|version|live|deluxe|bonus)` *(case-insensitive)*
-Players only guess the core song title. The unedited `DisplayTitle` and `DisplayArtist` are revealed at `RoundEnded`.
+Before generating masks or matching answers, the server iteratively strips trailing parenthetical/bracketed tags and hyphenated suffixes matching `\b(feat\.|ft\.|remaster|radio edit|version|live|deluxe|bonus)\b` *(case-insensitive, word-bounded so titles like `Oliver's Army` never match `live`)*. Players only guess the core song title; the unedited `DisplayTitle` and `DisplayArtist` are revealed at `RoundEnded`.
 
 ### FR-4: Progressive Character Reveal Schedule
 1. **0 ms (Immediate):** Non-alphanumeric characters (spaces, apostrophes, ampersands, punctuation) are revealed in the initial mask immediately.
-2. **0 ms – 4,000 ms (Pure Audio Window):** Zero letters revealed.
-3. **4,000 ms – 24,000 ms (Weighted Reveal Window):** Reveal 1 letter roughly every `1.2–1.8 seconds`, scaled dynamically to title length so ~75% of letters are revealed by `24,000 ms`. Low-frequency consonants (`Q, Z, X, J, K, V, W, Y`) are prioritized before high-frequency letters (`E, T, A, O, I, N, S`).
-4. **24,000 ms – 28,000 ms (Rapid Completion Window):** Rapidly reveal remaining hidden letters so the board is complete before the 30-second round ends.
+2. **0 ms – 4,000 ms (Pure Audio Window):** Zero letters or digits revealed.
+3. **4,000 ms – 24,000 ms (Weighted Reveal Window):** Reveal 1 character roughly every `1.2–1.8 seconds`, scaled dynamically to title length (guarding against 1–2 char titles) so ~75% of alphanumeric characters are revealed by `24,000 ms`. Prioritize low-frequency consonants/digits (`Q, Z, X, J, K, V, W, Y, 0–9`) before high-frequency letters (`E, T, A, O, I, N, S`).
+4. **24,000 ms – 28,000 ms (Rapid Completion Window):** Rapidly reveal remaining hidden characters so the board is complete before the round ends.
 
 ### FR-5: Guess Validation, Cooldown & Fuzzy Matching
-1. **Single Solve Per Round:** Once a player solves a round, subsequent guesses from that player in the same round are rejected.
+1. **Single Solve Per Round & Pause Guard:** Once a player solves a round—or while a round is `Paused`—guesses are rejected.
 2. **Brute-Force Cooldown:** Enforce a `1,000 ms` per-player cooldown between incorrect guesses; return `GuessRejected(roundId, reason, cooldownMs)` to the caller only.
-3. **Normalization:** Lowercase input, strip diacritics, remove punctuation (`'`, `.`, `!`, `?`, `-`), collapse whitespace, and optionally strip leading `"the "` when the target title starts with `"the "`.
+3. **Normalization:** Lowercase input, strip diacritics (`FormD`), strip punctuation (`'`, `.`, `!`, `?`, `-`, `&`, `,`, `:`), and collapse whitespace. Compare against `min(distance(guess, target), distance(guess, targetWithoutLeadingThe))` so typing `"the ..."` is never penalized.
 4. **Damerau-Levenshtein Acceptance Thresholds:**
    * Normalized target length `<= 4` characters: **exact match** (`distance == 0`)
    * Normalized target length `5–9` characters: `distance <= 1`
    * Normalized target length `>= 10` characters: `distance <= 2`
 
 ### FR-6: Server-Side Authoritative Decay Scoring
-1. Round duration: `30,000 ms` (30 seconds).
-2. Score pool: `1,000` points maximum, `150` points minimum for a valid solve before time expires:
-   $$\text{Points} = \max\left(150, \left\lfloor 1000 - \left(\frac{\text{effectiveElapsedMs}}{30000} \times 850\right) \right\rfloor\right)$$
+1. Default round duration: `30,000 ms` (`durationMs`, configurable per track/round).
+2. Score pool: `1,000` points maximum, `150` points minimum for a valid solve before time expires, with `effectiveElapsedMs` clamped to `[0, durationMs]`:
+   $$\text{Points} = \max\left(150, \left\lfloor 1000 - \left(\frac{\text{clampedElapsedMs}}{\text{durationMs}} \times 850\right) \right\rfloor\right)$$
 3. Successful guesses return `GuessAccepted(roundId, pointsAwarded, totalScore, rankInRound)` to the caller and `PlayerSolvedNotification` to the Host.
 
 ### FR-7: Round Completion & Leaderboard
-1. A round completes when `effectiveElapsedMs >= roundDurationMs` **OR** `SolvedPlayerIds.Count == ActivePlayers.Count`.
-2. On completion, status transitions to `RoundSummary`, `RoundEnded(roundId, title, artist, leaderboard)` is broadcast to Host and Players, and round results are persisted asynchronously to PostgreSQL.
+1. A round completes when `effectiveElapsedMs >= roundDurationMs` **OR** `ActivePlayers.Count > 0 && ActivePlayers.All(p => SolvedPlayerIds.Contains(p))` (so 0-player rooms or disconnected solvers never end an active round prematurely).
+2. On completion, status transitions to `RoundSummary`, `RoundEnded(roundId, title, artist, leaderboard)` (capped to Top 15 scorers) is broadcast to Host and Players, and round results are persisted asynchronously to PostgreSQL.
 
 ### FR-8: Resilience, Reconnection & Host Recovery
-1. Player scores and host privileges are **never** keyed to `Context.ConnectionId`. Secret `playerSessionId` is never broadcast to other players; public leaderboards and solve notifications use a server-assigned public `playerId`.
+1. Player scores and host privileges are **never** keyed to `Context.ConnectionId`. Secret `playerSessionId` (`>= 128`-bit CSPRNG UUIDv4) is never broadcast to other players; public leaderboards and solve notifications use a server-assigned public `playerId`.
 2. On SignalR `onreconnected`, the browser automatically sends its same-origin `HttpOnly` auth cookie (when signed in) on the WebSocket handshake, re-invokes `JoinRoomAsPlayer` or `JoinRoomAsHost`, and receives `FullStateSync` with the current mask, elapsed time, and score.
-3. If the Host disconnects mid-round (without playback heartbeats), the server pauses reveal ticks after the configured timeout (`3 seconds` per spec §9 — see Open Question #3) and resumes from `lastKnownAudioOffsetMs` when the Host reconnects with `hostToken`.
+3. If the Host refreshes or loses tab `sessionStorage`, an authenticated Host matching `rooms.host_user_id` can recover their `hostToken` (`RecoverHostToken`), receive `FullStateSync` (`audioUrl` + `lastKnownAudioOffsetMs`), click **Resume Audio** to re-acquire browser playback activation, and invoke `ResumePlayback`.
 
 ### FR-9: Self-Hosted Accounts, Player Profiles & Guest Session Claiming
 1. **Guest-First Play:** Players can join any room and play full games without creating an account.
 2. **Self-Hosted Authentication (`$0` SaaS / Postgres):** Users register and sign in directly against `Musically.API` + `PostgreSQL` via three first-class methods sharing one `HttpOnly; Secure; SameSite=Lax` cookie session:
-   * **Email + Password:** **Argon2id** (`m=19 MiB, t=2, p=1` in PHC format), NIST-aligned `12–128` character passphrase policy, per-IP/email rate limiting, and generic login errors.
+   * **Email + Password:** **Argon2id** (`m=19 MiB, t=2, p=1` in PHC format), NIST-aligned `12–128` character passphrase policy, per-IP/email rate limiting, dummy Argon2id verification on unknown email / null hash (timing protection), and generic login errors.
    * **OAuth 2.0 / OIDC (Google first, extensible to Apple/Discord/Spotify):** Links to an existing `users.email` **only** when the provider confirms `email_verified = true`.
    * **Passkeys (WebAuthn / FIDO2):** Passwordless 1-tap sign-in (Face ID / Touch ID / Windows Hello) plus multi-device passkey management on `/profile`.
 3. **Player Profile & Stats:** Signed-in players have a persistent profile (`display_name`, `avatar_url`) and lifetime stats (games played, rounds solved, total points, average solve time).
-4. **Guest Session Claiming:** When a guest player signs in or registers during or after a game, they can invoke `POST /api/profile/claim-guest` with their `playerSessionId` to link unclaimed (`user_id IS NULL`) `room_players` and `round_results` rows to their profile.
-5. **Host & Admin Gate:** Creating rooms (`CreateRoom`) requires an authenticated session; managing tracks requires an authenticated session whose `users` record has `is_admin = true`.
+4. **Guest Session Claiming:** When a guest player signs in or registers during or after a game, they can invoke rate-limited `POST /api/profile/claim-guest` with their UUIDv4 `playerSessionId` to link unclaimed (`user_id IS NULL`) `room_players` and `round_results` rows (and update active in-memory `RoomRuntimeState`) to their profile.
+5. **Host & Admin Gate:** Creating and controlling rooms requires an authenticated Host session; managing or listing tracks (`/api/tracks`) requires `is_admin = true`. Initial admin bootstrap requires `Auth__BootstrapAdminToken` + zero existing admins (or verified-email OAuth / manual SQL), never an unverified email registration alone.
 
 ---
 
@@ -92,13 +91,13 @@ Players only guess the core song title. The unedited `DisplayTitle` and `Display
 
 | ID | Requirement | Target / Constraint |
 | :--- | :--- | :--- |
-| **NFR-1** | **Concurrency & Scale** | Support at least **20 concurrent active rooms** with **50–100 players per room** (`1,000–2,000` concurrent WebSocket connections). |
+| **NFR-1** | **Concurrency & Scale** | Support at least **20 concurrent active rooms** with **50–100 players per room** (`1,000–2,000` concurrent WebSocket connections) on a single `.NET 10` API instance in v1. |
 | **NFR-2** | **Guess Latency & Stability** | Sub-100ms p95 guess evaluation under burst load (e.g., 100 players guessing within 2 seconds in a room) with zero UI freezes or thread-pool starvation. |
 | **NFR-3** | **Hot-Path Isolation** | Zero synchronous database I/O during active round ticks or `SubmitGuess`. |
-| **NFR-4** | **SignalR Payload Ceiling** | Per-tick (`RevealCharacters`) and per-guess group broadcasts **must remain under 1 KB** (well below PostgreSQL `NOTIFY`'s 8,000-byte limit). |
-| **NFR-5** | **Multi-Replica Failover** | Single-owner game loop per room; if an API replica crashes, another replica claims rooms with stale `heartbeat_utc > 5s` and reconstructs state from PostgreSQL. |
+| **NFR-4** | **SignalR Payload Ceiling** | Per-tick (`RevealCharacters`) and per-guess group broadcasts **must remain under 1 KB**; capped Top-15 `RoundEnded` and `RoomRosterUpdated` broadcasts stay **under 4 KB** (safely below PostgreSQL `NOTIFY`'s 8,000-byte limit). |
+| **NFR-5** | **Crash Recovery & Multi-Replica Path** | **v1** runs `numReplicas = 1` active API replica with `< 5 s` crash/deploy state reconstruction from Postgres `rounds`. Scaling to `numReplicas > 1` in **v2** requires adding an owner-forwarding RPC layer so non-owning replicas route client Hub mutations to the room's owning replica. |
 | **NFR-6** | **Transport Pinning** | Clients pin SignalR to WebSockets (`skipNegotiation: true`, `HttpTransportType.WebSockets`) to avoid sticky-session negotiation failures across Railway's proxy. |
-| **NFR-7** | **Mobile Browser Support** | Responsive mobile-first Player UI (iOS Safari, Android Chrome) and explicit user-gesture audio unlock on the Host view. |
+| **NFR-7** | **Mobile Browser Support** | Responsive mobile-first Player UI (iOS Safari, Android Chrome) and explicit user-gesture audio unlock/resume on the Host view. |
 
 ---
 
@@ -109,8 +108,8 @@ Please review these items before we start Milestone 1 (`Card 002`):
 | # | Decision Topic | Spec Gap / Tradeoff | Recommended Default |
 | :--- | :--- | :--- | :--- |
 | **1** | **Frontend Stack** | Spec defines SignalR JS client behavior but leaves UI framework open. | **Vue 3 + TypeScript + Vite + Pinia + Bootstrap 5 + Caddy 2** (consistent with `TeeTimeTally` and already scaffolded in `Musically.Web/`). |
-| **2** | **Host & Player Authentication** | **RESOLVED:** Use **self-hosted `.NET 10` Cookie Auth + PostgreSQL (Email/Password with Argon2id + OAuth + Passkeys)** with **guest-first Player play + optional Profile Sign-In** (including guest session claiming), while **Host room creation and Admin track management require login**. | Resolved |
-| **3** | **Heartbeat vs. Disconnect Pause Timing** | Spec §5.1 says Host sends `SyncPlaybackTime` every **5s**, while §9 says server pauses reveals after **3s** without a `SyncPlaybackTime` heartbeat (which would false-trigger every round!). | Send `SyncPlaybackTime` every **2,000 ms** and pause reveals if **> 6,000 ms** pass without heartbeat **OR** immediately + 3s grace timer on Host SignalR `OnDisconnectedAsync`. |
-| **4** | **Game Length & Track Selection** | Spec includes `roundNumber` and `totalRounds` in `RoundStarted`, but does not specify how tracks are chosen or how many rounds a room plays. | Default to **10 rounds per room** (configurable `5–20` on `CreateRoom`), randomly selecting non-repeating active tracks per room. |
+| **2** | **Host & Player Authentication** | **RESOLVED:** Use **self-hosted `.NET 10` Cookie Auth + PostgreSQL (Argon2id + OAuth + Passkeys)** with **guest-first Player play + optional Profile Sign-In** (including guest session claiming), while **Host room control and Admin track management require login**. | Resolved |
+| **3** | **Heartbeat vs. Disconnect Pause Timing** | **RESOLVED:** Spec §5.1 (5s heartbeat) conflicted with §9 (3s pause timeout). | Host sends `SyncPlaybackTime` every **2,000 ms**; server pauses after **> 6,000 ms** without heartbeat OR a **3,000 ms** grace timer after Host `OnDisconnectedAsync`. |
+| **4** | **Game Length & Track Selection** | Spec includes `roundNumber` and `totalRounds` in `RoundStarted`, but does not specify how tracks are chosen or how many rounds a room plays. | Default to **10 rounds per room** (configurable `5–20` via `CreateRoom(hostName, totalRounds)`), randomly selecting non-repeating active tracks per room. |
 | **5** | **PoC Media Hosting & Licensing** | Spec §2 lists local static MP3 assets (PoC) or S3/Cloudflare R2 with HTTP Range support. | Serve **sample/local MP3s via `/media/*`** (HTTP Range enabled) for Milestones 1–3, then add **Cloudflare R2** adapter in Card `005`. |
 | **6** | **Late Joiners & Room Capacity** | Spec does not state whether players can join mid-round or if a room has a hard cap. | Allow **mid-round joins** (player receives current mask via `FullStateSync` and can solve remaining time); cap rooms at **100 active players** (configurable). |

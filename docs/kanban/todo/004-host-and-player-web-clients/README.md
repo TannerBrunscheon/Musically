@@ -5,7 +5,7 @@
 
 ## Goal
 
-Build the responsive Vue 3 Host and Player experiences over SignalR WebSockets (`skipNegotiation: true`).
+Build the responsive Vue 3 Host and Player experiences over SignalR WebSockets (`skipNegotiation: true`) with self-hosted Email/Password auth and Guest-first play. *(Card `008` layers OAuth and Passkeys onto these views.)*
 
 ## Scope
 
@@ -13,22 +13,21 @@ Build the responsive Vue 3 Host and Player experiences over SignalR WebSockets (
    * Install `@microsoft/signalr`; build Pinia `useAuthStore` calling `/api/auth/{register,login,logout,me}` with `credentials: 'include'` and CSRF origin/header protection.
    * Pin SignalR to `skipNegotiation: true` + `HttpTransportType.WebSockets` (same-origin Caddy proxy sends the `HttpOnly` auth cookie automatically on WebSocket upgrades; restart `HubConnection` if the user signs in/out mid-session).
    * Re-invoke `JoinRoomAsHost` / `JoinRoomAsPlayer` on `onreconnected` to trigger `FullStateSync`.
-   * Persist `playerSessionId` in `localStorage` and `hostToken` in `sessionStorage`.
+   * Generate CSPRNG UUIDv4 `playerSessionId` in `localStorage` and store `hostToken` in `sessionStorage` (calling `RecoverHostToken` if `sessionStorage` was cleared).
 2. **Host Screen (`HostView.vue`):**
    * Require self-hosted sign-in before creating/hosting a room (prompt Login/Register modal or redirect cleanly).
-   * Create/rejoin room, display join code & QR/link, live active player count & top leaderboard.
-   * Explicit **"Enable Audio / Start"** user gesture to unlock browser autoplay policies.
-   * HTML5 `<audio>` player reacting to `LoadTrack`, hooking `playing` event -> `ConfirmPlaybackStarted`, sending periodic `SyncPlaybackTime` heartbeats, and rendering a real-time solve feed (`PlayerSolvedNotification`).
-   * Resume/seek to `HostLastKnownAudioOffsetMs` on Host refresh/reconnect.
+   * Create/rejoin room (`totalRounds` configurable `5–20`), display join code & QR/link, live active player count & Top 15 leaderboard.
+   * Explicit **"Enable Audio / Start"** user gesture to unlock browser autoplay policies, plus a **"Click to Resume Audio"** prompt on hard refresh (`RecoverHostToken` + `ResumePlayback` seeking to `HostLastKnownAudioOffsetMs`).
+   * HTML5 `<audio>` player reacting to `LoadTrack`, hooking `playing` event -> `ConfirmPlaybackStarted`, sending `SyncPlaybackTime` heartbeats every `2,000 ms`, and rendering a real-time solve feed (`PlayerSolvedNotification`).
 3. **Player Screen & Profile (`PlayerView.vue`, `LoginView.vue`, `ProfileView.vue`):**
-   * **Guest-first join flow:** Enter `roomCode` + `displayName` immediately with zero sign-up wall, plus optional **"Sign in / Create Account to Save Stats"** UI (email/password, plus Google OAuth & Passkey triggers from Card `008`).
-   * Masked Wheel-of-Fortune board applying `RevealCharacters` deltas (`{ index, char }`).
-   * Guess input with `1,000 ms` visual cooldown indicator, personal score/rank feedback (`GuessAccepted`), and round summary leaderboard (`RoundEnded`).
-   * **Profile & Claim Guest Stats:** `ProfileView.vue` showing lifetime games played, rounds solved, total points, a 1-tap **"Claim Guest Game History"** action (`POST /api/profile/claim-guest`), and Passkey management (Card `008`).
+   * **Guest-first join flow:** Enter `roomCode` + `displayName` immediately with zero sign-up wall, plus optional **"Sign in / Create Account to Save Stats"** UI (ready for Card `008` OAuth/Passkey buttons).
+   * Masked Wheel-of-Fortune board applying `RevealCharacters` deltas (`{ index, char }`), plus `RoundPaused` / `RoundResumed` pause banner.
+   * Guess input with `1,000 ms` visual cooldown indicator, personal score/rank feedback (`GuessAccepted`), and Top 15 round summary leaderboard (`RoundEnded`).
+   * **Profile & Claim Guest Stats:** `ProfileView.vue` showing lifetime games played, rounds solved, total points, and a 1-tap **"Claim Guest Game History"** action (`POST /api/profile/claim-guest`).
 
 ## Acceptance Criteria
 
 - [ ] `npm --prefix Musically.Web run lint:oxlint` and `npm --prefix Musically.Web run build` pass with 0 errors/warnings.
 - [ ] Guests can join and play a full round without logging in; signing in via self-hosted cookie auth links lifetime stats and unlocks Host room creation.
-- [ ] Full round lifecycle works locally via Caddy (`:8080`) on `/hubs/game` WebSockets.
+- [ ] Full round lifecycle (including pause/resume & Host refresh recovery) works locally via Caddy (`:8080`) on `/hubs/game` WebSockets.
 - [ ] Hard-refreshing Host or Player mid-round restores state seamlessly via `FullStateSync`.

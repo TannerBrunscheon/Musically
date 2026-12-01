@@ -1,12 +1,19 @@
 {
 	admin off
+	servers {
+		trusted_proxies static private_ranges
+	}
 }
 
 :{$PORT:8080} {
-	encode zstd gzip
+	# Healthcheck endpoint for Railway Web service
+	handle /caddy-health {
+		respond "ok" 200
+	}
 
 	# Proxy REST API calls to internal .NET API service
 	handle /api/* {
+		encode zstd gzip
 		reverse_proxy {$API_INTERNAL_URL:http://musically-api.railway.internal:8080}
 	}
 
@@ -15,13 +22,14 @@
 		reverse_proxy {$API_INTERNAL_URL:http://musically-api.railway.internal:8080}
 	}
 
-	# Proxy PoC static MP3 audio streams (supports HTTP Range requests)
+	# Proxy PoC static MP3 audio streams (preserve HTTP Range / 206 Partial Content untouched)
 	handle /media/* {
 		reverse_proxy {$API_INTERNAL_URL:http://musically-api.railway.internal:8080}
 	}
 
 	# Serve Vue 3 SPA static assets with history fallback
 	handle {
+		encode zstd gzip
 		root * /srv
 
 		@assets path /assets/*

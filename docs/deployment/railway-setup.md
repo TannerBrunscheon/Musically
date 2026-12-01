@@ -67,7 +67,7 @@
    * `ASPNETCORE_URLS` = `http://+:8080`
    * `DBConnectionString` = `Host=${{Postgres.PGHOST}};Port=${{Postgres.PGPORT}};Database=${{Postgres.PGDATABASE}};Username=${{Postgres.PGUSER}};Password=${{Postgres.PGPASSWORD}}`
    * `Cors__AllowedOrigins__0` = `https://<your-test-web-domain>` *(set after Step 5 generates the Web domain)*
-   * *(Optional, starting Card `002`)* `Auth__BootstrapAdminEmail` = `<your-email>` *(auto-promotes your account to `is_admin = true` on registration)*
+   * *(Optional, starting Card `002`)* `Auth__BootstrapAdminEmail` = `<your-email>` AND `Auth__BootstrapAdminToken` = `<random-secret>` *(both required to auto-promote the first admin when zero admins exist; remove both env vars afterward)*
    * *(Optional, starting Card `008`)* `Auth__OAuth__Google__ClientId`, `Auth__OAuth__Google__ClientSecret` *(authorized redirect URI: `https://<your-test-web-domain>/api/auth/oauth/google/callback`)*
    * *(Optional, starting Card `008`)* `Auth__Passkeys__ServerDomain` = `<your-test-web-hostname>` & `Auth__Passkeys__Origins__0` = `https://<your-test-web-domain>`
 6. Deploy `API` and verify the `/health` check passes.
@@ -95,9 +95,9 @@
 
 ## 4. Production & Real-Time Scaling Notes (Cards `002`–`007`)
 
-* **Disable App Sleeping in Production:** `api.railway.json` and `web.railway.json` already set `"sleepApplication": true` **only** under `environments.test`, while keeping `"sleepApplication": false` for `production` so active trivia rooms and WebSockets never sleep mid-game.
-* **WebSocket Sticky Routing:** `Musically.Web` SignalR clients pin `skipNegotiation: true` + `HttpTransportType.WebSockets` (see [docs/signalr-contract.md](../signalr-contract.md)), and `Caddyfile` proxies `/hubs/*` directly to `API`.
-* **Horizontal Scaling (`numReplicas > 1`):** When scaling `API` replicas during Card `006`, Railway automatically sets `RAILWAY_REPLICA_ID`, which `RoomTickHostedService` uses for single-owner room leases (`owner_instance_id`), while `PostgreSignalR` (`ChannelRouting.Shared`) fans out events across replicas via Postgres `LISTEN`/`NOTIFY`.
+* **Disable App Sleeping in Production (and During Load Tests):** `api.railway.json` and `web.railway.json` already set `"sleepApplication": true` **only** under `environments.test`, while keeping `"sleepApplication": false` for `production` so active trivia rooms and WebSockets never sleep mid-game. Temporarily disable `sleepApplication` on `test` during Card `006` load tests so cold starts don't drop WebSocket upgrades.
+* **WebSocket Sticky Routing:** `Musically.Web` SignalR clients pin `skipNegotiation: true` + `HttpTransportType.WebSockets` (see [docs/signalr-contract.md](../signalr-contract.md)), and `Caddyfile` (`trusted_proxies static private_ranges`) proxies `/hubs/*` directly to `API`.
+* **Single-Replica v1 (`numReplicas = 1`) & v2 Scaling Prerequisite:** v1 runs `numReplicas = 1` active `API` instance (capacity: 20 rooms × 100 players = 2,000 WebSockets), using `owner_instance_id` (`RAILWAY_REPLICA_ID`) + `rounds` for `< 5 s` crash/deploy state recovery. Do **not** set `numReplicas > 1` until the v2 owner-forwarding RPC layer is built, because `PostgreSignalR` only fans out server→client broadcasts and does not route client Hub commands to the room-owning replica.
 * **Linking Local Railway CLI (Optional):**
   ```bash
   cd ~/Code/Musically

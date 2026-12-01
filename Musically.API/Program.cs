@@ -1,9 +1,18 @@
+using Microsoft.AspNetCore.HttpOverrides;
 using Musically.API.Health;
 using Npgsql;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddOpenApi();
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+	options.ForwardedHeaders = ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
+	options.ForwardLimit = 2;
+	options.KnownIPNetworks.Clear();
+	options.KnownProxies.Clear();
+});
 
 string? connectionString = builder.Configuration["DBConnectionString"];
 if (!string.IsNullOrWhiteSpace(connectionString))
@@ -23,16 +32,12 @@ builder.Services.AddCors(options =>
 				.AllowAnyMethod()
 				.AllowCredentials();
 		}
-		else
-		{
-			policy.AllowAnyOrigin()
-				.AllowAnyHeader()
-				.AllowAnyMethod();
-		}
 	});
 });
 
 WebApplication app = builder.Build();
+
+app.UseForwardedHeaders();
 
 if (app.Environment.IsDevelopment())
 {

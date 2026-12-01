@@ -31,9 +31,9 @@ const connection = new HubConnectionBuilder()
 
 | Target | Members | Purpose | Payload Ceiling |
 | :--- | :--- | :--- | :--- |
-| `room:{roomCode}:host` | Authenticated Host connection(s) | Rich telemetry (`LoadTrack`, `PlayerSolvedNotification`, `RoomRosterUpdated`, round lifecycle) | `< 1 KB` per event |
-| `room:{roomCode}:players` | All active Player connections in room | Delta-only board events (`RoundStarted`, `RevealCharacters`, `RoundEnded`) | `< 1 KB` per event |
-| `Clients.Caller` | Requesting connection | Private feedback (`GuessAccepted`, `GuessRejected`, `FullStateSync`) | `FullStateSync` may use PostgreSignalR payload table fallback |
+| `room:{roomCode}:host` | Authenticated Host connection(s) | Rich telemetry (`LoadTrack`, `PlayerSolvedNotification`, `RoomRosterUpdated` Top 15, round lifecycle) | `< 1 KB` per guess / tick (`< 4 KB` Top 15) |
+| `room:{roomCode}:players` | All active Player connections in room | Delta-only board events (`RoundStarted`, `RevealCharacters`, `RoundPaused`, `RoundResumed`, `RoundEnded` Top 15) | `< 1 KB` per tick (`< 4 KB` Top 15 `RoundEnded`) |
+| `Clients.Caller` | Requesting local connection | Private feedback (`GuessAccepted`, `GuessRejected`, `FullStateSync`) — delivered directly without traversing `PostgreSignalR` | — |
 
 ---
 
@@ -45,12 +45,14 @@ public interface IGameClient
     // Host-only commands
     Task LoadTrack(Guid roundId, string audioUrl, int durationMs);
     Task PlayerSolvedNotification(Guid playerId, string displayName, int pointsAwarded, int totalScore, int solveTimeMs);
-    Task RoomRosterUpdated(int activePlayerCount, IReadOnlyList<PlayerSummaryDto> topPlayers);
+    Task RoomRosterUpdated(int activePlayerCount, IReadOnlyList<PlayerSummaryDto> topPlayers); // Capped to Top 15
 
     // Shared Host + Player delta events
     Task RoundStarted(Guid roundId, int roundNumber, int totalRounds, string initialMask, int durationMs);
     Task RevealCharacters(Guid roundId, IReadOnlyList<CharRevealDto> reveals);
-    Task RoundEnded(Guid roundId, string title, string artist, IReadOnlyList<PlayerSummaryDto> leaderboard);
+    Task RoundPaused(Guid roundId, int elapsedMs);
+    Task RoundResumed(Guid roundId, int elapsedMs);
+    Task RoundEnded(Guid roundId, string title, string artist, IReadOnlyList<PlayerSummaryDto> leaderboard); // Capped to Top 15
 
     // Caller-specific responses
     Task GuessAccepted(Guid roundId, int pointsAwarded, int totalScore, int rankInRound);
@@ -102,17 +104,19 @@ public sealed record RoomSyncSnapshotDto(
 
 ## 4. Client-to-Server Contract (`GameHub`)
 
-> **Hub Authorization Rule:** `GameHub` does **not** use class-level `[Authorize]` so anonymous Guest Players can connect freely. Methods requiring an authenticated user enforce `[Authorize]` individually via the self-hosted auth cookie.
+> **Hub Authorization Rule:** `GameHub` does **not** use class-level `[Authorize]` so anonymous Guest Players can connect freely. **All Host Hub methods** enforce `[Authorize]` individually via the self-hosted auth cookie.
 
 | Method | Auth Required | Behavior |
 | :--- | :--- | :--- |
-| `CreateRoom(string hostName)` | **Auth Cookie (`[Authorize]`)** | Resolves Host `user_id` from claims, creates room + `hostToken`, adds caller to `room:{roomCode}:host`, returns `CreateRoomResultDto`. |
-| `JoinRoomAsHost(string roomCode, string hostToken)` | **Auth Cookie + `hostToken`** | Validates `hostToken` against `host_token_hash` (and `host_user_id`), adds connection to `:host`, sends `FullStateSync`. |
-| `JoinRoomAsPlayer(string roomCode, string playerSessionId, string displayName)` | Guest or Auth Cookie | Reads optional `user_id` from `Context.User` (if signed in), registers/updates player in memory with `public_player_id` (and async DB upsert), adds connection to `:players`, sends `FullStateSync`, notifies Host via `RoomRosterUpdated`. |
-| `StartNextRound(string roomCode, string hostToken)` | **Auth Cookie + `hostToken`** | Validates `hostToken`, picks next track, pre-computes `RevealSchedule`, sets status `Buffering`, invokes `LoadTrack` on `:host`. |
-| `ConfirmPlaybackStarted(string roomCode, string hostToken, Guid roundId)` | **Auth Cookie + `hostToken`** | Fired on `<audio>` `playing` event; sets `StartedAtUtc`, transitions to `Playing`, broadcasts `RoundStarted` to `:host` and `:players`. |
-| `SyncPlaybackTime(string roomCode, string hostToken, Guid roundId, int audioCurrentTimeMs)` | **Auth Cookie + `hostToken`** | Adjusts `DriftAdjustmentMs` if `|audioCurrentTimeMs - serverElapsedMs| > 400 ms` and updates `lastKnownAudioOffsetMs`. |
-| `SubmitGuess(string roomCode, string playerSessionId, Guid roundId, string guessText)` | Guest or Auth Cookie | Checks solved state + 1,000 ms cooldown, runs normalizer & Damerau-Levenshtein matcher under room `SemaphoreSlim(1,1)`, sends `GuessAccepted` or `GuessRejected` to Caller, `PlayerSolvedNotification` (with public `PlayerId`) to `:host`, and enqueues `RoundSolveEvent` if solved. |
+| `CreateRoom(string hostName, int totalRounds = 10)` | **Auth Cookie (`[Authorize]`)** | Clamps `totalRounds` (`5–20`), resolves Host `user_id` from claims, creates room + `hostToken`, adds caller to `room:{roomCode}:host`, returns `CreateRoomResultDto`. |
+| `JoinRoomAsHost(string roomCode, string hostToken)` | **Auth Cookie (`[Authorize]`) + `hostToken`** | Validates `hostToken` against `host_token_hash` and `host_user_id`, adds connection to `:host`, sends `FullStateSync`. |
+| `RecoverHostToken(string roomCode)` | **Auth Cookie (`[Authorize]`)** | Verifies `rooms.host_user_id == callerUserId` when tab `sessionStorage` was lost; rotates/reissues a fresh `hostToken` and sends `FullStateSync`. |
+| `JoinRoomAsPlayer(string roomCode, string playerSessionId, string displayName)` | Guest or Auth Cookie | Validates CSPRNG UUIDv4 `playerSessionId`, reads optional `user_id` from `Context.User`, upserts `room_players` with `public_player_id`, adds connection to `:players`, sends `FullStateSync`, notifies Host via `RoomRosterUpdated` (Top 15). |
+| `StartNextRound(string roomCode, string hostToken)` | **Auth Cookie (`[Authorize]`) + `hostToken`** | Validates `hostToken`, picks next track, pre-computes `RevealSchedule`, sets status `Buffering`, invokes `LoadTrack` on `:host`. |
+| `ConfirmPlaybackStarted(string roomCode, string hostToken, Guid roundId)` | **Auth Cookie (`[Authorize]`) + `hostToken`** | Fired on `<audio>` `playing` event when `Status == Buffering`; sets `StartedAtUtc`, transitions to `Playing`, broadcasts `RoundStarted` to `:host` and `:players`. |
+| `ResumePlayback(string roomCode, string hostToken, Guid roundId, int audioCurrentTimeMs)` | **Auth Cookie (`[Authorize]`) + `hostToken`** | Fired after Host user-gesture resume when `Status == Paused`; accumulates `PausedDurationMs` without resetting `StartedAtUtc` or wiping masks, transitions to `Playing`, and broadcasts `RoundResumed`. |
+| `SyncPlaybackTime(string roomCode, string hostToken, Guid roundId, int audioCurrentTimeMs)` | **Auth Cookie (`[Authorize]`) + `hostToken`** | Adjusts `DriftAdjustmentMs` if `|audioCurrentTimeMs - serverElapsedMs| > 400 ms` and updates `lastKnownAudioOffsetMs`. |
+| `SubmitGuess(string roomCode, string playerSessionId, Guid roundId, string guessText)` | Guest or Auth Cookie | Rejects if `Status != Playing` (e.g., `RoomPaused`), already solved, or within `1,000 ms` cooldown; runs normalizer & Damerau-Levenshtein matcher under room `SemaphoreSlim(1,1)`, sends `GuessAccepted` or `GuessRejected` to Caller, `PlayerSolvedNotification` (with public `PlayerId`) to `:host`, and enqueues `RoundSolveEvent` if solved. |
 
 ---
 
@@ -120,22 +124,22 @@ public sealed record RoomSyncSnapshotDto(
 
 | Method & Route | Auth Required | Purpose | Card |
 | :--- | :--- | :--- | :--- |
-| `GET /health` | Anonymous | Railway container liveness & DB connectivity probe | `001` (Done) |
+| `GET /health` | Anonymous | Railway container liveness & DB connectivity probe (`503` if DB unreachable or unconfigured outside `Development`) | `001` / `002` |
 | `GET /api/health` | Anonymous | SPA / Caddy proxy health probe | `001` (Done) |
-| `POST /api/auth/register` | Anonymous | Validates 12–128 char password, hashes via Argon2id (`SemaphoreSlim(4)`), creates `users` row, and issues `HttpOnly` auth cookie | `002` |
-| `POST /api/auth/login` | Anonymous | Rate-limited credential check (Argon2id constant-time verify, generic error) and issues `HttpOnly` auth cookie | `002` |
+| `POST /api/auth/register` | Anonymous | Rate-limited; validates 12–128 char password, hashes via Argon2id (`SemaphoreSlim(4)`), creates `users` row, and issues `HttpOnly` auth cookie | `002` |
+| `POST /api/auth/login` | Anonymous | Rate-limited credential check (runs dummy Argon2id verify on unknown email/null hash, constant-time verify, generic error) and issues `HttpOnly` auth cookie | `002` |
 | `POST /api/auth/logout` | Auth Cookie | Clears `HttpOnly` auth cookie | `002` |
 | `GET /api/auth/me` | Anonymous / Optional Cookie | Returns `{ authenticated: false }` or current user summary (`user_id`, `display_name`, `is_admin`) | `002` |
 | `GET /api/auth/oauth/google/start` | Anonymous | Initiates Google OAuth 2.0 challenge | `008` |
 | `GET /api/auth/oauth/google/callback` | OAuth Callback | Exchanges code, verifies `email_verified`, links/creates `users` + `user_external_logins`, issues `HttpOnly` auth cookie | `008` |
 | `POST /api/auth/passkey/register/options` | Auth Cookie | Generates FIDO2 registration options & stores single-use challenge in `webauthn_challenges` | `008` |
 | `POST /api/auth/passkey/register/verify` | Auth Cookie | Atomically consumes challenge and persists credential in `user_passkeys` | `008` |
-| `POST /api/auth/passkey/login/options` | Anonymous | Generates FIDO2 assertion options & stores single-use challenge in `webauthn_challenges` | `008` |
-| `POST /api/auth/passkey/login/verify` | Anonymous | Atomically consumes challenge, verifies signature + `sign_count`, and issues `HttpOnly` auth cookie | `008` |
+| `POST /api/auth/passkey/login/options` | Anonymous | Rate-limited; generates FIDO2 assertion options & stores single-use challenge in `webauthn_challenges` | `008` |
+| `POST /api/auth/passkey/login/verify` | Anonymous | Atomically consumes challenge, verifies signature + L2/L3 `sign_count`, and issues `HttpOnly` auth cookie | `008` |
 | `GET /api/auth/passkeys` / `DELETE /api/auth/passkeys/{credentialId}` | Auth Cookie | Lists or revokes registered passkeys on `/profile` | `008` |
 | `GET /api/profile/me` | Auth Cookie | Fetches authenticated user's profile (`user_id`, `email`, `display_name`, `avatar_url`, `is_admin`) | `002` / `004` |
 | `PATCH /api/profile/me` | Auth Cookie | Updates editable profile fields (`display_name`) | `004` |
 | `GET /api/profile/me/stats` | Auth Cookie | Returns lifetime player stats (games played, rounds solved, total points, average solve time) | `004` |
-| `POST /api/profile/claim-guest` | Auth Cookie | Links unclaimed (`user_id IS NULL`) `room_players` & `round_results` rows for a `playerSessionId` to the signed-in user | `004` |
+| `POST /api/profile/claim-guest` | Auth Cookie | Rate-limited; validates UUIDv4 `playerSessionId`, updates live `RoomRuntimeState`, and links unclaimed (`user_id IS NULL`) `room_players` & `round_results` rows | `004` |
 | `GET /media/{trackId}` | Anonymous *(Host asset)* | PoC static MP3 streaming (`EnableRangeProcessing: true`) for Host `<audio>` | `005` |
-| `GET /api/tracks` / `POST /api/tracks` | Auth Cookie + `is_admin` | Track catalog management for Admin setup | `005` |
+| `GET /api/tracks` / `POST /api/tracks` | Auth Cookie + `is_admin` | Admin-only track catalog listing & management (never exposes full track list to Players) | `005` |

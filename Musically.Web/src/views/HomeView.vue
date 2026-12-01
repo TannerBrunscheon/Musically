@@ -17,8 +17,7 @@ async function checkHealth(): Promise<void> {
   errorMessage.value = null;
 
   try {
-    const baseUrl = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, '') ?? '';
-    const response = await fetch(`${baseUrl}/api/health`);
+    const response = await fetch('/api/health');
     const payload = (await response.json()) as HealthResponse;
     health.value = payload;
     if (!response.ok) {
