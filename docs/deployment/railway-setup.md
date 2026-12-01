@@ -23,7 +23,7 @@
 | **Auth** | Self-hosted `.NET 10` Cookie Auth (Postgres) | Self-hosted `.NET 10` Cookie Auth (Postgres) | Self-hosted `.NET 10` Cookie Auth (Postgres) |
 | **Railway Config Region** | — | `us-east4-eqdc4a` (configured in `*.railway.json`) | `us-east4-eqdc4a` |
 
-> **Zero External Auth Setup:** Because authentication is self-hosted in `Musically.API` + `PostgreSQL` (`HttpOnly` cookies over same-origin Caddy + `data_protection_keys` table), you do **not** need an external auth provider account to stand up Railway.
+> **Zero External Auth Setup:** Because authentication is self-hosted in `Musically.API` + `PostgreSQL` (`HttpOnly` cookies over same-origin Caddy + `data_protection_keys` table), you do **not** need an external auth provider account to stand up Railway. *(Optional Google OAuth credentials can be added later in Card `008`.)*
 
 ---
 
@@ -68,6 +68,8 @@
    * `DBConnectionString` = `Host=${{Postgres.PGHOST}};Port=${{Postgres.PGPORT}};Database=${{Postgres.PGDATABASE}};Username=${{Postgres.PGUSER}};Password=${{Postgres.PGPASSWORD}}`
    * `Cors__AllowedOrigins__0` = `https://<your-test-web-domain>` *(set after Step 5 generates the Web domain)*
    * *(Optional, starting Card `002`)* `Auth__BootstrapAdminEmail` = `<your-email>` *(auto-promotes your account to `is_admin = true` on registration)*
+   * *(Optional, starting Card `008`)* `Auth__OAuth__Google__ClientId`, `Auth__OAuth__Google__ClientSecret` *(authorized redirect URI: `https://<your-test-web-domain>/api/auth/oauth/google/callback`)*
+   * *(Optional, starting Card `008`)* `Auth__Passkeys__ServerDomain` = `<your-test-web-hostname>` & `Auth__Passkeys__Origins__0` = `https://<your-test-web-domain>`
 6. Deploy `API` and verify the `/health` check passes.
 
 ### Step 5: Add the `Web` Service (Vue 3 + Caddy 2)

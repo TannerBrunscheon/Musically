@@ -122,10 +122,17 @@ public sealed record RoomSyncSnapshotDto(
 | :--- | :--- | :--- | :--- |
 | `GET /health` | Anonymous | Railway container liveness & DB connectivity probe | `001` (Done) |
 | `GET /api/health` | Anonymous | SPA / Caddy proxy health probe | `001` (Done) |
-| `POST /api/auth/register` | Anonymous | Creates `users` row (PBKDF2 password hash) and issues `HttpOnly` auth cookie | `002` |
-| `POST /api/auth/login` | Anonymous | Verifies credentials and issues `HttpOnly` auth cookie | `002` |
+| `POST /api/auth/register` | Anonymous | Validates 12–128 char password, hashes via Argon2id (`SemaphoreSlim(4)`), creates `users` row, and issues `HttpOnly` auth cookie | `002` |
+| `POST /api/auth/login` | Anonymous | Rate-limited credential check (Argon2id constant-time verify, generic error) and issues `HttpOnly` auth cookie | `002` |
 | `POST /api/auth/logout` | Auth Cookie | Clears `HttpOnly` auth cookie | `002` |
 | `GET /api/auth/me` | Anonymous / Optional Cookie | Returns `{ authenticated: false }` or current user summary (`user_id`, `display_name`, `is_admin`) | `002` |
+| `GET /api/auth/oauth/google/start` | Anonymous | Initiates Google OAuth 2.0 challenge | `008` |
+| `GET /api/auth/oauth/google/callback` | OAuth Callback | Exchanges code, verifies `email_verified`, links/creates `users` + `user_external_logins`, issues `HttpOnly` auth cookie | `008` |
+| `POST /api/auth/passkey/register/options` | Auth Cookie | Generates FIDO2 registration options & stores single-use challenge in `webauthn_challenges` | `008` |
+| `POST /api/auth/passkey/register/verify` | Auth Cookie | Atomically consumes challenge and persists credential in `user_passkeys` | `008` |
+| `POST /api/auth/passkey/login/options` | Anonymous | Generates FIDO2 assertion options & stores single-use challenge in `webauthn_challenges` | `008` |
+| `POST /api/auth/passkey/login/verify` | Anonymous | Atomically consumes challenge, verifies signature + `sign_count`, and issues `HttpOnly` auth cookie | `008` |
+| `GET /api/auth/passkeys` / `DELETE /api/auth/passkeys/{credentialId}` | Auth Cookie | Lists or revokes registered passkeys on `/profile` | `008` |
 | `GET /api/profile/me` | Auth Cookie | Fetches authenticated user's profile (`user_id`, `email`, `display_name`, `avatar_url`, `is_admin`) | `002` / `004` |
 | `PATCH /api/profile/me` | Auth Cookie | Updates editable profile fields (`display_name`) | `004` |
 | `GET /api/profile/me/stats` | Auth Cookie | Returns lifetime player stats (games played, rounds solved, total points, average solve time) | `004` |

@@ -78,7 +78,10 @@ Players only guess the core song title. The unedited `DisplayTitle` and `Display
 
 ### FR-9: Self-Hosted Accounts, Player Profiles & Guest Session Claiming
 1. **Guest-First Play:** Players can join any room and play full games without creating an account.
-2. **Self-Hosted Authentication (`$0` SaaS / Postgres):** Users register and sign in directly against `Musically.API` + `PostgreSQL` using Email + Password (`PasswordHasher<User>` PBKDF2-HMAC-SHA512) with same-origin `HttpOnly; Secure; SameSite=Lax` cookies. The schema cleanly supports adding optional **Google OAuth** and **Passkeys (WebAuthn)** later.
+2. **Self-Hosted Authentication (`$0` SaaS / Postgres):** Users register and sign in directly against `Musically.API` + `PostgreSQL` via three first-class methods sharing one `HttpOnly; Secure; SameSite=Lax` cookie session:
+   * **Email + Password:** **Argon2id** (`m=19 MiB, t=2, p=1` in PHC format), NIST-aligned `12–128` character passphrase policy, per-IP/email rate limiting, and generic login errors.
+   * **OAuth 2.0 / OIDC (Google first, extensible to Apple/Discord/Spotify):** Links to an existing `users.email` **only** when the provider confirms `email_verified = true`.
+   * **Passkeys (WebAuthn / FIDO2):** Passwordless 1-tap sign-in (Face ID / Touch ID / Windows Hello) plus multi-device passkey management on `/profile`.
 3. **Player Profile & Stats:** Signed-in players have a persistent profile (`display_name`, `avatar_url`) and lifetime stats (games played, rounds solved, total points, average solve time).
 4. **Guest Session Claiming:** When a guest player signs in or registers during or after a game, they can invoke `POST /api/profile/claim-guest` with their `playerSessionId` to link unclaimed (`user_id IS NULL`) `room_players` and `round_results` rows to their profile.
 5. **Host & Admin Gate:** Creating rooms (`CreateRoom`) requires an authenticated session; managing tracks requires an authenticated session whose `users` record has `is_admin = true`.
@@ -106,7 +109,7 @@ Please review these items before we start Milestone 1 (`Card 002`):
 | # | Decision Topic | Spec Gap / Tradeoff | Recommended Default |
 | :--- | :--- | :--- | :--- |
 | **1** | **Frontend Stack** | Spec defines SignalR JS client behavior but leaves UI framework open. | **Vue 3 + TypeScript + Vite + Pinia + Bootstrap 5 + Caddy 2** (consistent with `TeeTimeTally` and already scaffolded in `Musically.Web/`). |
-| **2** | **Host & Player Authentication** | **RESOLVED:** Use **self-hosted `.NET 10` Cookie Auth + PostgreSQL (Dapper/Flyway)** with **guest-first Player play + optional Profile Sign-In** (including guest session claiming), while **Host room creation and Admin track management require login**. | Resolved |
+| **2** | **Host & Player Authentication** | **RESOLVED:** Use **self-hosted `.NET 10` Cookie Auth + PostgreSQL (Email/Password with Argon2id + OAuth + Passkeys)** with **guest-first Player play + optional Profile Sign-In** (including guest session claiming), while **Host room creation and Admin track management require login**. | Resolved |
 | **3** | **Heartbeat vs. Disconnect Pause Timing** | Spec §5.1 says Host sends `SyncPlaybackTime` every **5s**, while §9 says server pauses reveals after **3s** without a `SyncPlaybackTime` heartbeat (which would false-trigger every round!). | Send `SyncPlaybackTime` every **2,000 ms** and pause reveals if **> 6,000 ms** pass without heartbeat **OR** immediately + 3s grace timer on Host SignalR `OnDisconnectedAsync`. |
 | **4** | **Game Length & Track Selection** | Spec includes `roundNumber` and `totalRounds` in `RoundStarted`, but does not specify how tracks are chosen or how many rounds a room plays. | Default to **10 rounds per room** (configurable `5–20` on `CreateRoom`), randomly selecting non-repeating active tracks per room. |
 | **5** | **PoC Media Hosting & Licensing** | Spec §2 lists local static MP3 assets (PoC) or S3/Cloudflare R2 with HTTP Range support. | Serve **sample/local MP3s via `/media/*`** (HTTP Range enabled) for Milestones 1–3, then add **Cloudflare R2** adapter in Card `005`. |
