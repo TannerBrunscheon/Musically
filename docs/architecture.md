@@ -1,0 +1,191 @@
+# Proposed Technical Architecture
+
+> **Status:** Proposed for Review (`Card 001`)  
+> **Companion Docs:** [Requirements](requirements.md) · [SignalR Contract](signalr-contract.md) · [Implementation Plan](implementation-plan.md)
+
+---
+
+## 1. System Topology (Railway & Docker)
+
+Musically follows the same clean 2-service + database deployment pattern used in `TeeTimeTally`, adapted for stateful in-memory game loops and WebSocket fan-out:
+
+```mermaid
+flowchart TD
+    Host["Host Browser (Vue 3 + HTML5 Audio)"] -->|"HTTPS + WSS (skipNegotiation)"| Caddy["Web Service (Caddy 2 + Vue 3 Static SPA)"]
+    Players["50-100 Player Browsers per Room (Vue 3 Thin Client)"] -->|"HTTPS + WSS (skipNegotiation)"| Caddy
+    Host -.->|"HTTP Range MP3 (Future R2)"| R2["Cloudflare R2 / S3 (Card 005)"]
+    Caddy -->|"/api/*, /hubs/*, /media/*"| API[".NET 10 LTS API + SignalR Hub"]
+    API -->|"PostgreSignalR LISTEN/NOTIFY + Npgsql Bulk Persistence"| PG[("PostgreSQL 17 (Railway Plugin)")]
+    Flyway["Flyway 13 Migrator"] -->|"Schema Migrations (V1..VN)"| PG
+```
+
+### Solution Structure
+
+| Path | Purpose | Card |
+| :--- | :--- | :--- |
+| `Musically.sln` | Root .NET 10 solution | `001` (Done) |
+| `Directory.Packages.props` | Central NuGet version management | `001` (Done) |
+| `Musically.API/` | ASP.NET Core `.NET 10` Web API, SignalR `GameHub`, in-memory room engine, background services | `001`–`003` |
+| `Musically.Tests/` | `xUnit` unit & integration tests (sanitizer, reveal scheduler, Damerau-Levenshtein, scorer) | `001`–`003` |
+| `Musically.Web/` | `Vue 3 + TypeScript + Vite + Pinia + Bootstrap 5` Host & Player SPA | `001`, `004` |
+| `Musically.Database/` | `Flyway 13` migrations (`migrations/`) and local-only repeatable seeds (`seeds/`) | `001`, `002` |
+| `Musically.LoadTest/` | Console load-test harness (20 simulated Hosts + 2,000 Players) | `006` |
+| `build/` | Dockerfiles (`API`, `Web` + `Caddyfile`, `Flyway`), `docker-compose.yaml`, Railway JSON manifests | `001` (Done) |
+
+---
+
+## 2. Three Non-Negotiable Hot-Path Rules
+
+To prevent server stalls and UI freezes during 100-player guess bursts in 20+ concurrent rooms:
+
+1. **Zero Synchronous DB I/O on the Hot Path:** Active round state, reveal masks, decay timers, and guess matching execute 100% in memory inside `RoomRuntimeState` on the owning server instance. Database writes happen asynchronously via `Channel<RoundSolveEvent>` or at round boundaries.
+2. **Asymmetric Delta-Only Broadcasting:** Rooms are split into `room:{roomCode}:host` and `room:{roomCode}:players`. Players receive only tiny deltas (e.g., `RevealCharacters` with `{ index, char }`), never full player rosters or complete snapshots on every tick.
+3. **Non-Blocking Hub Execution:** SignalR Hub methods validate input, acquire the room's `SemaphoreSlim(1, 1)`, mutate in-memory state, enqueue persistence/outbound dispatches, release the semaphore in `finally`, and return immediately.
+
+---
+
+## 3. Real-Time Messaging & `PostgreSignalR` Backplane
+
+### 3.1 Backplane Configuration
+Configure `PostgreSignalR` with a shared `NpgsqlDataSource`, `ChannelRouting.Shared`, and the payload table fallback strategy:
+
+```csharp
+NpgsqlDataSource dataSource = new NpgsqlDataSourceBuilder(connectionString).Build();
+
+builder.Services.AddSignalR()
+    .AddPostgresBackplane(dataSource, options =>
+    {
+        options.Prefix = "musictrivia";
+        options.ChannelRouting = ChannelRouting.Shared;
+    })
+    .AddBackplaneTablePayloadStrategy(options =>
+    {
+        options.AutomaticCleanup = true;
+        options.AutomaticCleanupTtlMs = 5000;
+        options.AutomaticCleanupIntervalMs = 60000;
+    });
+```
+
+* **Why `ChannelRouting.Shared`:** With 2,000 players joining and leaving room groups, `PerTarget` routing generates heavy `LISTEN`/`UNLISTEN` churn on PostgreSQL. `Shared` routing uses fixed hub-level channels.
+* **Uniformity Invariant:** All API replicas sharing `options.Prefix = "musictrivia"` **must** use `ChannelRouting.Shared`.
+* **Payload Budget (`< 1 KB`):** PostgreSQL `NOTIFY` enforces an `8,000-byte` payload limit. All per-tick (`RevealCharacters`) and per-guess broadcasts must stay well under `1 KB`; the payload table acts strictly as a safety net for rare large payloads (such as initial `FullStateSync`).
+
+### 3.2 SignalR Group Topology & Transport Pinning
+* `room:{roomCode}:host` — Authenticated Host connection(s); receives `LoadTrack`, `PlayerSolvedNotification`, `RoomRosterUpdated`, and shared round events.
+* `room:{roomCode}:players` — All active Player connections; receives lightweight delta-only events (`RoundStarted`, `RevealCharacters`, `RoundEnded`).
+* `Clients.Caller` — Private responses (`GuessAccepted`, `GuessRejected`, `FullStateSync`).
+* **Client Transport Pinning:** Clients connect with `skipNegotiation: true` and `transport: HttpTransportType.WebSockets` so Railway's proxy routes directly to a single WebSocket backend connection without HTTP negotiate stickiness issues.
+* **Caddy Reverse Proxy:** `build/Dockerfiles/Caddyfile` proxies `/hubs/*` directly to the internal `.NET` API (`{$API_INTERNAL_URL}`), preserving WebSocket upgrades natively in Caddy v2.
+
+---
+
+## 4. In-Memory Concurrency & Single-Owner Game Loop
+
+While `PostgreSignalR` fans out messages across replicas, **only one replica may run the 250ms tick loop for a given room**:
+
+* Each active row in `rooms` stores `owner_instance_id` (populated from `RAILWAY_REPLICA_ID`, falling back to `Environment.MachineName`) and `heartbeat_utc`.
+* `RoomTickHostedService` executes a `PeriodicTimer(TimeSpan.FromMilliseconds(250))` iterating **only** over locally owned rooms in `ConcurrentDictionary<string, RoomRuntimeState>`.
+* A background lease-renewal / failover scanner updates `heartbeat_utc` for owned rooms and allows another replica to atomically claim rooms whose `heartbeat_utc` is older than `5 seconds` (`UPDATE rooms SET owner_instance_id = @self, heartbeat_utc = now() WHERE room_code = @code AND heartbeat_utc < now() - interval '5 seconds'`).
+* **Per-Room State Isolation:** Every `RoomRuntimeState` owns a dedicated `SemaphoreSlim(1, 1)` guarding mutable round state (`Status`, `StartedAtUtc`, `DriftAdjustmentMs`, `RevealedMask`, `SolvedPlayerIds`, `PlayerCooldowns`, `PlayerScores`). Static round config (`RoundId`, `TrackId`, `NormalizedTitle`, `DisplayTitle`, `DisplayArtist`, `RevealSchedule`) is immutable for the round.
+
+---
+
+## 5. Host-to-Client Synchronization & Round State Machine
+
+```mermaid
+stateDiagram-v2
+    [*] --> Lobby
+    Lobby --> Buffering: Host StartNextRound
+    Buffering --> Playing: Host ConfirmPlaybackStarted (audio playing event)
+    Playing --> Paused: Host disconnect / heartbeat timeout
+    Paused --> Playing: Host reconnects + ConfirmPlaybackStarted / Resume
+    Playing --> RoundSummary: Elapsed >= 30s OR all active players solved
+    RoundSummary --> Buffering: Host StartNextRound
+    RoundSummary --> Finished: Final round complete
+    Finished --> [*]
+```
+
+```mermaid
+sequenceDiagram
+    participant H as Host Browser
+    participant Hub as GameHub / RoomEngine
+    participant Tick as RoomTickHostedService
+    participant P as Players Group
+
+    H->>Hub: StartNextRound(roomCode, hostToken)
+    Hub-->>H: LoadTrack(roundId, audioUrl, 30000)
+    Note over H: HTML5 audio buffers & starts playing
+    H->>Hub: ConfirmPlaybackStarted(roomCode, hostToken, roundId)
+    Hub->>H: RoundStarted(roundId, roundNo, total, initialMask, 30000)
+    Hub->>P: RoundStarted(roundId, roundNo, total, initialMask, 30000)
+    loop Every 250ms
+        Tick->>H: RevealCharacters(roundId, deltas)
+        Tick->>P: RevealCharacters(roundId, deltas)
+    end
+    loop Every 2s-5s during playback
+        H->>Hub: SyncPlaybackTime(roomCode, hostToken, roundId, audioMs)
+        Note over Hub: If |audioMs - elapsed| > 400ms, update DriftAdjustmentMs
+    end
+    P->>Hub: SubmitGuess(roomCode, playerSessionId, roundId, guess)
+    Hub-->>P: GuessAccepted(...) / GuessRejected(...)
+    Hub-->>H: PlayerSolvedNotification(...)
+    Note over Tick: At 30,000ms or all solved
+    Tick->>H: RoundEnded(roundId, title, artist, leaderboard)
+    Tick->>P: RoundEnded(roundId, title, artist, leaderboard)
+```
+
+---
+
+## 6. Gameplay Algorithms (Pure & Unit-Testable)
+
+All gameplay rules live in pure C# services with zero I/O so they are deterministically tested in `Musically.Tests`:
+
+1. **Title Sanitizer:** Strips parenthetical/bracketed tags and hyphenated suffixes matching `(feat\.|ft\.|remaster|radio edit|version|live|deluxe|bonus)` case-insensitively.
+2. **Weighted Reveal Scheduler:**
+   * `0 ms`: Reveals all non-alphanumeric characters (spaces, punctuation, `'`, `&`).
+   * `0 – 4,000 ms`: Zero letters revealed.
+   * `4,000 – 24,000 ms`: Reveals ~75% of letter positions evenly spaced (`~1.2–1.8s` cadence scaled to length), prioritizing low-frequency consonants (`Q, Z, X, J, K, V, W, Y`) before common letters (`E, T, A, O, I, N, S`).
+   * `24,000 – 28,000 ms`: Rapidly reveals all remaining letters before `30,000 ms`.
+3. **Guess Normalizer & Damerau-Levenshtein Matcher:**
+   * Normalize: lowercase, strip diacritics (`FormD`), strip punctuation (`'`, `.`, `!`, `?`, `-`), collapse whitespace, optionally strip leading `"the "` if target starts with `"the "`.
+   * Thresholds: length `<= 4` -> distance `0`; length `5–9` -> distance `<= 1`; length `>= 10` -> distance `<= 2`.
+4. **Decay Scorer:**
+   $$\text{Points} = \max\left(150, \left\lfloor 1000 - \left(\frac{\text{effectiveElapsedMs}}{30000} \times 850\right) \right\rfloor\right)$$
+
+---
+
+## 7. PostgreSQL Schema & Proposed Refinements Over Draft Spec
+
+The draft spec defines 4 tables (`rooms`, `room_players`, `tracks`, `round_results`). During architecture review, **two schema refinements** were identified for correctness and replica failover:
+
+> [!IMPORTANT]
+> **Schema Refinement #1 — Composite Primary Key on `round_results`:**  
+> The draft spec lists `round_results: round_id (PK), ..., player_session_id`. Because multiple players solve the *same* `round_id`, `round_id` alone cannot be the primary key. We propose `PRIMARY KEY (round_id, player_session_id)` (plus `round_number` for display/audit).
+
+> [!IMPORTANT]
+> **Schema Refinement #2 — Persisting Active Round Metadata (`rounds` table):**  
+> Spec §4.1 requires another replica to reconstruct `RoomRuntimeState` from Postgres if the owning replica crashes mid-round. Without storing the active round's `round_id`, `track_id`, `started_at_utc`, and `reveal_seed` in Postgres at `StartNextRound` / `ConfirmPlaybackStarted`, a failover replica cannot know which song is playing or reproduce the exact `RevealSchedule`. Adding a lightweight `rounds` table (written once per round transition — *never* per tick or per guess) makes failover deterministic.
+
+### Proposed Core Tables (`V2__core_game_tables.sql` — Card `002`)
+
+* **`tracks`**: `track_id` (`uuid PK`), `raw_title`, `clean_title`, `artist_name`, `audio_url`, `duration_ms`, `is_active`, `created_at_utc`
+* **`rooms`**: `room_code` (`varchar(12) PK`), `host_name`, `host_token_hash` (`text NOT NULL`), `status` (`text NOT NULL`), `current_round_number` (`int`), `total_rounds` (`int`), `owner_instance_id`, `heartbeat_utc`, `created_at_utc`
+* **`rounds`**: `round_id` (`uuid PK`), `room_code` (`FK -> rooms`), `round_number` (`int`), `track_id` (`FK -> tracks`), `reveal_seed` (`int`), `started_at_utc` (`timestamptz`), `ended_at_utc` (`timestamptz`), `UNIQUE (room_code, round_number)`
+* **`room_players`**: `room_code` (`FK -> rooms`), `player_session_id` (`text`), `display_name`, `total_score` (`int`), `is_connected` (`boolean`), `last_seen_utc` (`timestamptz`), `PRIMARY KEY (room_code, player_session_id)`
+* **`round_results`**: `round_id` (`FK -> rounds`), `room_code` (`FK -> rooms`), `track_id` (`FK -> tracks`), `player_session_id` (`text`), `points_awarded` (`int`), `solve_time_ms` (`int`), `created_at_utc` (`timestamptz`), `PRIMARY KEY (round_id, player_session_id)`
+
+---
+
+## 8. Asynchronous Persistence Pipeline
+
+* When a player solves a round, `GameHub.SubmitGuess` updates `RoomRuntimeState` immediately in memory and calls `TryWrite` on a `Channel<RoundSolveEvent>`.
+* `RoundPersistenceHostedService` drains the channel in batches (every `500 ms` or `50` items, whichever comes first) and executes a single bulk `INSERT INTO round_results ... ON CONFLICT (round_id, player_session_id) DO NOTHING` plus an aggregated `UPDATE room_players SET total_score = ...` in a single Postgres transaction via Npgsql.
+* This keeps database IOPS flat even if 1,000 players solve simultaneously.
+
+---
+
+## 9. Security, Identity & Edge Cases
+
+* **Hashed Host Tokens:** `hostToken` is generated with `RandomNumberGenerator`, returned once to the Host client (`sessionStorage`), and stored as a SHA-256 hash (`host_token_hash`) in PostgreSQL and memory.
+* **Host Autoplay Restrictions:** Mobile and desktop browsers block `<audio>.play()` without a prior user gesture. The Host view includes an explicit **"Start Game / Enable Audio"** interaction before Round 1 so subsequent round `<audio>` plays succeed reliably.
+* **Room Cleanup TTL:** Inactive rooms older than a configurable TTL (e.g., 12 hours) are evicted from memory and archived/closed in Postgres (Card `007`).

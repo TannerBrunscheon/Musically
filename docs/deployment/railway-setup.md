@@ -1,0 +1,100 @@
+# Railway Setup & Deployment Walkthrough
+
+> **Purpose:** Step-by-step runbook for hooking **Musically** up to Railway (`test` on `develop` and `production` on `main`), mirroring the `TeeTimeTally` 2-service + Flyway + PostgreSQL architecture.
+
+---
+
+## 1. Environment Isolation Rules
+
+* **All agent/dev verification happens in local Docker Compose and Railway `test`.**
+* **Production (`production` environment tracking `main`) is 100% user-controlled.** Never mutate or dump `production` databases or services without explicit sign-off.
+* **Walking-Skeleton Ready:** The repository already includes `/health`, `/api/health`, `Musically.Database/migrations/V1__bootstrap.sql`, `Musically.Web` landing page, and all 3 Railway Config-as-Code manifests (`/build/Railway/*.railway.json`), so you can stand up the Railway `test` pipeline immediately.
+
+---
+
+## 2. Service & Configuration Registry (Non-Secret)
+
+| Service / Key | Local Dev (`docker-compose.yaml`) | Railway `test` (`develop`) | Railway `production` (`main`) |
+| :--- | :--- | :--- | :--- |
+| **Postgres** | `postgres:17` (`musicallydb`) | Railway PostgreSQL Plugin | Railway PostgreSQL Plugin |
+| **Flyway** | `/build/Dockerfiles/Flyway.Dockerfile` + `seeds/` | `/build/Railway/flyway.railway.json` (migrations only) | `/build/Railway/flyway.railway.json` (migrations only) |
+| **API** | `http://localhost:5200` | Private internal URL (`http://${{API.RAILWAY_PRIVATE_DOMAIN}}:8080`) | Private internal URL (`http://${{API.RAILWAY_PRIVATE_DOMAIN}}:8080`) |
+| **Web (Caddy + Vue 3)** | `http://localhost:8080` | Public Railway `*.up.railway.app` HTTPS domain | Public Custom / Railway HTTPS domain |
+| **Railway Config Region** | — | `us-east4-eqdc4a` (configured in `*.railway.json`) | `us-east4-eqdc4a` |
+
+---
+
+## 3. Step-by-Step: Standing Up Railway `test` (Right Now)
+
+### Step 1: Create the Railway Project & Environments
+1. Log in to **Railway** under workspace **`Tanner Brunscheon's Projects`**.
+2. Click **New Project -> Empty Project** and name it **`Musically`**.
+3. Open **Project Settings -> Environments**:
+   * Rename or create **`test`** and set its default GitHub branch trigger to **`develop`**.
+   * Ensure **`production`** exists and tracks **`main`** (keep `production` empty/paused until you are ready to merge `develop` -> `main`).
+4. Switch the dashboard view to the **`test`** environment for all steps below.
+
+### Step 2: Provision PostgreSQL
+1. Click **+ Create -> Database -> Add PostgreSQL**.
+2. Wait for the `Postgres` service to initialize and verify it exposes `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, and `PGPASSWORD`.
+
+### Step 3: Add the `Flyway` Migration Service
+1. Click **+ Create -> GitHub Repo** -> select **`TannerBrunscheon/Musically`**.
+2. Name the service **`Flyway`** and connect branch **`develop`**.
+3. Under **Settings -> Config-as-Code**, set **Railway Config File** to:
+   ```text
+   /build/Railway/flyway.railway.json
+   ```
+4. Under **Variables**, add:
+   * `FLYWAY_URL` = `jdbc:postgresql://${{Postgres.PGHOST}}:${{Postgres.PGPORT}}/${{Postgres.PGDATABASE}}`
+   * `FLYWAY_USER` = `${{Postgres.PGUSER}}`
+   * `FLYWAY_PASSWORD` = `${{Postgres.PGPASSWORD}}`
+5. Deploy `Flyway` and confirm logs report `V1__bootstrap.sql` applied cleanly and exit code `0`.
+
+### Step 4: Add the `API` Service (.NET 10)
+1. Click **+ Create -> GitHub Repo** -> select **`TannerBrunscheon/Musically`**.
+2. Name the service **`API`** and connect branch **`develop`**.
+3. Under **Settings -> Config-as-Code**, set **Railway Config File** to:
+   ```text
+   /build/Railway/api.railway.json
+   ```
+4. Under **Settings -> Networking**, keep it **Private Only** (do **not** generate a public domain; Caddy proxies `/api/*`, `/hubs/*`, and `/media/*` internally over Railway private networking).
+5. Under **Variables**, add:
+   * `ASPNETCORE_ENVIRONMENT` = `Staging`
+   * `ASPNETCORE_URLS` = `http://+:8080`
+   * `DBConnectionString` = `Host=${{Postgres.PGHOST}};Port=${{Postgres.PGPORT}};Database=${{Postgres.PGDATABASE}};Username=${{Postgres.PGUSER}};Password=${{Postgres.PGPASSWORD}}`
+   * `Cors__AllowedOrigins__0` = `https://<your-test-web-domain>` *(set after Step 5 generates the Web domain)*
+6. Deploy `API` and verify the `/health` check passes.
+
+### Step 5: Add the `Web` Service (Vue 3 + Caddy 2)
+1. Click **+ Create -> GitHub Repo** -> select **`TannerBrunscheon/Musically`**.
+2. Name the service **`Web`** and connect branch **`develop`**.
+3. Under **Settings -> Config-as-Code**, set **Railway Config File** to:
+   ```text
+   /build/Railway/web.railway.json
+   ```
+4. Under **Settings -> Networking**, click **Generate Domain** to get your public `https://<musically-test>.up.railway.app` URL.
+5. Under **Variables**, add:
+   * `API_INTERNAL_URL` = `http://${{API.RAILWAY_PRIVATE_DOMAIN}}:8080`
+6. Go back to the **`API`** service and set `Cors__AllowedOrigins__0` to your generated `https://<musically-test>.up.railway.app` URL, then redeploy if needed.
+
+### Step 6: Smoke Test the Walking Skeleton
+1. Open `https://<musically-test>.up.railway.app` in your browser.
+2. Confirm the **"Musically — Bootstrap Ready"** card loads and the **Backend Health Probe (`/api/health`)** displays:
+   * `Status: healthy`
+   * `Service: Musically.API`
+   * `Database: connected`
+
+---
+
+## 4. Production & Real-Time Scaling Notes (Cards `002`–`007`)
+
+* **Disable App Sleeping in Production:** `api.railway.json` and `web.railway.json` already set `"sleepApplication": true` **only** under `environments.test`, while keeping `"sleepApplication": false` for `production` so active trivia rooms and WebSockets never sleep mid-game.
+* **WebSocket Sticky Routing:** `Musically.Web` SignalR clients pin `skipNegotiation: true` + `HttpTransportType.WebSockets` (see [docs/signalr-contract.md](../signalr-contract.md)), and `Caddyfile` proxies `/hubs/*` directly to `API`.
+* **Horizontal Scaling (`numReplicas > 1`):** When scaling `API` replicas during Card `006`, Railway automatically sets `RAILWAY_REPLICA_ID`, which `RoomTickHostedService` uses for single-owner room leases (`owner_instance_id`), while `PostgreSignalR` (`ChannelRouting.Shared`) fans out events across replicas via Postgres `LISTEN`/`NOTIFY`.
+* **Linking Local Railway CLI (Optional):**
+  ```bash
+  cd ~/Code/Musically
+  railway link   # select Musically -> test environment
+  railway logs --service API --environment test
+  ```
