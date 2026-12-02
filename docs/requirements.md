@@ -20,17 +20,17 @@
 
 | Actor | Identity / Persistence | Primary Responsibilities |
 | :--- | :--- | :--- |
-| **Host** | Self-hosted authenticated account (`users` record + `HttpOnly` auth cookie) + server-issued per-room `hostToken` (`sessionStorage`, SHA-256 hashed in DB) | Signs in to create rooms, starts rounds, drives HTML5 `<audio>` playback, emits playback heartbeats, views rich room telemetry (live guess feed, player count, scores). |
-| **Player (Guest)** | Client-generated secret `playerSessionId` (`localStorage`) + chosen `displayName` + server-assigned public `playerId` | Joins a room immediately via `roomCode` without signing in, views masked song title, submits text guesses within cooldown rules, reconnects seamlessly across refreshes. |
-| **Player (Registered Profile)** | Self-hosted authenticated account (`users` record + `HttpOnly` auth cookie) linked to `playerSessionId` + public `playerId` | Plays with a persistent profile (`display_name`, `avatar_url`), accumulates lifetime stats (games played, rounds solved, average solve speed, total points), and can claim an active or recent guest `playerSessionId`. |
-| **Admin / Catalog Manager** | Self-hosted authenticated account with `is_admin = true` in `users` | Manages active track catalog (`tracks` table) and MP3 storage assets (local static files in PoC, Cloudflare R2 / S3 in production). |
+| **Host** | Self-hosted **Logto** account via `.NET 10` OIDC BFF (`HttpOnly` cookie `musically.auth` + `users` record) + server-issued per-room `hostToken` (`sessionStorage`, SHA-256 hashed in DB) | Signs in via Logto to create rooms, starts rounds, drives HTML5 `<audio>` playback, emits playback heartbeats, views rich room telemetry (live guess feed, player count, scores). |
+| **Player (Guest)** | Client-generated secret `playerSessionId` (`localStorage`, CSPRNG UUIDv4) + chosen `displayName` + server-assigned public `playerId` | Joins a room immediately via `roomCode` without signing in, views masked song title, submits text guesses within cooldown rules, reconnects seamlessly across refreshes. |
+| **Player (Registered Profile)** | Self-hosted **Logto** account via `.NET 10` OIDC BFF (`HttpOnly` cookie + `users` record) linked to `playerSessionId` + public `playerId` | Plays with a persistent profile (`display_name`, `avatar_url`), accumulates lifetime stats (games played, rounds solved, average solve speed, total points), and can claim an active or recent guest `playerSessionId`. |
+| **Admin / Catalog Manager** | Self-hosted **Logto** account with `is_admin = true` in `users` | Manages active track catalog (`tracks` table) and MP3 storage assets (local static files in PoC, Cloudflare R2 / S3 in production). |
 
 ---
 
 ## 3. Functional Requirements
 
 ### FR-1: Room Lifecycle & Membership
-1. An authenticated **Host** (signed in via self-hosted cookie auth) can create a new room (`CreateRoom(hostName, totalRounds = 10)`) and receive a unique `roomCode` and secret `hostToken`.
+1. An authenticated **Host** (signed in via self-hosted Logto OIDC BFF) can create a new room (`CreateRoom(hostName, totalRounds = 10)`) and receive a unique `roomCode` and secret `hostToken`.
 2. Players join an existing room using `roomCode`, `playerSessionId` (CSPRNG UUIDv4 / `>= 128`-bit), and `displayName` (`JoinRoomAsPlayer`) — either as an anonymous **Guest** or as a **signed-in Player** (automatically linking their `user_id` to their score and round results).
 3. Both Host and Players receive a `FullStateSync` snapshot on initial join and on any reconnect (`JoinRoomAsHost` / `JoinRoomAsPlayer`).
 4. Room roster updates (`RoomRosterUpdated`) report active player count and Top 15 players (using public `playerId`, never secret `playerSessionId`) to the Host without flooding all player clients on every join/leave.
@@ -72,18 +72,15 @@ Before generating masks or matching answers, the server iteratively strips trail
 
 ### FR-8: Resilience, Reconnection & Host Recovery
 1. Player scores and host privileges are **never** keyed to `Context.ConnectionId`. Secret `playerSessionId` (`>= 128`-bit CSPRNG UUIDv4) is never broadcast to other players; public leaderboards and solve notifications use a server-assigned public `playerId`.
-2. On SignalR `onreconnected`, the browser automatically sends its same-origin `HttpOnly` auth cookie (when signed in) on the WebSocket handshake, re-invokes `JoinRoomAsPlayer` or `JoinRoomAsHost`, and receives `FullStateSync` with the current mask, elapsed time, and score.
+2. On SignalR `onreconnected`, the browser automatically sends its same-origin `HttpOnly` auth cookie (`musically.auth`, when signed in) on the WebSocket handshake—with zero browser JWTs or `?access_token=` query strings—re-invokes `JoinRoomAsPlayer` or `JoinRoomAsHost`, and receives `FullStateSync` with the current mask, elapsed time, and score.
 3. If the Host refreshes or loses tab `sessionStorage`, an authenticated Host matching `rooms.host_user_id` can recover their `hostToken` (`RecoverHostToken`), receive `FullStateSync` (`audioUrl` + `lastKnownAudioOffsetMs`), click **Resume Audio** to re-acquire browser playback activation, and invoke `ResumePlayback`.
 
-### FR-9: Self-Hosted Accounts, Player Profiles & Guest Session Claiming
+### FR-9: Self-Hosted Logto OIDC BFF (`HttpOnly` Cookie), Profiles & Guest Claiming
 1. **Guest-First Play:** Players can join any room and play full games without creating an account.
-2. **Self-Hosted Authentication (`$0` SaaS / Postgres):** Users register and sign in directly against `Musically.API` + `PostgreSQL` via three first-class methods sharing one `HttpOnly; Secure; SameSite=Lax` cookie session:
-   * **Email + Password:** **Argon2id** (`m=19 MiB, t=2, p=1` in PHC format), NIST-aligned `12–128` character passphrase policy, per-IP/email rate limiting, dummy Argon2id verification on unknown email / null hash (timing protection), and generic login errors.
-   * **OAuth 2.0 / OIDC (Google first, extensible to Apple/Discord/Spotify):** Links to an existing `users.email` **only** when the provider confirms `email_verified = true`.
-   * **Passkeys (WebAuthn / FIDO2):** Passwordless 1-tap sign-in (Face ID / Touch ID / Windows Hello) plus multi-device passkey management on `/profile`.
-3. **Player Profile & Stats:** Signed-in players have a persistent profile (`display_name`, `avatar_url`) and lifetime stats (games played, rounds solved, total points, average solve time).
+2. **Self-Hosted Logto OIDC BFF (`$0` MAU Fees on Railway):** Players and Hosts register/sign in via a self-hosted **Logto** instance deployed from the Railway `logto` template (Email/Password, Google/Social OAuth, Passkeys/MFA, and Password Reset managed cleanly in Logto Console). `Musically.API` acts as a server-side OIDC **Traditional Web** BFF (`AddOpenIdConnect` + `AddCookie`), issuing an encrypted `HttpOnly; SameSite=Lax` cookie (`musically.auth`) with zero auth SDK or JWTs in `Musically.Web`. `GET /api/auth/login` validates `returnUrl` as local-only (`StartsWith('/') && !StartsWith("//")`) to prevent Open Redirects.
+3. **Profile Sync & Stats:** During OIDC token validation (`OnTokenValidated`), `Musically.API` upserts `users` (`logto_subject`, `email`, `display_name`, `avatar_url`) from Logto `/oidc/me` userinfo. Signed-in players accumulate lifetime stats (games played, rounds solved, total points, average solve time).
 4. **Guest Session Claiming:** When a guest player signs in or registers during or after a game, they can invoke rate-limited `POST /api/profile/claim-guest` with their UUIDv4 `playerSessionId` to link unclaimed (`user_id IS NULL`) `room_players` and `round_results` rows (and update active in-memory `RoomRuntimeState`) to their profile.
-5. **Host & Admin Gate:** Creating and controlling rooms requires an authenticated Host session; managing or listing tracks (`/api/tracks`) requires `is_admin = true`. Initial admin bootstrap requires `Auth__BootstrapAdminToken` + zero existing admins (or verified-email OAuth / manual SQL), never an unverified email registration alone.
+5. **Host & Admin Gate:** Creating and controlling rooms requires an authenticated BFF cookie session; managing or listing tracks (`/api/tracks`) requires `is_admin = true`. Initial admin bootstrap (`Auth__BootstrapAdminEmail`) promotes the matching user **only** when Logto `/oidc/me` confirms `email_verified = true` **and** `NOT EXISTS (SELECT 1 FROM users WHERE is_admin = true)` (or via manual SQL).
 
 ---
 
@@ -108,7 +105,7 @@ Please review these items before we start Milestone 1 (`Card 002`):
 | # | Decision Topic | Spec Gap / Tradeoff | Recommended Default |
 | :--- | :--- | :--- | :--- |
 | **1** | **Frontend Stack** | Spec defines SignalR JS client behavior but leaves UI framework open. | **Vue 3 + TypeScript + Vite + Pinia + Bootstrap 5 + Caddy 2** (consistent with `TeeTimeTally` and already scaffolded in `Musically.Web/`). |
-| **2** | **Host & Player Authentication** | **RESOLVED:** Use **self-hosted `.NET 10` Cookie Auth + PostgreSQL (Argon2id + OAuth + Passkeys)** with **guest-first Player play + optional Profile Sign-In** (including guest session claiming), while **Host room control and Admin track management require login**. | Resolved |
+| **2** | **Host & Player Authentication** | **RESOLVED:** Use **self-hosted Logto on Railway (`logto` template) via `.NET 10` OIDC BFF (`HttpOnly` Cookie)** with **guest-first Player play + optional Profile Sign-In** (including guest session claiming), while **Host room control and Admin track management require Logto sign-in**. | Resolved |
 | **3** | **Heartbeat vs. Disconnect Pause Timing** | **RESOLVED:** Spec §5.1 (5s heartbeat) conflicted with §9 (3s pause timeout). | Host sends `SyncPlaybackTime` every **2,000 ms**; server pauses after **> 6,000 ms** without heartbeat OR a **3,000 ms** grace timer after Host `OnDisconnectedAsync`. |
 | **4** | **Game Length & Track Selection** | Spec includes `roundNumber` and `totalRounds` in `RoundStarted`, but does not specify how tracks are chosen or how many rounds a room plays. | Default to **10 rounds per room** (configurable `5–20` via `CreateRoom(hostName, totalRounds)`), randomly selecting non-repeating active tracks per room. |
 | **5** | **PoC Media Hosting & Licensing** | Spec §2 lists local static MP3 assets (PoC) or S3/Cloudflare R2 with HTTP Range support. | Serve **sample/local MP3s via `/media/*`** (HTTP Range enabled) for Milestones 1–3, then add **Cloudflare R2** adapter in Card `005`. |

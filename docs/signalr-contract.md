@@ -7,7 +7,7 @@
 
 ## 1. SignalR Connection & Transport Rules
 
-Clients **must** pin directly to WebSockets to guarantee sticky routing through Railway's edge proxy without HTTP negotiate failures. Because Caddy serves `Musically.Web` and proxies `/hubs/game` on the **same origin**, the browser automatically attaches the `HttpOnly` auth cookie (`musically.auth`) on the WebSocket upgrade handshake when signed in—and connects as a guest when signed out:
+Clients **must** pin directly to WebSockets to guarantee sticky routing through Railway's edge proxy without HTTP negotiate failures. Because Caddy serves `Musically.Web` and proxies `/hubs/game` on the **same origin**, the browser automatically attaches the `HttpOnly` Logto OIDC BFF cookie (`musically.auth`) on the WebSocket upgrade handshake when signed in—and connects as a guest when signed out (zero browser JWTs or `?access_token=` query strings):
 
 ```typescript
 import { HubConnectionBuilder, HttpTransportType, LogLevel } from '@microsoft/signalr';
@@ -22,7 +22,7 @@ const connection = new HubConnectionBuilder()
   .build();
 ```
 
-* **Cookie Refresh on Sign-In:** If a player signs in or out during a session, restart the SignalR `HubConnection` so the new WebSocket handshake picks up the updated `HttpOnly` auth cookie.
+* **Cookie Refresh on Sign-In:** If a player signs in via `/api/auth/login` or signs out via `/api/auth/logout`, the page reload or restarted `HubConnection` picks up the updated `HttpOnly` auth cookie cleanly.
 * **`onreconnected` Resync:** Immediately invoke `JoinRoomAsPlayer(roomCode, playerSessionId, displayName)` or `JoinRoomAsHost(roomCode, hostToken)`. The server re-adds the new `ConnectionId` to the appropriate SignalR group and sends `FullStateSync`.
 
 ---
@@ -104,7 +104,7 @@ public sealed record RoomSyncSnapshotDto(
 
 ## 4. Client-to-Server Contract (`GameHub`)
 
-> **Hub Authorization Rule:** `GameHub` does **not** use class-level `[Authorize]` so anonymous Guest Players can connect freely. **All Host Hub methods** enforce `[Authorize]` individually via the self-hosted auth cookie.
+> **Hub Authorization Rule:** `GameHub` does **not** use class-level `[Authorize]` so anonymous Guest Players can connect freely. **All Host Hub methods** enforce `[Authorize]` individually via the Logto OIDC BFF `HttpOnly` auth cookie.
 
 | Method | Auth Required | Behavior |
 | :--- | :--- | :--- |
@@ -126,17 +126,11 @@ public sealed record RoomSyncSnapshotDto(
 | :--- | :--- | :--- | :--- |
 | `GET /health` | Anonymous | Railway container liveness & DB connectivity probe (`503` if DB unreachable or unconfigured outside `Development`) | `001` / `002` |
 | `GET /api/health` | Anonymous | SPA / Caddy proxy health probe | `001` (Done) |
-| `POST /api/auth/register` | Anonymous | Rate-limited; validates 12–128 char password, hashes via Argon2id (`SemaphoreSlim(4)`), creates `users` row, and issues `HttpOnly` auth cookie | `002` |
-| `POST /api/auth/login` | Anonymous | Rate-limited credential check (runs dummy Argon2id verify on unknown email/null hash, constant-time verify, generic error) and issues `HttpOnly` auth cookie | `002` |
-| `POST /api/auth/logout` | Auth Cookie | Clears `HttpOnly` auth cookie | `002` |
-| `GET /api/auth/me` | Anonymous / Optional Cookie | Returns `{ authenticated: false }` or current user summary (`user_id`, `display_name`, `is_admin`) | `002` |
-| `GET /api/auth/oauth/google/start` | Anonymous | Initiates Google OAuth 2.0 challenge | `008` |
-| `GET /api/auth/oauth/google/callback` | OAuth Callback | Exchanges code, verifies `email_verified`, links/creates `users` + `user_external_logins`, issues `HttpOnly` auth cookie | `008` |
-| `POST /api/auth/passkey/register/options` | Auth Cookie | Generates FIDO2 registration options & stores single-use challenge in `webauthn_challenges` | `008` |
-| `POST /api/auth/passkey/register/verify` | Auth Cookie | Atomically consumes challenge and persists credential in `user_passkeys` | `008` |
-| `POST /api/auth/passkey/login/options` | Anonymous | Rate-limited; generates FIDO2 assertion options & stores single-use challenge in `webauthn_challenges` | `008` |
-| `POST /api/auth/passkey/login/verify` | Anonymous | Atomically consumes challenge, verifies signature + L2/L3 `sign_count`, and issues `HttpOnly` auth cookie | `008` |
-| `GET /api/auth/passkeys` / `DELETE /api/auth/passkeys/{credentialId}` | Auth Cookie | Lists or revokes registered passkeys on `/profile` | `008` |
+| `GET /api/auth/login` | Anonymous | Validates local-only `returnUrl` and initiates Logto OIDC PKCE challenge | `002` |
+| `GET /api/auth/callback` | OIDC Callback | Exchanges code with Logto, upserts `users` via `/oidc/me`, sets `HttpOnly` `musically.auth` cookie, redirects to `returnUrl` | `002` |
+| `POST /api/auth/logout` | Auth Cookie + CSRF | Clears `HttpOnly` auth cookie and signs out of Logto | `002` |
+| `GET /api/auth/signout-callback` | OIDC Callback | Redirects home after Logto sign-out | `002` |
+| `GET /api/auth/me` | Anonymous / Optional Cookie | Returns `{ authenticated: false }` or `{ authenticated: true, userId, displayName, avatarUrl, isAdmin }` | `002` |
 | `GET /api/profile/me` | Auth Cookie | Fetches authenticated user's profile (`user_id`, `email`, `display_name`, `avatar_url`, `is_admin`) | `002` / `004` |
 | `PATCH /api/profile/me` | Auth Cookie | Updates editable profile fields (`display_name`) | `004` |
 | `GET /api/profile/me/stats` | Auth Cookie | Returns lifetime player stats (games played, rounds solved, total points, average solve time) | `004` |

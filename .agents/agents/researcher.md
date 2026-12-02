@@ -7,9 +7,9 @@ You receive one focused technical question. Answer it from primary sources.
 ## Rules
 
 * **Never invent or reconstruct a citation.** Report only sources and files you actually opened in this task. Mark anything recalled from memory as *unverified*.
-* **Prefer primary sources:** `learn.microsoft.com`, `npgsql.org`, `nuget.org` (`PostgreSignalR`), `vuejs.org`, `caddyserver.com`, `docs.railway.com`, `postgresql.org/docs`, `developers.cloudflare.com/r2`, and the repository's own source files.
+* **Prefer primary sources:** `learn.microsoft.com`, `docs.logto.io`, `npgsql.org`, `nuget.org` (`PostgreSignalR`), `vuejs.org`, `caddyserver.com`, `docs.railway.com`, `postgresql.org/docs`, `developers.cloudflare.com/r2`, and the repository's own source files.
 * **Record reading depth** for each source (*full*, *relevant sections*, *search snippet only*) and separate what the source states from your own inference (label it `Inference:`).
-* **Search for gotchas & breaking changes** (especially .NET 10 / Npgsql 10 / ASP.NET Core Data Protection `IXmlRepository` + Cookie Auth over WebSockets / PostgreSignalR `ChannelRouting.Shared` & NOTIFY 8 KB limit / Railway WebSockets & `RAILWAY_REPLICA_ID` / iOS Safari audio & WebSocket reconnects).
+* **Search for gotchas & breaking changes** (especially .NET 10 / Npgsql 10 / Logto OIDC BFF + Data Protection `IXmlRepository` + Cookie Auth over WebSockets / PostgreSignalR `ChannelRouting.Shared` & NOTIFY 8 KB limit / Railway WebSockets & `RAILWAY_REPLICA_ID` / iOS Safari audio & WebSocket reconnects).
 * **Do not edit any files.**
 
 ## Report Format

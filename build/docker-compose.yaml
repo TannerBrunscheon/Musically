@@ -47,13 +47,10 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_HTTP_PORTS: "8080"
       DBConnectionString: "Host=db;Port=5432;Database=${POSTGRES_DB:-musicallydb};Username=${POSTGRES_USER:-musicallyuser};Password=${POSTGRES_PASSWORD:-localdevpassword}"
+      Logto__Authority: ${LOGTO_AUTHORITY:-}
+      Logto__ClientId: ${LOGTO_CLIENT_ID:-}
+      Logto__ClientSecret: ${LOGTO_CLIENT_SECRET:-}
       Auth__BootstrapAdminEmail: ${BOOTSTRAP_ADMIN_EMAIL:-}
-      Auth__BootstrapAdminToken: ${BOOTSTRAP_ADMIN_TOKEN:-}
-      Auth__OAuth__Google__ClientId: ${GOOGLE_OAUTH_CLIENT_ID:-}
-      Auth__OAuth__Google__ClientSecret: ${GOOGLE_OAUTH_CLIENT_SECRET:-}
-      Auth__Passkeys__ServerDomain: ${PASSKEYS_SERVER_DOMAIN:-localhost}
-      Auth__Passkeys__Origins__0: http://localhost:8080
-      Auth__Passkeys__Origins__1: http://localhost:5173
       Cors__AllowedOrigins__0: http://localhost:8080
       Cors__AllowedOrigins__1: http://localhost:5173
     ports:

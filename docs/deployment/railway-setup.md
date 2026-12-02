@@ -20,10 +20,28 @@
 | **Flyway** | `/build/Dockerfiles/Flyway.Dockerfile` + `seeds/` | `/build/Railway/flyway.railway.json` (migrations only) | `/build/Railway/flyway.railway.json` (migrations only) |
 | **API** | `http://localhost:5200` | Private internal URL (`http://${{API.RAILWAY_PRIVATE_DOMAIN}}:8080`) | Private internal URL (`http://${{API.RAILWAY_PRIVATE_DOMAIN}}:8080`) |
 | **Web (Caddy + Vue 3)** | `http://localhost:8080` | Public Railway `*.up.railway.app` HTTPS domain | Public Custom / Railway HTTPS domain |
-| **Auth** | Self-hosted `.NET 10` Cookie Auth (Postgres) | Self-hosted `.NET 10` Cookie Auth (Postgres) | Self-hosted `.NET 10` Cookie Auth (Postgres) |
+| **Auth** | Shared Dev **Logto** (OIDC BFF `HttpOnly` Cookie) | Self-Hosted **Logto** (`logto` template) | Self-Hosted **Logto** (`logto` template) |
 | **Railway Config Region** | — | `us-east4-eqdc4a` (configured in `*.railway.json`) | `us-east4-eqdc4a` |
 
-> **Zero External Auth Setup:** Because authentication is self-hosted in `Musically.API` + `PostgreSQL` (`HttpOnly` cookies over same-origin Caddy + `data_protection_keys` table), you do **not** need an external auth provider account to stand up Railway. *(Optional Google OAuth credentials can be added later in Card `008`.)*
+---
+
+## 2.1 Deploying Self-Hosted Logto on Railway *(Required Before Card `002`)*
+
+Deploy Logto using Railway's official **`logto`** template (can live in its own shared SSO Railway project or inside `Musically`):
+
+1. In Railway, click **+ Create -> Template**, search for **`logto`** (by *Rees*), and deploy it. This provisions:
+   * `Logto Auth` (`PORT=3001`)
+   * `Logto Admin Console` (`ADMIN_PORT=3002`)
+   * `Postgres` (`postgres:17-alpine`)
+   * `Redis` *(optional — to save RAM/cost, you can delete the Redis service + detached volume and remove `REDIS_URL` from `Logto Auth` and `Logto Admin Console`)*
+2. Verify **Settings -> Networking** ports if a domain shows a Railway error page: `Logto Auth` uses port **`3001`**, `Logto Admin Console` uses port **`3002`** (`TRUST_PROXY_HEADER=1` is already enabled by the template).
+3. Open the **`Logto Admin Console`** URL and create your Logto admin account.
+4. In Logto Admin Console, go to **Applications -> Create Application -> Traditional Web** *(choose **Traditional Web**, not Single Page App, so `Musically.API` holds the Client Secret safely on the server)*:
+   * Name: `Musically Web BFF`
+   * Copy the **`App ID`** (`Logto__ClientId`) and **`App Secret`** (`Logto__ClientSecret`).
+   * **Redirect URIs:** `https://<your-test-web-domain>/api/auth/callback` *(and `http://localhost:8080/api/auth/callback` for local Docker Compose)*
+   * **Post sign-out redirect URIs:** `https://<your-test-web-domain>/api/auth/signout-callback` *(and `http://localhost:8080/api/auth/signout-callback`)*
+5. Under **Sign-in Experience -> Sign-up and sign-in** and **Connectors**, enable **Email/Password**, **Google OAuth** (or Apple/Discord), and **Passkeys / MFA**—Logto handles all login screens, OAuth callbacks, WebAuthn ceremonies, and password resets automatically.
 
 ---
 
@@ -67,9 +85,10 @@
    * `ASPNETCORE_URLS` = `http://+:8080`
    * `DBConnectionString` = `Host=${{Postgres.PGHOST}};Port=${{Postgres.PGPORT}};Database=${{Postgres.PGDATABASE}};Username=${{Postgres.PGUSER}};Password=${{Postgres.PGPASSWORD}}`
    * `Cors__AllowedOrigins__0` = `https://<your-test-web-domain>` *(set after Step 5 generates the Web domain)*
-   * *(Optional, starting Card `002`)* `Auth__BootstrapAdminEmail` = `<your-email>` AND `Auth__BootstrapAdminToken` = `<random-secret>` *(both required to auto-promote the first admin when zero admins exist; remove both env vars afterward)*
-   * *(Optional, starting Card `008`)* `Auth__OAuth__Google__ClientId`, `Auth__OAuth__Google__ClientSecret` *(authorized redirect URI: `https://<your-test-web-domain>/api/auth/oauth/google/callback`)*
-   * *(Optional, starting Card `008`)* `Auth__Passkeys__ServerDomain` = `<your-test-web-hostname>` & `Auth__Passkeys__Origins__0` = `https://<your-test-web-domain>`
+   * *(Starting Card `002`)* `Logto__Authority` = `https://<your-logto-auth-domain>/oidc`
+   * *(Starting Card `002`)* `Logto__ClientId` = `<logto-traditional-web-app-id>`
+   * *(Starting Card `002`)* `Logto__ClientSecret` = `<logto-traditional-web-app-secret>`
+   * *(Optional, starting Card `002`)* `Auth__BootstrapAdminEmail` = `<your-email>` *(auto-promotes your account on first Logto sign-in only when Logto `/oidc/me` confirms `email_verified = true` and zero admins exist; remove afterward)*
 6. Deploy `API` and verify the `/health` check passes.
 
 ### Step 5: Add the `Web` Service (Vue 3 + Caddy 2)
@@ -81,7 +100,7 @@
    ```
 4. Under **Settings -> Networking**, click **Generate Domain** to get your public `https://<musically-test>.up.railway.app` URL.
 5. Under **Variables**, add:
-   * `API_INTERNAL_URL` = `http://${{API.RAILWAY_PRIVATE_DOMAIN}}:8080`
+   * `API_INTERNAL_URL` = `http://${{API.RAILWAY_PRIVATE_DOMAIN}}:8080` *(Note: `Web` needs zero auth env vars or secrets because OIDC runs server-side on `API`!)*
 6. Go back to the **`API`** service and set `Cors__AllowedOrigins__0` to your generated `https://<musically-test>.up.railway.app` URL, then redeploy if needed.
 
 ### Step 6: Smoke Test the Walking Skeleton

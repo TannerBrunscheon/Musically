@@ -14,7 +14,7 @@ Provide reliable HTTP Range MP3 audio delivery to Host clients for PoC local tes
    * Verify Caddy `/media/*` proxy preserves `Range` / `206 Partial Content` headers without response compression (`encode` excluded from `/media/*`).
 2. **Track Catalog Seed & Admin Management:**
    * Seed sample royalty-free / test tracks in `R__local_seed.sql`.
-   * Protect **both** catalog listing (`GET /api/tracks`) and write endpoints (`POST`/`PATCH`/`DELETE /api/tracks`) with self-hosted cookie auth + `users.is_admin = true` (`403 Forbidden` for non-admins so Players cannot dump the track list).
+   * Protect **both** catalog listing (`GET /api/tracks`) and write endpoints (`POST`/`PATCH`/`DELETE /api/tracks`) with Logto OIDC BFF cookie auth + `users.is_admin = true` (`403 Forbidden` for non-admins so Players cannot dump the track list).
    * Pre-compute and validate `clean_title` using `TitleSanitizer` on track insertion.
 3. **Cloudflare R2 / S3 Storage Adapter:**
    * Configurable `Media:Provider` (`Local` vs `R2`) returning signed or public CDN MP3 URLs in `LoadTrack` so Railway API containers stay stateless and lightweight.

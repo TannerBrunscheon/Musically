@@ -19,6 +19,6 @@ Bootstrap the `TannerBrunscheon/Musically` repository from the initial technical
 - [x] `.agents/`, `AGENTS.md`, `.editorconfig`, `.gitignore`, and `.github/` workflows configured.
 - [x] `build/` Dockerfiles, `Caddyfile`, `docker-compose.yaml`, and Railway manifests created.
 - [x] Minimal `.NET 10` API + xUnit tests, `Flyway` bootstrap SQL, and `Vue 3` health probe compile and pass lint/test gates.
-- [x] `docs/requirements.md`, `docs/architecture.md`, `docs/signalr-contract.md`, `docs/implementation-plan.md`, and `docs/deployment/*` written for review (including **self-hosted `.NET 10` Cookie Auth + guest-first player profile** design).
+- [x] `docs/requirements.md`, `docs/architecture.md`, `docs/signalr-contract.md`, `docs/implementation-plan.md`, and `docs/deployment/*` written for review (including **self-hosted Logto OIDC BFF (`HttpOnly` cookie) + guest-first player profile** design).
 - [x] PR opened from `develop` -> `main` and GitHub Rulesets configured.
 - [ ] User reviews remaining open decisions in `docs/requirements.md` and schema refinements in `docs/architecture.md`, then promotes PR -> `main` (moving this card to `done/`).
