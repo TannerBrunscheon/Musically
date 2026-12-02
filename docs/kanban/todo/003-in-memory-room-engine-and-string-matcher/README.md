@@ -16,9 +16,10 @@ Build the zero-sync-DB-I/O in-memory game engine, crash/restart recovery loop, g
    * `ScoreCalculator`: Clamp `effectiveElapsedMs` to `[0, durationMs]`, `max(150, floor(1000 - (clampedElapsedMs / durationMs) * 850))`.
 2. **In-Memory Concurrency & Tick Loop:**
    * `RoomRuntimeState` with dedicated `SemaphoreSlim(1, 1)`, immutable round config, mutable round state (`RevealedIndices` deduping on backward drift, `PausedAtUtc`, `PausedDurationMs`), and `1,000 ms` wrong-guess cooldown tracking.
-   * `RoomTickHostedService` (`PeriodicTimer` at `250 ms`) dispatching `< 1 KB` `RevealCharacters` deltas and ending rounds at `durationMs` OR `ActivePlayers.Count > 0 && ActivePlayers.All(p => SolvedPlayerIds.Contains(p))` (capping `RoundEnded` leaderboard to Top 15, `< 4 KB`).
+   * `RoomTickHostedService` (`PeriodicTimer` at `250 ms`) dispatching `< 1 KB` `RevealCharacters` deltas and ending rounds at `durationMs` OR `ActivePlayers.Count > 0 && ActivePlayers.All(p => SolvedPlayerIds.Contains(p))` (capping `RoundEnded` leaderboard to Top 15, `< 4 KB`, including `albumArtUrl`).
+   * Implement `FinishGame` transition (`RoundSummary` -> `Finished`) broadcasting `GameEnded(totalRounds, finalLeaderboard)` (Top 15).
    * Crash/restart lease recovery (`owner_instance_id` + `heartbeat_utc > 5 s`) reconstructing `RoomRuntimeState` from Postgres `rounds` + `room_players` and emitting catch-up `RevealCharacters`.
-   * Host drift adjustment (`> 400 ms` threshold), `RoundPaused` (> 6s heartbeat gap or Host `OnDisconnectedAsync` + 3s grace), `ResumePlayback` / `RoundResumed` (preserving `StartedAtUtc` and revealed mask), and rejecting `SubmitGuess` while `Paused` (`RoomPaused`).
+   * Host round-relative drift adjustment (`> 400 ms` threshold on `roundAudioElapsedMs`), `RoundPaused` (> 6s heartbeat gap or Host `OnDisconnectedAsync` + 3s grace), `ResumePlayback` / `RoundResumed` (preserving `StartedAtUtc` and revealed mask), and rejecting `SubmitGuess` while `Paused` (`RoomPaused`).
 3. **Async Persistence (`Channel<RoundSolveEvent>`):**
    * `RoundPersistenceHostedService` batching solves every `500 ms` or `50` items in a single Postgres transaction: `INSERT INTO round_results ... ON CONFLICT (round_id, player_session_id) DO NOTHING` (with `COALESCE(@eventUserId, rp.user_id)`) + idempotent `UPDATE room_players SET total_score = @authoritativeTotalScore`.
 

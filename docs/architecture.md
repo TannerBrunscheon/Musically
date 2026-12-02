@@ -111,7 +111,7 @@ stateDiagram-v2
     Paused --> Playing: Host ResumePlayback (after user gesture)
     Playing --> RoundSummary: Elapsed >= durationMs OR ActivePlayers > 0 & all active solved
     RoundSummary --> Buffering: Host StartNextRound
-    RoundSummary --> Finished: Final round complete
+    RoundSummary --> Finished: Host FinishGame / Final round complete (GameEnded)
     Finished --> [*]
 ```
 
@@ -175,7 +175,8 @@ Game state, reveal ticks, and Player clients are completely decoupled from where
   * **Extension Seam:** Future providers (`apple_music`, `itunes`, `deezer`, `r2`, `local_folder`) implement `IMusicProvider` and register in DI without touching `GameHub` or `RoomTickHostedService`.
 * **Frontend `IHostAudioPlayer` (`Musically.Web`):**
   * `Html5AudioPlayer`: Plays `/media/{trackId}` or CDN URLs (`local` / `r2` / `itunes` / `deezer`) via HTML5 `<audio>`, firing `ConfirmPlaybackStarted` on `playing`.
-  * `SpotifyWebPlaybackPlayer`: Wraps the **Spotify Web Playback SDK** on desktop Host browsers (requiring EME/DRM support and Spotify Premium), requesting short-lived tokens from `GET /api/music/spotify/token`, calling `ConfirmPlaybackStarted` on active playback, and reporting `SyncPlaybackTime` every `2,000 ms`.
+  * `SpotifyWebPlaybackPlayer`: Wraps the **Spotify Web Playback SDK** on desktop Host browsers (requiring EME/DRM support and Spotify Premium), requesting short-lived tokens from `GET /api/music/spotify/token`, invoking `ConfirmPlaybackStarted` only on `player_state_changed` where `!state.paused`, expected URI is loaded, and `state.position` is advancing past `startOffsetMs`, and reporting **round-relative** `SyncPlaybackTime` (`roundAudioElapsedMs = currentAudioPositionMs - startOffsetMs`) every `2,000 ms`.
+* **Summary Screen Auto-Stop:** On `RoundEnded`, the active `IHostAudioPlayer` automatically pauses/stops playback (or executes a brief clean fade-out) so audio does not bleed into `RoundSummary` or `Finished`.
 * **Spotify Developer Requirements:** Scopes `streaming user-read-email user-read-private playlist-read-private playlist-read-collaborative user-modify-playback-state`. Local redirect URIs **must** use **`127.0.0.1`** (`http://127.0.0.1:8080/api/music/spotify/callback`)—Spotify rejects `localhost`.
 
 ---
@@ -196,7 +197,7 @@ The draft spec defines 4 tables (`rooms`, `room_players`, `tracks`, `round_resul
 
 * **`users`**: `user_id` (`uuid PK DEFAULT gen_random_uuid()`), `logto_subject` (`text UNIQUE NOT NULL`), `email` (`text NULL CHECK (email IS NULL OR email = lower(email))` — normalized lowercase), `display_name` (`text NOT NULL`), `avatar_url` (`text`), `is_admin` (`boolean NOT NULL DEFAULT false`), `created_at_utc` (`timestamptz`), `updated_at_utc` (`timestamptz`)
 * **`data_protection_keys`**: `key_id` (`uuid PK`), `friendly_name` (`text`), `xml` (`text NOT NULL`), `created_at_utc` (`timestamptz`) — persists ASP.NET Core Data Protection keys so auth cookies and OIDC correlation/nonce cookies survive deploys and restarts
-* **`tracks`**: `track_id` (`uuid PK`), `provider_type` (`text NOT NULL DEFAULT 'local'`), `external_track_id` (`text NULL`), `raw_title`, `clean_title`, `artist_name`, `audio_url` (`text NULL` — populated for `local`/`r2`, `NULL` for `spotify`), `start_offset_ms` (`int NOT NULL DEFAULT 0`), `duration_ms` (`int NOT NULL DEFAULT 30000`), `is_active`, `created_at_utc`
+* **`tracks`**: `track_id` (`uuid PK`), `provider_type` (`text NOT NULL DEFAULT 'local'`), `external_track_id` (`text NULL`), `raw_title`, `clean_title`, `artist_name`, `album_art_url` (`text NULL`), `audio_url` (`text NULL` — populated for `local`/`r2`, `NULL` for `spotify`), `start_offset_ms` (`int NOT NULL DEFAULT 0`), `duration_ms` (`int NOT NULL DEFAULT 30000`), `is_active`, `created_at_utc`
 * **`user_music_connections`** *(Host music provider OAuth tokens, e.g. Spotify Premium)*: `user_id` (`uuid NOT NULL REFERENCES users(user_id) ON DELETE CASCADE`), `provider_type` (`text NOT NULL`), `external_account_id` (`text NOT NULL`), `encrypted_refresh_token` (`text NOT NULL` — encrypted via ASP.NET Core `IDataProtector` backed by `data_protection_keys`), `scopes` (`text NOT NULL`), `updated_at_utc` (`timestamptz NOT NULL`), `PRIMARY KEY (user_id, provider_type)`
 * **`rooms`**: `room_code` (`varchar(12) PK`), `host_user_id` (`uuid NOT NULL REFERENCES users(user_id)`), `host_name`, `host_token_hash` (`text NOT NULL`), `status` (`text NOT NULL`), `current_round_number` (`int`), `total_rounds` (`int`), `owner_instance_id`, `heartbeat_utc`, `created_at_utc`
 * **`rounds`**: `round_id` (`uuid PK`), `room_code` (`FK -> rooms`), `round_number` (`int`), `track_id` (`FK -> tracks`), `reveal_seed` (`int`), `started_at_utc` (`timestamptz`), `paused_at_utc` (`timestamptz NULL`), `paused_duration_ms` (`int NOT NULL DEFAULT 0`), `drift_adjustment_ms` (`int NOT NULL DEFAULT 0`), `last_known_audio_offset_ms` (`int NOT NULL DEFAULT 0`), `ended_at_utc` (`timestamptz`), `UNIQUE (room_code, round_number)`

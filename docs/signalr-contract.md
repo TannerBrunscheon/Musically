@@ -52,7 +52,8 @@ public interface IGameClient
     Task RevealCharacters(Guid roundId, IReadOnlyList<CharRevealDto> reveals);
     Task RoundPaused(Guid roundId, int elapsedMs);
     Task RoundResumed(Guid roundId, int elapsedMs);
-    Task RoundEnded(Guid roundId, string title, string artist, IReadOnlyList<PlayerSummaryDto> leaderboard); // Capped to Top 15
+    Task RoundEnded(Guid roundId, string title, string artist, string? albumArtUrl, IReadOnlyList<PlayerSummaryDto> leaderboard); // Capped to Top 15
+    Task GameEnded(int totalRounds, IReadOnlyList<PlayerSummaryDto> finalLeaderboard); // Capped to Top 15
 
     // Caller-specific responses
     Task GuessAccepted(Guid roundId, int pointsAwarded, int totalScore, int rankInRound);
@@ -117,7 +118,8 @@ public sealed record RoomSyncSnapshotDto(
 | `StartNextRound(string roomCode, string hostToken)` | **Auth Cookie (`[Authorize]`) + `hostToken`** | Validates `hostToken`, picks next track, pre-computes `RevealSchedule`, sets status `Buffering`, invokes `LoadTrack` on `:host`. |
 | `ConfirmPlaybackStarted(string roomCode, string hostToken, Guid roundId)` | **Auth Cookie (`[Authorize]`) + `hostToken`** | Fired on `<audio>` `playing` event when `Status == Buffering`; sets `StartedAtUtc`, transitions to `Playing`, broadcasts `RoundStarted` to `:host` and `:players`. |
 | `ResumePlayback(string roomCode, string hostToken, Guid roundId, int audioCurrentTimeMs)` | **Auth Cookie (`[Authorize]`) + `hostToken`** | Fired after Host user-gesture resume when `Status == Paused`; accumulates `PausedDurationMs` without resetting `StartedAtUtc` or wiping masks, transitions to `Playing`, and broadcasts `RoundResumed`. |
-| `SyncPlaybackTime(string roomCode, string hostToken, Guid roundId, int audioCurrentTimeMs)` | **Auth Cookie (`[Authorize]`) + `hostToken`** | Adjusts `DriftAdjustmentMs` if `|audioCurrentTimeMs - serverElapsedMs| > 400 ms` and updates `lastKnownAudioOffsetMs`. |
+| `SyncPlaybackTime(string roomCode, string hostToken, Guid roundId, int audioCurrentTimeMs)` | **Auth Cookie (`[Authorize]`) + `hostToken`** | Receives **round-relative** `audioCurrentTimeMs` (`position_ms - startOffsetMs`); adjusts `DriftAdjustmentMs` if `|audioCurrentTimeMs - serverElapsedMs| > 400 ms` and updates `lastKnownAudioOffsetMs`. |
+| `FinishGame(string roomCode, string hostToken)` | **Auth Cookie (`[Authorize]`) + `hostToken`** | Transitions room from `RoundSummary` to `Finished` and broadcasts `GameEnded(totalRounds, finalLeaderboard)` (Top 15) to `:host` and `:players`. |
 | `SubmitGuess(string roomCode, string playerSessionId, Guid roundId, string guessText)` | Guest or Auth Cookie | Rejects if `Status != Playing` (e.g., `RoomPaused`), already solved, or within `1,000 ms` cooldown; runs normalizer & Damerau-Levenshtein matcher under room `SemaphoreSlim(1,1)`, sends `GuessAccepted` or `GuessRejected` to Caller, `PlayerSolvedNotification` (with public `PlayerId`) to `:host`, and enqueues `RoundSolveEvent` if solved. |
 
 ---

@@ -17,13 +17,15 @@ Build the responsive Vue 3 Host and Player experiences over SignalR WebSockets (
 2. **Host Screen (`HostView.vue`):**
    * Require Logto BFF sign-in before creating/hosting a room (redirect cleanly to `/api/auth/login?returnUrl=/host`).
    * Create/rejoin room (`totalRounds` configurable `5–20`, select `local` demo pack or connected `spotify` playlist), display join code & QR/link, live active player count & Top 15 leaderboard.
-   * Implement pluggable `IHostAudioPlayer` (`Html5AudioPlayer` for `local`/HTTP tracks + `SpotifyWebPlaybackPlayer` for `spotify` tracks with desktop DRM check & Spotify Connect account status).
+   * Implement pluggable `IHostAudioPlayer` (`Html5AudioPlayer` for `local`/HTTP tracks + `SpotifyWebPlaybackPlayer` for `spotify` tracks with desktop DRM check, `player_state_changed` active-position `ConfirmPlaybackStarted` trigger, `position - startOffsetMs` round-relative heartbeat normalization, and automatic pause/stop on `RoundEnded` so music does not bleed into summary screens).
    * Explicit **"Enable Audio / Start"** user gesture to unlock browser autoplay policies, plus a **"Click to Resume Audio"** prompt on hard refresh (`RecoverHostToken` + `ResumePlayback` seeking to `HostLastKnownAudioOffsetMs`).
-   * Drive `ConfirmPlaybackStarted` on active playback, send `SyncPlaybackTime` heartbeats every `2,000 ms`, and render a real-time solve feed (`PlayerSolvedNotification`).
-3. **Player Screen & Profile (`PlayerView.vue`, `ProfileView.vue`):**
+   * Drive `ConfirmPlaybackStarted` on active playback, send `SyncPlaybackTime` heartbeats every `2,000 ms`, render a real-time solve feed (`PlayerSolvedNotification`), and provide Host **Round Summary (`RoundSummary`)** controls (**Next Round** / **Finish Game**) and **Final Game Summary (`Finished`)** **Play Again** control.
+3. **Player Screen, Summary Screens & Profile (`PlayerView.vue`, `ProfileView.vue`):**
    * **Guest-first join flow:** Enter `roomCode` + `displayName` immediately with zero sign-up wall, plus optional **"Sign in with Logto to Save Stats"** button.
    * Masked Wheel-of-Fortune board applying `RevealCharacters` deltas (`{ index, char }`), plus `RoundPaused` / `RoundResumed` pause banner.
-   * Guess input with `1,000 ms` visual cooldown indicator, personal score/rank feedback (`GuessAccepted`), and Top 15 round summary leaderboard (`RoundEnded`).
+   * Guess input with `1,000 ms` visual cooldown indicator and personal score/rank feedback (`GuessAccepted`).
+   * **Between-Round Summary Screen (`RoundSummary`):** Displays unedited song title, artist, album art, personal round outcome (`+points`, solve time, rank), and Top 15 cumulative standings.
+   * **Final Game Summary Screen (`Finished`):** Displays Top-3 podium, Final Top 15 standings, personal game recap (final rank, total score, rounds solved, average solve time), and a Guest **"Sign In & Claim These Stats"** CTA.
    * **Profile & Claim Guest Stats:** `ProfileView.vue` showing lifetime games played, rounds solved, total points, and a 1-tap **"Claim Guest Game History"** action (`POST /api/profile/claim-guest`).
 
 ## Acceptance Criteria
