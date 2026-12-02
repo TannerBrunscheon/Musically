@@ -1,11 +1,15 @@
 using System.Security.Claims;
 using System.Xml.Linq;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Musically.API.Auth;
 using Musically.API.Contracts;
 using Musically.API.Hubs;
 using Npgsql;
+using PostgreSignalR;
 
 namespace Musically.Tests;
 
@@ -117,6 +121,57 @@ public sealed class PostgresPersistenceTests(PostgresDatabaseFixture fixture)
         IReadOnlyCollection<XElement> loaded = repoB.GetAllElements();
 
         Assert.Contains(loaded, el => (string?)el.Attribute("id") == (string?)keyXml.Attribute("id"));
+
+        // Verify full IDataProtectionProvider key persistence across two isolated ServiceProviders
+        ServiceCollection servicesA = new();
+        servicesA.AddLogging();
+        servicesA.AddSingleton(fixture.DataSource);
+        servicesA.AddDataProtection().SetApplicationName("MusicallyTest").PersistKeysToPostgres(servicesA);
+        await using ServiceProvider spA = servicesA.BuildServiceProvider();
+        IDataProtector protectorA = spA.GetRequiredService<IDataProtectionProvider>().CreateProtector("CookieAuth");
+        string protectedPayload = protectorA.Protect("session-secret-payload");
+
+        ServiceCollection servicesB = new();
+        servicesB.AddLogging();
+        servicesB.AddSingleton(fixture.DataSource);
+        servicesB.AddDataProtection().SetApplicationName("MusicallyTest").PersistKeysToPostgres(servicesB);
+        await using ServiceProvider spB = servicesB.BuildServiceProvider();
+        IDataProtector protectorB = spB.GetRequiredService<IDataProtectionProvider>().CreateProtector("CookieAuth");
+        Assert.Equal("session-secret-payload", protectorB.Unprotect(protectedPayload));
+    }
+
+    [Fact]
+    public async Task PostgresBackplane_InitializesPayloadTableOnSharedDataSource()
+    {
+        if (fixture.DataSource is null)
+        {
+            return;
+        }
+
+        WebApplicationBuilder builder = WebApplication.CreateBuilder();
+        builder.Services.AddSingleton<NpgsqlDataSource>(_ => fixture.DataSource);
+        builder.Services
+            .AddSignalR()
+            .AddPostgresBackplane(fixture.DataSource, options =>
+            {
+                options.Prefix = "musictrivia";
+                options.ChannelRouting = ChannelRouting.Shared;
+            })
+            .AddBackplaneTablePayloadStrategy(options =>
+            {
+                options.AutomaticCleanup = true;
+                options.AutomaticCleanupTtlMs = 5000;
+                options.AutomaticCleanupIntervalMs = 60000;
+            });
+
+        await using WebApplication app = builder.Build();
+        await app.InitializePostgresBackplanePayloadTableAsync();
+
+        await using NpgsqlConnection conn = await fixture.DataSource.OpenConnectionAsync();
+        await using NpgsqlCommand existsCmd = new(
+            "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'backplane_payloads');",
+            conn);
+        Assert.Equal(true, await existsCmd.ExecuteScalarAsync());
     }
 
     [Fact]
@@ -228,10 +283,18 @@ public sealed class PostgresPersistenceTests(PostgresDatabaseFixture fixture)
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             directory.JoinRoomAsHostAsync(created.RoomCode, created.HostToken, host.UserId, CancellationToken.None));
 
-        string guestSessionId = Guid.NewGuid().ToString("D");
+        string guestSessionId = Guid.NewGuid().ToString("D").ToUpperInvariant();
         PlayerJoinResult guestJoin = await directory.JoinRoomAsPlayerAsync(
             created.RoomCode,
             guestSessionId,
+            null,
+            "Zed Guest",
+            CancellationToken.None);
+
+        // Reconnecting with lowercase UUIDv4 updates the same player row instead of duplicating
+        await directory.JoinRoomAsPlayerAsync(
+            created.RoomCode,
+            guestSessionId.ToLowerInvariant(),
             null,
             "Zed Guest",
             CancellationToken.None);

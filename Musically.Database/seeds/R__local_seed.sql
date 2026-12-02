@@ -25,4 +25,4 @@ INSERT INTO tracks (
     ('00000000-0000-4000-8000-000000000003', 'local', 'demo-03', 'Electric Harbor - Live', 'Electric Harbor', 'harborline', NULL, '/media/00000000-0000-4000-8000-000000000003', 0, 30000, true),
     ('00000000-0000-4000-8000-000000000004', 'local', 'demo-04', 'Paper Lanterns', 'Paper Lanterns', 'glass & cedar', NULL, '/media/00000000-0000-4000-8000-000000000004', 0, 30000, true),
     ('00000000-0000-4000-8000-000000000005', 'local', 'demo-05', 'Starlight Boulevard (2024 Remaster)', 'Starlight Boulevard', 'Echo Valley', NULL, '/media/00000000-0000-4000-8000-000000000005', 0, 30000, true)
-ON CONFLICT (track_id) DO NOTHING;
+ON CONFLICT DO NOTHING;

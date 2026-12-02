@@ -83,12 +83,14 @@ public static class AuthConfigurationExtensions
                 options.ClientId = logtoOptions.ClientId;
                 options.ClientSecret = logtoOptions.ClientSecret;
                 options.ResponseType = OpenIdConnectResponseType.Code;
+                options.ResponseMode = OpenIdConnectResponseMode.Query;
                 options.UsePkce = true;
                 options.GetClaimsFromUserInfoEndpoint = true;
                 options.MapInboundClaims = false;
                 options.SaveTokens = true;
                 options.CallbackPath = AuthConstants.CallbackPath;
                 options.SignedOutCallbackPath = AuthConstants.SignedOutCallbackPath;
+                options.SignedOutRedirectUri = "/";
                 options.RequireHttpsMetadata = !environment.IsDevelopment() ||
                     options.Authority.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
 

@@ -114,9 +114,11 @@ public static class SecurityGuards
 
     /// <summary>
     /// Returns true if an API request uses an unsafe HTTP method requiring CSRF validation.
+    /// OIDC callback routes rely on signed correlation/state protection rather than custom XHR headers.
     /// </summary>
     public static bool RequiresCsrfCheck(string method, PathString path) =>
         path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase) &&
+        !path.Equals(Auth.AuthConstants.CallbackPath, StringComparison.OrdinalIgnoreCase) &&
         MutatingMethods.Contains(method);
 
     /// <summary>
@@ -135,10 +137,20 @@ public static class SecurityGuards
             return false;
         }
 
+        if (headers.Origin.Count > 1)
+        {
+            return false;
+        }
+
         string? origin = headers.Origin.FirstOrDefault();
         if (!string.IsNullOrWhiteSpace(origin))
         {
             return IsAllowedOrigin(origin, requestScheme, requestHost, configuredAllowedOrigins);
+        }
+
+        if (headers.Referer.Count > 1)
+        {
+            return false;
         }
 
         string? referer = headers.Referer.FirstOrDefault();

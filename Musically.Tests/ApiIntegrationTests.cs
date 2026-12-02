@@ -270,9 +270,10 @@ public sealed class ApiIntegrationTests
         await Assert.ThrowsAsync<HubException>(() =>
             guestConnection.InvokeAsync("StartNextRound", room.RoomCode, room.HostToken));
 
-        // Anonymous guest CAN join the room cleanly
-        string guestSessionId = Guid.NewGuid().ToString("D");
+        // Anonymous guest CAN join the room cleanly (even with uppercase UUIDv4 -> normalized to lowercase)
+        string guestSessionId = Guid.NewGuid().ToString("D").ToUpperInvariant();
         await guestConnection.InvokeAsync("JoinRoomAsPlayer", room.RoomCode, guestSessionId, "Guest Golfer");
+        await guestConnection.InvokeAsync("JoinRoomAsPlayer", room.RoomCode, guestSessionId.ToLowerInvariant(), "Guest Golfer Updated");
 
         RoomSyncSnapshotDto snapshot = await guestSyncTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(room.RoomCode, snapshot.RoomCode);
@@ -282,7 +283,22 @@ public sealed class ApiIntegrationTests
 
         (int activeCount, IReadOnlyList<PlayerSummaryDto> roster) = await rosterTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(1, activeCount);
-        Assert.Equal("Guest Golfer", roster[0].DisplayName);
+        Assert.Single(roster);
+
+        // Anonymous caller cannot call JoinRoomAsHost or RecoverHostToken either
+        await Assert.ThrowsAsync<HubException>(() =>
+            guestConnection.InvokeAsync("JoinRoomAsHost", room.RoomCode, room.HostToken));
+        await Assert.ThrowsAsync<HubException>(() =>
+            guestConnection.InvokeAsync<CreateRoomResultDto>("RecoverHostToken", room.RoomCode));
+
+        // Authenticated host can JoinRoomAsHost and RecoverHostToken (rotating token)
+        await hostConnection.InvokeAsync("JoinRoomAsHost", room.RoomCode, room.HostToken);
+        CreateRoomResultDto recovered = await hostConnection.InvokeAsync<CreateRoomResultDto>("RecoverHostToken", room.RoomCode);
+        Assert.Equal(room.RoomCode, recovered.RoomCode);
+        Assert.NotEqual(room.HostToken, recovered.HostToken);
+        await hostConnection.InvokeAsync("JoinRoomAsHost", room.RoomCode, recovered.HostToken);
+        await Assert.ThrowsAsync<HubException>(() =>
+            hostConnection.InvokeAsync("JoinRoomAsHost", room.RoomCode, room.HostToken));
     }
 
     [Fact]
@@ -346,15 +362,28 @@ public sealed class ApiIntegrationTests
         HttpResponseMessage unauthLogoutResp = await client.SendAsync(unauthLogout);
         Assert.Equal(HttpStatusCode.Unauthorized, unauthLogoutResp.StatusCode);
 
-        // 3. Interactive GET /api/auth/login?returnUrl=/host challenges OpenIdConnect -> 302 to Logto
+        // 3. Interactive GET /api/auth/login?returnUrl=/host challenges OpenIdConnect -> 302 query mode to Logto
         HttpResponseMessage loginResp = await client.GetAsync("/api/auth/login?returnUrl=/host");
         Assert.Equal(HttpStatusCode.Redirect, loginResp.StatusCode);
         Assert.NotNull(loginResp.Headers.Location);
-        Assert.StartsWith("https://auth.musically.test/oidc/auth?", loginResp.Headers.Location.ToString(), StringComparison.Ordinal);
-        Assert.Contains("code_challenge=", loginResp.Headers.Location.ToString(), StringComparison.Ordinal);
+        string redirectUrl = loginResp.Headers.Location.ToString();
+        Assert.StartsWith("https://auth.musically.test/oidc/auth?", redirectUrl, StringComparison.Ordinal);
+        Assert.Contains("response_type=code", redirectUrl, StringComparison.Ordinal);
+        Assert.Contains("code_challenge=", redirectUrl, StringComparison.Ordinal);
+        Assert.DoesNotContain("response_mode=form_post", redirectUrl, StringComparison.OrdinalIgnoreCase);
 
-        // 4. Authenticated POST /api/auth/logout clears cookie and returns Logto endSessionUrl
+        // 4. UseApiCsrfGuard must NOT reject /api/auth/callback with 403 even on cross-site POST
+        using HttpRequestMessage oidcPostCallback = new(HttpMethod.Post, "/api/auth/callback");
+        oidcPostCallback.Headers.Add("Origin", "https://auth.musically.test");
+        HttpResponseMessage callbackResp = await client.SendAsync(oidcPostCallback);
+        Assert.NotEqual(HttpStatusCode.Forbidden, callbackResp.StatusCode);
+
+        // 5. Authenticated /api/profile/me without DB returns 503 database_unavailable
         userContext.IsAuthenticated = true;
+        HttpResponseMessage authedProfileNoDb = await client.GetAsync("/api/profile/me");
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, authedProfileNoDb.StatusCode);
+
+        // 6. Authenticated POST /api/auth/logout clears cookie and returns Logto endSessionUrl
         using HttpRequestMessage authLogout = new(HttpMethod.Post, "/api/auth/logout");
         authLogout.Headers.Add("Origin", "https://musically.test");
         authLogout.Headers.Add("X-Requested-With", "fetch");

@@ -186,5 +186,20 @@ public sealed class SecurityGuardsTests
             "https",
             new HostString("play.example.com"),
             "/api/auth/signout-callback"));
+
+        Assert.False(SecurityGuards.RequiresCsrfCheck(HttpMethods.Post, "/api/auth/callback"));
+        Assert.True(SecurityGuards.RequiresCsrfCheck(HttpMethods.Post, "/api/auth/logout"));
+
+        DefaultHttpContext duplicateOrigin = new();
+        duplicateOrigin.Request.Scheme = "https";
+        duplicateOrigin.Request.Host = new HostString("musically.example.com");
+        duplicateOrigin.Request.Headers.Append("Origin", "https://musically.example.com");
+        duplicateOrigin.Request.Headers.Append("Origin", "https://attacker.com");
+        duplicateOrigin.Request.Headers["X-Requested-With"] = "fetch";
+        Assert.False(SecurityGuards.ValidateCsrfHeaders(
+            duplicateOrigin.Request.Headers,
+            duplicateOrigin.Request.Scheme,
+            duplicateOrigin.Request.Host,
+            ["https://musically.example.com"]));
     }
 }

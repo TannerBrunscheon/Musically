@@ -19,14 +19,16 @@ public static class SecurityMiddlewareExtensions
             {
                 bool isWebSocketUpgrade = context.WebSockets.IsWebSocketRequest ||
                     string.Equals(context.Request.Headers.Upgrade.ToString(), "websocket", StringComparison.OrdinalIgnoreCase);
-                string? origin = context.Request.Headers.Origin.FirstOrDefault();
+                Microsoft.Extensions.Primitives.StringValues originValues = context.Request.Headers.Origin;
+                string? origin = originValues.Count == 1 ? originValues[0] : null;
 
-                if ((isWebSocketUpgrade || !string.IsNullOrWhiteSpace(origin)) &&
-                    !SecurityGuards.IsAllowedOrigin(
-                        origin,
-                        context.Request.Scheme,
-                        context.Request.Host,
-                        configuredAllowedOrigins))
+                if (originValues.Count > 1 ||
+                    ((isWebSocketUpgrade || originValues.Count > 0) &&
+                     !SecurityGuards.IsAllowedOrigin(
+                         origin,
+                         context.Request.Scheme,
+                         context.Request.Host,
+                         configuredAllowedOrigins)))
                 {
                     context.Response.StatusCode = StatusCodes.Status403Forbidden;
                     await context.Response.WriteAsJsonAsync(new

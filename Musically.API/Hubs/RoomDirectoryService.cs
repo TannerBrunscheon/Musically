@@ -169,6 +169,17 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
         return (new CreateRoomResultDto(room.RoomCode, newHostToken), BuildSnapshot(room, callerTotalScore: 0, topPlayers));
     }
 
+    internal static string ValidatePlayerSessionIdOrThrow(string? playerSessionId)
+    {
+        string trimmed = playerSessionId?.Trim() ?? string.Empty;
+        if (!SecurityGuards.IsValidUuidV4(trimmed))
+        {
+            throw new ArgumentException("playerSessionId must be a valid UUIDv4.", nameof(playerSessionId));
+        }
+
+        return trimmed.ToLowerInvariant();
+    }
+
     public async Task<PlayerJoinResult> JoinRoomAsPlayerAsync(
         string roomCode,
         string playerSessionId,
@@ -177,10 +188,7 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
         CancellationToken cancellationToken = default)
     {
         string normalizedCode = ValidateRoomCodeOrThrow(roomCode);
-        if (!SecurityGuards.IsValidUuidV4(playerSessionId))
-        {
-            throw new ArgumentException("playerSessionId must be a valid UUIDv4.", nameof(playerSessionId));
-        }
+        string normalizedSessionId = ValidatePlayerSessionIdOrThrow(playerSessionId);
 
         string sanitizedName = NormalizeDisplayName(displayName, "Player");
         await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
@@ -204,7 +212,7 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
                 new
                 {
                     RoomCode = normalizedCode,
-                    PlayerSessionId = playerSessionId,
+                    PlayerSessionId = normalizedSessionId,
                     UserId = userId,
                     DisplayName = sanitizedName
                 },
@@ -422,10 +430,7 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
         CancellationToken cancellationToken = default)
     {
         string normalized = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(roomCode);
-        if (!SecurityGuards.IsValidUuidV4(playerSessionId))
-        {
-            throw new ArgumentException("playerSessionId must be a valid UUIDv4.", nameof(playerSessionId));
-        }
+        string normalizedSessionId = PostgresRoomDirectoryService.ValidatePlayerSessionIdOrThrow(playerSessionId);
 
         if (!_rooms.TryGetValue(normalized, out RoomEntry? room))
         {
@@ -434,7 +439,7 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
 
         string sanitizedName = PostgresRoomDirectoryService.NormalizeDisplayName(displayName, "Player");
         PlayerEntry player = room.Players.AddOrUpdate(
-            playerSessionId,
+            normalizedSessionId,
             _ => new PlayerEntry { DisplayName = sanitizedName, UserId = userId },
             (_, existing) =>
             {
