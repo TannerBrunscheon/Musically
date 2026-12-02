@@ -20,28 +20,23 @@
 | **Flyway** | `/build/Dockerfiles/Flyway.Dockerfile` + `seeds/` | `/build/Railway/flyway.railway.json` (migrations only) | `/build/Railway/flyway.railway.json` (migrations only) |
 | **API** | `http://localhost:5200` | Private internal URL (`http://${{API.RAILWAY_PRIVATE_DOMAIN}}:8080`) | Private internal URL (`http://${{API.RAILWAY_PRIVATE_DOMAIN}}:8080`) |
 | **Web (Caddy + Vue 3)** | `http://localhost:8080` | Public Railway `*.up.railway.app` HTTPS domain | Public Custom / Railway HTTPS domain |
-| **Auth** | Shared Dev **Logto** (OIDC BFF `HttpOnly` Cookie) | Self-Hosted **Logto** (`logto` template) | Self-Hosted **Logto** (`logto` template) |
+| **Auth** | Shared Dev **Logto** (OIDC BFF `HttpOnly` Cookie) | Shared Standalone **`Identity`** Railway Project (**Logto** via `TannerBrunscheon/Identity`) | Shared Standalone **`Identity`** Railway Project (**Logto** via `TannerBrunscheon/Identity`) |
 | **Railway Config Region** | — | `us-east4-eqdc4a` (configured in `*.railway.json`) | `us-east4-eqdc4a` |
 
 ---
 
-## 2.1 Deploying Self-Hosted Logto on Railway *(Required Before Card `002`)*
+## 2.1 Shared Self-Hosted Logto SSO (`Identity` Project) *(Required Before Card `002`)*
 
-Deploy Logto using Railway's official **`logto`** template (can live in its own shared SSO Railway project or inside `Musically`):
+Logto runs in its own standalone **`Identity`** Railway project (not inside `Musically`), managed via Infrastructure as Code and GitHub Actions in the private **`TannerBrunscheon/Identity`** repository (`.railway/railway.ts` + `railwayapp/config@v1`), so **Musically**, **TeeTimeTally**, and future apps share one SSO service:
 
-1. In Railway, click **+ Create -> Template**, search for **`logto`** (by *Rees*), and deploy it. This provisions:
-   * `Logto Auth` (`PORT=3001`)
-   * `Logto Admin Console` (`ADMIN_PORT=3002`)
-   * `Postgres` (`postgres:17-alpine`)
-   * `Redis` *(optional — to save RAM/cost, you can delete the Redis service + detached volume and remove `REDIS_URL` from `Logto Auth` and `Logto Admin Console`)*
-2. Verify **Settings -> Networking** ports if a domain shows a Railway error page: `Logto Auth` uses port **`3001`**, `Logto Admin Console` uses port **`3002`** (`TRUST_PROXY_HEADER=1` is already enabled by the template).
-3. Open the **`Logto Admin Console`** URL and create your Logto admin account.
-4. In Logto Admin Console, go to **Applications -> Create Application -> Traditional Web** *(choose **Traditional Web**, not Single Page App, so `Musically.API` holds the Client Secret safely on the server)*:
-   * Name: `Musically Web BFF`
+1. If you haven't deployed **`Identity`** yet, follow the setup steps in **`TannerBrunscheon/Identity`** `README.md`:
+   * Create an empty **`Identity`** project in Railway, add its `production` Project Token as `RAILWAY_TOKEN` in `TannerBrunscheon/Identity` GitHub Secrets, and merge PR #1 to provision `postgres`, `logto-auth` (port `3001`), and `logto-admin` (port `3002`) without Redis.
+   * Attach your custom domain (recommended: `auth.<yourdomain>` -> `logto-auth` port `3001`) or generate Railway domains on `logto-auth` (`3001`) and `logto-admin` (`3002`), then create your Logto owner account and enable Email/Password, Google OAuth, and Passkeys/MFA.
+2. In **Logto Admin Console**, go to **Applications -> Create Application -> Traditional Web** *(choose **Traditional Web**, not Single Page App, so `Musically.API` holds the Client Secret safely on the server)* and create a dedicated application for each environment (`Musically Web BFF (Test)`, `Musically Web BFF (Prod)`, and optionally local dev):
    * Copy the **`App ID`** (`Logto__ClientId`) and **`App Secret`** (`Logto__ClientSecret`).
    * **Redirect URIs:** `https://<your-test-web-domain>/api/auth/callback` *(and `http://localhost:8080/api/auth/callback` for local Docker Compose)*
    * **Post sign-out redirect URIs:** `https://<your-test-web-domain>/api/auth/signout-callback` *(and `http://localhost:8080/api/auth/signout-callback`)*
-5. Under **Sign-in Experience -> Sign-up and sign-in** and **Connectors**, enable **Email/Password**, **Google OAuth** (or Apple/Discord), and **Passkeys / MFA**—Logto handles all login screens, OAuth callbacks, WebAuthn ceremonies, and password resets automatically.
+3. Set `Logto__Authority` in `Musically`'s `API` variables to `https://auth.<yourdomain>/oidc` *(or `https://<logto-auth>.up.railway.app/oidc` before custom DNS is attached)*.
 
 ---
 
@@ -97,7 +92,7 @@ Demo royalty-free tracks (`local`) work with zero external accounts. To let Host
    * `ASPNETCORE_URLS` = `http://+:8080`
    * `DBConnectionString` = `Host=${{Postgres.PGHOST}};Port=${{Postgres.PGPORT}};Database=${{Postgres.PGDATABASE}};Username=${{Postgres.PGUSER}};Password=${{Postgres.PGPASSWORD}}`
    * `Cors__AllowedOrigins__0` = `https://<your-test-web-domain>` *(set after Step 5 generates the Web domain)*
-   * *(Starting Card `002`)* `Logto__Authority` = `https://<your-logto-auth-domain>/oidc`
+   * *(Starting Card `002`)* `Logto__Authority` = `https://auth.<yourdomain>/oidc` *(or `https://<logto-auth>.up.railway.app/oidc` before custom DNS is attached)*
    * *(Starting Card `002`)* `Logto__ClientId` = `<logto-traditional-web-app-id>`
    * *(Starting Card `002`)* `Logto__ClientSecret` = `<logto-traditional-web-app-secret>`
    * *(Optional, starting Card `002`)* `Auth__BootstrapAdminEmail` = `<your-email>` *(auto-promotes your account on first Logto sign-in only when Logto `/oidc/me` confirms `email_verified = true` and zero admins exist; remove afterward)*
