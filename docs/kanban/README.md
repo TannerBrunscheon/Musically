@@ -25,6 +25,7 @@ Every Pull Request **must** include a card movement in `docs/kanban/`:
 | # | Card | Summary |
 | :--- | :--- | :--- |
 | `001` | [Repository Bootstrap, Docs & Walking Skeleton](in-progress/001-repo-bootstrap-and-architecture-docs/README.md) | `develop`/`main` branches, `.agents/`, CI, Docker & Railway IaC (`.railway/railway.ts`), requirements/architecture/plan docs, and basic `.NET`/`Postgres`/`Vue` skeletons |
+| `008` | [Bootstrap Railway `test` Environment](in-progress/008-bootstrap-railway-test-environment/README.md) | Add `FLYWAY_CONNECT_RETRIES=10` and trigger `plan-test` / `apply-test` GitOps provisioning for `test` |
 
 ### Todo (Proposed)
 | # | Card | Summary |
