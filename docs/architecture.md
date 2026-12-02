@@ -18,7 +18,7 @@ flowchart TD
     Host <-.->|"Optional Spotify Web Playback SDK (DRM)"| Spotify["Spotify Audio & Web API (Host Premium)"]
     Host -.->|"Future R2 / CDN Audio"| R2["Cloudflare R2 / S3 (Optional Provider)"]
     Caddy -->|"/api/*, /hubs/*, /media/*"| API[".NET 10 LTS API + SignalR Hub + OIDC BFF + IMusicProvider"]
-    API <-->|"OIDC Code + PKCE + /oidc/me"| Logto["Self-Hosted Logto (Railway Template :3001 / Console :3002)"]
+    API <-->|"OIDC Code + PKCE + /oidc/me"| Logto["Shared Self-Hosted Logto (Standalone Identity Project :3001 / Console :3002)"]
     API -.->|"Playlist Lookup & Token Refresh"| Spotify
     API -->|"PostgreSignalR LISTEN/NOTIFY + Users + Data Protection Keys + Npgsql Bulk Persistence"| PG[("PostgreSQL 17 (Railway Plugin)")]
     Flyway["Flyway 13 Migrator"] -->|"Schema Migrations (V1..VN)"| PG
@@ -35,7 +35,7 @@ flowchart TD
 | `Musically.Web/` | `Vue 3 + TypeScript + Vite + Pinia + Bootstrap 5` Host & Player SPA | `001`, `004` |
 | `Musically.Database/` | `Flyway 13` migrations (`migrations/`) and local-only repeatable seeds (`seeds/`) | `001`, `002` |
 | `Musically.LoadTest/` | Console load-test harness (20 simulated Hosts + 2,000 Players) | `006` |
-| `build/` | Dockerfiles (`API`, `Web` + `Caddyfile`, `Flyway`), `docker-compose.yaml`, Railway JSON manifests | `001` (Done) |
+| `build/` & `.railway/` | Dockerfiles (`API`, `Web` + `Caddyfile`, `Flyway`), `docker-compose.yaml`, and Railway IaC (`.railway/railway.ts`) | `001` (Done) |
 
 ---
 
@@ -227,9 +227,9 @@ The draft spec defines 4 tables (`rooms`, `room_players`, `tracks`, `round_resul
 
 ## 9. Self-Hosted Logto OIDC BFF (`HttpOnly` Cookie), Identity & Security
 
-### 9.1 Self-Hosted Logto + `.NET 10` OIDC BFF (`logto` Railway Template)
-* **Zero In-App Credential Management (`$0` MAU Fees):** Authentication UI, Email/Password (Argon2), Google/Apple/Discord OAuth, Passkeys/MFA, and Password Resets are handled by a self-hosted **Logto** service deployed from Railway's `logto` template (`Logto Auth` on `:3001` + `Logto Admin Console` on `:3002` + Logto Postgres). `Musically.API` stores **zero passwords, OAuth secrets, or WebAuthn credentials**.
-* **Server-Side OIDC BFF (`AddCookie` + `AddOpenIdConnect`):** Configure a **Traditional Web** application in Logto (`Logto:Authority = https://<logto-auth-domain>/oidc`, `Logto:ClientId`, `Logto:ClientSecret`). `Musically.API` registers `CookieAuthenticationDefaults.AuthenticationScheme` (`musically.auth`, `HttpOnly`, `SameSite=Lax`, `CookieSecurePolicy.Always` non-Dev / `SameAsRequest` Dev, `401` JSON on `/api/*` API challenges) paired with `OpenIdConnectDefaults.AuthenticationScheme` (`ResponseType = "code"`, `UsePkce = true`, `GetClaimsFromUserInfoEndpoint = true`, `CallbackPath = "/api/auth/callback"`, `SignedOutCallbackPath = "/api/auth/signout-callback"`).
+### 9.1 Self-Hosted Logto + `.NET 10` OIDC BFF (Standalone `Identity` SSO Project)
+* **Zero In-App Credential Management (`$0` MAU Fees):** Authentication UI, Email/Password (Argon2), Google/Apple/Discord OAuth, Passkeys/MFA, and Password Resets are handled by our standalone shared **Logto** SSO project on Railway (**`Identity`**, managed via Railway IaC in `TannerBrunscheon/Identity` — `logto-auth` on `:3001`, `logto-admin` on `:3002`, and dedicated Logto Postgres, shared with `TeeTimeTally` and future apps). `Musically.API` stores **zero passwords, OAuth secrets, or WebAuthn credentials**.
+* **Server-Side OIDC BFF (`AddCookie` + `AddOpenIdConnect`):** Configure a **Traditional Web** application per environment in Logto (`Logto:Authority = https://logto-auth-production-1067af9e.up.railway.app/oidc` or `https://auth.<yourdomain>/oidc`, `Logto:ClientId`, `Logto:ClientSecret`). `Musically.API` registers `CookieAuthenticationDefaults.AuthenticationScheme` (`musically.auth`, `HttpOnly`, `SameSite=Lax`, `CookieSecurePolicy.Always` non-Dev / `SameAsRequest` Dev, `401` JSON on `/api/*` API challenges) paired with `OpenIdConnectDefaults.AuthenticationScheme` (`ResponseType = "code"`, `UsePkce = true`, `GetClaimsFromUserInfoEndpoint = true`, `CallbackPath = "/api/auth/callback"`, `SignedOutCallbackPath = "/api/auth/signout-callback"`).
 * **Zero Browser Tokens & Zero Vue Auth SDK:** `Musically.Web` never installs an OIDC SDK and never handles JWTs or refresh tokens. Sign-in redirects to `/api/auth/login?returnUrl=...` (validated as strictly local: `StartsWith('/') && !StartsWith("//")` to prevent Open Redirects), and Caddy reverse-proxies `/api/*` and `/hubs/*` on the same origin so the `HttpOnly` cookie travels automatically on REST requests and SignalR WebSocket upgrades (`skipNegotiation: true`). Zero `?access_token=` query strings exist in WebSocket URLs or proxy logs.
 * **Cross-Restart Cookie Encryption (`data_protection_keys`):** A lightweight Npgsql `IXmlRepository` persists ASP.NET Core Data Protection key-ring XML in `data_protection_keys`, keeping auth cookies and OIDC correlation/nonce cookies valid across Railway redeploys with zero hot-path DB calls.
 * **Reverse Proxy Forwarded Headers, CSRF & CSWSH Guard:** `Caddyfile` configures `servers { trusted_proxies static private_ranges }` and `Musically.API` configures `UseForwardedHeaders` (`XForwardedProto`, `XForwardedHost`, `ForwardLimit = 2`, cleared `KnownIPNetworks`/`KnownProxies`) so OIDC redirect URIs resolve to `https://`. Mutating `/api/*` endpoints (`POST /api/auth/logout`, `PATCH /api/profile/me`, `POST /api/profile/claim-guest`, `/api/tracks`) verify `Origin`/custom header (`X-Requested-With` or Antiforgery), explicit `/hubs/*` WebSocket `Origin` validation rejects unrecognized origins (`403`), and `Musically.API` never falls back to `AllowAnyOrigin()`.

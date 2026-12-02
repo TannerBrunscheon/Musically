@@ -24,7 +24,7 @@ Every Pull Request **must** include a card movement in `docs/kanban/`:
 ### In Progress (`develop` / Test)
 | # | Card | Summary |
 | :--- | :--- | :--- |
-| `001` | [Repository Bootstrap, Docs & Walking Skeleton](in-progress/001-repo-bootstrap-and-architecture-docs/README.md) | `develop`/`main` branches, `.agents/`, CI, Docker/Railway manifests, requirements/architecture/plan docs, and basic `.NET`/`Postgres`/`Vue` skeletons |
+| `001` | [Repository Bootstrap, Docs & Walking Skeleton](in-progress/001-repo-bootstrap-and-architecture-docs/README.md) | `develop`/`main` branches, `.agents/`, CI, Docker & Railway IaC (`.railway/railway.ts`), requirements/architecture/plan docs, and basic `.NET`/`Postgres`/`Vue` skeletons |
 
 ### Todo (Proposed)
 | # | Card | Summary |

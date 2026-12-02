@@ -16,7 +16,7 @@ Prepare Musically for public Railway `production` operation with defensive limit
    * Structured logging (active rooms, connected WebSockets, `Channel<RoundSolveEvent>` depth, failover events) without leaking tokens.
 3. **Railway `test` Full QA Sign-Off & `production` Cutover:**
    * Verify desktop + iOS Safari + Android Chrome gameplay on Railway `test`.
-   * Configure Railway `production` environment (`main` branch, `sleepApplication: false`, Postgres backups, Cloudflare R2 media URLs).
+   * Cut over `production` via `.github/workflows/railway-config.yml` (`plan-prod` -> `apply-prod` with `RAILWAY_PROD_TOKEN` and `confirm-destructive: false`; `.railway/railway.ts` already sets `branch: "main"` and `sleepApplication: false` for `production`), verify Postgres backups and Cloudflare R2 media URLs, and register the `production` `Musically Web BFF` app in `Identity` Logto Console.
    * User-controlled PR merge `develop` -> `main`.
 
 ## Acceptance Criteria

@@ -29,14 +29,17 @@
 
 Logto runs in its own standalone **`Identity`** Railway project (not inside `Musically`), managed via Infrastructure as Code and GitHub Actions in the private **`TannerBrunscheon/Identity`** repository (`.railway/railway.ts` + `railwayapp/config@v1`), so **Musically**, **TeeTimeTally**, and future apps share one SSO service:
 
-1. If you haven't deployed **`Identity`** yet, follow the setup steps in **`TannerBrunscheon/Identity`** `README.md`:
-   * Create an empty **`Identity`** project in Railway, add its `production` Project Token as `RAILWAY_TOKEN` in `TannerBrunscheon/Identity` GitHub Secrets, and merge PR #1 to provision `postgres`, `logto-auth` (port `3001`), and `logto-admin` (port `3002`) without Redis.
-   * Attach your custom domain (recommended: `auth.<yourdomain>` -> `logto-auth` port `3001`) or generate Railway domains on `logto-auth` (`3001`) and `logto-admin` (`3002`), then create your Logto owner account and enable Email/Password, Google OAuth, and Passkeys/MFA.
-2. In **Logto Admin Console**, go to **Applications -> Create Application -> Traditional Web** *(choose **Traditional Web**, not Single Page App, so `Musically.API` holds the Client Secret safely on the server)* and create a dedicated application for each environment (`Musically Web BFF (Test)`, `Musically Web BFF (Prod)`, and optionally local dev):
+* **Live Auth / OIDC Issuer (`logto-auth`, port `3001`):** `https://logto-auth-production-1067af9e.up.railway.app/oidc` *(switch to `https://auth.<yourdomain>/oidc` once custom DNS is attached in `TannerBrunscheon/Identity`)*
+* **Live Admin Console (`logto-admin`, port `3002`):** `https://logto-admin-production-5ad6b2ca.up.railway.app` *(uses `ADMIN_DISABLE_LOCALHOST=0` and `sleepApplication: false`)*
+
+To hook **Musically** up in Logto Admin Console:
+
+1. Open **`https://logto-admin-production-5ad6b2ca.up.railway.app`** and verify your desired sign-in methods under **Sign-in Experience -> Sign-up and sign-in** and **Connectors** (Email/Password, Google OAuth, Passkeys / MFA).
+2. Go to **Applications -> Create Application -> Traditional Web** *(choose **Traditional Web**, not Single Page App, so `Musically.API` holds the Client Secret safely on the server)* and create a dedicated application for each environment (`Musically Web BFF (Local)`, `Musically Web BFF (Test)`, `Musically Web BFF (Prod)`):
    * Copy the **`App ID`** (`Logto__ClientId`) and **`App Secret`** (`Logto__ClientSecret`).
    * **Redirect URIs:** `https://<your-test-web-domain>/api/auth/callback` *(and `http://localhost:8080/api/auth/callback` for local Docker Compose)*
    * **Post sign-out redirect URIs:** `https://<your-test-web-domain>/api/auth/signout-callback` *(and `http://localhost:8080/api/auth/signout-callback`)*
-3. Set `Logto__Authority` in `Musically`'s `API` variables to `https://auth.<yourdomain>/oidc` *(or `https://<logto-auth>.up.railway.app/oidc` before custom DNS is attached)*.
+3. Set `Logto__Authority` in `Musically`'s `API` variables to `https://logto-auth-production-1067af9e.up.railway.app/oidc` *(or `https://auth.<yourdomain>/oidc` once custom DNS is attached)*.
 
 ---
 
@@ -76,7 +79,7 @@ All Railway resources (`Postgres`, `Flyway`, `API`, `Web`, plus private networki
 
 ### Step 4: Add Auth & Music Variables *(Starting Cards `002` & `005`)*
 Add secret values directly in Railway (`API` service **Variables**), and declare matching `preserve()` keys in [`.railway/railway.ts`](../../.railway/railway.ts) so IaC retains them across plans:
-* *(Card `002`)* `Logto__Authority` = `https://auth.<yourdomain>/oidc`
+* *(Card `002`)* `Logto__Authority` = `https://logto-auth-production-1067af9e.up.railway.app/oidc` *(or `https://auth.<yourdomain>/oidc` once custom DNS is attached)*
 * *(Card `002`)* `Logto__ClientId`, `Logto__ClientSecret`, and *(bootstrap only)* `Auth__BootstrapAdminEmail`
 * *(Card `005`)* `Spotify__ClientId` and `Spotify__ClientSecret`
 
