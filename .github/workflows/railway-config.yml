@@ -1,0 +1,128 @@
+name: Railway Config IaC
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+    branches:
+      - develop
+      - main
+    paths:
+      - ".railway/**"
+
+permissions:
+  contents: read
+  pull-requests: write
+  actions: read
+  id-token: write
+
+jobs:
+  plan-test:
+    if: >-
+      github.event.action != 'closed' &&
+      github.base_ref == 'develop' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify RAILWAY_TEST_TOKEN secret is configured
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TEST_TOKEN }}
+        run: |
+          if [ -z "$RAILWAY_TOKEN" ]; then
+            echo "::error::RAILWAY_TEST_TOKEN GitHub Actions secret is not set. Create an empty 'Musically' project in Railway (with 'test' and 'production' environments), add a Project Token for 'test' as secrets.RAILWAY_TEST_TOKEN, and re-run this workflow."
+            exit 1
+          fi
+
+      - name: Preview Railway IaC plan (test)
+        uses: railwayapp/config@v1
+        with:
+          command: plan
+          environment: test
+          railway-token: ${{ secrets.RAILWAY_TEST_TOKEN }}
+
+  apply-test:
+    if: >-
+      github.event.action == 'closed' &&
+      github.event.pull_request.merged &&
+      github.base_ref == 'develop' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout merged commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+
+      - name: Verify RAILWAY_TEST_TOKEN secret is configured
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TEST_TOKEN }}
+        run: |
+          if [ -z "$RAILWAY_TOKEN" ]; then
+            echo "::error::RAILWAY_TEST_TOKEN GitHub Actions secret is not set."
+            exit 1
+          fi
+
+      - name: Apply pinned Railway IaC plan (test)
+        uses: railwayapp/config@v1
+        with:
+          command: apply
+          environment: test
+          railway-token: ${{ secrets.RAILWAY_TEST_TOKEN }}
+
+  plan-prod:
+    if: >-
+      github.event.action != 'closed' &&
+      github.base_ref == 'main' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Verify RAILWAY_PROD_TOKEN secret is configured
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_PROD_TOKEN }}
+        run: |
+          if [ -z "$RAILWAY_TOKEN" ]; then
+            echo "::error::RAILWAY_PROD_TOKEN GitHub Actions secret is not set. Add a Project Token for Railway 'production' as secrets.RAILWAY_PROD_TOKEN and re-run this workflow."
+            exit 1
+          fi
+
+      - name: Preview Railway IaC plan (production)
+        uses: railwayapp/config@v1
+        with:
+          command: plan
+          environment: production
+          railway-token: ${{ secrets.RAILWAY_PROD_TOKEN }}
+
+  apply-prod:
+    if: >-
+      github.event.action == 'closed' &&
+      github.event.pull_request.merged &&
+      github.base_ref == 'main' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout merged commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
+
+      - name: Verify RAILWAY_PROD_TOKEN secret is configured
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_PROD_TOKEN }}
+        run: |
+          if [ -z "$RAILWAY_TOKEN" ]; then
+            echo "::error::RAILWAY_PROD_TOKEN GitHub Actions secret is not set."
+            exit 1
+          fi
+
+      - name: Apply pinned Railway IaC plan (production)
+        uses: railwayapp/config@v1
+        with:
+          command: apply
+          environment: production
+          confirm-destructive: false
+          railway-token: ${{ secrets.RAILWAY_PROD_TOKEN }}

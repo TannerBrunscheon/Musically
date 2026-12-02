@@ -1,0 +1,16 @@
+{
+  "name": "musically-infra",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Railway Infrastructure as Code configuration for Musically",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.railway.json --noEmit"
+  },
+  "dependencies": {
+    "railway": "^3.20.3"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
+  }
+}

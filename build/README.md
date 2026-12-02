@@ -1,7 +1,7 @@
 # build
 
-Contains Dockerfiles, local Compose orchestration, and Railway Config-as-Code manifests for **Musically**.
+Contains Dockerfiles and local Compose orchestration for **Musically**.
 
 - `Dockerfiles/` — multi-stage container builds for `API` (`.NET 10`), `Web` (`Vue 3 + Caddy 2`), and `Flyway` (`Flyway 13`).
-- `Railway/` — service manifests (`api.railway.json`, `web.railway.json`, `flyway.railway.json`) wired to `/build/Railway/<service>.railway.json` in Railway.
 - `docker-compose.yaml` — local full-stack environment (`postgres:17` + `flyway` + `api` + `web`).
+- Railway infrastructure (`Postgres`, `Flyway`, `API`, `Web`) is declared in [`../.railway/railway.ts`](../.railway/railway.ts) and applied via [`.github/workflows/railway-config.yml`](../.github/workflows/railway-config.yml).

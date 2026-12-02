@@ -10,7 +10,7 @@ Monorepo for **Musically** — a real-time, multiplayer, host-led musical Wheel-
 - `Musically.Tests/` — `xUnit` test project for pure domain logic & invariants
 - `Musically.Web/` — `Vue 3 + TypeScript + Vite + Pinia + Bootstrap 5` SPA (served via `Caddy 2`)
 - `Musically.Database/` — `PostgreSQL 17` Flyway migrations (`migrations/`) and local-only seeds (`seeds/`)
-- `build/` — Dockerfiles (`API`, `Web` + `Caddyfile`, `Flyway`), `docker-compose.yaml`, and Railway manifests (`/build/Railway/*.railway.json`)
+- `build/` — Dockerfiles (`API`, `Web` + `Caddyfile`, `Flyway`) and `docker-compose.yaml` (Railway infra is defined in [`.railway/railway.ts`](.railway/railway.ts) and applied via GitHub Actions)
 - `docs/` — [Documentation Hub](docs/README.md), [Requirements](docs/requirements.md), [Architecture](docs/architecture.md), [SignalR Contract](docs/signalr-contract.md), [Implementation Plan](docs/implementation-plan.md), [Deployment Guides](docs/deployment/railway-setup.md), and [Kanban Board](docs/kanban/README.md)
 
 ## Branching Workflow

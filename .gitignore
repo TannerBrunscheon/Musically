@@ -63,3 +63,7 @@ dist/
 .env.*
 !.env.example
 appsettings.Local.json
+
+# Railway IaC ephemeral files
+railway-plan.json
+.railway/.cac-migration.json

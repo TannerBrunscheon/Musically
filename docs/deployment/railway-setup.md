@@ -8,7 +8,7 @@
 
 * **All agent/dev verification happens in local Docker Compose and Railway `test`.**
 * **Production (`production` environment tracking `main`) is 100% user-controlled.** Never mutate or dump `production` databases or services without explicit sign-off.
-* **Walking-Skeleton Ready:** The repository already includes `/health`, `/api/health`, `Musically.Database/migrations/V1__bootstrap.sql`, `Musically.Web` landing page, and all 3 Railway Config-as-Code manifests (`/build/Railway/*.railway.json`), so you can stand up the Railway `test` pipeline immediately.
+* **Walking-Skeleton Ready:** The repository already includes `/health`, `/api/health`, `Musically.Database/migrations/V1__bootstrap.sql`, `Musically.Web` landing page, and Railway Infrastructure as Code ([`.railway/railway.ts`](../../.railway/railway.ts) + [`.github/workflows/railway-config.yml`](../../.github/workflows/railway-config.yml)), so GitHub Actions can provision the Railway `test` stack immediately.
 
 ---
 
@@ -16,12 +16,12 @@
 
 | Service / Key | Local Dev (`docker-compose.yaml`) | Railway `test` (`develop`) | Railway `production` (`main`) |
 | :--- | :--- | :--- | :--- |
-| **Postgres** | `postgres:17` (`musicallydb`) | Railway PostgreSQL Plugin | Railway PostgreSQL Plugin |
-| **Flyway** | `/build/Dockerfiles/Flyway.Dockerfile` + `seeds/` | `/build/Railway/flyway.railway.json` (migrations only) | `/build/Railway/flyway.railway.json` (migrations only) |
+| **Postgres** | `postgres:17` (`musicallydb`) | Railway PostgreSQL (`Postgres` via `.railway/railway.ts`) | Railway PostgreSQL (`Postgres` via `.railway/railway.ts`) |
+| **Flyway** | `/build/Dockerfiles/Flyway.Dockerfile` + `seeds/` | `/build/Dockerfiles/Flyway.Dockerfile` (`migrate`, migrations only) | `/build/Dockerfiles/Flyway.Dockerfile` (`migrate`, migrations only) |
 | **API** | `http://localhost:5200` | Private internal URL (`http://${{API.RAILWAY_PRIVATE_DOMAIN}}:8080`) | Private internal URL (`http://${{API.RAILWAY_PRIVATE_DOMAIN}}:8080`) |
 | **Web (Caddy + Vue 3)** | `http://localhost:8080` | Public Railway `*.up.railway.app` HTTPS domain | Public Custom / Railway HTTPS domain |
 | **Auth** | Shared Dev **Logto** (OIDC BFF `HttpOnly` Cookie) | Shared Standalone **`Identity`** Railway Project (**Logto** via `TannerBrunscheon/Identity`) | Shared Standalone **`Identity`** Railway Project (**Logto** via `TannerBrunscheon/Identity`) |
-| **Railway Config Region** | — | `us-east4-eqdc4a` (configured in `*.railway.json`) | `us-east4-eqdc4a` |
+| **Railway Config Region** | — | `us-east4-eqdc4a` (configured in `.railway/railway.ts`) | `us-east4-eqdc4a` |
 
 ---
 
@@ -52,66 +52,35 @@ Demo royalty-free tracks (`local`) work with zero external accounts. To let Host
 
 ---
 
-## 3. Step-by-Step: Standing Up Railway `test` (Right Now)
+## 3. Step-by-Step: Standing Up Railway `test` via GitOps
 
-### Step 1: Create the Railway Project & Environments
+All Railway resources (`Postgres`, `Flyway`, `API`, `Web`, plus private networking, CORS, healthchecks, and Dockerfile build settings) are defined declaratively in [`.railway/railway.ts`](../../.railway/railway.ts) and applied automatically by [`.github/workflows/railway-config.yml`](../../.github/workflows/railway-config.yml).
+
+### Step 1: Create the Railway Project, Environments & Tokens
 1. Log in to **Railway** under workspace **`Tanner Brunscheon's Projects`**.
 2. Click **New Project -> Empty Project** and name it **`Musically`**.
 3. Open **Project Settings -> Environments**:
-   * Rename or create **`test`** and set its default GitHub branch trigger to **`develop`**.
-   * Ensure **`production`** exists and tracks **`main`** (keep `production` empty/paused until you are ready to merge `develop` -> `main`).
-4. Switch the dashboard view to the **`test`** environment for all steps below.
+   * Create or rename **`test`** (tracks `develop`) and ensure **`production`** exists (tracks `main`).
+4. Open **Project Settings -> Tokens** and create two Project Tokens:
+   * **`test`** Project Token -> add in GitHub (**Settings -> Secrets and variables -> Actions**) as **`RAILWAY_TEST_TOKEN`**.
+   * **`production`** Project Token -> add in GitHub as **`RAILWAY_PROD_TOKEN`**.
 
-### Step 2: Provision PostgreSQL
-1. Click **+ Create -> Database -> Add PostgreSQL**.
-2. Wait for the `Postgres` service to initialize and verify it exposes `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, and `PGPASSWORD`.
+### Step 2: Provision the Stack via GitHub Actions
+1. Any PR into `develop` touching `.railway/**` triggers **`Railway Config IaC / plan-test`** and posts the plan diff on the PR.
+2. Merging the PR into `develop` triggers **`apply-test`**, which provisions `Postgres`, `Flyway`, `API`, and `Web` automatically with non-secret wiring already attached.
+3. For initial bootstrap before the first `.railway/**` PR merges into `develop` (or if you want to push `test` directly once), you can run `railway link` (`Musically` -> `test`) and `railway config apply --environment test` after reviewing `railway config plan --environment test`.
 
-### Step 3: Add the `Flyway` Migration Service
-1. Click **+ Create -> GitHub Repo** -> select **`TannerBrunscheon/Musically`**.
-2. Name the service **`Flyway`** and connect branch **`develop`**.
-3. Under **Settings -> Config-as-Code**, set **Railway Config File** to:
-   ```text
-   /build/Railway/flyway.railway.json
-   ```
-4. Under **Variables**, add:
-   * `FLYWAY_URL` = `jdbc:postgresql://${{Postgres.PGHOST}}:${{Postgres.PGPORT}}/${{Postgres.PGDATABASE}}`
-   * `FLYWAY_USER` = `${{Postgres.PGUSER}}`
-   * `FLYWAY_PASSWORD` = `${{Postgres.PGPASSWORD}}`
-5. Deploy `Flyway` and confirm logs report `V1__bootstrap.sql` applied cleanly and exit code `0`.
+### Step 3: Generate the Public `Web` Domain & Keep `API` Private Only
+1. Confirm **`API`** has **no** public domain (**Settings -> Networking** stays private-only; Caddy proxies `/api/*`, `/hubs/*`, and `/media/*` internally).
+2. On **`Web`**, open **Settings -> Networking -> Generate Domain** (port `8080`) to obtain `https://<musically-test>.up.railway.app`, then redeploy **`API`** once so `Cors__AllowedOrigins__0` (`https://${{Web.RAILWAY_PUBLIC_DOMAIN}}`) picks it up.
 
-### Step 4: Add the `API` Service (.NET 10)
-1. Click **+ Create -> GitHub Repo** -> select **`TannerBrunscheon/Musically`**.
-2. Name the service **`API`** and connect branch **`develop`**.
-3. Under **Settings -> Config-as-Code**, set **Railway Config File** to:
-   ```text
-   /build/Railway/api.railway.json
-   ```
-4. Under **Settings -> Networking**, keep it **Private Only** (do **not** generate a public domain; Caddy proxies `/api/*`, `/hubs/*`, and `/media/*` internally over Railway private networking).
-5. Under **Variables**, add:
-   * `ASPNETCORE_ENVIRONMENT` = `Staging`
-   * `ASPNETCORE_URLS` = `http://+:8080`
-   * `DBConnectionString` = `Host=${{Postgres.PGHOST}};Port=${{Postgres.PGPORT}};Database=${{Postgres.PGDATABASE}};Username=${{Postgres.PGUSER}};Password=${{Postgres.PGPASSWORD}}`
-   * `Cors__AllowedOrigins__0` = `https://<your-test-web-domain>` *(set after Step 5 generates the Web domain)*
-   * *(Starting Card `002`)* `Logto__Authority` = `https://auth.<yourdomain>/oidc` *(or `https://<logto-auth>.up.railway.app/oidc` before custom DNS is attached)*
-   * *(Starting Card `002`)* `Logto__ClientId` = `<logto-traditional-web-app-id>`
-   * *(Starting Card `002`)* `Logto__ClientSecret` = `<logto-traditional-web-app-secret>`
-   * *(Optional, starting Card `002`)* `Auth__BootstrapAdminEmail` = `<your-email>` *(auto-promotes your account on first Logto sign-in only when Logto `/oidc/me` confirms `email_verified = true` and zero admins exist; remove afterward)*
-   * *(Optional, starting Card `005`)* `Spotify__ClientId` and `Spotify__ClientSecret` *(for Host Spotify Premium playlist playback)*
-6. Deploy `API` and verify the `/health` check passes.
+### Step 4: Add Auth & Music Variables *(Starting Cards `002` & `005`)*
+Add secret values directly in Railway (`API` service **Variables**), and declare matching `preserve()` keys in [`.railway/railway.ts`](../../.railway/railway.ts) so IaC retains them across plans:
+* *(Card `002`)* `Logto__Authority` = `https://auth.<yourdomain>/oidc`
+* *(Card `002`)* `Logto__ClientId`, `Logto__ClientSecret`, and *(bootstrap only)* `Auth__BootstrapAdminEmail`
+* *(Card `005`)* `Spotify__ClientId` and `Spotify__ClientSecret`
 
-### Step 5: Add the `Web` Service (Vue 3 + Caddy 2)
-1. Click **+ Create -> GitHub Repo** -> select **`TannerBrunscheon/Musically`**.
-2. Name the service **`Web`** and connect branch **`develop`**.
-3. Under **Settings -> Config-as-Code**, set **Railway Config File** to:
-   ```text
-   /build/Railway/web.railway.json
-   ```
-4. Under **Settings -> Networking**, click **Generate Domain** to get your public `https://<musically-test>.up.railway.app` URL.
-5. Under **Variables**, add:
-   * `API_INTERNAL_URL` = `http://${{API.RAILWAY_PRIVATE_DOMAIN}}:8080` *(Note: `Web` needs zero auth env vars or secrets because OIDC runs server-side on `API`!)*
-6. Go back to the **`API`** service and set `Cors__AllowedOrigins__0` to your generated `https://<musically-test>.up.railway.app` URL, then redeploy if needed.
-
-### Step 6: Smoke Test the Walking Skeleton
+### Step 5: Smoke Test the Walking Skeleton
 1. Open `https://<musically-test>.up.railway.app` in your browser.
 2. Confirm the **"Musically — Bootstrap Ready"** card loads and the **Backend Health Probe (`/api/health`)** displays:
    * `Status: healthy`
@@ -122,9 +91,9 @@ Demo royalty-free tracks (`local`) work with zero external accounts. To let Host
 
 ## 4. Production & Real-Time Scaling Notes (Cards `002`–`007`)
 
-* **Disable App Sleeping in Production (and During Load Tests):** `api.railway.json` and `web.railway.json` already set `"sleepApplication": true` **only** under `environments.test`, while keeping `"sleepApplication": false` for `production` so active trivia rooms and WebSockets never sleep mid-game. Temporarily disable `sleepApplication` on `test` during Card `006` load tests so cold starts don't drop WebSocket upgrades.
+* **Disable App Sleeping in Production (and During Load Tests):** [`.railway/railway.ts`](../../.railway/railway.ts) sets `sleepApplication: true` **only** when `ctx.environment !== "production"`, keeping `production` `API` and `Web` always awake (`sleepApplication: false`) so active trivia rooms and WebSockets never sleep mid-game. Temporarily set `sleepApplication: false` in `test` via a PR during Card `006` load tests so cold starts don't drop WebSocket upgrades.
 * **WebSocket Sticky Routing:** `Musically.Web` SignalR clients pin `skipNegotiation: true` + `HttpTransportType.WebSockets` (see [docs/signalr-contract.md](../signalr-contract.md)), and `Caddyfile` (`trusted_proxies static private_ranges`) proxies `/hubs/*` directly to `API`.
-* **Single-Replica v1 (`numReplicas = 1`) & v2 Scaling Prerequisite:** v1 runs `numReplicas = 1` active `API` instance (capacity: 20 rooms × 100 players = 2,000 WebSockets), using `owner_instance_id` (`RAILWAY_REPLICA_ID`) + `rounds` for `< 5 s` crash/deploy state recovery. Do **not** set `numReplicas > 1` until the v2 owner-forwarding RPC layer is built, because `PostgreSignalR` only fans out server→client broadcasts and does not route client Hub commands to the room-owning replica.
+* **Single-Replica v1 (`numReplicas = 1`) & v2 Scaling Prerequisite:** v1 runs `numReplicas = 1` active `API` instance (capacity: 20 rooms × 100 players = 2,000 WebSockets), using `owner_instance_id` (`RAILWAY_REPLICA_ID`) + `rounds` for `< 5 s` crash/deploy state recovery. Do **not** set `replicas > 1` until the v2 owner-forwarding RPC layer is built, because `PostgreSignalR` only fans out server→client broadcasts and does not route client Hub commands to the room-owning replica.
 * **Linking Local Railway CLI (Optional):**
   ```bash
   cd ~/Code/Musically
