@@ -1,0 +1,115 @@
+name: Build
+
+on:
+  pull_request:
+    branches: [ "develop", "main" ]
+  push:
+    branches: [ "develop", "main" ]
+
+jobs:
+  # Detects whether .NET / Web projects exist and skips build/test jobs when a push to an
+  # open PR changes only Markdown and the previous commit's run succeeded.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+      has_dotnet: ${{ steps.detect.outputs.has_dotnet }}
+      has_web: ${{ steps.detect.outputs.has_web }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: detect
+        run: |
+          has_dotnet=false
+          has_web=false
+          [ -f Musically.sln ] && has_dotnet=true
+          [ -f Musically.Web/package.json ] && has_web=true
+          echo "has_dotnet=$has_dotnet" >> "$GITHUB_OUTPUT"
+          echo "has_web=$has_web" >> "$GITHUB_OUTPUT"
+      - id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
+          BEFORE: ${{ github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          code=true
+          if [ "$EVENT" = "pull_request" ] && [ "$ACTION" = "synchronize" ] \
+             && git cat-file -e "$BEFORE^{commit}" 2>/dev/null \
+             && changed=$(git diff --name-only "$BEFORE" "$HEAD") && [ -n "$changed" ] \
+             && ! printf '%s\n' "$changed" | grep -v '\.md$' > /dev/null; then
+            prev=$(gh api "repos/$REPO/actions/workflows/build.yml/runs?head_sha=$BEFORE&event=pull_request&per_page=1" \
+                   --jq '.workflow_runs[0].conclusion // "none"' || echo "lookup-failed")
+            echo "Markdown-only push; previous run on $BEFORE concluded: $prev"
+            [ "$prev" = success ] && code=false
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
+  validate-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: "npm"
+          cache-dependency-path: package-lock.json
+      - name: Install Railway IaC dependencies
+        run: npm ci
+      - name: Validate JSON, hook scripts, and Railway IaC
+        run: |
+          python3 -m json.tool .agents/hooks.json > /dev/null
+          python3 -m py_compile .agents/scripts/pre-tool-guard.py
+          npm run typecheck
+
+  dotnet:
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.has_dotnet == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+      - name: Cache NuGet packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - name: Restore
+        run: dotnet restore Musically.sln
+      - name: Build
+        run: dotnet build Musically.sln --no-restore -c Release
+      - name: Test
+        run: dotnet test Musically.sln --no-build -c Release --verbosity normal
+
+  web:
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.has_web == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Musically.Web
+    steps:
+      - uses: actions/checkout@v7
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: "npm"
+          cache-dependency-path: Musically.Web/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Lint
+        run: npx oxlint . -D correctness --ignore-path .gitignore
+      - name: Type-check & Build
+        run: npm run build

@@ -1,0 +1,69 @@
+## .NET + Node/Vite + Docker .gitignore for Musically
+
+# Build results
+[Dd]ebug/
+[Dd]ebugPublic/
+[Rr]elease/
+[Rr]eleases/
+x64/
+x86/
+[Ww][Ii][Nn]32/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+bld/
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+
+# VS and VS Code files
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.code-workspace
+.vs/*
+.user
+
+# OS Specific
+.DS_Store
+.DS_Store/*
+
+# .NET Core
+project.lock.json
+project.fragment.lock.json
+artifacts/
+*.nupkg
+*.snupkg
+~$*
+*~
+CodeCoverage/
+*.binlog
+[Tt]est[Rr]esult*/
+[Bb]uild[Ll]og.*
+*.VisualState.xml
+TestResult.xml
+nunit-*.xml
+
+# JetBrains Rider
+.idea/*
+
+# Generated inventory files
+**/*.inventory.json
+
+# Frontend (Node / Vite / TypeScript)
+node_modules/
+dist/
+.vite/
+*.tsbuildinfo
+
+# Local environment & settings files (never commit local overrides/secrets)
+.env
+.env.*
+!.env.example
+appsettings.Local.json
+
+# Railway IaC ephemeral files
+railway-plan.json
+.railway/.cac-migration.json

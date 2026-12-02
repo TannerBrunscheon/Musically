@@ -1,0 +1,11 @@
+# Musically.Web Rules
+
+Full solution context lives in [../AGENTS.md](../AGENTS.md) and [../docs/architecture.md](../docs/architecture.md).
+
+* **Stack:** Vue 3 (`<script setup lang="ts">`), TypeScript, Vite, Pinia, Bootstrap 5 + Bootstrap Icons, `@microsoft/signalr` (added in Card 004).
+* **Strict Quality Gate:** Every frontend change must pass both `npm run lint:oxlint` (0 warnings, 0 errors) and `npm run build` (`vue-tsc --build` + `vite build`).
+* **SignalR & Audio Rules:**
+  * Always pin SignalR clients to `skipNegotiation: true` and `transport: HttpTransportType.WebSockets` for sticky Railway WebSocket routing. Same-origin Caddy proxies `/api/*` and `/hubs/*` so the `HttpOnly` auth cookie travels automatically on WebSocket upgrades; restart `HubConnection` after sign-in/sign-out.
+  * Store CSPRNG UUIDv4 `playerSessionId` in `localStorage` and `hostToken` in `sessionStorage` — never rely on `ConnectionId`. Keep player flows guest-first with optional Sign-In (redirecting via `/api/auth/login?returnUrl=...` to self-hosted Logto — zero frontend auth SDK), `/profile`, and Claim Guest History; require sign-in for Host room creation.
+  * Only the Host client initializes `IHostAudioPlayer` (`Html5AudioPlayer` for `local` demo tracks or `SpotifyWebPlaybackPlayer` for `spotify` on desktop browsers with EME/DRM); Players never stream or decode audio.
+  * Handle mobile Safari autoplay restrictions with an explicit user interaction unlock on Host startup.
