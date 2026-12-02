@@ -112,8 +112,14 @@ export default defineRailway((ctx) => {
     env: {
       API_INTERNAL_URL: "http://${{API.RAILWAY_PRIVATE_DOMAIN}}:8080",
     },
-    // Optional custom domain for production (uncomment once DNS is ready):
-    // ...(isProd ? { domains: [{ domain: "musically.yourdomain.com", port: 8080 }] } : {}),
+    domains: [
+      {
+        domain: isProd
+          ? "musically.northforty.dev"
+          : "test.musically.northforty.dev",
+        port: 8080,
+      },
+    ],
   });
 
   const frontendGroup = group("Frontend", [web]);
