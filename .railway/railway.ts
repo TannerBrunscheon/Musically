@@ -47,6 +47,8 @@ export default defineRailway((ctx) => {
         "jdbc:postgresql://${{Postgres.PGHOST}}:${{Postgres.PGPORT}}/${{Postgres.PGDATABASE}}",
       FLYWAY_USER: db.env.PGUSER,
       FLYWAY_PASSWORD: db.env.PGPASSWORD,
+      // Wait for Postgres to accept TCP connections during initial project provisioning.
+      FLYWAY_CONNECT_RETRIES: "10",
     },
   });
 
