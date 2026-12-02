@@ -4,7 +4,7 @@ import { defineRailway, github, group, postgres, project, service } from "railwa
  * Musically Railway Infrastructure as Code (.railway/railway.ts).
  *
  * Manages both Railway `test` (tracking `develop`, app sleeping enabled)
- * and `production` (tracking `main`, always awake for active SignalR WebSockets).
+ * and `production` (tracking `main`, app sleeping enabled so idle instances spin down).
  *
  * Non-secret env wiring (Postgres references, private API URL, CORS) is declared
  * here so initial deployment works out of the box. Once you add secret env vars
@@ -69,7 +69,7 @@ export default defineRailway((ctx) => {
     replicas: { "us-east4-eqdc4a": 1 },
     deploy: {
       runtime: "V2",
-      sleepApplication: !isProd,
+      sleepApplication: true,
       restartPolicyType: "ON_FAILURE",
       restartPolicyMaxRetries: 10,
     },
@@ -105,7 +105,7 @@ export default defineRailway((ctx) => {
     replicas: { "us-east4-eqdc4a": 1 },
     deploy: {
       runtime: "V2",
-      sleepApplication: !isProd,
+      sleepApplication: true,
       restartPolicyType: "ON_FAILURE",
       restartPolicyMaxRetries: 10,
     },
