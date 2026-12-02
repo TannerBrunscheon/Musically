@@ -1,6 +1,13 @@
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.SignalR;
+using Musically.API.Auth;
+using Musically.API.Endpoints;
 using Musically.API.Health;
+using Musically.API.Hubs;
+using Musically.API.Security;
 using Npgsql;
+using PostgreSignalR;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
@@ -8,68 +15,126 @@ builder.Services.AddOpenApi();
 
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
-	options.ForwardedHeaders = ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
-	options.ForwardLimit = 2;
-	options.KnownIPNetworks.Clear();
-	options.KnownProxies.Clear();
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
+    options.ForwardLimit = 2;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
 });
 
+NpgsqlDataSource? dataSource = null;
 string? connectionString = builder.Configuration["DBConnectionString"];
 if (!string.IsNullOrWhiteSpace(connectionString))
 {
-	builder.Services.AddNpgsqlDataSource(connectionString);
+    dataSource = new NpgsqlDataSourceBuilder(connectionString).Build();
+    // Register via factory so ServiceProvider disposes dataSource cleanly after hosted services stop.
+    builder.Services.AddSingleton<NpgsqlDataSource>(_ => dataSource);
+    builder.Services.AddScoped<IUserSyncService, UserSyncService>();
+    builder.Services.AddSingleton<IRoomDirectoryService, PostgresRoomDirectoryService>();
+}
+else
+{
+    builder.Services.AddSingleton<IRoomDirectoryService, InMemoryRoomDirectoryService>();
 }
 
-string[] allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
-builder.Services.AddCors(options =>
+IDataProtectionBuilder dataProtection = builder.Services
+    .AddDataProtection()
+    .SetApplicationName("Musically");
+if (dataSource is not null)
 {
-	options.AddDefaultPolicy(policy =>
-	{
-		if (allowedOrigins.Length > 0)
-		{
-			policy.WithOrigins(allowedOrigins)
-				.AllowAnyHeader()
-				.AllowAnyMethod()
-				.AllowCredentials();
-		}
-	});
-});
+    dataProtection.PersistKeysToPostgres(builder.Services);
+}
+
+ISignalRServerBuilder signalRBuilder = builder.Services.AddSignalR();
+if (dataSource is not null)
+{
+    signalRBuilder
+        .AddPostgresBackplane(dataSource, options =>
+        {
+            options.Prefix = "musictrivia";
+            options.ChannelRouting = ChannelRouting.Shared;
+        })
+        .AddBackplaneTablePayloadStrategy(options =>
+        {
+            options.AutomaticCleanup = true;
+            options.AutomaticCleanupTtlMs = 5000;
+            options.AutomaticCleanupIntervalMs = 60000;
+        });
+}
+
+builder.Services.AddMusicallyAuth(builder.Configuration, builder.Environment);
+
+builder.Services.AddCors();
+builder.Services.AddOptions<Microsoft.AspNetCore.Cors.Infrastructure.CorsOptions>()
+    .Configure<IConfiguration>((options, configuration) =>
+    {
+        string[] origins = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+        options.AddDefaultPolicy(policy =>
+        {
+            if (origins.Length > 0)
+            {
+                policy.WithOrigins(origins)
+                    .AllowAnyHeader()
+                    .AllowAnyMethod()
+                    .AllowCredentials();
+            }
+        });
+    });
 
 WebApplication app = builder.Build();
+
+if (dataSource is not null)
+{
+    await app.InitializePostgresBackplanePayloadTableAsync();
+}
 
 app.UseForwardedHeaders();
 
 if (app.Environment.IsDevelopment())
 {
-	app.MapOpenApi();
+    app.MapOpenApi();
 }
 
+string[] allowedOrigins = app.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 app.UseCors();
+app.UseWebSocketOriginGuard(allowedOrigins);
+app.UseApiCsrfGuard(allowedOrigins);
+app.UseAuthentication();
+app.UseAuthorization();
 
-static async Task<IResult> CheckHealthAsync(IServiceProvider services, CancellationToken cancellationToken)
+static async Task<IResult> CheckHealthAsync(
+    IServiceProvider services,
+    IHostEnvironment environment,
+    CancellationToken cancellationToken)
 {
-	NpgsqlDataSource? dataSource = services.GetService<NpgsqlDataSource>();
-	if (dataSource is null)
-	{
-		return Results.Ok(HealthStatusBuilder.Build(false, false, DateTimeOffset.UtcNow));
-	}
+    NpgsqlDataSource? db = services.GetService<NpgsqlDataSource>();
+    if (db is null)
+    {
+        HealthStatusResponse unconfiguredPayload = HealthStatusBuilder.Build(false, false, DateTimeOffset.UtcNow);
+        return environment.IsDevelopment()
+            ? Results.Ok(unconfiguredPayload)
+            : Results.Json(unconfiguredPayload, statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
 
-	try
-	{
-		await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
-		await using NpgsqlCommand command = new("SELECT 1;", connection);
-		_ = await command.ExecuteScalarAsync(cancellationToken);
-		return Results.Ok(HealthStatusBuilder.Build(true, true, DateTimeOffset.UtcNow));
-	}
-	catch
-	{
-		return Results.Json(
-			HealthStatusBuilder.Build(true, false, DateTimeOffset.UtcNow),
-			statusCode: StatusCodes.Status503ServiceUnavailable);
-	}
+    try
+    {
+        await using NpgsqlConnection connection = await db.OpenConnectionAsync(cancellationToken);
+        await using NpgsqlCommand command = new("SELECT 1;", connection);
+        _ = await command.ExecuteScalarAsync(cancellationToken);
+        return Results.Ok(HealthStatusBuilder.Build(true, true, DateTimeOffset.UtcNow));
+    }
+    catch
+    {
+        return Results.Json(
+            HealthStatusBuilder.Build(true, false, DateTimeOffset.UtcNow),
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
 }
 
 app.MapGet("/health", CheckHealthAsync);
 app.MapGet("/api/health", CheckHealthAsync);
+app.MapAuthAndProfileEndpoints();
+app.MapHub<GameHub>("/hubs/game");
 
 app.Run();
+
+public partial class Program;

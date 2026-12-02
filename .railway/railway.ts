@@ -1,4 +1,4 @@
-import { defineRailway, github, group, postgres, project, service } from "railway/iac";
+import { defineRailway, github, group, postgres, preserve, project, service } from "railway/iac";
 
 /**
  * Musically Railway Infrastructure as Code (.railway/railway.ts).
@@ -79,11 +79,11 @@ export default defineRailway((ctx) => {
       DBConnectionString:
         "Host=${{Postgres.PGHOST}};Port=${{Postgres.PGPORT}};Database=${{Postgres.PGDATABASE}};Username=${{Postgres.PGUSER}};Password=${{Postgres.PGPASSWORD}}",
       Cors__AllowedOrigins__0: "https://${{Web.RAILWAY_PUBLIC_DOMAIN}}",
-      // Starting in Card 002 / 005, add shared Logto / Spotify keys with `preserve()`:
-      // Logto__Authority: preserve(),
-      // Logto__ClientId: preserve(),
-      // Logto__ClientSecret: preserve(),
-      // Auth__BootstrapAdminEmail: preserve(),
+      Logto__Authority: preserve(),
+      Logto__ClientId: preserve(),
+      Logto__ClientSecret: preserve(),
+      Auth__BootstrapAdminEmail: preserve(),
+      // Starting in Card 005, add Spotify keys with `preserve()`:
       // Spotify__ClientId: preserve(),
       // Spotify__ClientSecret: preserve(),
     },
@@ -112,8 +112,14 @@ export default defineRailway((ctx) => {
     env: {
       API_INTERNAL_URL: "http://${{API.RAILWAY_PRIVATE_DOMAIN}}:8080",
     },
-    // Optional custom domain for production (uncomment once DNS is ready):
-    // ...(isProd ? { domains: [{ domain: "musically.yourdomain.com", port: 8080 }] } : {}),
+    domains: [
+      {
+        domain: isProd
+          ? "musically.northforty.dev"
+          : "musically-test.northforty.dev",
+        port: 8080,
+      },
+    ],
   });
 
   const frontendGroup = group("Frontend", [web]);
