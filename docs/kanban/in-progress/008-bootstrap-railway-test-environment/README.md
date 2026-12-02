@@ -4,7 +4,7 @@
 - **Depends On:** `001`
 
 ## Goal
-Trigger `.github/workflows/railway-config.yml` (`plan-test` -> `apply-test`) against **`develop`** to provision the empty Railway **`Musically`** `test` environment (`Postgres`, `Flyway`, `API`, `Web`) and add `FLYWAY_CONNECT_RETRIES=10` so `Flyway` waits cleanly while `Postgres` initializes on first boot.
+Trigger `.github/workflows/railway-config.yml` (`plan-test` -> `apply-test`) against **`develop`** to provision the empty Railway **`Musically`** `test` environment (`Postgres`, `Flyway`, `API`, `Web`), set `FLYWAY_CONNECT_RETRIES=10`, and use `start: "flyway migrate"` so Railway launches the `flyway` binary cleanly instead of looking for a `migrate` executable.
 
 ## Checklist
 1. Create an empty **`Musically`** project in Railway (`test` + `production` environments).

@@ -17,7 +17,7 @@
 | Service / Key | Local Dev (`docker-compose.yaml`) | Railway `test` (`develop`) | Railway `production` (`main`) |
 | :--- | :--- | :--- | :--- |
 | **Postgres** | `postgres:17` (`musicallydb`) | Railway PostgreSQL (`Postgres` via `.railway/railway.ts`) | Railway PostgreSQL (`Postgres` via `.railway/railway.ts`) |
-| **Flyway** | `/build/Dockerfiles/Flyway.Dockerfile` + `seeds/` | `/build/Dockerfiles/Flyway.Dockerfile` (`migrate`, migrations only) | `/build/Dockerfiles/Flyway.Dockerfile` (`migrate`, migrations only) |
+| **Flyway** | `/build/Dockerfiles/Flyway.Dockerfile` + `seeds/` | `/build/Dockerfiles/Flyway.Dockerfile` (`flyway migrate`, migrations only) | `/build/Dockerfiles/Flyway.Dockerfile` (`flyway migrate`, migrations only) |
 | **API** | `http://localhost:5200` | Private internal URL (`http://${{API.RAILWAY_PRIVATE_DOMAIN}}:8080`) | Private internal URL (`http://${{API.RAILWAY_PRIVATE_DOMAIN}}:8080`) |
 | **Web (Caddy + Vue 3)** | `http://localhost:8080` | Public Railway `*.up.railway.app` HTTPS domain | Public Custom / Railway HTTPS domain |
 | **Auth** | Shared Dev **Logto** (OIDC BFF `HttpOnly` Cookie) | Shared Standalone **`Identity`** Railway Project (**Logto** via `TannerBrunscheon/Identity`) | Shared Standalone **`Identity`** Railway Project (**Logto** via `TannerBrunscheon/Identity`) |
