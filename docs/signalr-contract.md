@@ -43,7 +43,7 @@ const connection = new HubConnectionBuilder()
 public interface IGameClient
 {
     // Host-only commands
-    Task LoadTrack(Guid roundId, string audioUrl, int durationMs);
+    Task LoadTrack(Guid roundId, string providerType, string playbackUri, int startOffsetMs, int durationMs);
     Task PlayerSolvedNotification(Guid playerId, string displayName, int pointsAwarded, int totalScore, int solveTimeMs);
     Task RoomRosterUpdated(int activePlayerCount, IReadOnlyList<PlayerSummaryDto> topPlayers); // Capped to Top 15
 
@@ -91,13 +91,15 @@ public sealed record RoomSyncSnapshotDto(
     int DurationMs,
     bool HasSolvedCurrentRound,
     int CallerTotalScore,
-    string? HostAudioUrl,
+    string? HostPlaybackProvider,
+    string? HostPlaybackUri,
+    int? HostStartOffsetMs,
     int? HostLastKnownAudioOffsetMs,
     IReadOnlyList<PlayerSummaryDto> TopPlayers);
 ```
 
 > **Security Notes:**
-> * `HostAudioUrl` is only populated when `FullStateSync` is sent to an authenticated Host; it is always `null` for Players.
+> * `HostPlaybackProvider`, `HostPlaybackUri`, and `HostStartOffsetMs` are only populated when `FullStateSync` is sent to an authenticated Host; they are always `null` for Players.
 > * `PlayerId` is the server-assigned `public_player_id` (`Guid`). Secret `playerSessionId` values are **never** broadcast to other players or Hosts.
 
 ---
@@ -108,7 +110,7 @@ public sealed record RoomSyncSnapshotDto(
 
 | Method | Auth Required | Behavior |
 | :--- | :--- | :--- |
-| `CreateRoom(string hostName, int totalRounds = 10)` | **Auth Cookie (`[Authorize]`)** | Clamps `totalRounds` (`5–20`), resolves Host `user_id` from claims, creates room + `hostToken`, adds caller to `room:{roomCode}:host`, returns `CreateRoomResultDto`. |
+| `CreateRoom(string hostName, int totalRounds = 10, string providerType = "local", string? externalPlaylistId = null)` | **Auth Cookie (`[Authorize]`)** | Clamps `totalRounds` (`5–20`), resolves track pool via `IMusicProvider` (`local` demo seeds or Host's `spotify` playlist), creates room + `hostToken`, adds caller to `room:{roomCode}:host`, returns `CreateRoomResultDto`. |
 | `JoinRoomAsHost(string roomCode, string hostToken)` | **Auth Cookie (`[Authorize]`) + `hostToken`** | Validates `hostToken` against `host_token_hash` and `host_user_id`, adds connection to `:host`, sends `FullStateSync`. |
 | `RecoverHostToken(string roomCode)` | **Auth Cookie (`[Authorize]`)** | Verifies `rooms.host_user_id == callerUserId` when tab `sessionStorage` was lost; rotates/reissues a fresh `hostToken` and sends `FullStateSync`. |
 | `JoinRoomAsPlayer(string roomCode, string playerSessionId, string displayName)` | Guest or Auth Cookie | Validates CSPRNG UUIDv4 `playerSessionId`, reads optional `user_id` from `Context.User`, upserts `room_players` with `public_player_id`, adds connection to `:players`, sends `FullStateSync`, notifies Host via `RoomRosterUpdated` (Top 15). |
@@ -135,5 +137,10 @@ public sealed record RoomSyncSnapshotDto(
 | `PATCH /api/profile/me` | Auth Cookie | Updates editable profile fields (`display_name`) | `004` |
 | `GET /api/profile/me/stats` | Auth Cookie | Returns lifetime player stats (games played, rounds solved, total points, average solve time) | `004` |
 | `POST /api/profile/claim-guest` | Auth Cookie | Rate-limited; validates UUIDv4 `playerSessionId`, updates live `RoomRuntimeState`, and links unclaimed (`user_id IS NULL`) `room_players` & `round_results` rows | `004` |
-| `GET /media/{trackId}` | Anonymous *(Host asset)* | PoC static MP3 streaming (`EnableRangeProcessing: true`) for Host `<audio>` | `005` |
+| `GET /media/{trackId}` | Anonymous *(Host asset)* | PoC static MP3 streaming (`EnableRangeProcessing: true`) for `local` demo tracks | `005` |
+| `GET /api/music/providers` | Auth Cookie | Lists registered `IMusicProvider` adapters (`local`, `spotify`, etc.) and Host connection status | `005` |
+| `GET /api/music/spotify/connect` / `callback` | Auth Cookie | Links Host's Spotify Premium account into encrypted `user_music_connections` (`127.0.0.1` loopback in local dev) | `005` |
+| `DELETE /api/music/spotify/disconnect` | Auth Cookie + CSRF | Deletes Host's stored Spotify connection | `005` |
+| `GET /api/music/spotify/token` | Auth Cookie | Refreshes & returns short-lived Spotify access token for Host Web Playback SDK | `005` |
+| `GET /api/music/spotify/playlists` | Auth Cookie | Lists Host's Spotify playlists for room creation | `005` |
 | `GET /api/tracks` / `POST /api/tracks` | Auth Cookie + `is_admin` | Admin-only track catalog listing & management (never exposes full track list to Players) | `005` |

@@ -7,5 +7,5 @@ Full solution context lives in [../AGENTS.md](../AGENTS.md) and [../docs/archite
 * **SignalR & Audio Rules:**
   * Always pin SignalR clients to `skipNegotiation: true` and `transport: HttpTransportType.WebSockets` for sticky Railway WebSocket routing. Same-origin Caddy proxies `/api/*` and `/hubs/*` so the `HttpOnly` auth cookie travels automatically on WebSocket upgrades; restart `HubConnection` after sign-in/sign-out.
   * Store CSPRNG UUIDv4 `playerSessionId` in `localStorage` and `hostToken` in `sessionStorage` — never rely on `ConnectionId`. Keep player flows guest-first with optional Sign-In (redirecting via `/api/auth/login?returnUrl=...` to self-hosted Logto — zero frontend auth SDK), `/profile`, and Claim Guest History; require sign-in for Host room creation.
-  * Only the Host client renders/plays HTML5 `<audio>`; Players never stream or decode MP3 files.
+  * Only the Host client initializes `IHostAudioPlayer` (`Html5AudioPlayer` for `local` demo tracks or `SpotifyWebPlaybackPlayer` for `spotify` on desktop browsers with EME/DRM); Players never stream or decode audio.
   * Handle mobile Safari autoplay restrictions with an explicit user interaction unlock on Host startup.

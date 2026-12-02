@@ -1,26 +1,30 @@
-# Card 005 — Track Catalog & Media Delivery
+# Card 005 — Pluggable Music Providers (Demo Seeds & Native Spotify Premium)
 
 - **Status:** `todo`
 - **Depends On:** `002`
 
 ## Goal
 
-Provide reliable HTTP Range MP3 audio delivery to Host clients for PoC local testing and Railway production (via Cloudflare R2 / S3), with strict Admin-only catalog protection.
+Implement a clean, pluggable `IMusicProvider` architecture starting with a built-in royalty-free demo MP3 pack (`local`) and native **Spotify Premium** Host playback (`spotify` via Web Playback SDK), making future providers (`apple_music`, `itunes`, `deezer`, `r2`, `local_folder`) drop-in.
 
 ## Scope
 
-1. **PoC Static Media Delivery:**
-   * Serve local/sample MP3 clips at `/media/{trackId}` with `EnableRangeProcessing: true` so HTML5 `<audio>` seeking (`HostLastKnownAudioOffsetMs`) works cleanly.
-   * Verify Caddy `/media/*` proxy preserves `Range` / `206 Partial Content` headers without response compression (`encode` excluded from `/media/*`).
-2. **Track Catalog Seed & Admin Management:**
-   * Seed sample royalty-free / test tracks in `R__local_seed.sql`.
+1. **Pluggable `IMusicProvider` Abstraction (`Musically.API/Music/`):**
+   * Define `IMusicProvider` (`ProviderType`, `ResolvePlaylistTracksAsync`, `ResolvePlaybackAsync`) cleanly decoupled from `GameHub`, `RoomTickHostedService`, and Player views.
+2. **Default Built-In Demo Seeds (`LocalDemoMusicProvider`):**
+   * Include a curated pack of royalty-free/public-domain MP3s served at `/media/{trackId}` with `EnableRangeProcessing: true` (`Caddyfile` excludes `encode` on `/media/*` so HTTP `206 Partial Content` seeks work cleanly).
+   * Seed the demo pack in `Musically.Database/seeds/R__local_seed.sql` (and optionally a safe idempotent migration/importer for `test`).
+3. **Native Spotify Premium Host Integration (`SpotifyMusicProvider`):**
+   * Implement `GET /api/music/providers`, `/api/music/spotify/connect`, `/api/music/spotify/callback` (noting Spotify's **`127.0.0.1` loopback requirement** in local dev—no `localhost`), `DELETE /api/music/spotify/disconnect`, `GET /api/music/spotify/token`, and `GET /api/music/spotify/playlists`.
+   * Request scopes: `streaming user-read-email user-read-private playlist-read-private playlist-read-collaborative user-modify-playback-state`.
+   * Encrypt Spotify refresh tokens at rest in `user_music_connections.encrypted_refresh_token` via ASP.NET Core `IDataProtector` (backed by `data_protection_keys`).
+   * Sanitize imported playlist track titles with `TitleSanitizer` (`Oliver's Army` safe).
+4. **Admin Track Catalog (`/api/tracks`):**
    * Protect **both** catalog listing (`GET /api/tracks`) and write endpoints (`POST`/`PATCH`/`DELETE /api/tracks`) with Logto OIDC BFF cookie auth + `users.is_admin = true` (`403 Forbidden` for non-admins so Players cannot dump the track list).
-   * Pre-compute and validate `clean_title` using `TitleSanitizer` on track insertion.
-3. **Cloudflare R2 / S3 Storage Adapter:**
-   * Configurable `Media:Provider` (`Local` vs `R2`) returning signed or public CDN MP3 URLs in `LoadTrack` so Railway API containers stay stateless and lightweight.
 
 ## Acceptance Criteria
 
-- [ ] Host `<audio>` receives `206 Partial Content` and seeks cleanly to arbitrary timestamps on reconnect.
-- [ ] Track titles with `(feat. ...)`, `[Remastered]`, `- Radio Edit` sanitize deterministically without corrupting normal words (`Oliver's Army`).
-- [ ] Non-admin callers receive `403 Forbidden` on `/api/tracks`, and Player clients never receive `audioUrl` in any SignalR event or `FullStateSync`.
+- [ ] Demo `local` tracks stream via `/media/{trackId}` with `206 Partial Content` HTTP Range support and play immediately with zero external accounts.
+- [ ] A Host with Spotify Premium can connect their account, select a playlist, and play tracks cleanly through `LoadTrack("spotify", "spotify:track:...", startOffsetMs, durationMs)`.
+- [ ] `user_music_connections.encrypted_refresh_token` is encrypted via `IDataProtector`, and Player clients never receive `playbackUri` or Spotify tokens in any SignalR message.
+- [ ] Non-admin callers receive `403 Forbidden` on `/api/tracks`, and adding a mock `IMusicProvider` requires zero changes to `GameHub` or `RoomTickHostedService`.

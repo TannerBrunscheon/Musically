@@ -45,6 +45,18 @@ Deploy Logto using Railway's official **`logto`** template (can live in its own 
 
 ---
 
+## 2.2 Optional Spotify Developer App Setup *(Starting Card `005`)*
+
+Demo royalty-free tracks (`local`) work with zero external accounts. To let Hosts stream their own **Spotify Premium** playlists:
+
+1. Log in to the **Spotify Developer Dashboard** with a Spotify Premium account and create an app (e.g., `Musically`).
+2. Add exact **Redirect URIs**:
+   * Railway `test`: `https://<your-test-web-domain>/api/music/spotify/callback`
+   * Local dev: **`http://127.0.0.1:8080/api/music/spotify/callback`** *(strictly `127.0.0.1`, NOT `localhost` — Spotify rejects `localhost` redirect URIs)*
+3. Copy **Client ID** (`Spotify__ClientId`) and **Client Secret** (`Spotify__ClientSecret`) into `API` environment variables.
+
+---
+
 ## 3. Step-by-Step: Standing Up Railway `test` (Right Now)
 
 ### Step 1: Create the Railway Project & Environments
@@ -89,6 +101,7 @@ Deploy Logto using Railway's official **`logto`** template (can live in its own 
    * *(Starting Card `002`)* `Logto__ClientId` = `<logto-traditional-web-app-id>`
    * *(Starting Card `002`)* `Logto__ClientSecret` = `<logto-traditional-web-app-secret>`
    * *(Optional, starting Card `002`)* `Auth__BootstrapAdminEmail` = `<your-email>` *(auto-promotes your account on first Logto sign-in only when Logto `/oidc/me` confirms `email_verified = true` and zero admins exist; remove afterward)*
+   * *(Optional, starting Card `005`)* `Spotify__ClientId` and `Spotify__ClientSecret` *(for Host Spotify Premium playlist playback)*
 6. Deploy `API` and verify the `/health` check passes.
 
 ### Step 5: Add the `Web` Service (Vue 3 + Caddy 2)

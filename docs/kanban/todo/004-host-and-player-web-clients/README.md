@@ -16,9 +16,10 @@ Build the responsive Vue 3 Host and Player experiences over SignalR WebSockets (
    * Generate CSPRNG UUIDv4 `playerSessionId` in `localStorage` and store `hostToken` in `sessionStorage` (calling `RecoverHostToken` if `sessionStorage` was cleared).
 2. **Host Screen (`HostView.vue`):**
    * Require Logto BFF sign-in before creating/hosting a room (redirect cleanly to `/api/auth/login?returnUrl=/host`).
-   * Create/rejoin room (`totalRounds` configurable `5–20`), display join code & QR/link, live active player count & Top 15 leaderboard.
+   * Create/rejoin room (`totalRounds` configurable `5–20`, select `local` demo pack or connected `spotify` playlist), display join code & QR/link, live active player count & Top 15 leaderboard.
+   * Implement pluggable `IHostAudioPlayer` (`Html5AudioPlayer` for `local`/HTTP tracks + `SpotifyWebPlaybackPlayer` for `spotify` tracks with desktop DRM check & Spotify Connect account status).
    * Explicit **"Enable Audio / Start"** user gesture to unlock browser autoplay policies, plus a **"Click to Resume Audio"** prompt on hard refresh (`RecoverHostToken` + `ResumePlayback` seeking to `HostLastKnownAudioOffsetMs`).
-   * HTML5 `<audio>` player reacting to `LoadTrack`, hooking `playing` event -> `ConfirmPlaybackStarted`, sending `SyncPlaybackTime` heartbeats every `2,000 ms`, and rendering a real-time solve feed (`PlayerSolvedNotification`).
+   * Drive `ConfirmPlaybackStarted` on active playback, send `SyncPlaybackTime` heartbeats every `2,000 ms`, and render a real-time solve feed (`PlayerSolvedNotification`).
 3. **Player Screen & Profile (`PlayerView.vue`, `ProfileView.vue`):**
    * **Guest-first join flow:** Enter `roomCode` + `displayName` immediately with zero sign-up wall, plus optional **"Sign in with Logto to Save Stats"** button.
    * Masked Wheel-of-Fortune board applying `RevealCharacters` deltas (`{ index, char }`), plus `RoundPaused` / `RoundResumed` pause banner.

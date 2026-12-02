@@ -11,13 +11,15 @@ Musically follows the same clean 2-service + database deployment pattern used in
 
 ```mermaid
 flowchart TD
-    Host["Host Browser (Vue 3 + HttpOnly Cookie + HTML5 Audio)"] -->|"Same-Origin HTTPS + WSS (skipNegotiation)"| Caddy["Web Service (Caddy 2 + Vue 3 Static SPA)"]
+    Host["Host Browser (Vue 3 + HttpOnly Cookie + IHostAudioPlayer)"] -->|"Same-Origin HTTPS + WSS (skipNegotiation)"| Caddy["Web Service (Caddy 2 + Vue 3 Static SPA)"]
     Players["50-100 Player Browsers per Room (Guest or HttpOnly Cookie)"] -->|"Same-Origin HTTPS + WSS (skipNegotiation)"| Caddy
     Host <-->|"OIDC Redirects via /api/auth/*"| Caddy
     Players <-.->|"Optional OIDC Redirects via /api/auth/*"| Caddy
-    Host -.->|"HTTP Range MP3 (Future R2)"| R2["Cloudflare R2 / S3 (Card 005)"]
-    Caddy -->|"/api/*, /hubs/*, /media/*"| API[".NET 10 LTS API + SignalR Hub + OIDC BFF"]
+    Host <-.->|"Optional Spotify Web Playback SDK (DRM)"| Spotify["Spotify Audio & Web API (Host Premium)"]
+    Host -.->|"Future R2 / CDN Audio"| R2["Cloudflare R2 / S3 (Optional Provider)"]
+    Caddy -->|"/api/*, /hubs/*, /media/*"| API[".NET 10 LTS API + SignalR Hub + OIDC BFF + IMusicProvider"]
     API <-->|"OIDC Code + PKCE + /oidc/me"| Logto["Self-Hosted Logto (Railway Template :3001 / Console :3002)"]
+    API -.->|"Playlist Lookup & Token Refresh"| Spotify
     API -->|"PostgreSignalR LISTEN/NOTIFY + Users + Data Protection Keys + Npgsql Bulk Persistence"| PG[("PostgreSQL 17 (Railway Plugin)")]
     Flyway["Flyway 13 Migrator"] -->|"Schema Migrations (V1..VN)"| PG
 ```
@@ -163,6 +165,21 @@ All gameplay rules live in pure C# services with zero I/O so they are determinis
 
 ---
 
+## 6.1 Pluggable Music Providers & Host Playback Architecture
+
+Game state, reveal ticks, and Player clients are completely decoupled from where audio originates:
+
+* **Backend `IMusicProvider` (`Musically.API`):**
+  * `LocalDemoMusicProvider` (`provider_type = "local"`): Built-in royalty-free/public-domain MP3 seed pack served over `/media/{trackId}` (`EnableRangeProcessing: true`, `encode` excluded in `Caddyfile`). Works out of the box with zero external accounts.
+  * `SpotifyMusicProvider` (`provider_type = "spotify"`): Lets an authenticated Host link their **Spotify Premium** account (`user_music_connections`), list their playlists (`GET /api/music/spotify/playlists`), sanitize titles with `TitleSanitizer`, and resolve `spotify:track:<id>` URIs + `startOffsetMs` for `LoadTrack`.
+  * **Extension Seam:** Future providers (`apple_music`, `itunes`, `deezer`, `r2`, `local_folder`) implement `IMusicProvider` and register in DI without touching `GameHub` or `RoomTickHostedService`.
+* **Frontend `IHostAudioPlayer` (`Musically.Web`):**
+  * `Html5AudioPlayer`: Plays `/media/{trackId}` or CDN URLs (`local` / `r2` / `itunes` / `deezer`) via HTML5 `<audio>`, firing `ConfirmPlaybackStarted` on `playing`.
+  * `SpotifyWebPlaybackPlayer`: Wraps the **Spotify Web Playback SDK** on desktop Host browsers (requiring EME/DRM support and Spotify Premium), requesting short-lived tokens from `GET /api/music/spotify/token`, calling `ConfirmPlaybackStarted` on active playback, and reporting `SyncPlaybackTime` every `2,000 ms`.
+* **Spotify Developer Requirements:** Scopes `streaming user-read-email user-read-private playlist-read-private playlist-read-collaborative user-modify-playback-state`. Local redirect URIs **must** use **`127.0.0.1`** (`http://127.0.0.1:8080/api/music/spotify/callback`)—Spotify rejects `localhost`.
+
+---
+
 ## 7. PostgreSQL Schema & Proposed Refinements Over Draft Spec
 
 The draft spec defines 4 tables (`rooms`, `room_players`, `tracks`, `round_results`). During architecture review, **two schema refinements** were identified for correctness and replica failover:
@@ -179,7 +196,8 @@ The draft spec defines 4 tables (`rooms`, `room_players`, `tracks`, `round_resul
 
 * **`users`**: `user_id` (`uuid PK DEFAULT gen_random_uuid()`), `logto_subject` (`text UNIQUE NOT NULL`), `email` (`text NULL CHECK (email IS NULL OR email = lower(email))` — normalized lowercase), `display_name` (`text NOT NULL`), `avatar_url` (`text`), `is_admin` (`boolean NOT NULL DEFAULT false`), `created_at_utc` (`timestamptz`), `updated_at_utc` (`timestamptz`)
 * **`data_protection_keys`**: `key_id` (`uuid PK`), `friendly_name` (`text`), `xml` (`text NOT NULL`), `created_at_utc` (`timestamptz`) — persists ASP.NET Core Data Protection keys so auth cookies and OIDC correlation/nonce cookies survive deploys and restarts
-* **`tracks`**: `track_id` (`uuid PK`), `raw_title`, `clean_title`, `artist_name`, `audio_url`, `duration_ms`, `is_active`, `created_at_utc`
+* **`tracks`**: `track_id` (`uuid PK`), `provider_type` (`text NOT NULL DEFAULT 'local'`), `external_track_id` (`text NULL`), `raw_title`, `clean_title`, `artist_name`, `audio_url` (`text NULL` — populated for `local`/`r2`, `NULL` for `spotify`), `start_offset_ms` (`int NOT NULL DEFAULT 0`), `duration_ms` (`int NOT NULL DEFAULT 30000`), `is_active`, `created_at_utc`
+* **`user_music_connections`** *(Host music provider OAuth tokens, e.g. Spotify Premium)*: `user_id` (`uuid NOT NULL REFERENCES users(user_id) ON DELETE CASCADE`), `provider_type` (`text NOT NULL`), `external_account_id` (`text NOT NULL`), `encrypted_refresh_token` (`text NOT NULL` — encrypted via ASP.NET Core `IDataProtector` backed by `data_protection_keys`), `scopes` (`text NOT NULL`), `updated_at_utc` (`timestamptz NOT NULL`), `PRIMARY KEY (user_id, provider_type)`
 * **`rooms`**: `room_code` (`varchar(12) PK`), `host_user_id` (`uuid NOT NULL REFERENCES users(user_id)`), `host_name`, `host_token_hash` (`text NOT NULL`), `status` (`text NOT NULL`), `current_round_number` (`int`), `total_rounds` (`int`), `owner_instance_id`, `heartbeat_utc`, `created_at_utc`
 * **`rounds`**: `round_id` (`uuid PK`), `room_code` (`FK -> rooms`), `round_number` (`int`), `track_id` (`FK -> tracks`), `reveal_seed` (`int`), `started_at_utc` (`timestamptz`), `paused_at_utc` (`timestamptz NULL`), `paused_duration_ms` (`int NOT NULL DEFAULT 0`), `drift_adjustment_ms` (`int NOT NULL DEFAULT 0`), `last_known_audio_offset_ms` (`int NOT NULL DEFAULT 0`), `ended_at_utc` (`timestamptz`), `UNIQUE (room_code, round_number)`
 * **`room_players`**: `room_code` (`FK -> rooms`), `player_session_id` (`text`), `public_player_id` (`uuid NOT NULL DEFAULT gen_random_uuid()`), `user_id` (`uuid NULL REFERENCES users(user_id)`), `display_name`, `total_score` (`int`), `is_connected` (`boolean`), `last_seen_utc` (`timestamptz`), `PRIMARY KEY (room_code, player_session_id)`
@@ -192,6 +210,7 @@ The draft spec defines 4 tables (`rooms`, `room_players`, `tracks`, `round_resul
 * `INDEX ix_round_results_session_id ON round_results (player_session_id)` *(supports `claim-guest`)*
 * `INDEX ix_round_results_user_id ON round_results (user_id) WHERE user_id IS NOT NULL`
 * `INDEX ix_rooms_status_heartbeat ON rooms (status, heartbeat_utc)` *(supports crash recovery & TTL cleanup)*
+* `UNIQUE INDEX ix_tracks_provider_external_id ON tracks (provider_type, external_track_id) WHERE external_track_id IS NOT NULL`
 
 ---
 
@@ -222,6 +241,7 @@ The draft spec defines 4 tables (`rooms`, `room_players`, `tracks`, `round_resul
 * **Guest Session Claiming:** When a guest player registers or signs in via Logto, rate-limited `POST /api/profile/claim-guest` verifies the authenticated BFF session cookie, validates UUIDv4 `playerSessionId`, updates any live `RoomRuntimeState` entry immediately, and atomically sets `user_id = @userId` on `room_players` and `round_results` where `user_id IS NULL`.
 
 ### 9.3 Additional Resilience & Operational Safeguards
+* **Encrypted Music Provider Tokens:** `user_music_connections.encrypted_refresh_token` is encrypted at rest using ASP.NET Core `IDataProtector` (backed by `data_protection_keys`). Short-lived Spotify access tokens are returned solely to the authenticated Host via `GET /api/music/spotify/token` and are never exposed to Players.
 * **Hashed Host Tokens & Tab Recovery:** `hostToken` is generated with `RandomNumberGenerator`, returned once to the Host client (`sessionStorage`), and stored as a SHA-256 hash (`host_token_hash`) in PostgreSQL and memory. If a Host loses `sessionStorage` mid-game, authenticated `RecoverHostToken(roomCode)` verifies `rooms.host_user_id == callerUserId` and rotates/reissues a fresh `hostToken`.
 * **Host Autoplay Restrictions:** Mobile and desktop browsers block `<audio>.play()` without a prior user gesture. Both initial round start and post-refresh resume require an explicit user click (**Start Game** / **Resume Audio**) so browser autoplay succeeds reliably.
 * **Room Cleanup TTL:** Inactive rooms older than a configurable TTL (e.g., 12 hours) are evicted from memory and archived/closed in Postgres (Card `007`).
