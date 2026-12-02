@@ -5,6 +5,14 @@
 	}
 }
 
+# Retry upstream dial while Railway Serverless wakes a sleeping API replica (~2-4s cold start).
+(api_proxy) {
+	reverse_proxy {$API_INTERNAL_URL:http://musically-api.railway.internal:8080} {
+		lb_try_duration 15s
+		lb_try_interval 250ms
+	}
+}
+
 :{$PORT:8080} {
 	# Healthcheck endpoint for Railway Web service
 	handle /caddy-health {
@@ -14,17 +22,17 @@
 	# Proxy REST API calls to internal .NET API service
 	handle /api/* {
 		encode zstd gzip
-		reverse_proxy {$API_INTERNAL_URL:http://musically-api.railway.internal:8080}
+		import api_proxy
 	}
 
 	# Proxy SignalR WebSocket & negotiate requests (Caddy v2 handles WebSocket Upgrade natively)
 	handle /hubs/* {
-		reverse_proxy {$API_INTERNAL_URL:http://musically-api.railway.internal:8080}
+		import api_proxy
 	}
 
 	# Proxy PoC static MP3 audio streams (preserve HTTP Range / 206 Partial Content untouched)
 	handle /media/* {
-		reverse_proxy {$API_INTERNAL_URL:http://musically-api.railway.internal:8080}
+		import api_proxy
 	}
 
 	# Serve Vue 3 SPA static assets with history fallback
