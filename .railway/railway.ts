@@ -116,7 +116,7 @@ export default defineRailway((ctx) => {
       {
         domain: isProd
           ? "musically.northforty.dev"
-          : "test.musically.northforty.dev",
+          : "musically-test.northforty.dev",
         port: 8080,
       },
     ],
