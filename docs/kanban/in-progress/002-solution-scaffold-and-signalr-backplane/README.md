@@ -1,6 +1,6 @@
 # Card 002 — Core Solution, DB Schema & PostgreSignalR Backplane (Milestone 1)
 
-- **Status:** `todo`
+- **Status:** `in-progress`
 - **Depends On:** `001` (Architecture & open decisions reviewed)
 
 ## Goal
@@ -30,8 +30,8 @@ Wire up the real-time SignalR hub shell, `PostgreSignalR` PostgreSQL backplane (
 
 ## Acceptance Criteria
 
-- [ ] `dotnet build Musically.sln` and `dotnet test Musically.sln` pass with 0 warnings (including xUnit tests for local-only `returnUrl` Open-Redirect guard, CSWSH `Origin` rejection, and verified-email zero-admins bootstrap guard).
-- [ ] `docker compose -f build/docker-compose.yaml up --build` applies `V1` and `V2` cleanly via Flyway.
-- [ ] Logto OIDC BFF `/api/auth/login` -> Logto -> `/api/auth/callback` sets the `HttpOnly` cookie; Host Hub methods reject anonymous callers while `JoinRoomAsPlayer` allows guests.
-- [ ] Cookie decryption works cleanly across API container restarts via `data_protection_keys`, and `PostgreSignalR` uses a single shared `NpgsqlDataSource`.
+- [x] `dotnet build Musically.sln` and `dotnet test Musically.sln` pass with 0 warnings (including xUnit tests for local-only `returnUrl` Open-Redirect guard, CSWSH `Origin` rejection, and verified-email zero-admins bootstrap guard).
+- [x] `docker compose -f build/docker-compose.yaml up --build` applies `V1` and `V2` cleanly via Flyway.
+- [ ] Logto OIDC BFF `/api/auth/login` -> Logto -> `/api/auth/callback` sets the `HttpOnly` cookie; Host Hub methods reject anonymous callers while `JoinRoomAsPlayer` allows guests *(Hub guest/host authorization verified in `ApiIntegrationTests`; live Logto callback pending Railway `test` DNS + Logto app setup)*.
+- [x] Cookie decryption works cleanly across API container restarts via `data_protection_keys`, and `PostgreSignalR` uses a single shared `NpgsqlDataSource`.
 - [ ] `Flyway`, `API`, and `Web` deploy cleanly in Railway `test`.

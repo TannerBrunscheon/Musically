@@ -1,4 +1,4 @@
--- Local-only repeatable seed placeholder (mounted only by build/docker-compose.yaml).
+-- Local-only repeatable seed data (mounted only by build/docker-compose.yaml).
 -- Guard ensures this script never executes against a non-local database.
 DO $$
 BEGIN
@@ -6,3 +6,23 @@ BEGIN
         RAISE EXCEPTION 'Refusing to run local seed against non-local database: %', current_database();
     END IF;
 END $$;
+
+INSERT INTO tracks (
+    track_id,
+    provider_type,
+    external_track_id,
+    raw_title,
+    clean_title,
+    artist_name,
+    album_art_url,
+    audio_url,
+    start_offset_ms,
+    duration_ms,
+    is_active
+) VALUES
+    ('00000000-0000-4000-8000-000000000001', 'local', 'demo-01', 'Midnight Skyline (Radio Edit)', 'Midnight Skyline', 'Sample Quartet', NULL, '/media/00000000-0000-4000-8000-000000000001', 0, 30000, true),
+    ('00000000-0000-4000-8000-000000000002', 'local', 'demo-02', 'Golden Hour Drive', 'Golden Hour Drive', 'The Neon Pines', NULL, '/media/00000000-0000-4000-8000-000000000002', 0, 30000, true),
+    ('00000000-0000-4000-8000-000000000003', 'local', 'demo-03', 'Electric Harbor - Live', 'Electric Harbor', 'harborline', NULL, '/media/00000000-0000-4000-8000-000000000003', 0, 30000, true),
+    ('00000000-0000-4000-8000-000000000004', 'local', 'demo-04', 'Paper Lanterns', 'Paper Lanterns', 'glass & cedar', NULL, '/media/00000000-0000-4000-8000-000000000004', 0, 30000, true),
+    ('00000000-0000-4000-8000-000000000005', 'local', 'demo-05', 'Starlight Boulevard (2024 Remaster)', 'Starlight Boulevard', 'Echo Valley', NULL, '/media/00000000-0000-4000-8000-000000000005', 0, 30000, true)
+ON CONFLICT (track_id) DO NOTHING;

@@ -1,8 +1,8 @@
 # Musically.Database
 
-Flyway migrations and local development seeds for **Musically** (PostgreSQL 17).
+Flyway migrations and local development seeds for **Musically** (PostgreSQL 17+).
 
-- `migrations/` — Versioned schema migrations (`V<N>__<slug>.sql`) deployed by `Flyway.Dockerfile` both locally and on Railway (`test` and `production`).
-- `seeds/` — Local-only repeatable seed (`R__local_seed.sql`) mounted by `build/docker-compose.yaml`. Railway never mounts `seeds/`.
-
-> **Bootstrap Note:** Currently only `V1__bootstrap.sql` (`CREATE EXTENSION IF NOT EXISTS pgcrypto;`) is present so Flyway can validate and deploy cleanly while [docs/architecture.md](../docs/architecture.md) is under review. Core game tables (`rooms`, `rounds`, `room_players`, `tracks`, `round_results`) are scheduled for **Card 002** (`V2__core_game_tables.sql`).
+- `migrations/` — Versioned schema migrations (`V<N>__<slug>.sql`) deployed by `Flyway.Dockerfile` both locally and on Railway (`test` and `production`):
+  - `V1__bootstrap.sql` — Enables `pgcrypto`.
+  - `V2__core_game_tables.sql` — Creates `users`, `data_protection_keys`, `tracks`, `user_music_connections`, `rooms`, `rounds`, `room_players`, `round_results`, and their indexes.
+- `seeds/` — Local-only repeatable seed (`R__local_seed.sql`) mounted by `build/docker-compose.yaml` (guarded to only execute when `current_database() = 'musicallydb'`). Railway never mounts `seeds/`.

@@ -73,6 +73,20 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.has_dotnet == 'true'
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: musicallyuser
+          POSTGRES_PASSWORD: localdevpassword
+          POSTGRES_DB: musicallydb
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U musicallyuser -d musicallydb"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
     steps:
       - uses: actions/checkout@v7
       - name: Setup .NET 10
@@ -90,6 +104,8 @@ jobs:
       - name: Build
         run: dotnet build Musically.sln --no-restore -c Release
       - name: Test
+        env:
+          MUSICALLY_TEST_DB: Host=localhost;Port=5432;Database=musicallydb;Username=musicallyuser;Password=localdevpassword
         run: dotnet test Musically.sln --no-build -c Release --verbosity normal
 
   web:

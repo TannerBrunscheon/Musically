@@ -1,4 +1,4 @@
-import { defineRailway, github, group, postgres, project, service } from "railway/iac";
+import { defineRailway, github, group, postgres, preserve, project, service } from "railway/iac";
 
 /**
  * Musically Railway Infrastructure as Code (.railway/railway.ts).
@@ -79,11 +79,11 @@ export default defineRailway((ctx) => {
       DBConnectionString:
         "Host=${{Postgres.PGHOST}};Port=${{Postgres.PGPORT}};Database=${{Postgres.PGDATABASE}};Username=${{Postgres.PGUSER}};Password=${{Postgres.PGPASSWORD}}",
       Cors__AllowedOrigins__0: "https://${{Web.RAILWAY_PUBLIC_DOMAIN}}",
-      // Starting in Card 002 / 005, add shared Logto / Spotify keys with `preserve()`:
-      // Logto__Authority: preserve(),
-      // Logto__ClientId: preserve(),
-      // Logto__ClientSecret: preserve(),
-      // Auth__BootstrapAdminEmail: preserve(),
+      Logto__Authority: preserve(),
+      Logto__ClientId: preserve(),
+      Logto__ClientSecret: preserve(),
+      Auth__BootstrapAdminEmail: preserve(),
+      // Starting in Card 005, add Spotify keys with `preserve()`:
       // Spotify__ClientId: preserve(),
       // Spotify__ClientSecret: preserve(),
     },
