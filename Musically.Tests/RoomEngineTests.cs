@@ -1,0 +1,1068 @@
+using System.Collections.Concurrent;
+using System.Security.Claims;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using Dapper;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http.Connections;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Musically.API.Auth;
+using Musically.API.Contracts;
+using Musically.API.Game;
+using Musically.API.Hubs;
+using Musically.API.Security;
+using Npgsql;
+
+namespace Musically.Tests;
+
+public sealed class RoomEngineDatabaseFixture : IAsyncLifetime
+{
+    private const string SchemaName = "test_room_engine";
+    private string? _adminConnectionString;
+
+    public NpgsqlDataSource? DataSource { get; private set; }
+
+    public async Task InitializeAsync()
+    {
+        string? connectionString = Environment.GetEnvironmentVariable("MUSICALLY_TEST_DB");
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            return;
+        }
+
+        _adminConnectionString = connectionString;
+        await using (NpgsqlConnection adminConn = new(connectionString))
+        {
+            await adminConn.OpenAsync();
+            try
+            {
+                await adminConn.ExecuteAsync("CREATE EXTENSION IF NOT EXISTS pgcrypto;");
+            }
+            catch (PostgresException)
+            {
+                // Ignore concurrent extension creation from sibling fixtures.
+            }
+
+            await adminConn.ExecuteAsync($"DROP SCHEMA IF EXISTS {SchemaName} CASCADE;");
+            await adminConn.ExecuteAsync($"CREATE SCHEMA {SchemaName};");
+        }
+
+        NpgsqlConnectionStringBuilder csBuilder = new(connectionString)
+        {
+            SearchPath = $"{SchemaName},public"
+        };
+        DataSource = new NpgsqlDataSourceBuilder(csBuilder.ConnectionString).Build();
+
+        string repoRoot = ResolveRepoRoot();
+        string v2Sql = await File.ReadAllTextAsync(
+            Path.Combine(repoRoot, "Musically.Database", "migrations", "V2__core_game_tables.sql"));
+
+        await using NpgsqlConnection schemaConn = await DataSource.OpenConnectionAsync();
+        await using NpgsqlCommand v2Cmd = new(v2Sql, schemaConn);
+        await v2Cmd.ExecuteNonQueryAsync();
+    }
+
+    public async Task DisposeAsync()
+    {
+        if (DataSource is not null)
+        {
+            await DataSource.DisposeAsync();
+        }
+
+        if (!string.IsNullOrWhiteSpace(_adminConnectionString))
+        {
+            await using NpgsqlConnection adminConn = new(_adminConnectionString);
+            await adminConn.OpenAsync();
+            await adminConn.ExecuteAsync($"DROP SCHEMA IF EXISTS {SchemaName} CASCADE;");
+        }
+    }
+
+    private static string ResolveRepoRoot()
+    {
+        DirectoryInfo? dir = new(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Musically.sln")))
+        {
+            dir = dir.Parent;
+        }
+
+        return dir?.FullName ?? throw new DirectoryNotFoundException("Could not locate Musically.sln root.");
+    }
+}
+
+public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
+    : IClassFixture<RoomEngineDatabaseFixture>, IAsyncLifetime
+{
+    private static readonly JsonSerializerOptions SignalRJsonOptions = new(JsonSerializerDefaults.Web);
+
+    public async Task InitializeAsync()
+    {
+        if (fixture.DataSource is null)
+        {
+            return;
+        }
+
+        await using NpgsqlConnection conn = await fixture.DataSource.OpenConnectionAsync();
+        await conn.ExecuteAsync(
+            "TRUNCATE TABLE round_results, room_players, rounds, rooms, user_music_connections, tracks, data_protection_keys, users CASCADE;");
+    }
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
+    #region Test Doubles
+
+    private sealed class ManualTimeProvider(DateTimeOffset initialUtc) : TimeProvider
+    {
+        private DateTimeOffset _utcNow = initialUtc;
+
+        public override DateTimeOffset GetUtcNow() => _utcNow;
+
+        public void Advance(TimeSpan delta) => _utcNow = _utcNow.Add(delta);
+    }
+
+    private sealed record RecordedBroadcast(string Target, string Method, object?[] Args);
+
+    private sealed class RecordingGameClient(
+        string target,
+        ConcurrentQueue<RecordedBroadcast> log) : IGameClient
+    {
+        public Task LoadTrack(Guid roundId, string providerType, string playbackUri, int startOffsetMs, int durationMs)
+            => Record("LoadTrack", roundId, providerType, playbackUri, startOffsetMs, durationMs);
+
+        public Task PlayerSolvedNotification(Guid playerId, string displayName, int pointsAwarded, int totalScore, int solveTimeMs)
+            => Record("PlayerSolvedNotification", playerId, displayName, pointsAwarded, totalScore, solveTimeMs);
+
+        public Task RoomRosterUpdated(int activePlayerCount, IReadOnlyList<PlayerSummaryDto> topPlayers)
+            => Record("RoomRosterUpdated", activePlayerCount, topPlayers);
+
+        public Task RoundStarted(Guid roundId, int roundNumber, int totalRounds, string initialMask, int durationMs)
+            => Record("RoundStarted", roundId, roundNumber, totalRounds, initialMask, durationMs);
+
+        public Task RevealCharacters(Guid roundId, IReadOnlyList<CharRevealDto> reveals)
+            => Record("RevealCharacters", roundId, reveals);
+
+        public Task RoundPaused(Guid roundId, int elapsedMs)
+            => Record("RoundPaused", roundId, elapsedMs);
+
+        public Task RoundResumed(Guid roundId, int elapsedMs)
+            => Record("RoundResumed", roundId, elapsedMs);
+
+        public Task RoundEnded(Guid roundId, string title, string artist, string? albumArtUrl, IReadOnlyList<PlayerSummaryDto> leaderboard)
+            => Record("RoundEnded", roundId, title, artist, albumArtUrl, leaderboard);
+
+        public Task GameEnded(int totalRounds, IReadOnlyList<PlayerSummaryDto> finalLeaderboard)
+            => Record("GameEnded", totalRounds, finalLeaderboard);
+
+        public Task GuessAccepted(Guid roundId, int pointsAwarded, int totalScore, int rankInRound)
+            => Record("GuessAccepted", roundId, pointsAwarded, totalScore, rankInRound);
+
+        public Task GuessRejected(Guid roundId, string reason, int cooldownMs)
+            => Record("GuessRejected", roundId, reason, cooldownMs);
+
+        public Task FullStateSync(RoomSyncSnapshotDto snapshot)
+            => Record("FullStateSync", snapshot);
+
+        private Task Record(string method, params object?[] args)
+        {
+            log.Enqueue(new RecordedBroadcast(target, method, args));
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class RecordingHubClients(ConcurrentQueue<RecordedBroadcast> log) : IHubClients<IGameClient>
+    {
+        public IGameClient All => new RecordingGameClient("all", log);
+        public IGameClient AllExcept(IReadOnlyList<string> excludedConnectionIds) => new RecordingGameClient("all-except", log);
+        public IGameClient Client(string connectionId) => new RecordingGameClient($"client:{connectionId}", log);
+        public IGameClient Clients(IReadOnlyList<string> connectionIds) => new RecordingGameClient("clients", log);
+        public IGameClient Group(string groupName) => new RecordingGameClient(groupName, log);
+        public IGameClient Groups(IReadOnlyList<string> groupNames) => new RecordingGameClient(string.Join(",", groupNames), log);
+        public IGameClient GroupExcept(string groupName, IReadOnlyList<string> excludedConnectionIds) => new RecordingGameClient(groupName, log);
+        public IGameClient User(string userId) => new RecordingGameClient($"user:{userId}", log);
+        public IGameClient Users(IReadOnlyList<string> userIds) => new RecordingGameClient("users", log);
+    }
+
+    private sealed class FakeHubContext : IHubContext<GameHub, IGameClient>
+    {
+        public ConcurrentQueue<RecordedBroadcast> Broadcasts { get; } = new();
+        public IHubClients<IGameClient> Clients { get; }
+        public IGroupManager Groups => throw new NotSupportedException();
+
+        public FakeHubContext()
+        {
+            Clients = new RecordingHubClients(Broadcasts);
+        }
+
+        public List<RecordedBroadcast> GetByMethod(string method) =>
+            Broadcasts.Where(b => b.Method == method).ToList();
+    }
+
+    private sealed class RecordingSolveEventSink : ISolveEventSink
+    {
+        public ConcurrentQueue<RoundSolveEvent> Events { get; } = new();
+
+        public bool TryEnqueue(RoundSolveEvent evt)
+        {
+            Events.Enqueue(evt);
+            return true;
+        }
+
+        public ValueTask EnqueueAsync(RoundSolveEvent evt, CancellationToken cancellationToken = default)
+        {
+            Events.Enqueue(evt);
+            return ValueTask.CompletedTask;
+        }
+
+        public Task DrainAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
+    private sealed class StrictHotPathStateStore(IRoomStateStore inner) : IRoomStateStore
+    {
+        public bool FailOnAnyCall { get; set; }
+        public int CallCount { get; private set; }
+
+        private void CheckGuard(string methodName)
+        {
+            CallCount++;
+            if (FailOnAnyCall)
+            {
+                throw new InvalidOperationException($"Unexpected DB/store call '{methodName}' during hot-path execution.");
+            }
+        }
+
+        public Task<SelectedTrack> SelectNextTrackAsync(string roomCode, CancellationToken cancellationToken = default)
+        {
+            CheckGuard(nameof(SelectNextTrackAsync));
+            return inner.SelectNextTrackAsync(roomCode, cancellationToken);
+        }
+
+        public Task<StartedRoundRecord> StartRoundAsync(string roomCode, Guid hostUserId, string hostToken, int roundNumber, string maskedInitial, CancellationToken cancellationToken = default)
+        {
+            CheckGuard(nameof(StartRoundAsync));
+            return inner.StartRoundAsync(roomCode, hostUserId, hostToken, roundNumber, maskedInitial, cancellationToken);
+        }
+
+        public Task MarkPlaybackStartedAsync(string roomCode, Guid roundId, DateTimeOffset startedAtUtc, CancellationToken cancellationToken = default)
+        {
+            CheckGuard(nameof(MarkPlaybackStartedAsync));
+            return inner.MarkPlaybackStartedAsync(roomCode, roundId, startedAtUtc, cancellationToken);
+        }
+
+        public Task MarkRoundPausedAsync(string roomCode, Guid roundId, DateTimeOffset pausedAtUtc, int lastKnownAudioOffsetMs = 0, CancellationToken cancellationToken = default)
+        {
+            CheckGuard(nameof(MarkRoundPausedAsync));
+            return inner.MarkRoundPausedAsync(roomCode, roundId, pausedAtUtc, lastKnownAudioOffsetMs, cancellationToken);
+        }
+
+        public Task MarkRoundResumedAsync(string roomCode, Guid roundId, int pausedDurationMs, int lastKnownAudioOffsetMs, CancellationToken cancellationToken = default)
+        {
+            CheckGuard(nameof(MarkRoundResumedAsync));
+            return inner.MarkRoundResumedAsync(roomCode, roundId, pausedDurationMs, lastKnownAudioOffsetMs, cancellationToken);
+        }
+
+        public Task UpdatePlaybackOffsetAsync(string roomCode, Guid roundId, int driftAdjustmentMs, int lastKnownAudioOffsetMs, CancellationToken cancellationToken = default)
+        {
+            CheckGuard(nameof(UpdatePlaybackOffsetAsync));
+            return inner.UpdatePlaybackOffsetAsync(roomCode, roundId, driftAdjustmentMs, lastKnownAudioOffsetMs, cancellationToken);
+        }
+
+        public Task CompleteRoundAsync(string roomCode, Guid roundId, DateTimeOffset endedAtUtc, CancellationToken cancellationToken = default)
+        {
+            CheckGuard(nameof(CompleteRoundAsync));
+            return inner.CompleteRoundAsync(roomCode, roundId, endedAtUtc, cancellationToken);
+        }
+
+        public Task FinishRoomAsync(string roomCode, CancellationToken cancellationToken = default)
+        {
+            CheckGuard(nameof(FinishRoomAsync));
+            return inner.FinishRoomAsync(roomCode, cancellationToken);
+        }
+
+        public Task UpdateHeartbeatAsync(string roomCode, string ownerInstanceId, CancellationToken cancellationToken = default)
+        {
+            CheckGuard(nameof(UpdateHeartbeatAsync));
+            return inner.UpdateHeartbeatAsync(roomCode, ownerInstanceId, cancellationToken);
+        }
+
+        public Task UpdateHeartbeatsAsync(IReadOnlyCollection<string> roomCodes, string ownerInstanceId, CancellationToken cancellationToken = default)
+        {
+            CheckGuard(nameof(UpdateHeartbeatsAsync));
+            return inner.UpdateHeartbeatsAsync(roomCodes, ownerInstanceId, cancellationToken);
+        }
+
+        public Task UpdatePlayerConnectionAsync(string roomCode, string playerSessionId, bool isConnected, CancellationToken cancellationToken = default)
+        {
+            CheckGuard(nameof(UpdatePlayerConnectionAsync));
+            return inner.UpdatePlayerConnectionAsync(roomCode, playerSessionId, isConnected, cancellationToken);
+        }
+
+        public Task<IReadOnlyList<RecoveredRoomRecord>> ClaimAbandonedActiveRoomsAsync(string ownerInstanceId, TimeSpan staleAfter, CancellationToken cancellationToken = default)
+        {
+            CheckGuard(nameof(ClaimAbandonedActiveRoomsAsync));
+            return inner.ClaimAbandonedActiveRoomsAsync(ownerInstanceId, staleAfter, cancellationToken);
+        }
+    }
+
+    private sealed class TestUserContext
+    {
+        public bool IsAuthenticated { get; set; }
+        public Guid UserId { get; set; } = Guid.Parse("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+        public string DisplayName { get; set; } = "Integration Host";
+    }
+
+    private sealed class TestCookieAuthHandler(
+        IOptionsMonitor<AuthenticationSchemeOptions> options,
+        ILoggerFactory logger,
+        UrlEncoder encoder,
+        TestUserContext userContext)
+        : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+    {
+        protected override Task<AuthenticateResult> HandleAuthenticateAsync()
+        {
+            if (!userContext.IsAuthenticated)
+            {
+                return Task.FromResult(AuthenticateResult.NoResult());
+            }
+
+            ClaimsIdentity identity = new(
+            [
+                new Claim("sub", "integration-host-sub"),
+                new Claim(MusicallyClaimTypes.UserId, userContext.UserId.ToString("D")),
+                new Claim(MusicallyClaimTypes.DisplayName, userContext.DisplayName),
+                new Claim(MusicallyClaimTypes.IsAdmin, "false")
+            ],
+            CookieAuthenticationDefaults.AuthenticationScheme);
+
+            return Task.FromResult(AuthenticateResult.Success(
+                new AuthenticationTicket(new ClaimsPrincipal(identity), CookieAuthenticationDefaults.AuthenticationScheme)));
+        }
+    }
+
+    private static (
+        RoomEngineService Engine,
+        FakeHubContext Hub,
+        RecordingSolveEventSink Sink,
+        StrictHotPathStateStore Store,
+        ManualTimeProvider Time) CreateEngine(
+        IEnumerable<SelectedTrack>? tracks = null,
+        DateTimeOffset? startTime = null)
+    {
+        ManualTimeProvider time = new(startTime ?? new DateTimeOffset(2026, 12, 2, 18, 0, 0, TimeSpan.Zero));
+        InMemoryRoomDirectoryService directory = new();
+        InMemoryRoomStateStore baseStore = new(tracks ??
+        [
+            new SelectedTrack(
+                Guid.Parse("11111111-1111-4111-8111-111111111111"),
+                "Midnight Skyline (Radio Edit)",
+                "Midnight Skyline",
+                "Sample Quartet",
+                "https://cdn.musically.test/art/midnight.jpg",
+                "local",
+                "/media/11111111-1111-4111-8111-111111111111",
+                0,
+                30000)
+        ]);
+
+        StrictHotPathStateStore strictStore = new(baseStore);
+        RecordingSolveEventSink sink = new();
+        FakeHubContext hub = new();
+
+        RoomEngineService engine = new(
+            directory,
+            strictStore,
+            sink,
+            hub,
+            NullLogger<RoomEngineService>.Instance,
+            time,
+            "node-test-1");
+
+        return (engine, hub, sink, strictStore, time);
+    }
+
+    #endregion
+
+    [Fact]
+    public async Task SubmitGuess_And_Tick_PerformZeroDbCalls_And_EnforceCooldownAndPauseRejection()
+    {
+        (RoomEngineService engine, FakeHubContext hub, RecordingSolveEventSink sink, StrictHotPathStateStore store, ManualTimeProvider time) =
+            CreateEngine();
+
+        Guid hostId = Guid.NewGuid();
+        CreateRoomResultDto room = await engine.CreateRoomAsync(hostId, "Host", 5, "conn-host");
+        string sid = Guid.NewGuid().ToString("D");
+        await engine.JoinRoomAsPlayerAsync(room.RoomCode, sid, null, "Alice", "conn-p1");
+
+        await engine.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+        RecordedBroadcast loadTrack = Assert.Single(hub.GetByMethod("LoadTrack"));
+        Guid roundId = (Guid)loadTrack.Args[0]!;
+        Assert.Equal(GameGroupNames.HostGroup(room.RoomCode), loadTrack.Target);
+
+        await engine.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
+        Assert.Single(hub.GetByMethod("RoundStarted"));
+
+        // Enable strict zero-DB guard for the entire hot path (SubmitGuess + 250ms ticks)
+        int callsBeforeHotPath = store.CallCount;
+        store.FailOnAnyCall = true;
+
+        // 1. Wrong guess -> GuessRejected("WrongGuess", 1000)
+        await engine.SubmitGuessAsync(room.RoomCode, sid, roundId, "Wrong Song", connectionId: "conn-p1");
+        RecordedBroadcast wrongReject = Assert.Single(hub.GetByMethod("GuessRejected"));
+        Assert.Equal("WrongGuess", wrongReject.Args[1]);
+        Assert.Equal(1000, wrongReject.Args[2]);
+
+        // 2. Retry within 500ms even with exact answer -> GuessRejected("Cooldown", 500)
+        time.Advance(TimeSpan.FromMilliseconds(500));
+        await engine.SubmitGuessAsync(room.RoomCode, sid, roundId, "Midnight Skyline", connectionId: "conn-p1");
+        List<RecordedBroadcast> rejections = hub.GetByMethod("GuessRejected");
+        Assert.Equal(2, rejections.Count);
+        Assert.Equal("Cooldown", rejections[1].Args[1]);
+        Assert.Equal(500, rejections[1].Args[2]);
+
+        // 3. Advance past silence (0-4000ms) -> 250ms ticks emit RevealCharacters with ZERO DB calls
+        time.Advance(TimeSpan.FromMilliseconds(5000)); // total 5500ms
+        await engine.ProcessTickAsync();
+        Assert.NotEmpty(hub.GetByMethod("RevealCharacters"));
+        Assert.Equal(callsBeforeHotPath, store.CallCount);
+
+        // 4. Correct guess after cooldown -> GuessAccepted + PlayerSolvedNotification (public PlayerId) + SolveEvent
+        await engine.SubmitGuessAsync(room.RoomCode, sid, roundId, "Midnight Skyline", connectionId: "conn-p1");
+        Assert.Equal(callsBeforeHotPath, store.CallCount);
+
+        RecordedBroadcast accepted = Assert.Single(hub.GetByMethod("GuessAccepted"));
+        Assert.Equal(roundId, accepted.Args[0]);
+        Assert.True((int)accepted.Args[1]! >= 150);
+        Assert.Equal(1, accepted.Args[3]); // rank 1
+
+        RecordedBroadcast hostNotif = Assert.Single(hub.GetByMethod("PlayerSolvedNotification"));
+        Assert.NotEqual(Guid.Parse(sid), (Guid)hostNotif.Args[0]!); // Never leaks secret playerSessionId
+
+        Assert.Single(sink.Events);
+        store.FailOnAnyCall = false;
+
+        // 5. Duplicate guess by already-solved player while still Playing -> GuessRejected("AlreadySolved", 0)
+        // Add a second player so round doesn't end on tick yet
+        string sid2 = Guid.NewGuid().ToString("D");
+        await engine.JoinRoomAsPlayerAsync(room.RoomCode, sid2, null, "Bob", "conn-p2");
+        await engine.SubmitGuessAsync(room.RoomCode, sid, roundId, "Midnight Skyline", connectionId: "conn-p1");
+        Assert.Equal("AlreadySolved", hub.GetByMethod("GuessRejected")[^1].Args[1]);
+    }
+
+    [Fact]
+    public async Task PauseAndResume_HandlesHostDisconnect3sGrace_Heartbeat6sGap_AndRejectsGuessesWhilePaused()
+    {
+        (RoomEngineService engine, FakeHubContext hub, RecordingSolveEventSink sink, _, ManualTimeProvider time) =
+            CreateEngine();
+
+        Guid hostId = Guid.NewGuid();
+        CreateRoomResultDto room = await engine.CreateRoomAsync(hostId, "Host", 5, "conn-host-1");
+        string sid = Guid.NewGuid().ToString("D");
+        await engine.JoinRoomAsPlayerAsync(room.RoomCode, sid, null, "Player One", "conn-p1");
+
+        await engine.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+        Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
+        await engine.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
+
+        // Advance to 5000ms (with host heartbeat) so some reveals happen
+        time.Advance(TimeSpan.FromSeconds(5));
+        await engine.SyncPlaybackTimeAsync(room.RoomCode, hostId, room.HostToken, roundId, 5000);
+        await engine.ProcessTickAsync();
+        Assert.True(engine.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
+        string? maskBeforeDisconnect = state!.GetCurrentMask();
+        int revealedCountBeforePause = state.RevealedIndices.Count;
+        Assert.True(revealedCountBeforePause > 0);
+
+        // 1. Host disconnects -> reconnects within 2s (< 3s grace) -> stays Playing!
+        await engine.HandleDisconnectAsync("conn-host-1");
+        time.Advance(TimeSpan.FromSeconds(2));
+        await engine.ProcessTickAsync();
+        Assert.Equal(RoomStatus.Playing, state.Status);
+        Assert.Empty(hub.GetByMethod("RoundPaused"));
+
+        RoomSyncSnapshotDto rejoinedSnap = await engine.JoinRoomAsHostAsync(room.RoomCode, room.HostToken, hostId, "conn-host-2");
+        Assert.Equal(RoomStatus.Playing, rejoinedSnap.Status);
+        Assert.Null(state.HostDisconnectedAtUtc);
+
+        // 2. Host disconnects again and stays gone >= 3s -> auto-pauses with RoundPaused!
+        await engine.HandleDisconnectAsync("conn-host-2");
+        time.Advance(TimeSpan.FromSeconds(3));
+        await engine.ProcessTickAsync();
+        Assert.Equal(RoomStatus.Paused, state.Status);
+        string? maskAtPause = state.GetCurrentMask();
+        int revealedCountAtPause = state.RevealedIndices.Count;
+        RecordedBroadcast pausedMsg = Assert.Single(hub.GetByMethod("RoundPaused"));
+        Assert.Equal(roundId, pausedMsg.Args[0]);
+        int pausedAtElapsedMs = (int)pausedMsg.Args[1]!;
+        Assert.Equal(10000, pausedAtElapsedMs);
+
+        // 3. SubmitGuess while Paused MUST be rejected with "RoomPaused"
+        await engine.SubmitGuessAsync(room.RoomCode, sid, roundId, "Midnight Skyline", connectionId: "conn-p1");
+        RecordedBroadcast pausedReject = Assert.Single(hub.GetByMethod("GuessRejected"));
+        Assert.Equal("RoomPaused", pausedReject.Args[1]);
+        Assert.Empty(sink.Events);
+
+        // 4. Advance wall clock 12s while paused -> ResumePlayback accumulates PausedDurationMs and preserves mask!
+        time.Advance(TimeSpan.FromSeconds(12));
+        await engine.JoinRoomAsHostAsync(room.RoomCode, room.HostToken, hostId, "conn-host-3");
+        await engine.ResumePlaybackAsync(room.RoomCode, hostId, room.HostToken, roundId, pausedAtElapsedMs);
+
+        Assert.Equal(RoomStatus.Playing, state.Status);
+        Assert.Equal(12000, state.PausedDurationMs);
+        Assert.Equal(pausedAtElapsedMs, state.ComputeEffectiveElapsedMs(time.GetUtcNow()));
+        Assert.Equal(revealedCountAtPause, state.RevealedIndices.Count);
+        Assert.Equal(maskAtPause, state.GetCurrentMask());
+        Assert.NotNull(maskBeforeDisconnect);
+        RecordedBroadcast resumedMsg = Assert.Single(hub.GetByMethod("RoundResumed"));
+        Assert.Equal(roundId, resumedMsg.Args[0]);
+        Assert.Equal(pausedAtElapsedMs, (int)resumedMsg.Args[1]!);
+
+        // 5. Heartbeat gap > 6s without host disconnect also triggers RoundPaused
+        time.Advance(TimeSpan.FromMilliseconds(6100));
+        await engine.ProcessTickAsync();
+        Assert.Equal(RoomStatus.Paused, state.Status);
+        Assert.Equal(2, hub.GetByMethod("RoundPaused").Count);
+    }
+
+    [Fact]
+    public async Task DriftSync_IgnoresSub400ms_AppliesForwardAndBackwardOver400ms_AndDedupesRevealedIndices()
+    {
+        (RoomEngineService engine, FakeHubContext hub, _, StrictHotPathStateStore store, ManualTimeProvider time) =
+            CreateEngine();
+
+        Guid hostId = Guid.NewGuid();
+        CreateRoomResultDto room = await engine.CreateRoomAsync(hostId, "Host", 5, "conn-host");
+        await engine.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+        Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
+        await engine.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
+
+        Assert.True(engine.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
+
+        // 1. Within +/- 400ms -> DriftAdjustmentMs stays 0 and UpdatePlaybackOffsetAsync is NOT called
+        time.Advance(TimeSpan.FromSeconds(5));
+        int callsBeforeSync = store.CallCount;
+        await engine.SyncPlaybackTimeAsync(room.RoomCode, hostId, room.HostToken, roundId, 5350);
+        Assert.Equal(0, state!.DriftAdjustmentMs);
+        Assert.Equal(callsBeforeSync, store.CallCount);
+
+        // 2. Forward drift > 400ms (server 5000ms -> host audio 14000ms) -> jumps forward +9000ms
+        await engine.SyncPlaybackTimeAsync(room.RoomCode, hostId, room.HostToken, roundId, 14000);
+        Assert.Equal(9000, state.DriftAdjustmentMs);
+        Assert.Equal(14000, state.ComputeEffectiveElapsedMs(time.GetUtcNow()));
+        Assert.Equal(callsBeforeSync + 1, store.CallCount);
+
+        await engine.ProcessTickAsync();
+        List<int> revealedAt14s = hub.GetByMethod("RevealCharacters")
+            .SelectMany(b => (IReadOnlyList<CharRevealDto>)b.Args[1]!)
+            .Select(r => r.Index)
+            .ToList();
+        Assert.NotEmpty(revealedAt14s);
+        Assert.Equal(revealedAt14s.Count, revealedAt14s.Distinct().Count());
+        int countAfter14s = revealedAt14s.Count;
+
+        // 3. Backward drift > 400ms (server 14000ms -> host audio 8000ms) -> adjusts back to 8000ms
+        await engine.SyncPlaybackTimeAsync(room.RoomCode, hostId, room.HostToken, roundId, 8000);
+        Assert.Equal(8000, state.ComputeEffectiveElapsedMs(time.GetUtcNow()));
+        Assert.Equal(countAfter14s, state.RevealedIndices.Count); // Never un-reveals
+
+        // Advance from 8s back up to 14s in 250ms increments (with periodic 2s host heartbeats) -> ZERO duplicate RevealCharacters emitted!
+        int broadcastCountBeforeRewindWalk = hub.GetByMethod("RevealCharacters").Count;
+        for (int i = 0; i < 24; i++)
+        {
+            time.Advance(TimeSpan.FromMilliseconds(250));
+            if ((i + 1) % 8 == 0)
+            {
+                await engine.SyncPlaybackTimeAsync(room.RoomCode, hostId, room.HostToken, roundId, 8000 + ((i + 1) * 250));
+            }
+
+            await engine.ProcessTickAsync();
+        }
+
+        Assert.Equal(broadcastCountBeforeRewindWalk, hub.GetByMethod("RevealCharacters").Count);
+
+        // Advance past 14s to 28s with periodic heartbeats -> only remaining unrevealed indices are emitted
+        for (int s = 0; s < 7; s++)
+        {
+            time.Advance(TimeSpan.FromSeconds(2));
+            await engine.SyncPlaybackTimeAsync(room.RoomCode, hostId, room.HostToken, roundId, 16000 + (s * 2000));
+            await engine.ProcessTickAsync();
+        }
+
+        List<int> allEmittedIndices = hub.GetByMethod("RevealCharacters")
+            .SelectMany(b => (IReadOnlyList<CharRevealDto>)b.Args[1]!)
+            .Select(r => r.Index)
+            .ToList();
+        Assert.Equal(allEmittedIndices.Count, allEmittedIndices.Distinct().Count());
+    }
+
+    [Fact]
+    public async Task EarlyRoundEndGuard_And_FinishGame_RespectActivePlayersAndStateTransitions()
+    {
+        (RoomEngineService engine, FakeHubContext hub, _, _, ManualTimeProvider time) =
+            CreateEngine();
+
+        Guid hostId = Guid.NewGuid();
+        CreateRoomResultDto room = await engine.CreateRoomAsync(hostId, "Host", 5, "conn-host");
+        await engine.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+        Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
+        await engine.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
+
+        Assert.True(engine.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
+
+        // Guard: 0 active players -> advancing to 5s does NOT end round early
+        time.Advance(TimeSpan.FromSeconds(5));
+        await engine.ProcessTickAsync();
+        Assert.Equal(RoomStatus.Playing, state!.Status);
+        Assert.Empty(hub.GetByMethod("RoundEnded"));
+
+        // Add 2 active players; 1 solves -> still Playing
+        string sid1 = Guid.NewGuid().ToString("D");
+        string sid2 = Guid.NewGuid().ToString("D");
+        await engine.JoinRoomAsPlayerAsync(room.RoomCode, sid1, null, "Alice", "conn-1");
+        await engine.JoinRoomAsPlayerAsync(room.RoomCode, sid2, null, "Bob", "conn-2");
+
+        await engine.SubmitGuessAsync(room.RoomCode, sid1, roundId, "Midnight Skyline", connectionId: "conn-1");
+        await engine.ProcessTickAsync();
+        Assert.Equal(RoomStatus.Playing, state.Status);
+
+        // Cannot FinishGame while Playing
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            engine.FinishGameAsync(room.RoomCode, hostId, room.HostToken));
+
+        // 2nd active player disconnects -> remaining active player solved -> tick ends round early!
+        await engine.HandleDisconnectAsync("conn-2");
+        await engine.ProcessTickAsync();
+
+        Assert.Equal(RoomStatus.RoundSummary, state.Status);
+        RecordedBroadcast ended = Assert.Single(hub.GetByMethod("RoundEnded"));
+        Assert.Equal(roundId, ended.Args[0]);
+        Assert.Equal("Midnight Skyline", ended.Args[1]);
+        Assert.Equal("Sample Quartet", ended.Args[2]);
+        Assert.Equal("https://cdn.musically.test/art/midnight.jpg", ended.Args[3]);
+
+        // FinishGame transitions RoundSummary -> Finished and emits GameEnded
+        await engine.FinishGameAsync(room.RoomCode, hostId, room.HostToken);
+        Assert.Equal(RoomStatus.Finished, state.Status);
+        RecordedBroadcast gameEnded = Assert.Single(hub.GetByMethod("GameEnded"));
+        Assert.Equal(5, gameEnded.Args[0]);
+        IReadOnlyList<PlayerSummaryDto> finalBoard = Assert.IsAssignableFrom<IReadOnlyList<PlayerSummaryDto>>(gameEnded.Args[1]);
+        Assert.Equal(2, finalBoard.Count);
+    }
+
+    [Fact]
+    public async Task ConcurrentGuesses_UnderSemaphoreSlim_AssignUniqueRanksAndExactScores()
+    {
+        (RoomEngineService engine, FakeHubContext hub, RecordingSolveEventSink sink, _, ManualTimeProvider time) =
+            CreateEngine();
+
+        Guid hostId = Guid.NewGuid();
+        CreateRoomResultDto room = await engine.CreateRoomAsync(hostId, "Host", 5, "conn-host");
+
+        const int playerCount = 40;
+        List<(string Sid, string ConnId)> players = [];
+        for (int i = 0; i < playerCount; i++)
+        {
+            string sid = Guid.NewGuid().ToString("D");
+            string connId = $"conn-{i}";
+            players.Add((sid, connId));
+            await engine.JoinRoomAsPlayerAsync(room.RoomCode, sid, null, $"Player {i:D2}", connId);
+        }
+
+        await engine.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+        Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
+        await engine.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
+
+        time.Advance(TimeSpan.FromSeconds(10));
+
+        // Fire 2 concurrent guesses per player simultaneously (80 concurrent tasks hitting the room SemaphoreSlim)
+        List<Task> tasks = [];
+        foreach ((string sid, string connId) in players)
+        {
+            tasks.Add(engine.SubmitGuessAsync(room.RoomCode, sid, roundId, "Midnight Skyline", connectionId: connId));
+            tasks.Add(engine.SubmitGuessAsync(room.RoomCode, sid, roundId, "Midnight Skyline", connectionId: connId));
+        }
+
+        await Task.WhenAll(tasks);
+
+        List<RecordedBroadcast> accepted = hub.GetByMethod("GuessAccepted");
+        List<RecordedBroadcast> rejected = hub.GetByMethod("GuessRejected");
+
+        Assert.Equal(playerCount, accepted.Count);
+        Assert.Equal(playerCount, rejected.Count);
+        Assert.All(rejected, r => Assert.Equal("AlreadySolved", r.Args[1]));
+        Assert.Equal(playerCount, sink.Events.Count);
+
+        int[] ranks = accepted.Select(a => (int)a.Args[3]!).OrderBy(x => x).ToArray();
+        Assert.Equal(Enumerable.Range(1, playerCount), ranks);
+
+        // Next tick detects all 40 active players solved and caps leaderboard to Top 15
+        await engine.ProcessTickAsync();
+        RecordedBroadcast roundEnded = Assert.Single(hub.GetByMethod("RoundEnded"));
+        IReadOnlyList<PlayerSummaryDto> top15 = Assert.IsAssignableFrom<IReadOnlyList<PlayerSummaryDto>>(roundEnded.Args[4]);
+        Assert.Equal(15, top15.Count);
+    }
+
+    [Fact]
+    public async Task SignalRPayloads_StayStrictlyUnderByteBudgets()
+    {
+        (RoomEngineService engine, FakeHubContext hub, _, _, ManualTimeProvider time) =
+            CreateEngine();
+
+        Guid hostId = Guid.NewGuid();
+        CreateRoomResultDto room = await engine.CreateRoomAsync(hostId, "Host", 10, "conn-host");
+
+        // Join 25 players with maximum-length (40-char) display names
+        string maxNamePrefix = new('A', 35);
+        List<string> sessionIds = [];
+        for (int i = 0; i < 25; i++)
+        {
+            string sid = Guid.NewGuid().ToString("D");
+            sessionIds.Add(sid);
+            await engine.JoinRoomAsPlayerAsync(room.RoomCode, sid, Guid.NewGuid(), $"{maxNamePrefix}{i:D5}", $"conn-p-{i}");
+        }
+
+        await engine.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+        Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
+        await engine.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
+
+        for (int step = 0; step < 3; step++)
+        {
+            time.Advance(TimeSpan.FromSeconds(5));
+            await engine.SyncPlaybackTimeAsync(room.RoomCode, hostId, room.HostToken, roundId, (step + 1) * 5000);
+            await engine.ProcessTickAsync();
+        }
+
+        await engine.SubmitGuessAsync(room.RoomCode, sessionIds[0], roundId, "Midnight Skyline", connectionId: "conn-p-0");
+        await engine.SubmitGuessAsync(room.RoomCode, sessionIds[1], roundId, "Wrong Title", connectionId: "conn-p-1");
+
+        for (int step = 0; step < 4; step++)
+        {
+            time.Advance(TimeSpan.FromSeconds(4));
+            await engine.SyncPlaybackTimeAsync(room.RoomCode, hostId, room.HostToken, roundId, 15000 + ((step + 1) * 4000));
+            await engine.ProcessTickAsync();
+        }
+
+        // Check < 1024 bytes for RevealCharacters, GuessAccepted, GuessRejected, PlayerSolvedNotification
+        foreach (RecordedBroadcast b in hub.GetByMethod("RevealCharacters"))
+        {
+            int bytes = MeasureJsonBytes(new { roundId = b.Args[0], reveals = b.Args[1] });
+            Assert.True(bytes < 1024, $"RevealCharacters payload exceeded 1 KB: {bytes} bytes");
+        }
+
+        RecordedBroadcast accepted = Assert.Single(hub.GetByMethod("GuessAccepted"));
+        Assert.True(MeasureJsonBytes(new { roundId = accepted.Args[0], pointsAwarded = accepted.Args[1], totalScore = accepted.Args[2], rankInRound = accepted.Args[3] }) < 1024);
+
+        RecordedBroadcast rejected = Assert.Single(hub.GetByMethod("GuessRejected"));
+        Assert.True(MeasureJsonBytes(new { roundId = rejected.Args[0], reason = rejected.Args[1], cooldownMs = rejected.Args[2] }) < 1024);
+
+        RecordedBroadcast solvedNotif = Assert.Single(hub.GetByMethod("PlayerSolvedNotification"));
+        Assert.True(MeasureJsonBytes(new { playerId = solvedNotif.Args[0], displayName = solvedNotif.Args[1], pointsAwarded = solvedNotif.Args[2], totalScore = solvedNotif.Args[3], solveTimeMs = solvedNotif.Args[4] }) < 1024);
+
+        // Check < 4096 bytes for Top-15 RoundEnded and FullStateSync (TopPlayers)
+        RecordedBroadcast ended = Assert.Single(hub.GetByMethod("RoundEnded"));
+        IReadOnlyList<PlayerSummaryDto> top15 = Assert.IsAssignableFrom<IReadOnlyList<PlayerSummaryDto>>(ended.Args[4]);
+        Assert.Equal(15, top15.Count);
+
+        int roundEndedBytes = MeasureJsonBytes(new
+        {
+            roundId = ended.Args[0],
+            title = ended.Args[1],
+            artist = ended.Args[2],
+            albumArtUrl = ended.Args[3],
+            leaderboard = top15
+        });
+        Assert.True(roundEndedBytes < 4096, $"RoundEnded payload exceeded 4 KB: {roundEndedBytes} bytes");
+
+        int rosterBytes = MeasureJsonBytes(new
+        {
+            activePlayerCount = 25,
+            topPlayers = top15
+        });
+        Assert.True(rosterBytes < 4096, $"RoomRosterUpdated payload exceeded 4 KB: {rosterBytes} bytes");
+    }
+
+    [Fact]
+    public async Task CrashRecovery_ClaimsStaleRoomFromPostgres_ReconstructsState_AndSyncsClients()
+    {
+        if (fixture.DataSource is null)
+        {
+            return;
+        }
+
+        // Seed host + track + room + active round + players + 1 solve in Postgres
+        Guid hostUserId = Guid.NewGuid();
+        Guid trackId = Guid.NewGuid();
+        string roomCode = "RECOV1";
+        string hostToken = SecurityGuards.GenerateHostToken();
+        string hostTokenHash = SecurityGuards.HashHostToken(hostToken);
+        Guid roundId = Guid.NewGuid();
+        string p1Sid = Guid.NewGuid().ToString("D");
+        string p2Sid = Guid.NewGuid().ToString("D");
+
+        DateTimeOffset now = new(2026, 12, 2, 18, 0, 0, TimeSpan.Zero);
+        DateTimeOffset startedAt = now.AddSeconds(-15);
+        DateTimeOffset staleHeartbeat = now.AddSeconds(-10); // > 5s stale
+
+        await using (NpgsqlConnection conn = await fixture.DataSource.OpenConnectionAsync())
+        {
+            await conn.ExecuteAsync(
+                """
+                INSERT INTO users (user_id, logto_subject, email, display_name)
+                VALUES (@UserId, 'sub-recov', 'host@recov.test', 'Host Recov');
+
+                INSERT INTO tracks (track_id, provider_type, raw_title, clean_title, artist_name, album_art_url, audio_url, start_offset_ms, duration_ms, is_active)
+                VALUES (@TrackId, 'local', 'Midnight Skyline (Radio Edit)', 'Midnight Skyline', 'Sample Quartet', 'https://cdn.test/art.jpg', '/media/track1', 0, 30000, true);
+
+                INSERT INTO rooms (room_code, host_user_id, host_name, host_token_hash, status, current_round_number, total_rounds, owner_instance_id, heartbeat_utc)
+                VALUES (@RoomCode, @UserId, 'Host Recov', @HostTokenHash, 'Playing', 1, 10, 'dead-node-1', @StaleHeartbeat);
+
+                INSERT INTO rounds (round_id, room_code, round_number, track_id, reveal_seed, started_at_utc, paused_duration_ms, drift_adjustment_ms, last_known_audio_offset_ms)
+                VALUES (@RoundId, @RoomCode, 1, @TrackId, 12345, @StartedAt, 0, 0, 14800);
+
+                INSERT INTO room_players (room_code, player_session_id, display_name, total_score, is_connected)
+                VALUES
+                    (@RoomCode, @P1Sid, 'Solver One', 575, true),
+                    (@RoomCode, @P2Sid, 'Pending Two', 0, true);
+
+                INSERT INTO round_results (round_id, room_code, round_number, track_id, player_session_id, points_awarded, solve_time_ms)
+                VALUES (@RoundId, @RoomCode, 1, @TrackId, @P1Sid, 575, 10000);
+                """,
+                new
+                {
+                    UserId = hostUserId,
+                    TrackId = trackId,
+                    RoomCode = roomCode,
+                    HostTokenHash = hostTokenHash,
+                    StaleHeartbeat = staleHeartbeat.UtcDateTime,
+                    RoundId = roundId,
+                    StartedAt = startedAt.UtcDateTime,
+                    P1Sid = p1Sid,
+                    P2Sid = p2Sid
+                });
+        }
+
+        // Wait briefly against real Postgres now() so heartbeat_utc < now() - 5s is satisfied
+        // (Use wall-clock stale timestamp relative to DateTimeOffset.UtcNow!)
+        await using (NpgsqlConnection conn = await fixture.DataSource.OpenConnectionAsync())
+        {
+            DateTime realStale = DateTime.UtcNow.AddSeconds(-15);
+            DateTime realStarted = DateTime.UtcNow.AddSeconds(-15);
+            await conn.ExecuteAsync(
+                """
+                UPDATE rooms SET heartbeat_utc = @RealStale WHERE room_code = @RoomCode;
+                UPDATE rounds SET started_at_utc = @RealStarted WHERE round_id = @RoundId;
+                """,
+                new { RealStale = realStale, RealStarted = realStarted, RoomCode = roomCode, RoundId = roundId });
+        }
+
+        PostgresRoomDirectoryService directory = new(fixture.DataSource);
+        PostgresRoomStateStore stateStore = new(fixture.DataSource);
+        FakeHubContext hub = new();
+        RecordingSolveEventSink sink = new();
+        RoomEngineService recoveryEngine = new(
+            directory,
+            stateStore,
+            sink,
+            hub,
+            NullLogger<RoomEngineService>.Instance,
+            TimeProvider.System,
+            "live-node-2");
+
+        await recoveryEngine.ProcessHeartbeatAndRecoveryAsync();
+
+        // Verify ownership claimed in Postgres and runtime state reconstructed
+        await using (NpgsqlConnection conn = await fixture.DataSource.OpenConnectionAsync())
+        {
+            string? owner = await conn.ExecuteScalarAsync<string>(
+                "SELECT owner_instance_id FROM rooms WHERE room_code = @RoomCode;",
+                new { RoomCode = roomCode });
+            Assert.Equal("live-node-2", owner);
+        }
+
+        Assert.True(recoveryEngine.TryGetRoom(roomCode, out RoomRuntimeState? recoveredState));
+        Assert.Equal(RoomStatus.Playing, recoveredState!.Status);
+        Assert.NotEmpty(hub.GetByMethod("RevealCharacters")); // Catch-up deltas emitted
+
+        // Reconnecting player gets live mask, elapsedMs, HasSolvedCurrentRound=true, and ZERO Host playback secrets
+        PlayerJoinResult p1Sync = await recoveryEngine.JoinRoomAsPlayerAsync(roomCode, p1Sid, null, "Solver One", "conn-p1");
+        Assert.Equal(roundId, p1Sync.Snapshot.CurrentRoundId);
+        Assert.True(p1Sync.Snapshot.HasSolvedCurrentRound);
+        Assert.Equal(575, p1Sync.Snapshot.CallerTotalScore);
+        Assert.True(p1Sync.Snapshot.ElapsedMs >= 14000);
+        Assert.Null(p1Sync.Snapshot.HostPlaybackUri);
+        Assert.Null(p1Sync.Snapshot.HostPlaybackProvider);
+
+        // Reconnecting host gets HostPlaybackUri & offsets
+        RoomSyncSnapshotDto hostSync = await recoveryEngine.JoinRoomAsHostAsync(roomCode, hostToken, hostUserId, "conn-host");
+        Assert.Equal("/media/track1", hostSync.HostPlaybackUri);
+        Assert.Equal("local", hostSync.HostPlaybackProvider);
+        Assert.Equal(14800, hostSync.HostLastKnownAudioOffsetMs);
+    }
+
+    [Fact]
+    public async Task SignalRHub_EndToEnd_RoundLifecycle_WorksOverWebSockets()
+    {
+        TestUserContext userContext = new() { IsAuthenticated = true };
+        await using WebApplicationFactory<Program> factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.UseEnvironment("Development");
+                builder.ConfigureAppConfiguration((_, configBuilder) =>
+                {
+                    configBuilder.AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        ["DBConnectionString"] = null,
+                        ["Cors:AllowedOrigins:0"] = "https://musically.test"
+                    });
+                });
+
+                builder.ConfigureServices(services =>
+                {
+                    services.AddSingleton(userContext);
+                    const string testScheme = "TestCookie";
+                    services.AddAuthentication(options =>
+                        {
+                            options.DefaultScheme = testScheme;
+                            options.DefaultAuthenticateScheme = testScheme;
+                            options.DefaultChallengeScheme = testScheme;
+                        })
+                        .AddScheme<AuthenticationSchemeOptions, TestCookieAuthHandler>(testScheme, _ => { });
+                });
+            });
+
+        // Seed a single known track so the player guess matches deterministically
+        InMemoryRoomStateStore inMemoryStore = Assert.IsType<InMemoryRoomStateStore>(
+            factory.Services.GetRequiredService<IRoomStateStore>());
+        inMemoryStore.SetTracks(
+        [
+            new SelectedTrack(
+                Guid.Parse("22222222-2222-4222-8222-222222222222"),
+                "Golden Hour Drive (2024 Remaster)",
+                "Golden Hour Drive",
+                "The Neon Pines",
+                null,
+                "local",
+                "/media/22222222-2222-4222-8222-222222222222",
+                0,
+                30000)
+        ]);
+
+        TaskCompletionSource<(Guid RoundId, string Provider, string Uri)> loadTrackTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<(Guid RoundId, string InitialMask)> roundStartedTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<(Guid RoundId, string Reason)> guessRejectedTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<(Guid RoundId, int Points, int TotalScore, int Rank)> guessAcceptedTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<Guid> playerSolvedNotifTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<(Guid RoundId, string Title)> roundEndedTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<int> gameEndedTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        bool playerReceivedLoadTrack = false;
+
+        await using HubConnection hostConn = CreateWsConnection(factory);
+        hostConn.On<Guid, string, string, int, int>("LoadTrack", (roundId, provider, uri, _, _) =>
+        {
+            loadTrackTcs.TrySetResult((roundId, provider, uri));
+        });
+        hostConn.On<Guid, string, int, int, int>("PlayerSolvedNotification", (playerId, _, _, _, _) =>
+        {
+            playerSolvedNotifTcs.TrySetResult(playerId);
+        });
+
+        await hostConn.StartAsync();
+        CreateRoomResultDto room = await hostConn.InvokeAsync<CreateRoomResultDto>("CreateRoom", "DJ Test", 5, "local", null);
+
+        userContext.IsAuthenticated = false;
+        await using HubConnection playerConn = CreateWsConnection(factory);
+        playerConn.On<Guid, string, string, int, int>("LoadTrack", (_, _, _, _, _) =>
+        {
+            playerReceivedLoadTrack = true;
+        });
+        playerConn.On<Guid, int, int, string, int>("RoundStarted", (roundId, _, _, mask, _) =>
+        {
+            roundStartedTcs.TrySetResult((roundId, mask));
+        });
+        playerConn.On<Guid, string, int>("GuessRejected", (roundId, reason, _) =>
+        {
+            guessRejectedTcs.TrySetResult((roundId, reason));
+        });
+        playerConn.On<Guid, int, int, int>("GuessAccepted", (roundId, points, total, rank) =>
+        {
+            guessAcceptedTcs.TrySetResult((roundId, points, total, rank));
+        });
+        playerConn.On<Guid, string, string, string?, IReadOnlyList<PlayerSummaryDto>>("RoundEnded", (roundId, title, _, _, _) =>
+        {
+            roundEndedTcs.TrySetResult((roundId, title));
+        });
+        playerConn.On<int, IReadOnlyList<PlayerSummaryDto>>("GameEnded", (totalRounds, _) =>
+        {
+            gameEndedTcs.TrySetResult(totalRounds);
+        });
+
+        await playerConn.StartAsync();
+        string playerSid = Guid.NewGuid().ToString("D");
+        await playerConn.InvokeAsync("JoinRoomAsPlayer", room.RoomCode, playerSid, "Guest Listener");
+
+        userContext.IsAuthenticated = true;
+        await hostConn.InvokeAsync("StartNextRound", room.RoomCode, room.HostToken);
+        (Guid roundId, string provider, string uri) = await loadTrackTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal("local", provider);
+        Assert.Equal("/media/22222222-2222-4222-8222-222222222222", uri);
+        Assert.False(playerReceivedLoadTrack);
+
+        await hostConn.InvokeAsync("ConfirmPlaybackStarted", room.RoomCode, room.HostToken, roundId);
+        (Guid startedRoundId, string mask) = await roundStartedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(roundId, startedRoundId);
+        Assert.Equal("______ ____ _____", mask);
+
+        // Wrong guess then wait 1.05s cooldown then right guess
+        await playerConn.InvokeAsync("SubmitGuess", room.RoomCode, playerSid, roundId, "Wrong Title");
+        (_, string rejectReason) = await guessRejectedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal("WrongGuess", rejectReason);
+
+        await Task.Delay(1100);
+        await playerConn.InvokeAsync("SubmitGuess", room.RoomCode, playerSid, roundId, "Golden Hour Drive");
+        (_, int points, int total, int rank) = await guessAcceptedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(points >= 150);
+        Assert.Equal(points, total);
+        Assert.Equal(1, rank);
+
+        Guid notifiedPublicId = await playerSolvedNotifTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.NotEqual(Guid.Parse(playerSid), notifiedPublicId);
+
+        // Tick loop ends the round early within ~250ms because the only active player solved
+        (Guid endedRoundId, string endedTitle) = await roundEndedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(roundId, endedRoundId);
+        Assert.Equal("Golden Hour Drive", endedTitle);
+
+        await hostConn.InvokeAsync("FinishGame", room.RoomCode, room.HostToken);
+        int finishedRounds = await gameEndedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(5, finishedRounds);
+    }
+
+    private static HubConnection CreateWsConnection(WebApplicationFactory<Program> factory) =>
+        new HubConnectionBuilder()
+            .WithUrl(new Uri(factory.Server.BaseAddress, "/hubs/game"), options =>
+            {
+                options.Transports = HttpTransportType.WebSockets;
+                options.SkipNegotiation = true;
+                options.HttpMessageHandlerFactory = _ => factory.Server.CreateHandler();
+                options.WebSocketFactory = async (wsContext, ct) =>
+                {
+                    Microsoft.AspNetCore.TestHost.WebSocketClient wsClient = factory.Server.CreateWebSocketClient();
+                    wsClient.ConfigureRequest = req => req.Headers.Origin = "https://musically.test";
+                    return await wsClient.ConnectAsync(wsContext.Uri, ct);
+                };
+            })
+            .Build();
+
+    private static int MeasureJsonBytes<T>(T payload)
+    {
+        string json = JsonSerializer.Serialize(payload, SignalRJsonOptions);
+        return Encoding.UTF8.GetByteCount(json);
+    }
+}

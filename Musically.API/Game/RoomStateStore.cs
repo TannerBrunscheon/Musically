@@ -899,7 +899,7 @@ public sealed class InMemoryRoomStateStore : IRoomStateStore
 	{
 		public required string RoomCode { get; init; }
 		public required Guid HostUserId { get; init; }
-		public required string HostTokenHash { get; init; }
+		public required string HostTokenHash { get; set; }
 		public required int TotalRounds { get; init; }
 		public string OwnerInstanceId { get; set; } = string.Empty;
 		public RoomStatus Status { get; set; } = RoomStatus.Lobby;
@@ -988,6 +988,18 @@ public sealed class InMemoryRoomStateStore : IRoomStateStore
 			TotalRounds = totalRounds,
 			OwnerInstanceId = ownerInstanceId
 		};
+	}
+
+	public void UpdateHostTokenHash(string roomCode, string hostTokenHash)
+	{
+		string normalizedCode = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(roomCode);
+		if (_rooms.TryGetValue(normalizedCode, out RoomStateEntry? room))
+		{
+			lock (room)
+			{
+				room.HostTokenHash = hostTokenHash;
+			}
+		}
 	}
 
 	public void SetTracks(IEnumerable<SelectedTrack> tracks)

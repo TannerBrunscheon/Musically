@@ -1,6 +1,6 @@
 # Card 003 — In-Memory Room Engine & String Matcher (Milestone 2)
 
-- **Status:** `todo`
+- **Status:** `in-progress`
 - **Depends On:** `002`
 
 ## Goal
@@ -25,6 +25,6 @@ Build the zero-sync-DB-I/O in-memory game engine, crash/restart recovery loop, g
 
 ## Acceptance Criteria
 
-- [ ] Extensive `xUnit` coverage in `Musically.Tests` for `\b` sanitizer, `0–9` reveal weights, `min(dist, distWithoutThe)`, clamped decay math, pause/resume, backward drift dedupe, early-end guard, cooldowns, and `SemaphoreSlim` concurrency.
-- [ ] Zero synchronous DB calls on `SubmitGuess` or `RoomTickHostedService` tick path.
-- [ ] All `RevealCharacters` and guess payloads verified `< 1 KB`; Top-15 `RoundEnded` / `RoomRosterUpdated` verified `< 4 KB`.
+- [x] Extensive `xUnit` coverage in `Musically.Tests` for `\b` sanitizer, `0–9` reveal weights, `min(dist, distWithoutThe)`, clamped decay math, pause/resume, backward drift dedupe, early-end guard, cooldowns, and `SemaphoreSlim` concurrency.
+- [x] Zero synchronous DB calls on `SubmitGuess` or `RoomTickHostedService` tick path.
+- [x] All `RevealCharacters` and guess payloads verified `< 1 KB`; Top-15 `RoundEnded` / `RoomRosterUpdated` verified `< 4 KB`.
