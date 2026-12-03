@@ -264,6 +264,12 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
             return inner.StartRoundAsync(roomCode, hostUserId, hostToken, roundNumber, maskedInitial, cancellationToken);
         }
 
+        public Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(string roomCode, Guid hostUserId, int roundNumber, string maskedInitial, CancellationToken cancellationToken = default)
+        {
+            CheckGuard(nameof(StartRoundForAutoAdvanceAsync));
+            return inner.StartRoundForAutoAdvanceAsync(roomCode, hostUserId, roundNumber, maskedInitial, cancellationToken);
+        }
+
         public Task MarkPlaybackStartedAsync(string roomCode, Guid roundId, DateTimeOffset startedAtUtc, CancellationToken cancellationToken = default)
         {
             CheckGuard(nameof(MarkPlaybackStartedAsync));
@@ -1052,6 +1058,10 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
         Assert.Equal(roundId, endedRoundId);
         Assert.Equal("Golden Hour Drive", endedTitle);
 
+        await hostConn.InvokeAsync("SetAutoAdvance", room.RoomCode, room.HostToken, true, 5000);
+        await Assert.ThrowsAsync<HubException>(() =>
+            playerConn.InvokeAsync("SetAutoAdvance", room.RoomCode, room.HostToken, false, 5000));
+
         await hostConn.InvokeAsync("FinishGame", room.RoomCode, room.HostToken);
         int finishedRounds = await gameEndedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(5, finishedRounds);
@@ -1142,6 +1152,14 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
             return result;
         }
 
+        public Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(
+            string roomCode,
+            Guid hostUserId,
+            int roundNumber,
+            string maskedInitial,
+            CancellationToken cancellationToken = default)
+            => inner.StartRoundForAutoAdvanceAsync(roomCode, hostUserId, roundNumber, maskedInitial, cancellationToken);
+
         public Task MarkPlaybackStartedAsync(string roomCode, Guid roundId, DateTimeOffset startedAtUtc, CancellationToken cancellationToken = default)
             => inner.MarkPlaybackStartedAsync(roomCode, roundId, startedAtUtc, cancellationToken);
         public Task MarkRoundPausedAsync(string roomCode, Guid roundId, DateTimeOffset pausedAtUtc, int lastKnownAudioOffsetMs = 0, CancellationToken cancellationToken = default)
@@ -1211,6 +1229,14 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
             string maskedInitial,
             CancellationToken cancellationToken = default)
             => inner.StartRoundAsync(roomCode, hostUserId, hostToken, roundNumber, maskedInitial, cancellationToken);
+
+        public Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(
+            string roomCode,
+            Guid hostUserId,
+            int roundNumber,
+            string maskedInitial,
+            CancellationToken cancellationToken = default)
+            => inner.StartRoundForAutoAdvanceAsync(roomCode, hostUserId, roundNumber, maskedInitial, cancellationToken);
 
         public Task MarkPlaybackStartedAsync(string roomCode, Guid roundId, DateTimeOffset startedAtUtc, CancellationToken cancellationToken = default)
             => inner.MarkPlaybackStartedAsync(roomCode, roundId, startedAtUtc, cancellationToken);
@@ -1483,6 +1509,168 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
             releaseHeartbeat.TrySetResult(true);
             await hostedService.StopAsync(CancellationToken.None);
         }
+    }
+
+    [Fact]
+    public async Task AutoAdvance_DisabledByDefault_NeverLeavesRoundSummaryAutomatically()
+    {
+        (RoomEngineService engine, FakeHubContext hub, _, _, ManualTimeProvider time) =
+            CreateEngine();
+
+        Guid hostId = Guid.NewGuid();
+        CreateRoomResultDto room = await engine.CreateRoomAsync(hostId, "Host", 5, "conn-host");
+        string sid = Guid.NewGuid().ToString("D");
+        await engine.JoinRoomAsPlayerAsync(room.RoomCode, sid, null, "Player", "conn-p1");
+
+        await engine.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+        Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
+        await engine.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
+        await engine.SubmitGuessAsync(room.RoomCode, sid, roundId, "Midnight Skyline", connectionId: "conn-p1");
+        await engine.ProcessTickAsync();
+
+        Assert.True(engine.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
+        Assert.False(state!.AutoAdvanceEnabled);
+        Assert.Equal(RoomStatus.RoundSummary, state.Status);
+
+        time.Advance(TimeSpan.FromSeconds(60));
+        await engine.ProcessTickAsync();
+
+        Assert.Equal(RoomStatus.RoundSummary, state.Status);
+        Assert.Single(hub.GetByMethod("LoadTrack"));
+        Assert.Empty(hub.GetByMethod("GameEnded"));
+    }
+
+    [Fact]
+    public async Task AutoAdvance_Enabled_ClampsDuration_AdvancesRounds_AndFinishesGameOnFinalRound()
+    {
+        (RoomEngineService engine, FakeHubContext hub, _, _, ManualTimeProvider time) =
+            CreateEngine();
+
+        Guid hostId = Guid.NewGuid();
+        CreateRoomResultDto room = await engine.CreateRoomAsync(
+            hostId,
+            "Host",
+            totalRounds: 5,
+            connectionId: "conn-host",
+            autoAdvance: true,
+            summaryDurationMs: 1000); // clamped to MinSummaryDurationMs (3000ms)
+
+        Assert.True(engine.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
+        Assert.True(state!.AutoAdvanceEnabled);
+        Assert.Equal(RoomRuntimeState.MinSummaryDurationMs, state.SummaryDurationMs);
+
+        string sid = Guid.NewGuid().ToString("D");
+        await engine.JoinRoomAsPlayerAsync(room.RoomCode, sid, null, "Player", "conn-p1");
+
+        // Round 1 -> RoundSummary
+        await engine.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+        Guid round1 = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
+        await engine.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, round1);
+        await engine.SubmitGuessAsync(room.RoomCode, sid, round1, "Midnight Skyline", connectionId: "conn-p1");
+        await engine.ProcessTickAsync();
+        Assert.Equal(RoomStatus.RoundSummary, state.Status);
+
+        // Before 3000ms -> stays in RoundSummary
+        time.Advance(TimeSpan.FromMilliseconds(2500));
+        await engine.ProcessTickAsync();
+        Assert.Equal(RoomStatus.RoundSummary, state.Status);
+
+        // At 3000ms -> auto-advances to Round 2 (Buffering + LoadTrack)
+        time.Advance(TimeSpan.FromMilliseconds(500));
+        await engine.ProcessTickAsync();
+        Assert.Equal(RoomStatus.Buffering, state.Status);
+        Assert.Equal(2, state.CurrentRoundNumber);
+        Assert.Equal(2, hub.GetByMethod("LoadTrack").Count);
+
+        // Toggle auto-advance OFF -> Round 2 RoundSummary does NOT auto-advance
+        await engine.SetAutoAdvanceAsync(room.RoomCode, hostId, room.HostToken, enabled: false, summaryDurationMs: 5000);
+        Guid round2 = (Guid)hub.GetByMethod("LoadTrack")[1].Args[0]!;
+        await engine.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, round2);
+        await engine.SubmitGuessAsync(room.RoomCode, sid, round2, "Midnight Skyline", connectionId: "conn-p1");
+        await engine.ProcessTickAsync();
+        Assert.Equal(RoomStatus.RoundSummary, state.Status);
+
+        time.Advance(TimeSpan.FromSeconds(15));
+        await engine.ProcessTickAsync();
+        Assert.Equal(RoomStatus.RoundSummary, state.Status);
+        Assert.Equal(2, hub.GetByMethod("LoadTrack").Count);
+
+        // Re-enable auto-advance with over-max duration (50000ms -> clamped to 30000ms) and play through Round 5
+        await engine.SetAutoAdvanceAsync(room.RoomCode, hostId, room.HostToken, enabled: true, summaryDurationMs: 50000);
+        Assert.Equal(RoomRuntimeState.MaxSummaryDurationMs, state.SummaryDurationMs);
+
+        // Toggling enabled=true while already in RoundSummary triggers after 30000ms -> Round 3
+        time.Advance(TimeSpan.FromMilliseconds(30000));
+        await engine.ProcessTickAsync();
+        Assert.Equal(3, state.CurrentRoundNumber);
+
+        for (int r = 3; r <= 5; r++)
+        {
+            Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[^1].Args[0]!;
+            await engine.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
+            await engine.SubmitGuessAsync(room.RoomCode, sid, roundId, "Midnight Skyline", connectionId: "conn-p1");
+            await engine.ProcessTickAsync();
+            Assert.Equal(RoomStatus.RoundSummary, state.Status);
+
+            time.Advance(TimeSpan.FromMilliseconds(30000));
+            await engine.ProcessTickAsync();
+
+            if (r < 5)
+            {
+                Assert.Equal(RoomStatus.Buffering, state.Status);
+                Assert.Equal(r + 1, state.CurrentRoundNumber);
+            }
+            else
+            {
+                Assert.Equal(RoomStatus.Finished, state.Status);
+            }
+        }
+
+        RecordedBroadcast gameEnded = Assert.Single(hub.GetByMethod("GameEnded"));
+        Assert.Equal(5, gameEnded.Args[0]);
+    }
+
+    [Fact]
+    public async Task AutoAdvance_ManualStartNextRound_CancelsPendingAutoAdvanceWithoutDoubleStart()
+    {
+        (RoomEngineService engine, FakeHubContext hub, _, _, ManualTimeProvider time) =
+            CreateEngine();
+
+        Guid hostId = Guid.NewGuid();
+        CreateRoomResultDto room = await engine.CreateRoomAsync(
+            hostId,
+            "Host",
+            totalRounds: 5,
+            connectionId: "conn-host",
+            autoAdvance: true,
+            summaryDurationMs: 5000);
+
+        string sid = Guid.NewGuid().ToString("D");
+        await engine.JoinRoomAsPlayerAsync(room.RoomCode, sid, null, "Player", "conn-p1");
+
+        await engine.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+        Guid round1 = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
+        await engine.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, round1);
+        await engine.SubmitGuessAsync(room.RoomCode, sid, round1, "Midnight Skyline", connectionId: "conn-p1");
+        await engine.ProcessTickAsync();
+
+        Assert.True(engine.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
+        Assert.Equal(RoomStatus.RoundSummary, state!.Status);
+
+        // Host manually advances at 4000ms (before 5000ms auto-advance fires)
+        time.Advance(TimeSpan.FromMilliseconds(4000));
+        await engine.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+        Assert.Equal(RoomStatus.Buffering, state.Status);
+        Assert.Equal(2, state.CurrentRoundNumber);
+        Assert.Null(state.RoundSummaryEnteredAtUtc);
+        Assert.Equal(2, hub.GetByMethod("LoadTrack").Count);
+
+        // Advance past original 5000ms mark -> tick does NOT double-start Round 3
+        time.Advance(TimeSpan.FromMilliseconds(5000));
+        await engine.ProcessTickAsync();
+        Assert.Equal(RoomStatus.Buffering, state.Status);
+        Assert.Equal(2, state.CurrentRoundNumber);
+        Assert.Equal(2, hub.GetByMethod("LoadTrack").Count);
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition, TimeSpan timeout)

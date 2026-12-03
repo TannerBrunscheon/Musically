@@ -89,6 +89,13 @@ public interface IRoomStateStore
 		string maskedInitial,
 		CancellationToken cancellationToken = default);
 
+	Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(
+		string roomCode,
+		Guid hostUserId,
+		int roundNumber,
+		string maskedInitial,
+		CancellationToken cancellationToken = default);
+
 	Task MarkPlaybackStartedAsync(
 		string roomCode,
 		Guid roundId,
@@ -246,13 +253,31 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 		return track ?? throw new InvalidOperationException("No active tracks are available.");
 	}
 
-	public async Task<StartedRoundRecord> StartRoundAsync(
+	public Task<StartedRoundRecord> StartRoundAsync(
 		string roomCode,
 		Guid hostUserId,
 		string hostToken,
 		int roundNumber,
 		string maskedInitial,
-		CancellationToken cancellationToken = default)
+		CancellationToken cancellationToken = default) =>
+		StartRoundCoreAsync(roomCode, hostUserId, hostToken, verifyHostToken: true, roundNumber, maskedInitial, cancellationToken);
+
+	public Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(
+		string roomCode,
+		Guid hostUserId,
+		int roundNumber,
+		string maskedInitial,
+		CancellationToken cancellationToken = default) =>
+		StartRoundCoreAsync(roomCode, hostUserId, hostToken: null, verifyHostToken: false, roundNumber, maskedInitial, cancellationToken);
+
+	private async Task<StartedRoundRecord> StartRoundCoreAsync(
+		string roomCode,
+		Guid hostUserId,
+		string? hostToken,
+		bool verifyHostToken,
+		int roundNumber,
+		string maskedInitial,
+		CancellationToken cancellationToken)
 	{
 		string normalizedCode = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(roomCode);
 
@@ -280,7 +305,8 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 			throw new InvalidOperationException($"Room '{normalizedCode}' was not found.");
 		}
 
-		if (room.HostUserId != hostUserId || !SecurityGuards.VerifyHostToken(hostToken, room.HostTokenHash))
+		if (room.HostUserId != hostUserId ||
+		    (verifyHostToken && !SecurityGuards.VerifyHostToken(hostToken, room.HostTokenHash)))
 		{
 			throw new InvalidOperationException("Invalid host credentials for this room.");
 		}
@@ -1028,7 +1054,25 @@ public sealed class InMemoryRoomStateStore : IRoomStateStore
 		string hostToken,
 		int roundNumber,
 		string maskedInitial,
-		CancellationToken cancellationToken = default)
+		CancellationToken cancellationToken = default) =>
+		StartRoundCoreAsync(roomCode, hostUserId, hostToken, verifyHostToken: true, roundNumber, maskedInitial, cancellationToken);
+
+	public Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(
+		string roomCode,
+		Guid hostUserId,
+		int roundNumber,
+		string maskedInitial,
+		CancellationToken cancellationToken = default) =>
+		StartRoundCoreAsync(roomCode, hostUserId, hostToken: null, verifyHostToken: false, roundNumber, maskedInitial, cancellationToken);
+
+	private Task<StartedRoundRecord> StartRoundCoreAsync(
+		string roomCode,
+		Guid hostUserId,
+		string? hostToken,
+		bool verifyHostToken,
+		int roundNumber,
+		string maskedInitial,
+		CancellationToken cancellationToken)
 	{
 		cancellationToken.ThrowIfCancellationRequested();
 		string normalizedCode = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(roomCode);
@@ -1037,13 +1081,14 @@ public sealed class InMemoryRoomStateStore : IRoomStateStore
 		{
 			RoomCode = code,
 			HostUserId = hostUserId,
-			HostTokenHash = SecurityGuards.HashHostToken(hostToken),
+			HostTokenHash = string.IsNullOrWhiteSpace(hostToken) ? string.Empty : SecurityGuards.HashHostToken(hostToken),
 			TotalRounds = 20
 		});
 
 		lock (room)
 		{
-			if (room.HostUserId != hostUserId || !SecurityGuards.VerifyHostToken(hostToken, room.HostTokenHash))
+			if (room.HostUserId != hostUserId ||
+			    (verifyHostToken && !SecurityGuards.VerifyHostToken(hostToken, room.HostTokenHash)))
 			{
 				throw new InvalidOperationException("Invalid host credentials for this room.");
 			}

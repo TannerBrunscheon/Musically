@@ -33,7 +33,7 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
                 hostName,
                 totalRounds,
                 Context.ConnectionId,
-                Context.ConnectionAborted);
+                cancellationToken: Context.ConnectionAborted);
 
             await Groups.AddToGroupAsync(
                 Context.ConnectionId,
@@ -216,6 +216,30 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
                 roomCode,
                 hostUserId,
                 hostToken,
+                Context.ConnectionAborted);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw new HubException(ex.Message);
+        }
+    }
+
+    [Authorize]
+    public async Task SetAutoAdvance(
+        string roomCode,
+        string hostToken,
+        bool enabled,
+        int summaryDurationMs = RoomRuntimeState.DefaultSummaryDurationMs)
+    {
+        Guid hostUserId = RequireUserId();
+        try
+        {
+            await roomEngine.SetAutoAdvanceAsync(
+                roomCode,
+                hostUserId,
+                hostToken,
+                enabled,
+                summaryDurationMs,
                 Context.ConnectionAborted);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)

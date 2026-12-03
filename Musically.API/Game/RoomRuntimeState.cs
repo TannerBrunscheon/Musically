@@ -67,6 +67,12 @@ public sealed class RoomRuntimeState : IDisposable
     public const int DriftThresholdMs = 400;
     public const int HostDisconnectGraceMs = 3000;
     public const int HostHeartbeatTimeoutMs = 6000;
+    public const int DefaultSummaryDurationMs = 10000;
+    public const int MinSummaryDurationMs = 3000;
+    public const int MaxSummaryDurationMs = 30000;
+
+    public static int ClampSummaryDurationMs(int summaryDurationMs) =>
+        Math.Clamp(summaryDurationMs, MinSummaryDurationMs, MaxSummaryDurationMs);
 
     private readonly char[] _emptyMask = [];
     private char[] _currentMaskChars = [];
@@ -114,6 +120,10 @@ public sealed class RoomRuntimeState : IDisposable
     public DateTimeOffset LastHeartbeatPersistedUtc { get; set; }
     public bool RoundEndDispatched { get; set; }
     public bool IsStartingRound { get; set; }
+    public bool AutoAdvanceEnabled { get; set; }
+    public int SummaryDurationMs { get; set; } = DefaultSummaryDurationMs;
+    public DateTimeOffset? RoundSummaryEnteredAtUtc { get; set; }
+    public bool IsAutoAdvancing { get; set; }
 
     // Reveal tracking (RevealedIndices dedupes backward drift so characters never un-reveal or re-emit)
     public HashSet<int> RevealedIndices { get; } = [];
@@ -142,6 +152,8 @@ public sealed class RoomRuntimeState : IDisposable
         LastHostHeartbeatUtc = null;
         HostDisconnectedAtUtc = null;
         RoundEndDispatched = false;
+        RoundSummaryEnteredAtUtc = null;
+        IsAutoAdvancing = false;
 
         RevealedIndices.Clear();
         _currentMaskChars = roundConfig.InitialMask.ToCharArray();

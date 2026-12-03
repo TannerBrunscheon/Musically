@@ -87,6 +87,8 @@ public sealed class RoomEngineService : IDisposable
         string hostName,
         int totalRounds,
         string connectionId,
+        bool autoAdvance = false,
+        int summaryDurationMs = RoomRuntimeState.DefaultSummaryDurationMs,
         CancellationToken cancellationToken = default)
     {
         CreateRoomResultDto result = await _roomDirectory.CreateRoomAsync(
@@ -115,11 +117,43 @@ public sealed class RoomEngineService : IDisposable
             hostUserId,
             sanitizedHostName,
             hostTokenHash,
-            clampedRounds);
+            clampedRounds)
+        {
+            AutoAdvanceEnabled = autoAdvance,
+            SummaryDurationMs = RoomRuntimeState.ClampSummaryDurationMs(summaryDurationMs)
+        };
 
         _rooms[result.RoomCode] = state;
         await BindHostConnectionAsync(state, connectionId, cancellationToken);
         return result;
+    }
+
+    public async Task SetAutoAdvanceAsync(
+        string roomCode,
+        Guid hostUserId,
+        string hostToken,
+        bool enabled,
+        int summaryDurationMs = RoomRuntimeState.DefaultSummaryDurationMs,
+        CancellationToken cancellationToken = default)
+    {
+        RoomRuntimeState state = RequireRoom(roomCode);
+        await state.SyncLock.WaitAsync(cancellationToken);
+        try
+        {
+            VerifyHostCredentials(state, hostUserId, hostToken);
+            bool wasEnabled = state.AutoAdvanceEnabled;
+            state.AutoAdvanceEnabled = enabled;
+            state.SummaryDurationMs = RoomRuntimeState.ClampSummaryDurationMs(summaryDurationMs);
+            state.IsAutoAdvancing = false;
+            if (enabled && !wasEnabled && state.Status == RoomStatus.RoundSummary)
+            {
+                state.RoundSummaryEnteredAtUtc = _timeProvider.GetUtcNow();
+            }
+        }
+        finally
+        {
+            state.SyncLock.Release();
+        }
     }
 
     public async Task<RoomSyncSnapshotDto> JoinRoomAsHostAsync(
@@ -280,17 +314,28 @@ public sealed class RoomEngineService : IDisposable
         }
     }
 
-    public async Task StartNextRoundAsync(
+    public Task StartNextRoundAsync(
         string roomCode,
         Guid hostUserId,
         string hostToken,
         CancellationToken cancellationToken = default)
     {
-        string normalizedCode = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(roomCode);
         if (string.IsNullOrWhiteSpace(hostToken))
         {
             throw new InvalidOperationException("Host token is required.");
         }
+
+        return StartNextRoundCoreAsync(roomCode, hostUserId, hostToken, allowAutoAdvance: false, cancellationToken);
+    }
+
+    private async Task StartNextRoundCoreAsync(
+        string roomCode,
+        Guid hostUserId,
+        string? hostToken,
+        bool allowAutoAdvance,
+        CancellationToken cancellationToken)
+    {
+        string normalizedCode = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(roomCode);
 
         _rooms.TryGetValue(normalizedCode, out RoomRuntimeState? state);
         int nextRoundNumber = 1;
@@ -301,10 +346,18 @@ public sealed class RoomEngineService : IDisposable
             await state.SyncLock.WaitAsync(cancellationToken);
             try
             {
-                if (state.HostUserId != Guid.Empty &&
-                    (state.HostUserId != hostUserId || !SecurityGuards.VerifyHostToken(hostToken, state.HostTokenHash)))
+                if (!allowAutoAdvance)
                 {
-                    throw new InvalidOperationException("Invalid host credentials for this room.");
+                    if (state.HostUserId != Guid.Empty &&
+                        (state.HostUserId != hostUserId || !SecurityGuards.VerifyHostToken(hostToken, state.HostTokenHash)))
+                    {
+                        throw new InvalidOperationException("Invalid host credentials for this room.");
+                    }
+
+                    if (state.IsAutoAdvancing)
+                    {
+                        throw new InvalidOperationException("Round transition is already in progress.");
+                    }
                 }
 
                 if (state.IsStartingRound)
@@ -325,6 +378,7 @@ public sealed class RoomEngineService : IDisposable
                 previousStatus = state.Status;
                 nextRoundNumber = state.CurrentRoundNumber + 1;
                 state.IsStartingRound = true;
+                state.RoundSummaryEnteredAtUtc = null;
             }
             finally
             {
@@ -335,13 +389,20 @@ public sealed class RoomEngineService : IDisposable
         StartedRoundRecord started;
         try
         {
-            started = await _stateStore.StartRoundAsync(
-                normalizedCode,
-                hostUserId,
-                hostToken,
-                nextRoundNumber,
-                maskedInitial: string.Empty,
-                cancellationToken);
+            started = allowAutoAdvance
+                ? await _stateStore.StartRoundForAutoAdvanceAsync(
+                    normalizedCode,
+                    hostUserId,
+                    nextRoundNumber,
+                    maskedInitial: string.Empty,
+                    cancellationToken)
+                : await _stateStore.StartRoundAsync(
+                    normalizedCode,
+                    hostUserId,
+                    hostToken!,
+                    nextRoundNumber,
+                    maskedInitial: string.Empty,
+                    cancellationToken);
         }
         catch
         {
@@ -393,7 +454,7 @@ public sealed class RoomEngineService : IDisposable
                 code,
                 hostUserId,
                 "Host",
-                SecurityGuards.HashHostToken(hostToken),
+                string.IsNullOrWhiteSpace(hostToken) ? string.Empty : SecurityGuards.HashHostToken(hostToken),
                 started.TotalRounds));
 
         await state.SyncLock.WaitAsync(CancellationToken.None);
@@ -402,7 +463,10 @@ public sealed class RoomEngineService : IDisposable
             if (state.HostUserId == Guid.Empty)
             {
                 state.HostUserId = hostUserId;
-                state.HostTokenHash = SecurityGuards.HashHostToken(hostToken);
+                if (!string.IsNullOrWhiteSpace(hostToken))
+                {
+                    state.HostTokenHash = SecurityGuards.HashHostToken(hostToken);
+                }
             }
 
             state.IsStartingRound = false;
@@ -594,11 +658,19 @@ public sealed class RoomEngineService : IDisposable
             .RoundResumed(roundId, elapsedMs);
     }
 
-    public async Task FinishGameAsync(
+    public Task FinishGameAsync(
         string roomCode,
         Guid hostUserId,
         string hostToken,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        FinishGameCoreAsync(roomCode, hostUserId, hostToken, allowAutoAdvance: false, cancellationToken);
+
+    private async Task FinishGameCoreAsync(
+        string roomCode,
+        Guid hostUserId,
+        string? hostToken,
+        bool allowAutoAdvance,
+        CancellationToken cancellationToken)
     {
         RoomRuntimeState state = RequireRoom(roomCode);
         int totalRounds;
@@ -607,7 +679,14 @@ public sealed class RoomEngineService : IDisposable
         await state.SyncLock.WaitAsync(cancellationToken);
         try
         {
-            VerifyHostCredentials(state, hostUserId, hostToken);
+            if (!allowAutoAdvance)
+            {
+                VerifyHostCredentials(state, hostUserId, hostToken!);
+                if (state.IsStartingRound || state.IsAutoAdvancing)
+                {
+                    throw new InvalidOperationException("Round transition is already in progress.");
+                }
+            }
 
             if (state.Status != RoomStatus.RoundSummary)
             {
@@ -615,6 +694,8 @@ public sealed class RoomEngineService : IDisposable
             }
 
             state.Status = RoomStatus.Finished;
+            state.RoundSummaryEnteredAtUtc = null;
+            state.IsAutoAdvancing = false;
             totalRounds = state.TotalRounds;
             finalLeaderboard = state.BuildTopLeaderboard(GameGroupNames.MaxLeaderboardEntries);
         }
@@ -824,13 +905,16 @@ public sealed class RoomEngineService : IDisposable
     public async Task ProcessTickAsync(CancellationToken cancellationToken = default)
     {
         RoomRuntimeState? singleRoom = null;
+        bool singleIsSummary = false;
         List<Task>? tickTasks = null;
 
         foreach (RoomRuntimeState state in _rooms.Values)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (state.Status != RoomStatus.Playing)
+            bool isPlaying = state.Status == RoomStatus.Playing;
+            bool isAutoSummary = !isPlaying && state.Status == RoomStatus.RoundSummary && state.AutoAdvanceEnabled;
+            if (!isPlaying && !isAutoSummary)
             {
                 continue;
             }
@@ -838,11 +922,20 @@ public sealed class RoomEngineService : IDisposable
             if (singleRoom is null)
             {
                 singleRoom = state;
+                singleIsSummary = isAutoSummary;
             }
             else
             {
-                tickTasks ??= [ProcessRoomTickSafeAsync(singleRoom, cancellationToken)];
-                tickTasks.Add(ProcessRoomTickSafeAsync(state, cancellationToken));
+                tickTasks ??=
+                [
+                    singleIsSummary
+                        ? ProcessSummaryTickSafeAsync(singleRoom, cancellationToken)
+                        : ProcessRoomTickSafeAsync(singleRoom, cancellationToken)
+                ];
+                tickTasks.Add(
+                    isAutoSummary
+                        ? ProcessSummaryTickSafeAsync(state, cancellationToken)
+                        : ProcessRoomTickSafeAsync(state, cancellationToken));
             }
         }
 
@@ -852,7 +945,9 @@ public sealed class RoomEngineService : IDisposable
         }
         else if (singleRoom is not null)
         {
-            await ProcessRoomTickSafeAsync(singleRoom, cancellationToken);
+            await (singleIsSummary
+                ? ProcessSummaryTickSafeAsync(singleRoom, cancellationToken)
+                : ProcessRoomTickSafeAsync(singleRoom, cancellationToken));
         }
     }
 
@@ -869,6 +964,89 @@ public sealed class RoomEngineService : IDisposable
         catch (Exception ex)
         {
             _logger.LogError(ex, "Unhandled exception while ticking room {RoomCode}.", state.RoomCode);
+        }
+    }
+
+    private async Task ProcessSummaryTickSafeAsync(RoomRuntimeState state, CancellationToken cancellationToken)
+    {
+        DateTimeOffset now = _timeProvider.GetUtcNow();
+        bool shouldFinishGame = false;
+        Guid hostUserId = Guid.Empty;
+
+        await state.SyncLock.WaitAsync(cancellationToken);
+        try
+        {
+            if (state.Status != RoomStatus.RoundSummary ||
+                !state.AutoAdvanceEnabled ||
+                state.IsStartingRound ||
+                state.IsAutoAdvancing ||
+                !state.RoundSummaryEnteredAtUtc.HasValue)
+            {
+                return;
+            }
+
+            if ((now - state.RoundSummaryEnteredAtUtc.Value).TotalMilliseconds < state.SummaryDurationMs)
+            {
+                return;
+            }
+
+            shouldFinishGame = state.CurrentRoundNumber >= state.TotalRounds;
+            if (!shouldFinishGame && state.HostConnectionIds.Count == 0)
+            {
+                state.RoundSummaryEnteredAtUtc = now;
+                _logger.LogDebug("Deferring auto-advance for room {RoomCode} while no host connection is active.", state.RoomCode);
+                return;
+            }
+
+            state.IsAutoAdvancing = true;
+            hostUserId = state.HostUserId;
+        }
+        finally
+        {
+            state.SyncLock.Release();
+        }
+
+        bool resetOnErrorOrAbort = false;
+        try
+        {
+            if (shouldFinishGame)
+            {
+                await FinishGameCoreAsync(state.RoomCode, hostUserId, hostToken: null, allowAutoAdvance: true, cancellationToken);
+            }
+            else
+            {
+                await StartNextRoundCoreAsync(state.RoomCode, hostUserId, hostToken: null, allowAutoAdvance: true, cancellationToken);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            resetOnErrorOrAbort = true;
+            throw;
+        }
+        catch (Exception ex)
+        {
+            resetOnErrorOrAbort = true;
+            _logger.LogError(ex, "Auto-advance failed for room {RoomCode}; backing off before retry.", state.RoomCode);
+        }
+        finally
+        {
+            if (resetOnErrorOrAbort)
+            {
+                await state.SyncLock.WaitAsync(CancellationToken.None);
+                try
+                {
+                    if (state.Status == RoomStatus.RoundSummary)
+                    {
+                        state.RoundSummaryEnteredAtUtc = _timeProvider.GetUtcNow();
+                    }
+
+                    state.IsAutoAdvancing = false;
+                }
+                finally
+                {
+                    state.SyncLock.Release();
+                }
+            }
         }
     }
 
@@ -946,6 +1124,8 @@ public sealed class RoomEngineService : IDisposable
                 state.RoundEndDispatched = true;
                 state.Status = RoomStatus.RoundSummary;
                 state.PausedAtUtc = null;
+                state.RoundSummaryEnteredAtUtc = now;
+                state.IsAutoAdvancing = false;
 
                 shouldEndRound = true;
                 endTitle = round.CleanTitle;
@@ -973,6 +1153,8 @@ public sealed class RoomEngineService : IDisposable
                     state.RoundEndDispatched = true;
                     state.Status = RoomStatus.RoundSummary;
                     state.PausedAtUtc = null;
+                    state.RoundSummaryEnteredAtUtc = now;
+                    state.IsAutoAdvancing = false;
 
                     shouldEndRound = true;
                     endTitle = round.CleanTitle;

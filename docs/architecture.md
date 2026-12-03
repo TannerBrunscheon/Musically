@@ -176,7 +176,7 @@ Game state, reveal ticks, and Player clients are completely decoupled from where
 * **Frontend `IHostAudioPlayer` (`Musically.Web`):**
   * `Html5AudioPlayer`: Plays `/media/{trackId}` or CDN URLs (`local` / `r2` / `itunes` / `deezer`) via HTML5 `<audio>`, firing `ConfirmPlaybackStarted` on `playing`.
   * `SpotifyWebPlaybackPlayer`: Wraps the **Spotify Web Playback SDK** on desktop Host browsers (requiring EME/DRM support and Spotify Premium), requesting short-lived tokens from `GET /api/music/spotify/token`, invoking `ConfirmPlaybackStarted` only on `player_state_changed` where `!state.paused`, expected URI is loaded, and `state.position` is advancing past `startOffsetMs`, and reporting **round-relative** `SyncPlaybackTime` (`roundAudioElapsedMs = currentAudioPositionMs - startOffsetMs`) every `2,000 ms`.
-* **Summary Screen Auto-Stop:** On `RoundEnded`, the active `IHostAudioPlayer` automatically pauses/stops playback (or executes a brief clean fade-out) so audio does not bleed into `RoundSummary` or `Finished`.
+* **Summary Screen Fade-to-Buffer:** On `RoundEnded`, the active `IHostAudioPlayer` continues playing through `RoundSummary` (winner + cumulative standings reveal) and executes a quick clean audio fade-out into the next track's `LoadTrack`/`Buffering` (or stops cleanly on `GameEnded`).
 * **Spotify Developer Requirements:** Scopes `streaming user-read-email user-read-private playlist-read-private playlist-read-collaborative user-modify-playback-state`. Local redirect URIs **must** use **`127.0.0.1`** (`http://127.0.0.1:8080/api/music/spotify/callback`)—Spotify rejects `localhost`.
 
 ---
