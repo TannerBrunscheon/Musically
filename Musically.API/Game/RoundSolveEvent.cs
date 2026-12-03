@@ -1,0 +1,30 @@
+using Musically.API.Hubs;
+
+namespace Musically.API.Game;
+
+/// <summary>
+/// Represents an in-memory round solve event queued for asynchronous batch persistence.
+/// </summary>
+public sealed record RoundSolveEvent(
+	Guid RoundId,
+	string RoomCode,
+	int RoundNumber,
+	string PlayerSessionId,
+	Guid? UserId,
+	string DisplayName,
+	int SolveTimeMs,
+	int PointsAwarded,
+	int AuthoritativeTotalScore,
+	DateTimeOffset SolvedAtUtc)
+{
+	/// <summary>
+	/// Returns a copy with normalized uppercase room code and lowercase UUIDv4 player session ID.
+	/// </summary>
+	public RoundSolveEvent Normalized() =>
+		this with
+		{
+			RoomCode = GameGroupNames.NormalizeRoomCode(RoomCode),
+			PlayerSessionId = PlayerSessionId.Trim().ToLowerInvariant(),
+			DisplayName = string.IsNullOrWhiteSpace(DisplayName) ? "Player" : DisplayName.Trim()
+		};
+}

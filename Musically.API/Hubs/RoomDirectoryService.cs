@@ -6,7 +6,11 @@ using Npgsql;
 
 namespace Musically.API.Hubs;
 
-public sealed record PlayerJoinResult(RoomSyncSnapshotDto Snapshot, int ActivePlayerCount, IReadOnlyList<PlayerSummaryDto> TopPlayers);
+public sealed record PlayerJoinResult(
+    RoomSyncSnapshotDto Snapshot,
+    int ActivePlayerCount,
+    IReadOnlyList<PlayerSummaryDto> TopPlayers,
+    Guid CallerPublicPlayerId);
 
 public interface IRoomDirectoryService
 {
@@ -49,6 +53,8 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
         string Status,
         int CurrentRoundNumber,
         int TotalRounds);
+
+    private sealed record UpsertedPlayerRow(Guid PublicPlayerId, int TotalScore);
 
     private sealed record PlayerDbRow(
         Guid PlayerId,
@@ -203,10 +209,10 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
                 user_id = COALESCE(room_players.user_id, EXCLUDED.user_id),
                 is_connected = true,
                 last_seen_utc = now()
-            RETURNING total_score;
+            RETURNING public_player_id AS PublicPlayerId, total_score AS TotalScore;
             """;
 
-        int callerTotalScore = await connection.ExecuteScalarAsync<int>(
+        UpsertedPlayerRow upserted = await connection.QuerySingleAsync<UpsertedPlayerRow>(
             new CommandDefinition(
                 upsertPlayerSql,
                 new
@@ -221,8 +227,8 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
         (IReadOnlyList<PlayerSummaryDto> topPlayers, int activeCount) =
             await LoadRosterAsync(connection, normalizedCode, cancellationToken);
 
-        RoomSyncSnapshotDto snapshot = BuildSnapshot(room, callerTotalScore, topPlayers);
-        return new PlayerJoinResult(snapshot, activeCount, topPlayers);
+        RoomSyncSnapshotDto snapshot = BuildSnapshot(room, upserted.TotalScore, topPlayers);
+        return new PlayerJoinResult(snapshot, activeCount, topPlayers, upserted.PublicPlayerId);
     }
 
     private static async Task<RoomDbRow> LoadRoomOrThrowAsync(
@@ -453,7 +459,7 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
                 new PlayerSummaryDto(p.PublicPlayerId, p.DisplayName, p.TotalScore, null, p.UserId.HasValue)));
 
         RoomSyncSnapshotDto snapshot = BuildSnapshot(room, player.TotalScore, topPlayers);
-        return Task.FromResult(new PlayerJoinResult(snapshot, room.Players.Count, topPlayers));
+        return Task.FromResult(new PlayerJoinResult(snapshot, room.Players.Count, topPlayers, player.PublicPlayerId));
     }
 
     private static RoomSyncSnapshotDto BuildSnapshot(

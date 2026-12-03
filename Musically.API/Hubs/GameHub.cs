@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Musically.API.Auth;
 using Musically.API.Contracts;
+using Musically.API.Game;
 
 namespace Musically.API.Hubs;
 
@@ -11,13 +12,8 @@ namespace Musically.API.Hubs;
 /// Intentionally has no class-level [Authorize] so anonymous Guest Players can connect freely;
 /// all Host methods enforce [Authorize] individually via the Logto OIDC BFF cookie.
 /// </summary>
-public sealed class GameHub(IRoomDirectoryService roomDirectory) : Hub<IGameClient>
+public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
 {
-    private static string ResolveOwnerInstanceId() =>
-        Environment.GetEnvironmentVariable("RAILWAY_REPLICA_ID") is { Length: > 0 } replicaId
-            ? replicaId
-            : Environment.MachineName;
-
     [Authorize]
     public async Task<CreateRoomResultDto> CreateRoom(
         string hostName,
@@ -32,12 +28,12 @@ public sealed class GameHub(IRoomDirectoryService roomDirectory) : Hub<IGameClie
         Guid hostUserId = RequireUserId();
         try
         {
-            CreateRoomResultDto result = await roomDirectory.CreateRoomAsync(
+            CreateRoomResultDto result = await roomEngine.CreateRoomAsync(
                 hostUserId,
                 hostName,
                 totalRounds,
-                ResolveOwnerInstanceId(),
-                Context.ConnectionAborted);
+                Context.ConnectionId,
+                cancellationToken: Context.ConnectionAborted);
 
             await Groups.AddToGroupAsync(
                 Context.ConnectionId,
@@ -58,10 +54,11 @@ public sealed class GameHub(IRoomDirectoryService roomDirectory) : Hub<IGameClie
         Guid hostUserId = RequireUserId();
         try
         {
-            RoomSyncSnapshotDto snapshot = await roomDirectory.JoinRoomAsHostAsync(
+            RoomSyncSnapshotDto snapshot = await roomEngine.JoinRoomAsHostAsync(
                 roomCode,
                 hostToken,
                 hostUserId,
+                Context.ConnectionId,
                 Context.ConnectionAborted);
 
             await Groups.AddToGroupAsync(
@@ -84,9 +81,10 @@ public sealed class GameHub(IRoomDirectoryService roomDirectory) : Hub<IGameClie
         try
         {
             (CreateRoomResultDto credentials, RoomSyncSnapshotDto snapshot) =
-                await roomDirectory.RecoverHostTokenAsync(
+                await roomEngine.RecoverHostTokenAsync(
                     roomCode,
                     hostUserId,
+                    Context.ConnectionId,
                     Context.ConnectionAborted);
 
             await Groups.AddToGroupAsync(
@@ -108,11 +106,12 @@ public sealed class GameHub(IRoomDirectoryService roomDirectory) : Hub<IGameClie
         Guid? userId = TryGetUserId();
         try
         {
-            PlayerJoinResult result = await roomDirectory.JoinRoomAsPlayerAsync(
+            PlayerJoinResult result = await roomEngine.JoinRoomAsPlayerAsync(
                 roomCode,
                 playerSessionId,
                 userId,
                 displayName,
+                Context.ConnectionId,
                 Context.ConnectionAborted);
 
             await Groups.AddToGroupAsync(
@@ -131,62 +130,147 @@ public sealed class GameHub(IRoomDirectoryService roomDirectory) : Hub<IGameClie
     }
 
     [Authorize]
-    public Task StartNextRound(string roomCode, string hostToken)
+    public async Task StartNextRound(string roomCode, string hostToken)
     {
-        _ = RequireUserId();
-        _ = roomCode;
-        _ = hostToken;
-        throw new HubException("Round execution engine is scheduled for Card 003.");
+        Guid hostUserId = RequireUserId();
+        try
+        {
+            await roomEngine.StartNextRoundAsync(
+                roomCode,
+                hostUserId,
+                hostToken,
+                Context.ConnectionAborted);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw new HubException(ex.Message);
+        }
     }
 
     [Authorize]
-    public Task ConfirmPlaybackStarted(string roomCode, string hostToken, Guid roundId)
+    public async Task ConfirmPlaybackStarted(string roomCode, string hostToken, Guid roundId)
     {
-        _ = RequireUserId();
-        _ = roomCode;
-        _ = hostToken;
-        _ = roundId;
-        throw new HubException("Round execution engine is scheduled for Card 003.");
+        Guid hostUserId = RequireUserId();
+        try
+        {
+            await roomEngine.ConfirmPlaybackStartedAsync(
+                roomCode,
+                hostUserId,
+                hostToken,
+                roundId,
+                Context.ConnectionAborted);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw new HubException(ex.Message);
+        }
     }
 
     [Authorize]
-    public Task ResumePlayback(string roomCode, string hostToken, Guid roundId, int audioCurrentTimeMs)
+    public async Task ResumePlayback(string roomCode, string hostToken, Guid roundId, int audioCurrentTimeMs)
     {
-        _ = RequireUserId();
-        _ = roomCode;
-        _ = hostToken;
-        _ = roundId;
-        _ = audioCurrentTimeMs;
-        throw new HubException("Round execution engine is scheduled for Card 003.");
+        Guid hostUserId = RequireUserId();
+        try
+        {
+            await roomEngine.ResumePlaybackAsync(
+                roomCode,
+                hostUserId,
+                hostToken,
+                roundId,
+                audioCurrentTimeMs,
+                Context.ConnectionAborted);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw new HubException(ex.Message);
+        }
     }
 
     [Authorize]
-    public Task SyncPlaybackTime(string roomCode, string hostToken, Guid roundId, int audioCurrentTimeMs)
+    public async Task SyncPlaybackTime(string roomCode, string hostToken, Guid roundId, int audioCurrentTimeMs)
     {
-        _ = RequireUserId();
-        _ = roomCode;
-        _ = hostToken;
-        _ = roundId;
-        _ = audioCurrentTimeMs;
-        throw new HubException("Round execution engine is scheduled for Card 003.");
+        Guid hostUserId = RequireUserId();
+        try
+        {
+            await roomEngine.SyncPlaybackTimeAsync(
+                roomCode,
+                hostUserId,
+                hostToken,
+                roundId,
+                audioCurrentTimeMs,
+                Context.ConnectionAborted);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw new HubException(ex.Message);
+        }
     }
 
     [Authorize]
-    public Task FinishGame(string roomCode, string hostToken)
+    public async Task FinishGame(string roomCode, string hostToken)
     {
-        _ = RequireUserId();
-        _ = roomCode;
-        _ = hostToken;
-        throw new HubException("Round execution engine is scheduled for Card 003.");
+        Guid hostUserId = RequireUserId();
+        try
+        {
+            await roomEngine.FinishGameAsync(
+                roomCode,
+                hostUserId,
+                hostToken,
+                Context.ConnectionAborted);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw new HubException(ex.Message);
+        }
     }
 
-    public Task SubmitGuess(string roomCode, string playerSessionId, Guid roundId, string guessText)
+    [Authorize]
+    public async Task SetAutoAdvance(
+        string roomCode,
+        string hostToken,
+        bool enabled,
+        int summaryDurationMs = RoomRuntimeState.DefaultSummaryDurationMs)
     {
-        _ = roomCode;
-        _ = playerSessionId;
-        _ = roundId;
-        _ = guessText;
-        throw new HubException("Round execution engine is scheduled for Card 003.");
+        Guid hostUserId = RequireUserId();
+        try
+        {
+            await roomEngine.SetAutoAdvanceAsync(
+                roomCode,
+                hostUserId,
+                hostToken,
+                enabled,
+                summaryDurationMs,
+                Context.ConnectionAborted);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw new HubException(ex.Message);
+        }
+    }
+
+    public async Task SubmitGuess(string roomCode, string playerSessionId, Guid roundId, string guessText)
+    {
+        try
+        {
+            await roomEngine.SubmitGuessAsync(
+                roomCode,
+                playerSessionId,
+                roundId,
+                guessText,
+                caller: Clients.Caller,
+                connectionId: Context.ConnectionId,
+                cancellationToken: Context.ConnectionAborted);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw new HubException(ex.Message);
+        }
+    }
+
+    public override async Task OnDisconnectedAsync(Exception? exception)
+    {
+        await roomEngine.HandleDisconnectAsync(Context.ConnectionId, CancellationToken.None);
+        await base.OnDisconnectedAsync(exception);
     }
 
     private Guid RequireUserId()

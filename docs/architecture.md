@@ -151,14 +151,14 @@ sequenceDiagram
 
 All gameplay rules live in pure C# services with zero I/O so they are deterministically tested in `Musically.Tests`:
 
-1. **Title Sanitizer:** Iteratively strips trailing parenthetical/bracketed tags and hyphenated suffixes matching `\b(feat\.|ft\.|remaster|radio edit|version|live|deluxe|bonus)\b` (case-insensitive, word-bounded).
+1. **Title Sanitizer:** Iteratively strips trailing parenthetical/bracketed tags and hyphenated suffixes matching `\b(remaster(?:ed|ing|s)?|radio edit|version|live|deluxe|bonus)\b` (case-insensitive, word-bounded) while preserving featured artist credits (`feat.`, `ft.`, `featuring`).
 2. **Weighted Reveal Scheduler:**
-   * `0 ms`: Reveals all non-alphanumeric characters (spaces, punctuation, `'`, `&`).
+   * `0 ms`: Reveals all non-alphanumeric characters (spaces, punctuation, `'`, `&`, `.`, `$`).
    * `0 – 4,000 ms`: Zero letters or digits revealed.
    * `4,000 – 24,000 ms`: Reveals ~75% of alphanumeric positions evenly spaced (`~1.2–1.8s` cadence scaled to length, guarding 1–2 char titles), prioritizing low-frequency consonants/digits (`Q, Z, X, J, K, V, W, Y, 0–9`) before common letters (`E, T, A, O, I, N, S`). Tracks `RevealedIndices` so backward drift adjustments never re-emit duplicate deltas.
    * `24,000 – 28,000 ms`: Rapidly reveals all remaining characters before round end.
 3. **Guess Normalizer & Damerau-Levenshtein Matcher:**
-   * Normalize: lowercase, strip diacritics (`FormD`), strip punctuation (`'`, `.`, `!`, `?`, `-`, `&`, `,`, `:`), collapse whitespace; evaluate `min(distance(guess, target), distance(guess, targetWithoutLeadingThe))`.
+   * Normalize: lowercase, strip diacritics (`FormD`), strip punctuation (`'`, `.`, `!`, `?`, `-`, `&`, `,`, `:`, `$`), collapse whitespace; evaluate against both space-collapsed and space-stripped forms of `target` and `targetWithoutLeadingThe` (no penalty for missing/extra spaces).
    * Thresholds: length `<= 4` -> distance `0`; length `5–9` -> distance `<= 1`; length `>= 10` -> distance `<= 2`.
 4. **Decay Scorer:** Clamp `effectiveElapsedMs` to `[0, durationMs]`:
    $$\text{Points} = \max\left(150, \left\lfloor 1000 - \left(\frac{\text{clampedElapsedMs}}{\text{durationMs}} \times 850\right) \right\rfloor\right)$$
@@ -176,7 +176,7 @@ Game state, reveal ticks, and Player clients are completely decoupled from where
 * **Frontend `IHostAudioPlayer` (`Musically.Web`):**
   * `Html5AudioPlayer`: Plays `/media/{trackId}` or CDN URLs (`local` / `r2` / `itunes` / `deezer`) via HTML5 `<audio>`, firing `ConfirmPlaybackStarted` on `playing`.
   * `SpotifyWebPlaybackPlayer`: Wraps the **Spotify Web Playback SDK** on desktop Host browsers (requiring EME/DRM support and Spotify Premium), requesting short-lived tokens from `GET /api/music/spotify/token`, invoking `ConfirmPlaybackStarted` only on `player_state_changed` where `!state.paused`, expected URI is loaded, and `state.position` is advancing past `startOffsetMs`, and reporting **round-relative** `SyncPlaybackTime` (`roundAudioElapsedMs = currentAudioPositionMs - startOffsetMs`) every `2,000 ms`.
-* **Summary Screen Auto-Stop:** On `RoundEnded`, the active `IHostAudioPlayer` automatically pauses/stops playback (or executes a brief clean fade-out) so audio does not bleed into `RoundSummary` or `Finished`.
+* **Summary Screen Fade-to-Buffer:** On `RoundEnded`, the active `IHostAudioPlayer` continues playing through `RoundSummary` (winner + cumulative standings reveal) and executes a quick clean audio fade-out into the next track's `LoadTrack`/`Buffering` (or stops cleanly on `GameEnded`).
 * **Spotify Developer Requirements:** Scopes `streaming user-read-email user-read-private playlist-read-private playlist-read-collaborative user-modify-playback-state`. Local redirect URIs **must** use **`127.0.0.1`** (`http://127.0.0.1:8080/api/music/spotify/callback`)—Spotify rejects `localhost`.
 
 ---
