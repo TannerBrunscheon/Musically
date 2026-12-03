@@ -10,7 +10,7 @@ public static class GuessMatcher
 {
     /// <summary>
     /// Normalizes a guess or target title: lowercases, strips FormD diacritic non-spacing marks,
-    /// removes specified punctuation (', ., !, ?, -, &amp;, ,, :), collapses whitespace, and trims.
+    /// removes specified punctuation (', ., !, ?, -, &amp;, ,, :, $), collapses whitespace, and trims.
     /// </summary>
     public static string Normalize(string? input)
     {
@@ -59,8 +59,8 @@ public static class GuessMatcher
 
     /// <summary>
     /// Evaluates whether <paramref name="guess"/> matches <paramref name="cleanTitle"/>
-    /// using normalized Damerau-Levenshtein distance against both the full title and the title
-    /// without a leading "the ".
+    /// using normalized Damerau-Levenshtein distance against both space-collapsed and space-stripped
+    /// forms of the full title and the title without a leading "the ".
     /// </summary>
     public static bool IsMatch(string? guess, string? cleanTitle)
     {
@@ -72,8 +72,9 @@ public static class GuessMatcher
             return false;
         }
 
-        int fullDistance = DamerauLevenshtein(normGuess, normTarget);
-        if (fullDistance <= GetMaxAllowedDistance(normTarget.Length))
+        string compactGuess = normGuess.Replace(" ", string.Empty, StringComparison.Ordinal);
+
+        if (MatchesCandidate(normGuess, compactGuess, normTarget))
         {
             return true;
         }
@@ -81,8 +82,7 @@ public static class GuessMatcher
         if (normTarget.StartsWith("the ", StringComparison.Ordinal) && normTarget.Length > 4)
         {
             string normTargetWithoutThe = normTarget[4..];
-            int withoutTheDistance = DamerauLevenshtein(normGuess, normTargetWithoutThe);
-            if (withoutTheDistance <= GetMaxAllowedDistance(normTargetWithoutThe.Length))
+            if (MatchesCandidate(normGuess, compactGuess, normTargetWithoutThe))
             {
                 return true;
             }
@@ -168,6 +168,17 @@ public static class GuessMatcher
         return matrix[((m + 1) * stride) + n + 1];
     }
 
+    private static bool MatchesCandidate(string normGuess, string compactGuess, string candidateTarget)
+    {
+        if (DamerauLevenshtein(normGuess, candidateTarget) <= GetMaxAllowedDistance(candidateTarget.Length))
+        {
+            return true;
+        }
+
+        string compactTarget = candidateTarget.Replace(" ", string.Empty, StringComparison.Ordinal);
+        return DamerauLevenshtein(compactGuess, compactTarget) <= GetMaxAllowedDistance(compactTarget.Length);
+    }
+
     private static int GetMaxAllowedDistance(int normalizedTargetLength) =>
         normalizedTargetLength switch
         {
@@ -177,5 +188,5 @@ public static class GuessMatcher
         };
 
     private static bool IsStrippedPunctuation(char c) =>
-        c is '\'' or '.' or '!' or '?' or '-' or '&' or ',' or ':';
+        c is '\'' or '.' or '!' or '?' or '-' or '&' or ',' or ':' or '$';
 }

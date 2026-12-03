@@ -3,13 +3,13 @@ using System.Text.RegularExpressions;
 namespace Musically.API.Game;
 
 /// <summary>
-/// Pure helper that strips trailing release/remix/feature tags from raw track titles
-/// while preserving core song titles that legitimately contain hyphens or parentheses.
+/// Pure helper that strips trailing edition/version tags from raw track titles
+/// while preserving featured artist credits and core song titles that legitimately contain hyphens or parentheses.
 /// </summary>
 public static partial class TitleSanitizer
 {
     [GeneratedRegex(
-        @"\b(?:feat\.|ft\.|(?:feat|ft|featuring|remaster(?:ed|ing|s)?|radio edit|version|live|deluxe|bonus)\b)",
+        @"\b(?:remaster(?:ed|ing|s)?|radio edit|version|live|deluxe|bonus)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex TagKeywordRegex();
 

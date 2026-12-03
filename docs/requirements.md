@@ -46,7 +46,7 @@
 5. **Pause, Resume & Auto-Stop:** If `> 6,000 ms` elapse without a heartbeat or after a **3-second grace window** on Host `OnDisconnectedAsync`, the server transitions status to `Paused`, records `PausedAtUtc`, and broadcasts `RoundPaused`. Guesses submitted while `Paused` are rejected (`RoomPaused`). When the Host resumes (`ResumePlayback` after an explicit click-to-resume gesture on hard refresh), the server accumulates `PausedDurationMs` without resetting `StartedAtUtc` or wiping the board, and broadcasts `RoundResumed`. On `RoundEnded`, the Host's `IHostAudioPlayer` automatically pauses/stops playback (or performs a brief clean fade-out) so music does not bleed into the summary screen.
 
 ### FR-3: Song Title Metadata Sanitization
-Before generating masks or matching answers, the server iteratively strips trailing parenthetical/bracketed tags and hyphenated suffixes matching `\b(feat\.|ft\.|remaster|radio edit|version|live|deluxe|bonus)\b` *(case-insensitive, word-bounded so titles like `Oliver's Army` never match `live`)*. Players only guess the core song title; the unedited `DisplayTitle` and `DisplayArtist` are revealed at `RoundEnded`.
+Before generating masks or matching answers, the server iteratively strips trailing parenthetical/bracketed tags and hyphenated suffixes matching `\b(remaster(?:ed|ing|s)?|radio edit|version|live|deluxe|bonus)\b` *(case-insensitive, word-bounded so titles like `Oliver's Army` never match `live`)* while preserving featured artist credits (`feat.`, `ft.`, `featuring`). Players guess the sanitized song title; the unedited `DisplayTitle` and `DisplayArtist` are revealed at `RoundEnded`.
 
 ### FR-4: Progressive Character Reveal Schedule
 1. **0 ms (Immediate):** Non-alphanumeric characters (spaces, apostrophes, ampersands, punctuation) are revealed in the initial mask immediately.
@@ -57,7 +57,7 @@ Before generating masks or matching answers, the server iteratively strips trail
 ### FR-5: Guess Validation, Cooldown & Fuzzy Matching
 1. **Single Solve Per Round & Pause Guard:** Once a player solves a round—or while a round is `Paused`—guesses are rejected.
 2. **Brute-Force Cooldown:** Enforce a `1,000 ms` per-player cooldown between incorrect guesses; return `GuessRejected(roundId, reason, cooldownMs)` to the caller only.
-3. **Normalization:** Lowercase input, strip diacritics (`FormD`), strip punctuation (`'`, `.`, `!`, `?`, `-`, `&`, `,`, `:`), and collapse whitespace. Compare against `min(distance(guess, target), distance(guess, targetWithoutLeadingThe))` so typing `"the ..."` is never penalized.
+3. **Normalization:** Lowercase input, strip diacritics (`FormD`), strip punctuation (`'`, `.`, `!`, `?`, `-`, `&`, `,`, `:`, `$`), and collapse whitespace. Compare against both the space-collapsed and space-stripped forms of `target` and `targetWithoutLeadingThe` so typing `"the ..."` or omitting/adding spaces is never penalized.
 4. **Damerau-Levenshtein Acceptance Thresholds:**
    * Normalized target length `<= 4` characters: **exact match** (`distance == 0`)
    * Normalized target length `5–9` characters: `distance <= 1`

@@ -8,17 +8,15 @@ public sealed class GameAlgorithmsTests
     [InlineData("Midnight Skyline (Radio Edit)", "Midnight Skyline")]
     [InlineData("Electric Harbor - Live", "Electric Harbor")]
     [InlineData("Starlight Boulevard (2024 Remaster)", "Starlight Boulevard")]
-    [InlineData("Runaway (feat. Pusha T)", "Runaway")]
-    [InlineData("Runaway [ft. Pusha T]", "Runaway")]
-    [InlineData("Runaway - feat. Pusha T", "Runaway")]
     [InlineData("Song Title (2011 Remastered)", "Song Title")]
     [InlineData("Song Title (Acoustic Version)", "Song Title")]
     [InlineData("Song Title [Deluxe Edition]", "Song Title")]
     [InlineData("Song Title (Bonus Track)", "Song Title")]
-    [InlineData("Song Title (feat. Guest) [Deluxe Edition] - 2024 Remaster", "Song Title")]
+    [InlineData("Song Title (feat. Guest) [Deluxe Edition] - 2024 Remaster", "Song Title (feat. Guest)")]
+    [InlineData("Song Title (feat. Guest) (Radio Edit)", "Song Title (feat. Guest)")]
+    [InlineData("Song Title - feat. Guest (2024 Remaster)", "Song Title - feat. Guest")]
     [InlineData("Song Title - Live (Bonus Track)", "Song Title")]
     [InlineData("Song Title (Live (2024 Remaster))", "Song Title")]
-    [InlineData("Song Title (feat. Artist [Radio Edit])", "Song Title")]
     [InlineData("Song Title - Live at Red Rocks (2023)", "Song Title")]
     [InlineData("Song Title - Live (At Red Rocks - 2023)", "Song Title")]
     [InlineData("  Spaces Around (Radio Edit)  ", "Spaces Around")]
@@ -30,6 +28,11 @@ public sealed class GameAlgorithmsTests
     }
 
     [Theory]
+    [InlineData("Runaway (feat. Pusha T)", "Runaway (feat. Pusha T)")]
+    [InlineData("Runaway [ft. Pusha T]", "Runaway [ft. Pusha T]")]
+    [InlineData("Runaway - feat. Pusha T", "Runaway - feat. Pusha T")]
+    [InlineData("Runaway (featuring Pusha T)", "Runaway (featuring Pusha T)")]
+    [InlineData("Runaway [FEAT. Pusha T]", "Runaway [FEAT. Pusha T]")]
     [InlineData("I Want You (She's So Heavy)", "I Want You (She's So Heavy)")]
     [InlineData("(I Can't Get No) Satisfaction", "(I Can't Get No) Satisfaction")]
     [InlineData("Don't You (Forget About Me)", "Don't You (Forget About Me)")]
@@ -64,6 +67,14 @@ public sealed class GameAlgorithmsTests
         Assert.True(schedule.Steps.All(step => step.AtMs >= 4000));
         Assert.True(schedule.Steps.All(step => step.AtMs <= 28000));
         Assert.Equal("Don't Stop & Go!", schedule.BuildMaskAt(28000));
+
+        RevealSchedule symbolSchedule = RevealScheduleBuilder.Build("A$AP & Co.", 30000, new Random(42));
+        Assert.Equal("_$__ & __.", symbolSchedule.InitialMask);
+        Assert.Empty(symbolSchedule.GetRevealedAtOrBefore(0));
+        Assert.Equal("_$__ & __.", symbolSchedule.BuildMaskAt(0));
+        Assert.Equal(5, symbolSchedule.Steps.Count);
+        Assert.True(symbolSchedule.Steps.All(step => step.AtMs >= 4000));
+        Assert.Equal("A$AP & Co.", symbolSchedule.BuildMaskAt(28000));
     }
 
     [Fact]
@@ -176,6 +187,8 @@ public sealed class GameAlgorithmsTests
     [InlineData("Motörhead: Ace of Spades?", "motorhead ace of spades")]
     [InlineData("Rock & Roll, Pt. 2", "rock roll pt 2")]
     [InlineData("Don't Stop!", "dont stop")]
+    [InlineData("A$AP", "aap")]
+    [InlineData("Ke$ha & Co.", "keha co")]
     [InlineData("   ", "")]
     [InlineData(null, "")]
     public void GuessMatcher_NormalizeStripsDiacriticsPunctuationAndCollapsesWhitespace(string? input, string expected)
@@ -215,9 +228,23 @@ public sealed class GameAlgorithmsTests
         Assert.True(GuessMatcher.IsMatch("midle", "The Middle"));
         Assert.False(GuessMatcher.IsMatch("re", "There"));
 
+        // Space-omitted, extra-space, and '$' normalization tolerance
+        Assert.True(GuessMatcher.IsMatch("ido", "I Do"));
+        Assert.False(GuessMatcher.IsMatch("idol", "I Do"));
+        Assert.True(GuessMatcher.IsMatch("wewillrockyou", "We Will Rock You"));
+        Assert.True(GuessMatcher.IsMatch("thechain", "The Chain"));
+        Assert.True(GuessMatcher.IsMatch("bigday", "The Big Day"));
+        Assert.True(GuessMatcher.IsMatch("a$ap", "A$AP"));
+        Assert.True(GuessMatcher.IsMatch("aap", "A$AP"));
+        Assert.True(GuessMatcher.IsMatch("a $ a p", "A$AP"));
+        Assert.True(GuessMatcher.IsMatch("a a p", "A$AP"));
+        Assert.True(GuessMatcher.IsMatch("star light", "Starlight"));
+        Assert.True(GuessMatcher.IsMatch("st ar", "Star"));
+
         // Empty / punctuation-only guards
         Assert.False(GuessMatcher.IsMatch("", "Help"));
         Assert.False(GuessMatcher.IsMatch("...", "Help"));
+        Assert.False(GuessMatcher.IsMatch("$$$", "Help"));
         Assert.False(GuessMatcher.IsMatch("Help", ""));
         Assert.False(GuessMatcher.IsMatch("Help", "!!!"));
         Assert.False(GuessMatcher.IsMatch(null, null));
