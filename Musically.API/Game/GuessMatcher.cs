@@ -1,0 +1,181 @@
+using System.Globalization;
+using System.Text;
+
+namespace Musically.API.Game;
+
+/// <summary>
+/// Pure guess normalizer and Damerau-Levenshtein fuzzy matcher for song title guesses.
+/// </summary>
+public static class GuessMatcher
+{
+    /// <summary>
+    /// Normalizes a guess or target title: lowercases, strips FormD diacritic non-spacing marks,
+    /// removes specified punctuation (', ., !, ?, -, &amp;, ,, :), collapses whitespace, and trims.
+    /// </summary>
+    public static string Normalize(string? input)
+    {
+        if (string.IsNullOrWhiteSpace(input))
+        {
+            return string.Empty;
+        }
+
+        string decomposed = input.Normalize(NormalizationForm.FormD);
+        StringBuilder builder = new(decomposed.Length);
+        bool pendingSpace = false;
+
+        foreach (char rawChar in decomposed)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(rawChar) == UnicodeCategory.NonSpacingMark)
+            {
+                continue;
+            }
+
+            if (char.IsWhiteSpace(rawChar))
+            {
+                if (builder.Length > 0)
+                {
+                    pendingSpace = true;
+                }
+
+                continue;
+            }
+
+            if (IsStrippedPunctuation(rawChar))
+            {
+                continue;
+            }
+
+            if (pendingSpace)
+            {
+                builder.Append(' ');
+                pendingSpace = false;
+            }
+
+            builder.Append(char.ToLowerInvariant(rawChar));
+        }
+
+        return builder.ToString().Normalize(NormalizationForm.FormC);
+    }
+
+    /// <summary>
+    /// Evaluates whether <paramref name="guess"/> matches <paramref name="cleanTitle"/>
+    /// using normalized Damerau-Levenshtein distance against both the full title and the title
+    /// without a leading "the ".
+    /// </summary>
+    public static bool IsMatch(string? guess, string? cleanTitle)
+    {
+        string normGuess = Normalize(guess);
+        string normTarget = Normalize(cleanTitle);
+
+        if (normGuess.Length == 0 || normTarget.Length == 0)
+        {
+            return false;
+        }
+
+        int fullDistance = DamerauLevenshtein(normGuess, normTarget);
+        if (fullDistance <= GetMaxAllowedDistance(normTarget.Length))
+        {
+            return true;
+        }
+
+        if (normTarget.StartsWith("the ", StringComparison.Ordinal) && normTarget.Length > 4)
+        {
+            string normTargetWithoutThe = normTarget[4..];
+            int withoutTheDistance = DamerauLevenshtein(normGuess, normTargetWithoutThe);
+            if (withoutTheDistance <= GetMaxAllowedDistance(normTargetWithoutThe.Length))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Computes the true Damerau-Levenshtein edit distance (insertions, deletions,
+    /// substitutions, and adjacent transpositions) between two strings.
+    /// </summary>
+    public static int DamerauLevenshtein(string source, string target)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(target);
+
+        int m = source.Length;
+        int n = target.Length;
+
+        if (m == 0)
+        {
+            return n;
+        }
+
+        if (n == 0)
+        {
+            return m;
+        }
+
+        int maxDist = m + n;
+        int stride = n + 2;
+        int[] matrix = new int[(m + 2) * stride];
+
+        matrix[0] = maxDist;
+        for (int i = 0; i <= m; i++)
+        {
+            matrix[(i + 1) * stride] = maxDist;
+            matrix[((i + 1) * stride) + 1] = i;
+        }
+
+        for (int j = 0; j <= n; j++)
+        {
+            matrix[j + 1] = maxDist;
+            matrix[stride + j + 1] = j;
+        }
+
+        Dictionary<char, int> lastRowByChar = new(m);
+
+        for (int i = 1; i <= m; i++)
+        {
+            int lastMatchCol = 0;
+            char sourceChar = source[i - 1];
+
+            for (int j = 1; j <= n; j++)
+            {
+                char targetChar = target[j - 1];
+                int lastRow = lastRowByChar.GetValueOrDefault(targetChar, 0);
+                int lastCol = lastMatchCol;
+                int cost = sourceChar == targetChar ? 0 : 1;
+
+                if (cost == 0)
+                {
+                    lastMatchCol = j;
+                }
+
+                int substitute = matrix[(i * stride) + j] + cost;
+                int insert = matrix[((i + 1) * stride) + j] + 1;
+                int delete = matrix[(i * stride) + j + 1] + 1;
+                int transpose = matrix[(lastRow * stride) + lastCol]
+                    + (i - lastRow - 1)
+                    + 1
+                    + (j - lastCol - 1);
+
+                matrix[((i + 1) * stride) + j + 1] = Math.Min(
+                    Math.Min(substitute, insert),
+                    Math.Min(delete, transpose));
+            }
+
+            lastRowByChar[sourceChar] = i;
+        }
+
+        return matrix[((m + 1) * stride) + n + 1];
+    }
+
+    private static int GetMaxAllowedDistance(int normalizedTargetLength) =>
+        normalizedTargetLength switch
+        {
+            <= 4 => 0,
+            <= 9 => 1,
+            _ => 2
+        };
+
+    private static bool IsStrippedPunctuation(char c) =>
+        c is '\'' or '.' or '!' or '?' or '-' or '&' or ',' or ':';
+}
