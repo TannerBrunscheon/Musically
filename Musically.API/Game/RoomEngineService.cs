@@ -818,11 +818,14 @@ public sealed class RoomEngineService : IDisposable
     }
 
     /// <summary>
-    /// Executes one 250ms tick across all active rooms. Zero synchronous DB I/O; only dispatches
+    /// Executes one 250ms tick across all active rooms concurrently. Zero synchronous DB I/O; only dispatches
     /// memory-computed deltas and round-boundary transitions.
     /// </summary>
     public async Task ProcessTickAsync(CancellationToken cancellationToken = default)
     {
+        RoomRuntimeState? singleRoom = null;
+        List<Task>? tickTasks = null;
+
         foreach (RoomRuntimeState state in _rooms.Values)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -832,7 +835,40 @@ public sealed class RoomEngineService : IDisposable
                 continue;
             }
 
+            if (singleRoom is null)
+            {
+                singleRoom = state;
+            }
+            else
+            {
+                tickTasks ??= [ProcessRoomTickSafeAsync(singleRoom, cancellationToken)];
+                tickTasks.Add(ProcessRoomTickSafeAsync(state, cancellationToken));
+            }
+        }
+
+        if (tickTasks is not null)
+        {
+            await Task.WhenAll(tickTasks);
+        }
+        else if (singleRoom is not null)
+        {
+            await ProcessRoomTickSafeAsync(singleRoom, cancellationToken);
+        }
+    }
+
+    private async Task ProcessRoomTickSafeAsync(RoomRuntimeState state, CancellationToken cancellationToken)
+    {
+        try
+        {
             await ProcessRoomTickAsync(state, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Unhandled exception while ticking room {RoomCode}.", state.RoomCode);
         }
     }
 

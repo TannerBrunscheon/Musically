@@ -4,7 +4,8 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Musically.API.Game;
 
 /// <summary>
-/// Background hosted service executing the 250ms in-memory room tick loop and ~2s heartbeat/recovery sweep.
+/// Background hosted service executing the 250ms in-memory room tick loop and ~2s heartbeat/recovery sweep
+/// on independent concurrent loops so database heartbeat/recovery latency never stalls reveal ticks.
 /// </summary>
 public sealed class RoomTickHostedService : BackgroundService
 {
@@ -13,7 +14,6 @@ public sealed class RoomTickHostedService : BackgroundService
 
     private readonly RoomEngineService _engine;
     private readonly ILogger<RoomTickHostedService> _logger;
-    private readonly TimeProvider _timeProvider;
     private readonly TimeSpan _tickInterval;
     private readonly TimeSpan _heartbeatInterval;
 
@@ -43,31 +43,43 @@ public sealed class RoomTickHostedService : BackgroundService
             throw new ArgumentOutOfRangeException(nameof(heartbeatInterval), "Heartbeat interval must be positive.");
         }
 
+        _ = timeProvider;
         _engine = engine;
         _logger = logger ?? NullLogger<RoomTickHostedService>.Instance;
-        _timeProvider = timeProvider ?? TimeProvider.System;
         _tickInterval = tickInterval;
         _heartbeatInterval = heartbeatInterval;
     }
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        DateTimeOffset lastHeartbeatSweep = DateTimeOffset.MinValue;
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        Task.WhenAll(
+            RunTickLoopAsync(stoppingToken),
+            RunHeartbeatLoopAsync(stoppingToken));
 
+    private async Task RunTickLoopAsync(CancellationToken stoppingToken)
+    {
         using PeriodicTimer timer = new(_tickInterval);
         try
         {
             do
             {
                 await RunTickSafeAsync(stoppingToken);
+            }
+            while (await timer.WaitForNextTickAsync(stoppingToken));
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // Normal graceful shutdown.
+        }
+    }
 
-                DateTimeOffset now = _timeProvider.GetUtcNow();
-                if (lastHeartbeatSweep == DateTimeOffset.MinValue ||
-                    (now - lastHeartbeatSweep) >= _heartbeatInterval)
-                {
-                    lastHeartbeatSweep = now;
-                    await RunHeartbeatAndRecoverySafeAsync(stoppingToken);
-                }
+    private async Task RunHeartbeatLoopAsync(CancellationToken stoppingToken)
+    {
+        using PeriodicTimer timer = new(_heartbeatInterval);
+        try
+        {
+            do
+            {
+                await RunHeartbeatAndRecoverySafeAsync(stoppingToken);
             }
             while (await timer.WaitForNextTickAsync(stoppingToken));
         }

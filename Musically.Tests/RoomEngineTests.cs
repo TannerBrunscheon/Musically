@@ -122,11 +122,24 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
 
     private sealed class ManualTimeProvider(DateTimeOffset initialUtc) : TimeProvider
     {
+        private readonly Lock _lock = new();
         private DateTimeOffset _utcNow = initialUtc;
 
-        public override DateTimeOffset GetUtcNow() => _utcNow;
+        public override DateTimeOffset GetUtcNow()
+        {
+            lock (_lock)
+            {
+                return _utcNow;
+            }
+        }
 
-        public void Advance(TimeSpan delta) => _utcNow = _utcNow.Add(delta);
+        public void Advance(TimeSpan delta)
+        {
+            lock (_lock)
+            {
+                _utcNow = _utcNow.Add(delta);
+            }
+        }
     }
 
     private sealed record RecordedBroadcast(string Target, string Method, object?[] Args);
@@ -1179,6 +1192,311 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
         Assert.Equal(RoomStatus.Buffering, state.Status);
         Assert.NotNull(state.CurrentRound);
         Assert.Single(hub.GetByMethod("LoadTrack"));
+    }
+
+    private sealed class InterceptingRoomStateStore(
+        IRoomStateStore inner,
+        Func<string, Guid, DateTimeOffset, CancellationToken, Task>? onCompleteRound = null,
+        Func<string, TimeSpan, CancellationToken, Task<IReadOnlyList<RecoveredRoomRecord>>>? onClaimAbandoned = null)
+        : IRoomStateStore
+    {
+        public Task<SelectedTrack> SelectNextTrackAsync(string roomCode, CancellationToken cancellationToken = default)
+            => inner.SelectNextTrackAsync(roomCode, cancellationToken);
+
+        public Task<StartedRoundRecord> StartRoundAsync(
+            string roomCode,
+            Guid hostUserId,
+            string hostToken,
+            int roundNumber,
+            string maskedInitial,
+            CancellationToken cancellationToken = default)
+            => inner.StartRoundAsync(roomCode, hostUserId, hostToken, roundNumber, maskedInitial, cancellationToken);
+
+        public Task MarkPlaybackStartedAsync(string roomCode, Guid roundId, DateTimeOffset startedAtUtc, CancellationToken cancellationToken = default)
+            => inner.MarkPlaybackStartedAsync(roomCode, roundId, startedAtUtc, cancellationToken);
+
+        public Task MarkRoundPausedAsync(string roomCode, Guid roundId, DateTimeOffset pausedAtUtc, int lastKnownAudioOffsetMs = 0, CancellationToken cancellationToken = default)
+            => inner.MarkRoundPausedAsync(roomCode, roundId, pausedAtUtc, lastKnownAudioOffsetMs, cancellationToken);
+
+        public Task MarkRoundResumedAsync(string roomCode, Guid roundId, int pausedDurationMs, int lastKnownAudioOffsetMs, CancellationToken cancellationToken = default)
+            => inner.MarkRoundResumedAsync(roomCode, roundId, pausedDurationMs, lastKnownAudioOffsetMs, cancellationToken);
+
+        public Task UpdatePlaybackOffsetAsync(string roomCode, Guid roundId, int driftAdjustmentMs, int lastKnownAudioOffsetMs, CancellationToken cancellationToken = default)
+            => inner.UpdatePlaybackOffsetAsync(roomCode, roundId, driftAdjustmentMs, lastKnownAudioOffsetMs, cancellationToken);
+
+        public Task CompleteRoundAsync(string roomCode, Guid roundId, DateTimeOffset endedAtUtc, CancellationToken cancellationToken = default)
+            => onCompleteRound is not null
+                ? onCompleteRound(roomCode, roundId, endedAtUtc, cancellationToken)
+                : inner.CompleteRoundAsync(roomCode, roundId, endedAtUtc, cancellationToken);
+
+        public Task FinishRoomAsync(string roomCode, CancellationToken cancellationToken = default)
+            => inner.FinishRoomAsync(roomCode, cancellationToken);
+
+        public Task UpdateHeartbeatAsync(string roomCode, string ownerInstanceId, CancellationToken cancellationToken = default)
+            => inner.UpdateHeartbeatAsync(roomCode, ownerInstanceId, cancellationToken);
+
+        public Task UpdateHeartbeatsAsync(IReadOnlyCollection<string> roomCodes, string ownerInstanceId, CancellationToken cancellationToken = default)
+            => inner.UpdateHeartbeatsAsync(roomCodes, ownerInstanceId, cancellationToken);
+
+        public Task UpdatePlayerConnectionAsync(string roomCode, string playerSessionId, bool isConnected, CancellationToken cancellationToken = default)
+            => inner.UpdatePlayerConnectionAsync(roomCode, playerSessionId, isConnected, cancellationToken);
+
+        public Task<IReadOnlyList<RecoveredRoomRecord>> ClaimAbandonedActiveRoomsAsync(string ownerInstanceId, TimeSpan staleAfter, CancellationToken cancellationToken = default)
+            => onClaimAbandoned is not null
+                ? onClaimAbandoned(ownerInstanceId, staleAfter, cancellationToken)
+                : inner.ClaimAbandonedActiveRoomsAsync(ownerInstanceId, staleAfter, cancellationToken);
+    }
+
+    [Fact]
+    public async Task ProcessTickAsync_SlowCompleteRoundInRoomA_DoesNotStallRoomBTick()
+    {
+        ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 2, 18, 0, 0, TimeSpan.Zero));
+        InMemoryRoomDirectoryService directory = new();
+        InMemoryRoomStateStore baseStore = new(
+        [
+            new SelectedTrack(
+                Guid.Parse("44444444-4444-4444-8444-444444444444"),
+                "Midnight Skyline",
+                "Midnight Skyline",
+                "Sample Quartet",
+                null,
+                "local",
+                "/media/44444444-4444-4444-8444-444444444444",
+                0,
+                30000)
+        ]);
+
+        TaskCompletionSource<bool> roomAEnteredComplete = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<bool> releaseRoomAComplete = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        string slowRoomCode = string.Empty;
+
+        InterceptingRoomStateStore store = new(
+            baseStore,
+            onCompleteRound: async (code, roundId, endedAtUtc, ct) =>
+            {
+                if (string.Equals(code, slowRoomCode, StringComparison.Ordinal))
+                {
+                    roomAEnteredComplete.TrySetResult(true);
+                    await releaseRoomAComplete.Task.WaitAsync(ct);
+                    await baseStore.CompleteRoundAsync(code, roundId, endedAtUtc, ct);
+                    return;
+                }
+
+                await baseStore.CompleteRoundAsync(code, roundId, endedAtUtc, ct);
+            });
+
+        FakeHubContext hub = new();
+        RoomEngineService engine = new(
+            directory,
+            store,
+            new RecordingSolveEventSink(),
+            hub,
+            NullLogger<RoomEngineService>.Instance,
+            time,
+            "node-fanout");
+
+        Guid hostId = Guid.NewGuid();
+        CreateRoomResultDto roomA = await engine.CreateRoomAsync(hostId, "Host A", 5, "conn-host-a");
+        CreateRoomResultDto roomB = await engine.CreateRoomAsync(hostId, "Host B", 5, "conn-host-b");
+        slowRoomCode = roomA.RoomCode;
+
+        string playerSidA = Guid.NewGuid().ToString("D");
+        await engine.JoinRoomAsPlayerAsync(roomA.RoomCode, playerSidA, null, "Solver A", "conn-pa");
+
+        await engine.StartNextRoundAsync(roomA.RoomCode, hostId, roomA.HostToken);
+        Guid roundIdA = (Guid)hub.GetByMethod("LoadTrack").Single(b => b.Target == GameGroupNames.HostGroup(roomA.RoomCode)).Args[0]!;
+        await engine.ConfirmPlaybackStartedAsync(roomA.RoomCode, hostId, roomA.HostToken, roundIdA);
+
+        await engine.StartNextRoundAsync(roomB.RoomCode, hostId, roomB.HostToken);
+        Guid roundIdB = (Guid)hub.GetByMethod("LoadTrack").Single(b => b.Target == GameGroupNames.HostGroup(roomB.RoomCode)).Args[0]!;
+        await engine.ConfirmPlaybackStartedAsync(roomB.RoomCode, hostId, roomB.HostToken, roundIdB);
+
+        // Advance to 5000ms (with heartbeats) and solve Room A so its tick hits slow CompleteRoundAsync
+        time.Advance(TimeSpan.FromSeconds(5));
+        await engine.SyncPlaybackTimeAsync(roomA.RoomCode, hostId, roomA.HostToken, roundIdA, 5000);
+        await engine.SyncPlaybackTimeAsync(roomB.RoomCode, hostId, roomB.HostToken, roundIdB, 5000);
+        await engine.SubmitGuessAsync(roomA.RoomCode, playerSidA, roundIdA, "Midnight Skyline", connectionId: "conn-pa");
+
+        // Run ProcessTickAsync concurrently: Room A blocks inside CompleteRoundAsync, yet Room B still receives RevealCharacters!
+        Task tickTask = engine.ProcessTickAsync();
+        await roomAEnteredComplete.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        DateTime deadline = DateTime.UtcNow.AddSeconds(2);
+        while (DateTime.UtcNow < deadline &&
+               !hub.GetByMethod("RevealCharacters").Any(b => (Guid)b.Args[0]! == roundIdB))
+        {
+            await Task.Delay(5);
+        }
+
+        Assert.Contains(hub.GetByMethod("RevealCharacters"), b => (Guid)b.Args[0]! == roundIdB);
+        Assert.False(tickTask.IsCompleted); // Room A is still blocked!
+
+        // Release Room A -> tick finishes cleanly
+        releaseRoomAComplete.SetResult(true);
+        await tickTask.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Contains(hub.GetByMethod("RoundEnded"), b => (Guid)b.Args[0]! == roundIdA);
+    }
+
+    [Fact]
+    public async Task ProcessTickAsync_ExceptionInOneRoom_IsIsolatedFromOtherRooms()
+    {
+        ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 2, 18, 0, 0, TimeSpan.Zero));
+        InMemoryRoomDirectoryService directory = new();
+        InMemoryRoomStateStore baseStore = new(
+        [
+            new SelectedTrack(
+                Guid.Parse("55555555-5555-4555-8555-555555555555"),
+                "Midnight Skyline",
+                "Midnight Skyline",
+                "Sample Quartet",
+                null,
+                "local",
+                "/media/55555555-5555-4555-8555-555555555555",
+                0,
+                30000)
+        ]);
+
+        string failingRoomCode = string.Empty;
+        InterceptingRoomStateStore store = new(
+            baseStore,
+            onCompleteRound: (code, roundId, endedAtUtc, ct) =>
+                string.Equals(code, failingRoomCode, StringComparison.Ordinal)
+                    ? Task.FromException(new InvalidOperationException("Simulated DB failure"))
+                    : baseStore.CompleteRoundAsync(code, roundId, endedAtUtc, ct));
+
+        FakeHubContext hub = new();
+        RoomEngineService engine = new(
+            directory,
+            store,
+            new RecordingSolveEventSink(),
+            hub,
+            NullLogger<RoomEngineService>.Instance,
+            time,
+            "node-iso");
+
+        Guid hostId = Guid.NewGuid();
+        CreateRoomResultDto roomA = await engine.CreateRoomAsync(hostId, "Host A", 5, "conn-a");
+        CreateRoomResultDto roomB = await engine.CreateRoomAsync(hostId, "Host B", 5, "conn-b");
+        failingRoomCode = roomA.RoomCode;
+
+        string playerA = Guid.NewGuid().ToString("D");
+        await engine.JoinRoomAsPlayerAsync(roomA.RoomCode, playerA, null, "Player A", "conn-pa");
+
+        await engine.StartNextRoundAsync(roomA.RoomCode, hostId, roomA.HostToken);
+        Guid roundIdA = (Guid)hub.GetByMethod("LoadTrack").Single(b => b.Target == GameGroupNames.HostGroup(roomA.RoomCode)).Args[0]!;
+        await engine.ConfirmPlaybackStartedAsync(roomA.RoomCode, hostId, roomA.HostToken, roundIdA);
+
+        await engine.StartNextRoundAsync(roomB.RoomCode, hostId, roomB.HostToken);
+        Guid roundIdB = (Guid)hub.GetByMethod("LoadTrack").Single(b => b.Target == GameGroupNames.HostGroup(roomB.RoomCode)).Args[0]!;
+        await engine.ConfirmPlaybackStartedAsync(roomB.RoomCode, hostId, roomB.HostToken, roundIdB);
+
+        time.Advance(TimeSpan.FromSeconds(5));
+        await engine.SyncPlaybackTimeAsync(roomA.RoomCode, hostId, roomA.HostToken, roundIdA, 5000);
+        await engine.SyncPlaybackTimeAsync(roomB.RoomCode, hostId, roomB.HostToken, roundIdB, 5000);
+        await engine.SubmitGuessAsync(roomA.RoomCode, playerA, roundIdA, "Midnight Skyline", connectionId: "conn-pa");
+
+        await engine.ProcessTickAsync();
+
+        Assert.Contains(hub.GetByMethod("RevealCharacters"), b => (Guid)b.Args[0]! == roundIdB);
+    }
+
+    [Fact]
+    public async Task RoomTickHostedService_SlowHeartbeatSweep_DoesNotBlockTickLoop()
+    {
+        ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 2, 18, 0, 0, TimeSpan.Zero));
+        InMemoryRoomDirectoryService directory = new();
+        InMemoryRoomStateStore baseStore = new(
+        [
+            new SelectedTrack(
+                Guid.Parse("66666666-6666-4666-8666-666666666666"),
+                "Midnight Skyline",
+                "Midnight Skyline",
+                "Sample Quartet",
+                null,
+                "local",
+                "/media/66666666-6666-4666-8666-666666666666",
+                0,
+                30000)
+        ]);
+
+        TaskCompletionSource<bool> heartbeatEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<bool> releaseHeartbeat = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        InterceptingRoomStateStore store = new(
+            baseStore,
+            onClaimAbandoned: async (_, _, ct) =>
+            {
+                heartbeatEntered.TrySetResult(true);
+                await releaseHeartbeat.Task.WaitAsync(ct);
+                return Array.Empty<RecoveredRoomRecord>();
+            });
+
+        FakeHubContext hub = new();
+        RoomEngineService engine = new(
+            directory,
+            store,
+            new RecordingSolveEventSink(),
+            hub,
+            NullLogger<RoomEngineService>.Instance,
+            time,
+            "node-hosted");
+
+        Guid hostId = Guid.NewGuid();
+        CreateRoomResultDto room = await engine.CreateRoomAsync(hostId, "Host", 5, "conn-host");
+        await engine.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+        Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
+        await engine.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
+
+        // Keep host heartbeat fresh at 4500ms so advancing to 5500ms & 7500ms stays well inside 6000ms window
+        time.Advance(TimeSpan.FromMilliseconds(4500));
+        await engine.SyncPlaybackTimeAsync(room.RoomCode, hostId, room.HostToken, roundId, 4500);
+
+        using RoomTickHostedService hostedService = new(
+            engine,
+            NullLogger<RoomTickHostedService>.Instance,
+            time,
+            TimeSpan.FromMilliseconds(15),
+            TimeSpan.FromSeconds(5));
+
+        using CancellationTokenSource cts = new(TimeSpan.FromSeconds(10));
+        await hostedService.StartAsync(cts.Token);
+
+        try
+        {
+            // Heartbeat loop is now actively blocked inside ClaimAbandonedActiveRoomsAsync
+            await heartbeatEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.False(releaseHeartbeat.Task.IsCompleted);
+
+            // Advance time twice and observe multiple RevealCharacters ticks execute while heartbeat remains blocked
+            time.Advance(TimeSpan.FromMilliseconds(1000)); // 5500ms
+            await WaitUntilAsync(() => hub.GetByMethod("RevealCharacters").Count >= 1, TimeSpan.FromSeconds(3));
+            int countAfterFirstTick = hub.GetByMethod("RevealCharacters").Count;
+
+            time.Advance(TimeSpan.FromMilliseconds(2000)); // 7500ms
+            await WaitUntilAsync(() => hub.GetByMethod("RevealCharacters").Count > countAfterFirstTick, TimeSpan.FromSeconds(3));
+
+            Assert.True(hub.GetByMethod("RevealCharacters").Count > countAfterFirstTick);
+            Assert.False(releaseHeartbeat.Task.IsCompleted);
+        }
+        finally
+        {
+            releaseHeartbeat.TrySetResult(true);
+            await hostedService.StopAsync(CancellationToken.None);
+        }
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition, TimeSpan timeout)
+    {
+        DateTime deadline = DateTime.UtcNow.Add(timeout);
+        while (!condition())
+        {
+            if (DateTime.UtcNow >= deadline)
+            {
+                throw new TimeoutException("Timed out waiting for condition.");
+            }
+
+            await Task.Delay(10);
+        }
     }
 
     private static HubConnection CreateWsConnection(WebApplicationFactory<Program> factory) =>
