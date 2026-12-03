@@ -1044,6 +1044,143 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
         Assert.Equal(5, finishedRounds);
     }
 
+    [Fact]
+    public async Task PlayerJoinsColdRoomBeforeHost_HostJoinAndRecoverPopulateHostUserId_AllowingFinishGame()
+    {
+        ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 2, 18, 0, 0, TimeSpan.Zero));
+        InMemoryRoomDirectoryService directory = new();
+        InMemoryRoomStateStore stateStore = new(
+        [
+            new SelectedTrack(
+                Guid.Parse("33333333-3333-4333-8333-333333333333"),
+                "Paper Lanterns",
+                "Paper Lanterns",
+                "glass & cedar",
+                null,
+                "local",
+                "/media/33333333-3333-4333-8333-333333333333",
+                0,
+                30000)
+        ]);
+        FakeHubContext hub = new();
+        RecordingSolveEventSink sink = new();
+        RoomEngineService engine = new(
+            directory,
+            stateStore,
+            sink,
+            hub,
+            NullLogger<RoomEngineService>.Instance,
+            time,
+            "node-cold");
+
+        // Room created out-of-band (e.g. before restart while in Lobby)
+        Guid hostId = Guid.NewGuid();
+        CreateRoomResultDto created = await directory.CreateRoomAsync(hostId, "Cold Host", 5, "node-old");
+        stateStore.RegisterRoom(created.RoomCode, hostId, SecurityGuards.HashHostToken(created.HostToken), 5, "node-old");
+
+        // Player joins cold room BEFORE host reconnects
+        string playerSid = Guid.NewGuid().ToString("D");
+        await engine.JoinRoomAsPlayerAsync(created.RoomCode, playerSid, null, "Early Player", "conn-p1");
+
+        Assert.True(engine.TryGetRoom(created.RoomCode, out RoomRuntimeState? state));
+        Assert.Equal(Guid.Empty, state!.HostUserId);
+
+        // Host joins -> must populate HostUserId so StartNextRound & FinishGame succeed
+        await engine.JoinRoomAsHostAsync(created.RoomCode, created.HostToken, hostId, "conn-host-1");
+        Assert.Equal(hostId, state.HostUserId);
+
+        await engine.StartNextRoundAsync(created.RoomCode, hostId, created.HostToken);
+        Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
+        await engine.ConfirmPlaybackStartedAsync(created.RoomCode, hostId, created.HostToken, roundId);
+        await engine.SubmitGuessAsync(created.RoomCode, playerSid, roundId, "Paper Lanterns", connectionId: "conn-p1");
+        await engine.ProcessTickAsync();
+        Assert.Equal(RoomStatus.RoundSummary, state.Status);
+
+        // Also test RecoverHostToken path on a second cold room where player joined first
+        CreateRoomResultDto created2 = await directory.CreateRoomAsync(hostId, "Cold Host 2", 5, "node-old");
+        stateStore.RegisterRoom(created2.RoomCode, hostId, SecurityGuards.HashHostToken(created2.HostToken), 5, "node-old");
+        await engine.JoinRoomAsPlayerAsync(created2.RoomCode, Guid.NewGuid().ToString("D"), null, "Early Player 2", "conn-p2");
+        (CreateRoomResultDto recovered2, _) = await engine.RecoverHostTokenAsync(created2.RoomCode, hostId, "conn-host-2");
+        Assert.True(engine.TryGetRoom(created2.RoomCode, out RoomRuntimeState? state2));
+        Assert.Equal(hostId, state2!.HostUserId);
+
+        // FinishGame succeeds on room 1 (HostUserId properly populated)
+        await engine.FinishGameAsync(created.RoomCode, hostId, created.HostToken);
+        Assert.Equal(RoomStatus.Finished, state.Status);
+        _ = recovered2;
+    }
+
+    private sealed class CancelAfterStartStore(IRoomStateStore inner, CancellationTokenSource cts) : IRoomStateStore
+    {
+        public Task<SelectedTrack> SelectNextTrackAsync(string roomCode, CancellationToken cancellationToken = default)
+            => inner.SelectNextTrackAsync(roomCode, cancellationToken);
+
+        public async Task<StartedRoundRecord> StartRoundAsync(
+            string roomCode,
+            Guid hostUserId,
+            string hostToken,
+            int roundNumber,
+            string maskedInitial,
+            CancellationToken cancellationToken = default)
+        {
+            StartedRoundRecord result = await inner.StartRoundAsync(roomCode, hostUserId, hostToken, roundNumber, maskedInitial, cancellationToken);
+            // Simulate caller connection abort immediately after DB commit
+            cts.Cancel();
+            return result;
+        }
+
+        public Task MarkPlaybackStartedAsync(string roomCode, Guid roundId, DateTimeOffset startedAtUtc, CancellationToken cancellationToken = default)
+            => inner.MarkPlaybackStartedAsync(roomCode, roundId, startedAtUtc, cancellationToken);
+        public Task MarkRoundPausedAsync(string roomCode, Guid roundId, DateTimeOffset pausedAtUtc, int lastKnownAudioOffsetMs = 0, CancellationToken cancellationToken = default)
+            => inner.MarkRoundPausedAsync(roomCode, roundId, pausedAtUtc, lastKnownAudioOffsetMs, cancellationToken);
+        public Task MarkRoundResumedAsync(string roomCode, Guid roundId, int pausedDurationMs, int lastKnownAudioOffsetMs, CancellationToken cancellationToken = default)
+            => inner.MarkRoundResumedAsync(roomCode, roundId, pausedDurationMs, lastKnownAudioOffsetMs, cancellationToken);
+        public Task UpdatePlaybackOffsetAsync(string roomCode, Guid roundId, int driftAdjustmentMs, int lastKnownAudioOffsetMs, CancellationToken cancellationToken = default)
+            => inner.UpdatePlaybackOffsetAsync(roomCode, roundId, driftAdjustmentMs, lastKnownAudioOffsetMs, cancellationToken);
+        public Task CompleteRoundAsync(string roomCode, Guid roundId, DateTimeOffset endedAtUtc, CancellationToken cancellationToken = default)
+            => inner.CompleteRoundAsync(roomCode, roundId, endedAtUtc, cancellationToken);
+        public Task FinishRoomAsync(string roomCode, CancellationToken cancellationToken = default)
+            => inner.FinishRoomAsync(roomCode, cancellationToken);
+        public Task UpdateHeartbeatAsync(string roomCode, string ownerInstanceId, CancellationToken cancellationToken = default)
+            => inner.UpdateHeartbeatAsync(roomCode, ownerInstanceId, cancellationToken);
+        public Task UpdateHeartbeatsAsync(IReadOnlyCollection<string> roomCodes, string ownerInstanceId, CancellationToken cancellationToken = default)
+            => inner.UpdateHeartbeatsAsync(roomCodes, ownerInstanceId, cancellationToken);
+        public Task UpdatePlayerConnectionAsync(string roomCode, string playerSessionId, bool isConnected, CancellationToken cancellationToken = default)
+            => inner.UpdatePlayerConnectionAsync(roomCode, playerSessionId, isConnected, cancellationToken);
+        public Task<IReadOnlyList<RecoveredRoomRecord>> ClaimAbandonedActiveRoomsAsync(string ownerInstanceId, TimeSpan staleAfter, CancellationToken cancellationToken = default)
+            => inner.ClaimAbandonedActiveRoomsAsync(ownerInstanceId, staleAfter, cancellationToken);
+    }
+
+    [Fact]
+    public async Task StartNextRound_CancellationAfterStoreCommit_ClearsIsStartingRoundAndCompletesTransition()
+    {
+        using CancellationTokenSource cts = new();
+        ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 2, 18, 0, 0, TimeSpan.Zero));
+        InMemoryRoomDirectoryService directory = new();
+        InMemoryRoomStateStore baseStore = new();
+        CancelAfterStartStore store = new(baseStore, cts);
+        FakeHubContext hub = new();
+        RoomEngineService engine = new(
+            directory,
+            store,
+            new RecordingSolveEventSink(),
+            hub,
+            NullLogger<RoomEngineService>.Instance,
+            time,
+            "node-cancel");
+
+        Guid hostId = Guid.NewGuid();
+        CreateRoomResultDto room = await engine.CreateRoomAsync(hostId, "Host", 5, "conn-host");
+
+        await engine.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken, cts.Token);
+
+        Assert.True(engine.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
+        Assert.False(state!.IsStartingRound);
+        Assert.Equal(RoomStatus.Buffering, state.Status);
+        Assert.NotNull(state.CurrentRound);
+        Assert.Single(hub.GetByMethod("LoadTrack"));
+    }
+
     private static HubConnection CreateWsConnection(WebApplicationFactory<Program> factory) =>
         new HubConnectionBuilder()
             .WithUrl(new Uri(factory.Server.BaseAddress, "/hubs/game"), options =>

@@ -143,20 +143,7 @@ public sealed class RoomEngineService : IDisposable
         await state.SyncLock.WaitAsync(cancellationToken);
         try
         {
-            state.HostTokenHash = hostTokenHash;
-            state.HostConnectionIds.Add(connectionId);
-            state.HostDisconnectedAtUtc = null;
-            if (state.Status == RoomStatus.Playing)
-            {
-                state.LastHostHeartbeatUtc = _timeProvider.GetUtcNow();
-            }
-
-            _connections[connectionId] = new ConnectionBinding(state.RoomCode, IsHost: true, PlayerSessionId: null);
-            return state.BuildSyncSnapshot(
-                callerPlayerSessionId: null,
-                includeHostPlayback: true,
-                nowUtc: _timeProvider.GetUtcNow(),
-                fallbackTopPlayers: dbSnapshot.TopPlayers);
+            return BindJoinedHostUnderLock(state, callerUserId, hostTokenHash, connectionId, dbSnapshot.TopPlayers);
         }
         finally
         {
@@ -186,27 +173,37 @@ public sealed class RoomEngineService : IDisposable
         await state.SyncLock.WaitAsync(cancellationToken);
         try
         {
-            state.HostTokenHash = newHash;
-            state.HostConnectionIds.Add(connectionId);
-            state.HostDisconnectedAtUtc = null;
-            if (state.Status == RoomStatus.Playing)
-            {
-                state.LastHostHeartbeatUtc = _timeProvider.GetUtcNow();
-            }
-
-            _connections[connectionId] = new ConnectionBinding(state.RoomCode, IsHost: true, PlayerSessionId: null);
-            RoomSyncSnapshotDto snapshot = state.BuildSyncSnapshot(
-                callerPlayerSessionId: null,
-                includeHostPlayback: true,
-                nowUtc: _timeProvider.GetUtcNow(),
-                fallbackTopPlayers: dbSnapshot.TopPlayers);
-
+            RoomSyncSnapshotDto snapshot = BindJoinedHostUnderLock(state, callerUserId, newHash, connectionId, dbSnapshot.TopPlayers);
             return (credentials, snapshot);
         }
         finally
         {
             state.SyncLock.Release();
         }
+    }
+
+    private RoomSyncSnapshotDto BindJoinedHostUnderLock(
+        RoomRuntimeState state,
+        Guid callerUserId,
+        string hostTokenHash,
+        string connectionId,
+        IReadOnlyList<PlayerSummaryDto> fallbackTopPlayers)
+    {
+        state.HostUserId = callerUserId;
+        state.HostTokenHash = hostTokenHash;
+        state.HostConnectionIds.Add(connectionId);
+        state.HostDisconnectedAtUtc = null;
+        if (state.Status == RoomStatus.Playing)
+        {
+            state.LastHostHeartbeatUtc = _timeProvider.GetUtcNow();
+        }
+
+        _connections[connectionId] = new ConnectionBinding(state.RoomCode, IsHost: true, PlayerSessionId: null);
+        return state.BuildSyncSnapshot(
+            callerPlayerSessionId: null,
+            includeHostPlayback: true,
+            nowUtc: _timeProvider.GetUtcNow(),
+            fallbackTopPlayers: fallbackTopPlayers);
     }
 
     public async Task<PlayerJoinResult> JoinRoomAsPlayerAsync(
@@ -399,7 +396,7 @@ public sealed class RoomEngineService : IDisposable
                 SecurityGuards.HashHostToken(hostToken),
                 started.TotalRounds));
 
-        await state.SyncLock.WaitAsync(cancellationToken);
+        await state.SyncLock.WaitAsync(CancellationToken.None);
         try
         {
             if (state.HostUserId == Guid.Empty)
