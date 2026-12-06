@@ -4,17 +4,20 @@
 - **Depends On:** `005`, `014`, `015`
 
 ## Goal
-Separate the **public projector/TV Stage & Leaderboard webpage** from a private **Host Admin Console webpage** so the host can manage a live game from their own device without exposing spoilers, queue edits, or moderation tools on the shared leaderboard screen.
+Make the base host route a private **Host Admin Console webpage** and provide an openable big-screen **Stage / Leaderboard & Letter-Game Display webpage** for a TV/projector, so the host can manage the room privately without exposing spoilers, queue edits, or moderation tools on the shared display.
 
 ## Scope
 
-1. **Two Separate Host Webpages (`Musically.Web` — `router/index.ts`):**
-   - **Stage / Leaderboard Display Webpage (`/host/:roomCode?` or `/host/:roomCode/display`):**
-     - Dedicated big-screen presentation view (for TV/projector): Pre-round paginated lobby + QR code, Reveal-only board during live playback, and the Dual Bottom-Up Chunked Scoreboards (`Card 015`) plus speaker audio playback.
-     - Contains no upcoming song spoilers or admin/moderation buttons on the shared screen, with a clean link/QR button for the host to launch the Admin Console in another tab/device.
-   - **Host Admin Console Webpage (`/host/:roomCode/admin`):**
-     - Host-authenticated control dashboard (resolving credentials via `musically.auth` + `RecoverHostToken` so the host can open it on a second monitor, laptop, or phone alongside the Stage Display).
-     - **Live Song Monitor & Transport Controls:** Displays the currently playing song's actual title, artist, album art, elapsed/remaining time, active buffer/play/pause state, and host actions (`Pause`/`Resume`, `Skip`/`Start Next Song`, `Finish Game`).
+1. **Base Admin Page + Openable Stage / Leaderboard Display (`Musically.Web` — `router/index.ts`):**
+   - **Base Host Admin Console (`/host/:roomCode?`):**
+     - The primary host workspace opened at `/host` (create/configure room, then transition directly into the private Host Admin view for that room).
+     - Includes a prominent **"Open Leaderboard / Stage Screen"** action (opens `/stage/:roomCode` or `/host/:roomCode/display` in a new tab/window or copyable TV link for a projector/second screen).
+     - **Live Song Monitor & Transport Controls:** Displays the currently playing song's actual title, artist, album art, elapsed/remaining time, buffer/play/pause state, and host actions (`Pause`/`Resume`, `Skip`/`Start Next Song`, `Finish Game`).
+   - **Openable Stage / Leaderboard & Letter-Game Display (`/stage/:roomCode` or `/host/:roomCode/display`):**
+     - Clean big-screen presentation page designed to stay open on a TV/projector across the whole session (connected via SignalR with spoiler-free stage/host-display events—never showing upcoming songs or admin/moderation UI):
+       - **Before the Game Starts (Lobby):** Prominently displays the **Room Code**, scannable **QR Code** for players to join, and the **auto-scrolling paginated all-players roster** (`Card 014`).
+       - **During Active Play:** Displays the **Letter Reveal Game Board** (Song Title + Artist masks and countdown timer, with no standings or solve feed).
+       - **Between Songs / Rounds / End of Game:** Displays track answer reveal + album art + **Dual Bottom-Up Chunked Scoreboards** (`Card 015`).
 
 2. **Upcoming Song Queue Viewer, Search, Swap & Drag Reorder:**
    - **Host-Only Upcoming Queue & Full Playlist Access (`Musically.API`):**
@@ -36,7 +39,8 @@ Separate the **public projector/TV Stage & Leaderboard webpage** from a private 
      - Let the host kick a disruptive/duplicate player (`KickPlayer(roomCode, hostToken, playerSessionId)`), evicting their connection, removing/blocking their active session from the room, and updating roster counts + leaderboards in real time.
 
 ## Acceptance Criteria
-- [ ] Host can run the public Stage / Leaderboard webpage on a shared TV/projector while operating the separate Host Admin Console webpage privately on their own device.
+- [ ] Opening `/host` / `/host/:roomCode` lands on the private Host Admin Console, with a one-click action to open the separate Stage / Leaderboard / Letter-Game webpage on a TV/projector.
+- [ ] Before the game starts, the openable Stage / Leaderboard webpage displays the Room Code, QR Code for joining, and all joined players cleanly without spoilers or admin controls.
 - [ ] Host Admin monitors current song/playback, views every player & score, adds/subtracts scores arbitrarily, and kicks players cleanly in real time.
 - [ ] Host sees upcoming queued songs, click-drags to reorder them, swaps queued tracks, and searches the selected playlist to add/insert songs.
 - [ ] Players never receive upcoming song details or access host moderation/queue endpoints; backend authorization tests verify `[Authorize]` + `VerifyHostCredentials`.
