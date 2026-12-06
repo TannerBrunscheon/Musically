@@ -32,6 +32,7 @@ Every Pull Request **must** include a card movement in `docs/kanban/`:
 | `008` | [Bootstrap Railway `test` Environment](in-progress/008-bootstrap-railway-test-environment/README.md) | Add `FLYWAY_CONNECT_RETRIES=10` and trigger `plan-test` / `apply-test` GitOps provisioning for `test` |
 | `009` | [Live Smoke Suite & Logto PAR Auth Fix](in-progress/009-live-smoke-and-test-walkthrough/README.md) | Disable `.NET` OIDC PAR (`PushedAuthorizationBehavior.Disable`) for Logto compatibility, add automated `scripts/smoke-test.mjs`, and document full QA walkthrough |
 | `010` | [Automated Compose & Post-Deploy Smoke + README Badges](in-progress/010-ci-compose-and-post-deploy-smoke/README.md) | Expose `commitSha` on `/api/health`, run `compose-smoke` on PRs, auto-run post-deploy smoke on `develop` merges, and add live status badges to `README.md` |
+| `011` | [Browser Audio Unlock & MPEG-1 MP3 Compatibility](in-progress/011-html5-audio-firefox-compat/README.md) | Replace 0-sample silent WAV unlock probe with 44.1 kHz 10 ms PCM WAV and encode bundled demo MP3s at standard 44.1 kHz MPEG-1 Layer III |
 
 ### Todo (Proposed)
 | # | Card | Summary |
