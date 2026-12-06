@@ -416,9 +416,9 @@ async function joinRoom(code: string, name: string): Promise<void> {
   joinError.value = null;
 
   try {
+    await gameHubClient.joinRoomAsPlayer(normalizedCode, playerSessionId, trimmedName);
     joinedDisplayName.value = trimmedName;
     globalThis.localStorage?.setItem(PLAYER_DISPLAY_NAME_KEY, trimmedName);
-    await gameHubClient.joinRoomAsPlayer(normalizedCode, playerSessionId, trimmedName);
     joinedRoomCode.value = normalizedCode;
     saveActiveRoom(normalizedCode, trimmedName);
     if (route.params.roomCode !== normalizedCode) {
@@ -557,12 +557,37 @@ watch(
   { immediate: true },
 );
 
+let deferredJoinAfterClaim: SavedActiveRoom | null = null;
+
+async function processPendingGuestClaimAndRejoin(): Promise<void> {
+  globalThis.sessionStorage?.removeItem(PENDING_GUEST_CLAIM_KEY);
+  await handleInlineClaim(true);
+  const pendingRoom = deferredJoinAfterClaim;
+  deferredJoinAfterClaim = null;
+  if (pendingRoom && !joinedRoomCode.value) {
+    const targetName = authStore.displayName || pendingRoom.displayName;
+    await joinRoom(pendingRoom.roomCode, targetName);
+  }
+}
+
 watch(
-  () => authStore.isAuthenticated,
-  (authenticated) => {
-    if (authenticated && globalThis.sessionStorage?.getItem(PENDING_GUEST_CLAIM_KEY) === 'true') {
-      globalThis.sessionStorage?.removeItem(PENDING_GUEST_CLAIM_KEY);
-      void handleInlineClaim(true);
+  () => [authStore.initialized, authStore.isAuthenticated] as const,
+  ([initialized, authenticated]) => {
+    if (!initialized) {
+      return;
+    }
+
+    if (globalThis.sessionStorage?.getItem(PENDING_GUEST_CLAIM_KEY) === 'true') {
+      if (authenticated) {
+        void processPendingGuestClaimAndRejoin();
+      } else {
+        globalThis.sessionStorage?.removeItem(PENDING_GUEST_CLAIM_KEY);
+        const pendingRoom = deferredJoinAfterClaim;
+        deferredJoinAfterClaim = null;
+        if (pendingRoom && !joinedRoomCode.value) {
+          void joinRoom(pendingRoom.roomCode, pendingRoom.displayName);
+        }
+      }
     }
   },
   { immediate: true },
@@ -590,10 +615,19 @@ onMounted(() => {
 
   const routeCode = typeof route.params.roomCode === 'string' ? normalizeRoomCode(route.params.roomCode) : '';
   const activeSaved = readSavedActiveRoom();
+  const hasPendingClaim = globalThis.sessionStorage?.getItem(PENDING_GUEST_CLAIM_KEY) === 'true';
   if (activeSaved && (!routeCode || routeCode === activeSaved.roomCode)) {
     roomCodeInput.value = activeSaved.roomCode;
     displayNameInput.value = activeSaved.displayName;
-    void joinRoom(activeSaved.roomCode, activeSaved.displayName);
+    if (hasPendingClaim) {
+      // Wait for post-login guest claim + username adoption BEFORE reconnecting to SignalR.
+      deferredJoinAfterClaim = activeSaved;
+      if (authStore.initialized && authStore.isAuthenticated) {
+        void processPendingGuestClaimAndRejoin();
+      }
+    } else {
+      void joinRoom(activeSaved.roomCode, activeSaved.displayName);
+    }
   }
 });
 
@@ -1002,7 +1036,7 @@ onUnmounted(() => {
               type="button"
               class="btn btn-outline-warning fw-semibold"
               :disabled="claimingStats"
-              @click="handleInlineClaim(true)"
+              @click="handleInlineClaim(false)"
             >
               <span v-if="claimingStats" class="spinner-border spinner-border-sm me-2"></span>
               <i v-else class="bi bi-cloud-arrow-up me-1"></i>Claim These Stats

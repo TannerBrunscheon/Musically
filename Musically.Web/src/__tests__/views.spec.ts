@@ -565,4 +565,25 @@ describe('Card 018 guest usernames and claim flow', () => {
     expect(authStore.displayName).toBe('VinylFox');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it('fetches /api/profile/suggest-username when online and falls back locally on failure', async () => {
+    const { fetchSuggestedGuestUsername } = await import('@/utils/guestNames');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        expect(url).toBe('/api/profile/suggest-username?roomCode=AB12');
+        return new Response(JSON.stringify({ username: 'DiscoFox' }), { status: 200 });
+      }),
+    );
+    expect(await fetchSuggestedGuestUsername('ab12')).toBe('DiscoFox');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({}), { status: 500 })),
+    );
+    const fallback = await fetchSuggestedGuestUsername('ab12');
+    expect(fallback.length).toBeGreaterThanOrEqual(4);
+    expect(fallback.length).toBeLessThanOrEqual(40);
+  });
 });

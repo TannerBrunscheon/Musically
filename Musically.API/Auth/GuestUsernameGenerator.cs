@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Dapper;
+using Musically.API.Hubs;
 using Npgsql;
 
 namespace Musically.API.Auth;
@@ -90,45 +91,57 @@ public static class GuestUsernameGenerator
             return GenerateCandidate(includeNumericTag: false);
         }
 
-        string? normalizedRoomCode = string.IsNullOrWhiteSpace(roomCode)
-            ? null
-            : roomCode.Trim().ToUpperInvariant();
+        string? normalizedRoomCode = null;
+        if (!string.IsNullOrWhiteSpace(roomCode))
+        {
+            string candidateCode = GameGroupNames.NormalizeRoomCode(roomCode);
+            if (GameGroupNames.IsValidRoomCode(candidateCode))
+            {
+                normalizedRoomCode = candidateCode;
+            }
+        }
+
+        List<string> candidates = new(16);
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < 16; i++)
+        {
+            string candidate = GenerateCandidate(includeNumericTag: i >= 10);
+            if (seen.Add(candidate))
+            {
+                candidates.Add(candidate);
+            }
+        }
+
+        string[] lowerCandidates = candidates.Select(c => c.ToLowerInvariant()).ToArray();
+
+        const string takenSql = """
+            SELECT lower(display_name)
+            FROM users
+            WHERE lower(display_name) = ANY(@Candidates)
+            UNION
+            SELECT lower(display_name)
+            FROM room_players
+            WHERE @RoomCode IS NOT NULL
+              AND room_code = @RoomCode
+              AND lower(display_name) = ANY(@Candidates);
+            """;
 
         await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        HashSet<string> taken = (await connection.QueryAsync<string>(
+            new CommandDefinition(
+                takenSql,
+                new { Candidates = lowerCandidates, RoomCode = normalizedRoomCode },
+                cancellationToken: cancellationToken)))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        for (int attempt = 0; attempt < 20; attempt++)
+        foreach (string candidate in candidates)
         {
-            string candidate = GenerateCandidate(includeNumericTag: attempt >= 8);
-            bool taken = await IsUsernameTakenAsync(connection, candidate, normalizedRoomCode, cancellationToken);
-            if (!taken)
+            if (!taken.Contains(candidate))
             {
                 return candidate;
             }
         }
 
         return GenerateCandidate(includeNumericTag: true);
-    }
-
-    private static async Task<bool> IsUsernameTakenAsync(
-        NpgsqlConnection connection,
-        string candidate,
-        string? normalizedRoomCode,
-        CancellationToken cancellationToken)
-    {
-        const string sql = """
-            SELECT EXISTS (
-                SELECT 1 FROM users WHERE lower(display_name) = lower(@Candidate)
-            ) OR (
-                @RoomCode IS NOT NULL AND EXISTS (
-                    SELECT 1 FROM room_players WHERE room_code = @RoomCode AND lower(display_name) = lower(@Candidate)
-                )
-            );
-            """;
-
-        return await connection.ExecuteScalarAsync<bool>(
-            new CommandDefinition(
-                sql,
-                new { Candidate = candidate, RoomCode = normalizedRoomCode },
-                cancellationToken: cancellationToken));
     }
 }

@@ -224,12 +224,6 @@ public sealed class UserSyncService(
         }
         else
         {
-            string uniqueDisplayName = await FindUniqueInitialDisplayNameAsync(
-                connection,
-                transaction,
-                extracted.DisplayName,
-                cancellationToken);
-
             const string insertSql = """
                 INSERT INTO users (logto_subject, email, display_name, avatar_url, is_admin)
                 VALUES (@LogtoSubject, @Email, @DisplayName, @AvatarUrl, @IsAdmin)
@@ -242,19 +236,50 @@ public sealed class UserSyncService(
                     is_admin AS IsAdmin;
                 """;
 
-            record = await connection.QuerySingleAsync<UserRecord>(
-                new CommandDefinition(
-                    insertSql,
-                    new
-                    {
-                        extracted.LogtoSubject,
-                        extracted.Email,
-                        DisplayName = uniqueDisplayName,
-                        extracted.AvatarUrl,
-                        IsAdmin = shouldBootstrap
-                    },
-                    transaction,
-                    cancellationToken: cancellationToken));
+            record = null!;
+            for (int insertAttempt = 0; insertAttempt < 5; insertAttempt++)
+            {
+                string uniqueDisplayName = insertAttempt == 0
+                    ? await FindUniqueInitialDisplayNameAsync(
+                        connection,
+                        transaction,
+                        extracted.DisplayName,
+                        cancellationToken)
+                    : await FindUniqueInitialDisplayNameAsync(
+                        connection,
+                        transaction,
+                        $"{extracted.DisplayName}_{System.Security.Cryptography.RandomNumberGenerator.GetInt32(1000, 9999)}",
+                        cancellationToken);
+
+                await connection.ExecuteAsync(
+                    new CommandDefinition("SAVEPOINT insert_user_sp;", transaction: transaction, cancellationToken: cancellationToken));
+
+                try
+                {
+                    record = await connection.QuerySingleAsync<UserRecord>(
+                        new CommandDefinition(
+                            insertSql,
+                            new
+                            {
+                                extracted.LogtoSubject,
+                                extracted.Email,
+                                DisplayName = uniqueDisplayName,
+                                extracted.AvatarUrl,
+                                IsAdmin = shouldBootstrap
+                            },
+                            transaction,
+                            cancellationToken: cancellationToken));
+
+                    await connection.ExecuteAsync(
+                        new CommandDefinition("RELEASE SAVEPOINT insert_user_sp;", transaction: transaction, cancellationToken: cancellationToken));
+                    break;
+                }
+                catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation && insertAttempt < 4)
+                {
+                    await connection.ExecuteAsync(
+                        new CommandDefinition("ROLLBACK TO SAVEPOINT insert_user_sp;", transaction: transaction, cancellationToken: cancellationToken));
+                }
+            }
         }
 
         await transaction.CommitAsync(cancellationToken);
@@ -366,10 +391,15 @@ public sealed class UserSyncService(
 
         string canonicalSessionId = trimmed.ToLowerInvariant();
 
-        const string existingLinkedRoomsSql = """
-            SELECT EXISTS (
-                SELECT 1 FROM room_players WHERE user_id = @UserId
-            );
+        const string eligibilitySql = """
+            SELECT
+                (updated_at_utc = created_at_utc AND created_at_utc >= now() - interval '30 minutes')
+                AND NOT EXISTS (SELECT 1 FROM room_players WHERE user_id = @UserId)
+                AND NOT EXISTS (SELECT 1 FROM rooms WHERE host_user_id = @UserId)
+                AND NOT EXISTS (SELECT 1 FROM user_music_connections WHERE user_id = @UserId)
+            FROM users
+            WHERE user_id = @UserId
+            FOR UPDATE;
             """;
 
         const string guestPlayedNameSql = """
@@ -398,10 +428,10 @@ public sealed class UserSyncService(
         await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
         await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(cancellationToken);
 
-        bool hasPriorClaimedRooms = await connection.ExecuteScalarAsync<bool>(
-            new CommandDefinition(existingLinkedRoomsSql, new { UserId = userId }, transaction, cancellationToken: cancellationToken));
+        bool eligibleToAdoptName = adoptGuestDisplayName && await connection.ExecuteScalarAsync<bool>(
+            new CommandDefinition(eligibilitySql, new { UserId = userId }, transaction, cancellationToken: cancellationToken));
 
-        string? guestPlayedName = adoptGuestDisplayName && !hasPriorClaimedRooms
+        string? guestPlayedName = eligibleToAdoptName
             ? await connection.ExecuteScalarAsync<string?>(
                 new CommandDefinition(guestPlayedNameSql, new { PlayerSessionId = canonicalSessionId }, transaction, cancellationToken: cancellationToken))
             : null;
@@ -426,14 +456,10 @@ public sealed class UserSyncService(
             string trimmedGuestName = guestPlayedName.Trim();
             if (trimmedGuestName.Length is >= 1 and <= 40)
             {
-                bool takenByOther = await connection.ExecuteScalarAsync<bool>(
-                    new CommandDefinition(
-                        "SELECT EXISTS (SELECT 1 FROM users WHERE lower(display_name) = lower(@DisplayName) AND user_id <> @UserId);",
-                        new { DisplayName = trimmedGuestName, UserId = userId },
-                        transaction,
-                        cancellationToken: cancellationToken));
+                await connection.ExecuteAsync(
+                    new CommandDefinition("SAVEPOINT adopt_name_sp;", transaction: transaction, cancellationToken: cancellationToken));
 
-                if (!takenByOther)
+                try
                 {
                     adoptedDisplayName = await connection.ExecuteScalarAsync<string?>(
                         new CommandDefinition(
@@ -441,6 +467,15 @@ public sealed class UserSyncService(
                             new { DisplayName = trimmedGuestName, UserId = userId },
                             transaction,
                             cancellationToken: cancellationToken));
+
+                    await connection.ExecuteAsync(
+                        new CommandDefinition("RELEASE SAVEPOINT adopt_name_sp;", transaction: transaction, cancellationToken: cancellationToken));
+                }
+                catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
+                {
+                    await connection.ExecuteAsync(
+                        new CommandDefinition("ROLLBACK TO SAVEPOINT adopt_name_sp;", transaction: transaction, cancellationToken: cancellationToken));
+                    adoptedDisplayName = null;
                 }
             }
         }

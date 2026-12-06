@@ -575,6 +575,21 @@ public sealed class PostgresPersistenceTests(PostgresDatabaseFixture fixture)
         UserRecord? reloadedSignUp = await userSync.GetUserByIdAsync(brandNewSignUp.UserId, CancellationToken.None);
         Assert.NotNull(reloadedSignUp);
         Assert.Equal(guestName, reloadedSignUp.DisplayName);
+
+        // Existing user who hosted or renamed previously (0 prior room_players rows) MUST NOT overwrite their username even with adoptGuestDisplayName = true.
+        string hostOnlyGuestSid = Guid.NewGuid().ToString("D").ToLowerInvariant();
+        await directory.JoinRoomAsPlayerAsync(room.RoomCode, hostOnlyGuestSid, null, "VinylFoxTemp99", CancellationToken.None);
+
+        ClaimGuestResult existingHostClaim = await userSync.ClaimGuestHistoryAsync(
+            initial.UserId,
+            hostOnlyGuestSid,
+            adoptGuestDisplayName: true,
+            CancellationToken.None);
+
+        Assert.Equal(1, existingHostClaim.ClaimedRooms);
+        Assert.Null(existingHostClaim.AdoptedDisplayName);
+        UserRecord? reloadedHost = await userSync.GetUserByIdAsync(initial.UserId, CancellationToken.None);
+        Assert.Equal("CustomVinyl018", reloadedHost!.DisplayName);
     }
 
     private static ClaimsPrincipal BuildOidcPrincipal(string subject, string email, string name) =>
