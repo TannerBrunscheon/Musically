@@ -1,0 +1,146 @@
+name: Load Test — Full Runner Stack
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: "Preset scale profile"
+        type: choice
+        required: true
+        default: "standard-1000ws"
+        options:
+          - standard-1000ws
+          - max-scale-2000ws
+          - ramp-sweep
+          - custom
+      rooms:
+        description: "Rooms (for custom profile)"
+        type: string
+        required: false
+        default: "20"
+      players_per_room:
+        description: "Players per room (for custom profile)"
+        type: string
+        required: false
+        default: "50"
+      rounds:
+        description: "Rounds per game"
+        type: string
+        required: false
+        default: "2"
+      burst_window_ms:
+        description: "Guess burst spread window in ms (0 = instantaneous wave)"
+        type: string
+        required: false
+        default: "2000"
+      wrong_guess_pct:
+        description: "Percent of players submitting wrong-guess wave (0-100)"
+        type: string
+        required: false
+        default: "60"
+      reconnect_pct:
+        description: "Percent of players triggering mid-round reconnect storm (0-100)"
+        type: string
+        required: false
+        default: "10"
+      run_crash_recovery:
+        description: "Kill & restart API container mid-round to verify <6s recovery"
+        type: boolean
+        required: false
+        default: true
+      enable_sla_gate:
+        description: "Fail workflow if SLA thresholds (p95 < 100ms, 0% err) are exceeded"
+        type: boolean
+        required: false
+        default: true
+
+jobs:
+  loadtest-runner-stack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup .NET 11
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "11.0.x"
+
+      - name: Boot Docker Compose stack & execute load test suite
+        env:
+          PROFILE: ${{ inputs.profile }}
+          IN_ROOMS: ${{ inputs.rooms }}
+          IN_PLAYERS: ${{ inputs.players_per_room }}
+          IN_ROUNDS: ${{ inputs.rounds }}
+          BURST_WINDOW_MS: ${{ inputs.burst_window_ms }}
+          WRONG_GUESS_PCT: ${{ inputs.wrong_guess_pct }}
+          RECONNECT_PCT: ${{ inputs.reconnect_pct }}
+          CRASH_RECOVERY: ${{ inputs.run_crash_recovery }}
+          SLA_GATE: ${{ inputs.enable_sla_gate }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+
+          cleanup() {
+            docker compose -f build/docker-compose.yaml logs --tail=80 api || true
+            docker compose -f build/docker-compose.yaml down -v || true
+          }
+          trap cleanup EXIT
+
+          docker compose -f build/docker-compose.yaml up --build -d
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:8080/api/health | grep -q '"database":"connected"'; then
+              break
+            fi
+            sleep 3
+          done
+
+          MODE_ARGS=(--mode full-game)
+          ROOMS="$IN_ROOMS"
+          PLAYERS="$IN_PLAYERS"
+
+          case "$PROFILE" in
+            standard-1000ws)
+              ROOMS="20"
+              PLAYERS="50"
+              ;;
+            max-scale-2000ws)
+              ROOMS="20"
+              PLAYERS="100"
+              ;;
+            ramp-sweep)
+              MODE_ARGS=(--mode ramp-sweep --ramp-steps "5x20,10x50,20x50,20x100")
+              ;;
+          esac
+
+          EXTRA_ARGS=()
+          if [ "$CRASH_RECOVERY" = "true" ] && [ "$PROFILE" != "ramp-sweep" ]; then
+            EXTRA_ARGS+=(--crash-container musically_api_local)
+          fi
+
+          dotnet build --disable-build-servers Musically.LoadTest/Musically.LoadTest.csproj -c Release --verbosity minimal
+          dotnet Musically.LoadTest/bin/Release/net11.0/Musically.LoadTest.dll \
+            --target-url http://127.0.0.1:8080 \
+            --db-connection "Host=127.0.0.1;Port=5432;Database=musicallydb;Username=musicallyuser;Password=localdevpassword" \
+            "${MODE_ARGS[@]}" \
+            --rooms "$ROOMS" \
+            --players-per-room "$PLAYERS" \
+            --rounds "$IN_ROUNDS" \
+            --burst-window-ms "$BURST_WINDOW_MS" \
+            --wrong-guess-pct "$WRONG_GUESS_PCT" \
+            --reconnect-pct "$RECONNECT_PCT" \
+            --enable-sla-gate "$SLA_GATE" \
+            "${EXTRA_ARGS[@]}" \
+            --json-out artifacts/loadtest-metrics.json \
+            --md-out artifacts/loadtest-report.md
+
+      - name: Publish Step Summary
+        if: always() && hashFiles('artifacts/loadtest-report.md') != ''
+        run: cat artifacts/loadtest-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Load Test Report Artifacts
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: loadtest-runner-stack-${{ inputs.profile }}
+          path: artifacts/
+          if-no-files-found: ignore

@@ -29,7 +29,15 @@ NpgsqlDataSource? dataSource = null;
 string? connectionString = builder.Configuration["DBConnectionString"];
 if (!string.IsNullOrWhiteSpace(connectionString))
 {
-    dataSource = new NpgsqlDataSourceBuilder(connectionString).Build();
+    NpgsqlConnectionStringBuilder csBuilder = new(connectionString);
+    if (!connectionString.Contains("Max Pool Size", StringComparison.OrdinalIgnoreCase) &&
+        !connectionString.Contains("Maximum Pool Size", StringComparison.OrdinalIgnoreCase))
+    {
+        // Cap default pool below Postgres max_connections=100 so 1,000+ join bursts never exhaust DB slots.
+        csBuilder.MaxPoolSize = 50;
+    }
+
+    dataSource = new NpgsqlDataSourceBuilder(csBuilder.ConnectionString).Build();
     // Register via factory so ServiceProvider disposes dataSource cleanly after hosted services stop.
     builder.Services.AddSingleton<NpgsqlDataSource>(_ => dataSource);
     builder.Services.AddScoped<IUserSyncService, UserSyncService>();

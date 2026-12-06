@@ -1,0 +1,131 @@
+name: Load Test — Remote Endpoint
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: "Target URL (defaults to develop/test Railway endpoint)"
+        type: string
+        required: true
+        default: "https://musically-test.northforty.dev"
+      mode:
+        description: "Load test mode"
+        type: choice
+        required: true
+        default: "auto"
+        options:
+          - auto
+          - public-burst
+          - full-game
+          - join-existing-rooms
+          - ramp-sweep
+      rooms:
+        description: "Number of rooms (for full-game mode)"
+        type: string
+        required: false
+        default: "10"
+      players_per_room:
+        description: "Players per room (for full-game or join-existing-rooms)"
+        type: string
+        required: false
+        default: "50"
+      rounds:
+        description: "Rounds per game"
+        type: string
+        required: false
+        default: "2"
+      ws_connections:
+        description: "Concurrent WebSocket connections (for public-burst mode)"
+        type: string
+        required: false
+        default: "400"
+      http_concurrency:
+        description: "Concurrent HTTP requests"
+        type: string
+        required: false
+        default: "64"
+      http_requests:
+        description: "HTTP requests per endpoint"
+        type: string
+        required: false
+        default: "200"
+      burst_window_ms:
+        description: "Simultaneous burst window in ms (0 = instant)"
+        type: string
+        required: false
+        default: "2000"
+      room_codes:
+        description: "Optional comma-separated existing room codes"
+        type: string
+        required: false
+        default: ""
+      enable_sla_gate:
+        description: "Fail workflow if strict local SLA (p95 < 100ms, 0% err) is exceeded"
+        type: boolean
+        required: false
+        default: false
+
+jobs:
+  loadtest-remote:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup .NET 11
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "11.0.x"
+
+      - name: Run Remote Endpoint Load & Burst Suite
+        env:
+          TARGET_URL: ${{ inputs.target_url }}
+          LOADTEST_MODE: ${{ inputs.mode }}
+          IN_ROOMS: ${{ inputs.rooms }}
+          IN_PLAYERS: ${{ inputs.players_per_room }}
+          IN_ROUNDS: ${{ inputs.rounds }}
+          WS_CONNECTIONS: ${{ inputs.ws_connections }}
+          HTTP_CONCURRENCY: ${{ inputs.http_concurrency }}
+          HTTP_REQUESTS: ${{ inputs.http_requests }}
+          BURST_WINDOW_MS: ${{ inputs.burst_window_ms }}
+          ROOM_CODES: ${{ inputs.room_codes }}
+          SLA_GATE: ${{ inputs.enable_sla_gate }}
+          LOADTEST_HOST_COOKIE: ${{ secrets.LOADTEST_HOST_COOKIE }}
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+
+          EXTRA_ARGS=()
+          if [ -n "${ROOM_CODES:-}" ]; then
+            EXTRA_ARGS+=(--room-codes "$ROOM_CODES")
+          fi
+          if [ "$LOADTEST_MODE" = "ramp-sweep" ]; then
+            EXTRA_ARGS+=(--ramp-steps "5x20,10x40,20x50")
+          fi
+
+          dotnet build --disable-build-servers Musically.LoadTest/Musically.LoadTest.csproj -c Release --verbosity minimal
+          dotnet Musically.LoadTest/bin/Release/net11.0/Musically.LoadTest.dll \
+            --target-url "$TARGET_URL" \
+            --mode "$LOADTEST_MODE" \
+            --rooms "$IN_ROOMS" \
+            --players-per-room "$IN_PLAYERS" \
+            --rounds "$IN_ROUNDS" \
+            --ws-connections "$WS_CONNECTIONS" \
+            --http-concurrency "$HTTP_CONCURRENCY" \
+            --http-requests "$HTTP_REQUESTS" \
+            --burst-window-ms "$BURST_WINDOW_MS" \
+            --enable-sla-gate "$SLA_GATE" \
+            "${EXTRA_ARGS[@]}" \
+            --json-out artifacts/loadtest-metrics.json \
+            --md-out artifacts/loadtest-report.md
+
+      - name: Publish Step Summary
+        if: always() && hashFiles('artifacts/loadtest-report.md') != ''
+        run: cat artifacts/loadtest-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Remote Load Test Report Artifacts
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: loadtest-remote-report
+          path: artifacts/
+          if-no-files-found: ignore

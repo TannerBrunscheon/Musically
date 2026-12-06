@@ -31,6 +31,7 @@ public sealed class RoomEngineService : IDisposable
 
     private readonly ConcurrentDictionary<string, RoomRuntimeState> _rooms = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, ConnectionBinding> _connections = new(StringComparer.Ordinal);
+    private int _hasCompletedStartupRecovery;
 
     [ActivatorUtilitiesConstructor]
     public RoomEngineService(
@@ -1289,9 +1290,11 @@ public sealed class RoomEngineService : IDisposable
             }
         }
 
+        bool isStartupSweep = Interlocked.Exchange(ref _hasCompletedStartupRecovery, 1) == 0;
         IReadOnlyList<RecoveredRoomRecord> claimed = await _stateStore.ClaimAbandonedActiveRoomsAsync(
             _ownerInstanceId,
             AbandonedRoomThreshold,
+            includeOwnedOnStartup: isStartupSweep,
             cancellationToken);
 
         foreach (RecoveredRoomRecord recovered in claimed)
@@ -1432,134 +1435,158 @@ public sealed class RoomEngineService : IDisposable
         RecoveredRoomRecord recovered,
         CancellationToken cancellationToken)
     {
-        if (_rooms.ContainsKey(recovered.RoomCode))
+        bool addedNew = false;
+        RoomRuntimeState state = _rooms.GetOrAdd(recovered.RoomCode, _ =>
         {
-            return;
-        }
-
-        RoomRuntimeState state = new(
-            recovered.RoomCode,
-            recovered.HostUserId,
-            recovered.HostName,
-            recovered.HostTokenHash,
-            recovered.TotalRounds)
-        {
-            ProviderType = recovered.ProviderType,
-            ExternalPlaylistId = recovered.ExternalPlaylistId,
-            PlaylistTrackIds = recovered.PlaylistTrackIds,
-            Status = recovered.Status,
-            CurrentRoundNumber = recovered.CurrentRoundNumber
-        };
-
-        DateTimeOffset now = _timeProvider.GetUtcNow();
-        foreach (RecoveredRoomPlayer p in recovered.Players)
-        {
-            state.PlayersBySessionId[p.PlayerSessionId] = new RoomPlayerState
+            addedNew = true;
+            return new RoomRuntimeState(
+                recovered.RoomCode,
+                recovered.HostUserId,
+                recovered.HostName,
+                recovered.HostTokenHash,
+                recovered.TotalRounds)
             {
-                PlayerSessionId = p.PlayerSessionId,
-                PublicPlayerId = p.PublicPlayerId,
-                UserId = p.UserId,
-                DisplayName = p.DisplayName,
-                TotalScore = p.TotalScore,
-                IsConnected = p.IsConnected,
-                LastSeenUtc = p.LastSeenUtc
+                ProviderType = recovered.ProviderType,
+                ExternalPlaylistId = recovered.ExternalPlaylistId,
+                PlaylistTrackIds = recovered.PlaylistTrackIds,
+                Status = recovered.Status,
+                CurrentRoundNumber = recovered.CurrentRoundNumber
             };
-        }
+        });
 
         List<CharRevealDto>? catchUpReveals = null;
         Guid roundId = Guid.Empty;
+        DateTimeOffset now = _timeProvider.GetUtcNow();
 
-        if (recovered.CurrentRound is not null)
+        await state.SyncLock.WaitAsync(cancellationToken);
+        try
         {
-            RecoveredRoundRecord round = recovered.CurrentRound;
-            roundId = round.RoundId;
-            string cleanTitle = string.IsNullOrWhiteSpace(round.Track.CleanTitle)
-                ? TitleSanitizer.Sanitize(round.Track.RawTitle)
-                : round.Track.CleanTitle;
-
-            CombinedRevealSchedule schedule = RevealScheduleBuilder.BuildCombined(
-                cleanTitle,
-                round.Track.ArtistName,
-                round.Track.DurationMs,
-                new Random(round.RevealSeed));
-
-            RoomRoundConfig roundConfig = new(
-                round.RoundId,
-                round.RoundNumber,
-                round.Track.TrackId,
-                round.Track.ProviderType,
-                round.Track.PlaybackUri,
-                round.Track.RawTitle,
-                cleanTitle,
-                round.Track.ArtistName,
-                round.Track.AlbumArtUrl,
-                round.Track.StartOffsetMs,
-                round.Track.DurationMs,
-                round.RevealSeed,
-                schedule.InitialTitleMask,
-                schedule.InitialArtistMask,
-                schedule);
-
-            state.InitializeRoundState(roundConfig, recovered.Status);
-            state.StartedAtUtc = round.StartedAtUtc;
-            state.PausedAtUtc = round.PausedAtUtc;
-            state.PausedDurationMs = Math.Max(0, round.PausedDurationMs);
-            state.DriftAdjustmentMs = round.DriftAdjustmentMs;
-            state.LastKnownAudioOffsetMs = Math.Max(0, round.LastKnownAudioOffsetMs);
-            state.LastHostHeartbeatUtc = now;
-
-            if (recovered.Status == RoomStatus.Playing)
+            // Skip if another caller or earlier recovery already hydrated CurrentRound cleanly.
+            if (!addedNew && (state.CurrentRound is not null || recovered.CurrentRound is null))
             {
-                state.HostDisconnectedAtUtc = now;
+                return;
             }
 
-            int titleRank = 0;
-            int artistRank = 0;
-            foreach (RecoveredRoundSolve solve in recovered.CurrentRoundSolves)
-            {
-                RevealTarget solveTarget = RevealTargetWire.FromWire(solve.SolveTarget);
-                int rank = solveTarget == RevealTarget.Artist ? ++artistRank : ++titleRank;
-                Dictionary<string, RoundSolveRecord> targetSolves = solveTarget == RevealTarget.Artist
-                    ? state.SolvedArtistPlayers
-                    : state.SolvedTitlePlayers;
+            state.HostUserId = recovered.HostUserId;
+            state.HostTokenHash = recovered.HostTokenHash;
+            state.ProviderType = string.IsNullOrWhiteSpace(recovered.ProviderType) ? state.ProviderType : recovered.ProviderType;
+            state.ExternalPlaylistId ??= recovered.ExternalPlaylistId;
+            state.PlaylistTrackIds ??= recovered.PlaylistTrackIds;
+            state.Status = recovered.Status;
+            state.CurrentRoundNumber = recovered.CurrentRoundNumber;
 
-                state.PlayersBySessionId.TryGetValue(solve.PlayerSessionId, out RoomPlayerState? player);
-                Guid publicPlayerId = player?.PublicPlayerId ?? Guid.NewGuid();
-                string displayName = player?.DisplayName ?? "Player";
-                int totalScore = player?.TotalScore ?? solve.PointsAwarded;
-                if (player is not null)
+            foreach (RecoveredRoomPlayer p in recovered.Players)
+            {
+                if (state.PlayersBySessionId.TryGetValue(p.PlayerSessionId, out RoomPlayerState? existingPlayer))
                 {
-                    player.LastRoundPoints = (player.LastRoundPoints ?? 0) + solve.PointsAwarded;
+                    existingPlayer.UserId ??= p.UserId;
+                    existingPlayer.TotalScore = Math.Max(existingPlayer.TotalScore, p.TotalScore);
+                }
+                else
+                {
+                    state.PlayersBySessionId[p.PlayerSessionId] = new RoomPlayerState
+                    {
+                        PlayerSessionId = p.PlayerSessionId,
+                        PublicPlayerId = p.PublicPlayerId,
+                        UserId = p.UserId,
+                        DisplayName = p.DisplayName,
+                        TotalScore = p.TotalScore,
+                        IsConnected = p.IsConnected,
+                        LastSeenUtc = p.LastSeenUtc
+                    };
+                }
+            }
+
+            if (recovered.CurrentRound is not null)
+            {
+                RecoveredRoundRecord round = recovered.CurrentRound;
+                roundId = round.RoundId;
+                string cleanTitle = string.IsNullOrWhiteSpace(round.Track.CleanTitle)
+                    ? TitleSanitizer.Sanitize(round.Track.RawTitle)
+                    : round.Track.CleanTitle;
+
+                CombinedRevealSchedule schedule = RevealScheduleBuilder.BuildCombined(
+                    cleanTitle,
+                    round.Track.ArtistName,
+                    round.Track.DurationMs,
+                    new Random(round.RevealSeed));
+
+                RoomRoundConfig roundConfig = new(
+                    round.RoundId,
+                    round.RoundNumber,
+                    round.Track.TrackId,
+                    round.Track.ProviderType,
+                    round.Track.PlaybackUri,
+                    round.Track.RawTitle,
+                    cleanTitle,
+                    round.Track.ArtistName,
+                    round.Track.AlbumArtUrl,
+                    round.Track.StartOffsetMs,
+                    round.Track.DurationMs,
+                    round.RevealSeed,
+                    schedule.InitialTitleMask,
+                    schedule.InitialArtistMask,
+                    schedule);
+
+                state.InitializeRoundState(roundConfig, recovered.Status);
+                state.StartedAtUtc = round.StartedAtUtc;
+                state.PausedAtUtc = round.PausedAtUtc;
+                state.PausedDurationMs = Math.Max(0, round.PausedDurationMs);
+                state.DriftAdjustmentMs = round.DriftAdjustmentMs;
+                state.LastKnownAudioOffsetMs = Math.Max(0, round.LastKnownAudioOffsetMs);
+                state.LastHostHeartbeatUtc = now;
+
+                if (recovered.Status == RoomStatus.Playing && state.HostConnectionIds.Count == 0)
+                {
+                    state.HostDisconnectedAtUtc = now;
                 }
 
-                targetSolves[solve.PlayerSessionId] = new RoundSolveRecord(
-                    solve.PlayerSessionId,
-                    publicPlayerId,
-                    solve.UserId,
-                    displayName,
-                    solve.SolveTimeMs,
-                    solve.PointsAwarded,
-                    totalScore,
-                    rank,
-                    solve.CreatedAtUtc);
-            }
-
-            int elapsedMs = state.ComputeEffectiveElapsedMs(now);
-            IReadOnlyList<RevealStep> dueSteps = schedule.GetRevealedAtOrBefore(elapsedMs);
-            foreach (RevealStep step in dueSteps)
-            {
-                if (state.TryApplyReveal(step.Target, step.Index, step.Char))
+                int titleRank = 0;
+                int artistRank = 0;
+                foreach (RecoveredRoundSolve solve in recovered.CurrentRoundSolves)
                 {
-                    catchUpReveals ??= [];
-                    catchUpReveals.Add(new CharRevealDto(step.Index, step.Char, step.Target));
+                    RevealTarget solveTarget = RevealTargetWire.FromWire(solve.SolveTarget);
+                    int rank = solveTarget == RevealTarget.Artist ? ++artistRank : ++titleRank;
+                    Dictionary<string, RoundSolveRecord> targetSolves = solveTarget == RevealTarget.Artist
+                        ? state.SolvedArtistPlayers
+                        : state.SolvedTitlePlayers;
+
+                    state.PlayersBySessionId.TryGetValue(solve.PlayerSessionId, out RoomPlayerState? player);
+                    Guid publicPlayerId = player?.PublicPlayerId ?? Guid.NewGuid();
+                    string displayName = player?.DisplayName ?? "Player";
+                    int totalScore = player?.TotalScore ?? solve.PointsAwarded;
+                    if (player is not null)
+                    {
+                        player.LastRoundPoints = (player.LastRoundPoints ?? 0) + solve.PointsAwarded;
+                    }
+
+                    targetSolves[solve.PlayerSessionId] = new RoundSolveRecord(
+                        solve.PlayerSessionId,
+                        publicPlayerId,
+                        solve.UserId,
+                        displayName,
+                        solve.SolveTimeMs,
+                        solve.PointsAwarded,
+                        totalScore,
+                        rank,
+                        solve.CreatedAtUtc);
+                }
+
+                int elapsedMs = state.ComputeEffectiveElapsedMs(now);
+                IReadOnlyList<RevealStep> dueSteps = schedule.GetRevealedAtOrBefore(elapsedMs);
+                foreach (RevealStep step in dueSteps)
+                {
+                    if (state.TryApplyReveal(step.Target, step.Index, step.Char))
+                    {
+                        catchUpReveals ??= [];
+                        catchUpReveals.Add(new CharRevealDto(step.Index, step.Char, step.Target));
+                    }
                 }
             }
         }
-
-        if (!_rooms.TryAdd(recovered.RoomCode, state))
+        finally
         {
-            state.Dispose();
-            return;
+            state.SyncLock.Release();
         }
 
         _logger.LogInformation(
@@ -1573,8 +1600,6 @@ public sealed class RoomEngineService : IDisposable
         {
             await BroadcastRevealChunksAsync(recovered.RoomCode, roundId, catchUpReveals);
         }
-
-        _ = cancellationToken;
     }
 
     private async Task BroadcastRevealChunksAsync(
