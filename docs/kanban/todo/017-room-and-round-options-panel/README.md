@@ -16,6 +16,7 @@ Consolidate game rules and live pacing settings into a clear **Room & Round Opti
 
 2. **Live Editable Round & Pacing Options (Active / Not Greyed Out):**
    - **Move Auto-Advance Here:** Relocate the existing **Auto-Advance** toggle and summary duration selector cleanly into the unified **Round Options** panel (removing duplicate scattered toggles).
+   - **End Song Early When All Players Solve:** Add a live-editable toggle (defaulting to enabled) controlling whether `HaveAllActivePlayersSolved()` finishes a song immediately or lets the 60s timer finish cleanly.
    - **Per-Round Playlist & Song Count Overrides:** Allow editing **Songs per Round** (or adding/removing queued songs) and changing the **Playlist** for any Round that has not yet started; automatically cap a Round's song count to the playlist's available unique track count (surfacing a clear note in Round Options when a playlist is shorter than `SongsPerRound`), and lock playlists/counts for already-completed or currently-active rounds.
    - **Stage Scoreboard Pacing:** Configure bottom-up reveal chunk cadence (chunks of 5 -> top 5 one by one) or skip/reveal-all behavior for the Stage Display (`Card 015`).
 

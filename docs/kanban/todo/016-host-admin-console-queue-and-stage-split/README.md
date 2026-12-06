@@ -23,7 +23,7 @@ Make the base host route a private **Host Admin Console webpage** and provide an
 
 2. **Upcoming Song Queue Viewer, Per-Round Playlists, Search, Swap & Drag Reorder:**
    - **Host-Only Upcoming Queue & Per-Round Playlist Access (`Musically.API`):**
-     - Track `QueuedTracks` and `AvailablePlaylistTracks` **per Round** (since each Round can use a different playlist!) in `RoomRuntimeState` and persist queue & playlist bindings in `RoomStateStore` for crash/refresh recovery (supporting both Demo Pack and full paginated Spotify playlist tracks).
+     - Track `QueuedTracks` and `AvailablePlaylistTracks` **per Round** (since each Round can use a different playlist!) in `RoomRuntimeState` and persist queue & playlist bindings in `RoomStateStore` for crash/refresh recovery (supporting Demo Pack, full paginated `/v1/me/playlists` beyond 50 playlists, and full paginated Spotify playlist tracks).
      - Never broadcast upcoming tracks to `PlayersGroup` or the unauthenticated Stage leaderboard payload.
    - **Queue Editing (`GameHub` host-authorized methods + `HostAdminView.vue`):**
      - View all upcoming queued songs grouped by **Round** (showing each Round's assigned playlist name, with support to change an unstarted Round's playlist cleanly).

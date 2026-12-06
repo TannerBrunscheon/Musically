@@ -27,7 +27,7 @@ Split Musically's single-level round model into a proper **Game -> Rounds -> Son
    - **Host Stage / Leaderboard Screen:** Animate the standings reveal from **last place up** (~`1.5s` pacing per step, holding auto-advance until reveal completes):
      - Divide ranks `#6..#N` from the bottom into **groups of 5** (e.g., for 23 players: `#23–#19`, `#18–#14`, `#13–#9`, `#8–#6`), revealing one chunk at a time upward.
      - Reveal the **final top 5 one by one** (`#5` -> `#4` -> `#3` -> `#2` -> `#1`).
-     - Provide Host Admin pacing / `"Reveal All"` skip control cleanly.
+     - Provide Host Admin pacing / `"Reveal All"` skip control cleanly, and keep the finished song's audio playing cleanly in the background through the summary scoreboard reveal until the next song starts.
    - **Player Phones (`PlayerView.vue`):** Display updated Song / Round / Game placement & points **immediately** (no chunked animation delay on players' phones).
 
 3. **Two Separate Leaderboards at Every Summary Stage:**

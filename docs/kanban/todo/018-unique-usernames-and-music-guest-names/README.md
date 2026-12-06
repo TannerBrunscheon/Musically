@@ -16,7 +16,8 @@ Ensure every player identity across rooms and lifetime accounts has a **globally
      - In `RoomEngineService.JoinRoomAsPlayerAsync`:
        - Reject joins if another active `playerSessionId` in the room already holds that username (case-insensitive).
        - Reserve **registered account usernames** (`users.display_name`): guests cannot join a room using a username owned by an existing registered user account, while an authenticated user cleanly joins with their own username.
-     - In `UserSyncService` (Logto OIDC first-login sync) and `ProfileController.UpdateDisplayName`:
+     - In `UserSyncService` (Logto OIDC login sync) and `ProfileController.UpdateDisplayName`:
+       - Fix `UpsertUserFromPrincipalAsync` (`ON CONFLICT (logto_subject) DO UPDATE`) so re-logins **never overwrite** an already-saved Musically `users.display_name` with the incoming OAuth/Logto display name.
        - Enforce global case-insensitive uniqueness when creating/updating a user's username and return structured validation (`username_taken`) if already claimed.
 
 2. **Music-Themed Random Guest Username Generator (`Musically.API` + `Musically.Web`):**
@@ -27,7 +28,7 @@ Ensure every player identity across rooms and lifetime accounts has a **globally
 
 3. **End-of-Game Sign-Up & Stat Claim with Played Username (`ProfileController` + `PlayerView.vue`):**
    - When a guest finishes a game and signs up / logs in to save stats (`ClaimGuestAsync` / post-login callback):
-     - Carry the guest's played `DisplayName` + `PlayerSessionId` cleanly through login return state so first-time sign-ups adopt their played guest username automatically (or claim stats seamlessly when linking to their account) and all solved rounds/points attach to their permanent profile.
+     - Carry the guest's played `DisplayName` + `PlayerSessionId` cleanly through login return state so first-time sign-ups automatically save their played guest username onto the new `users` row (while an existing registered account keeps its own username and merges the guest session stats cleanly).
 
 ## Acceptance Criteria
 - [ ] PostgreSQL enforces case-insensitive uniqueness on `users.display_name` and per-room `room_players(room_code, display_name)`.
