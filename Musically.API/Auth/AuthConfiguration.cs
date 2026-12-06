@@ -139,7 +139,12 @@ public static class AuthConfigurationExtensions
             });
         }
 
-        services.AddAuthorization();
+        services.AddAuthorizationBuilder()
+            .AddPolicy(AuthConstants.AdminPolicy, policy =>
+            {
+                policy.RequireAuthenticatedUser();
+                policy.RequireClaim(MusicallyClaimTypes.IsAdmin, "true");
+            });
         return services;
     }
 

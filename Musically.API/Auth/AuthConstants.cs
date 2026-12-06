@@ -8,6 +8,7 @@ public static class AuthConstants
     public const string CookieName = "musically.auth";
     public const string CallbackPath = "/api/auth/callback";
     public const string SignedOutCallbackPath = "/api/auth/signout-callback";
+    public const string AdminPolicy = "AdminOnly";
 }
 
 /// <summary>

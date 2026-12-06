@@ -58,10 +58,19 @@ public sealed class RoundPersistenceDatabaseFixture : IAsyncLifetime
 		string repoRoot = ResolveRepoRoot();
 		string v2Sql = await File.ReadAllTextAsync(
 			Path.Combine(repoRoot, "Musically.Database", "migrations", "V2__core_game_tables.sql"));
+		string v3Sql = await File.ReadAllTextAsync(
+			Path.Combine(repoRoot, "Musically.Database", "migrations", "V3__room_music_source.sql"));
 
 		await using NpgsqlConnection schemaConn = await DataSource.OpenConnectionAsync();
-		await using NpgsqlCommand v2Cmd = new(v2Sql, schemaConn);
-		await v2Cmd.ExecuteNonQueryAsync();
+		await using (NpgsqlCommand v2Cmd = new(v2Sql, schemaConn))
+		{
+			await v2Cmd.ExecuteNonQueryAsync();
+		}
+
+		await using (NpgsqlCommand v3Cmd = new(v3Sql, schemaConn))
+		{
+			await v3Cmd.ExecuteNonQueryAsync();
+		}
 	}
 
 	public async Task DisposeAsync()
@@ -471,7 +480,7 @@ public sealed class RoundPersistenceTests(RoundPersistenceDatabaseFixture fixtur
 	}
 
 	[Fact]
-	public async Task PostgresRoomStateStore_SelectNextTrack_PrefersUnusedActiveTracksAndFallsBack()
+	public async Task PostgresRoomStateStore_SelectNextTrack_PrefersUnusedActiveTracksAndScopesByProvider()
 	{
 		if (fixture.DataSource is null)
 		{
@@ -485,31 +494,51 @@ public sealed class RoundPersistenceTests(RoundPersistenceDatabaseFixture fixtur
 			stateStore.SelectNextTrackAsync(roomCode));
 
 		Guid inactiveId = await InsertTrackAsync("Inactive Song", "Inactive Song", "Nobody", "/media/off", false);
+		Guid spotifyTrackId = await InsertTrackAsync("Spotify Only", "Spotify Only", "Band S", null, true, "spotify", "spotify:track:222");
+
+		// Local room must ignore inactive tracks and tracks from other providers ('spotify')
 		await Assert.ThrowsAsync<InvalidOperationException>(() =>
 			stateStore.SelectNextTrackAsync(roomCode));
 
-		Guid active1 = await InsertTrackAsync("Active One (Remaster)", "Active One", "Band 1", "/media/a1", true);
-		Guid active2 = await InsertTrackAsync("Active Two", "Active Two", "Band 2", null, true, "spotify", "spotify:track:222");
+		Guid activeLocal1 = await InsertTrackAsync("Active One (Remaster)", "Active One", "Band 1", "/media/a1", true);
+		Guid activeLocal2 = await InsertTrackAsync("Active Two", "Active Two", "Band 2", "/media/a2", true);
 
 		SelectedTrack preview = await stateStore.SelectNextTrackAsync(roomCode);
 		Assert.NotEqual(inactiveId, preview.TrackId);
-		Assert.Contains(preview.TrackId, new[] { active1, active2 });
+		Assert.NotEqual(spotifyTrackId, preview.TrackId);
+		Assert.Contains(preview.TrackId, new[] { activeLocal1, activeLocal2 });
 
 		StartedRoundRecord r1 = await stateStore.StartRoundAsync(roomCode, hostUserId, hostToken, 1, "___");
 		StartedRoundRecord r2 = await stateStore.StartRoundAsync(roomCode, hostUserId, hostToken, 2, "___");
 
 		Assert.NotEqual(r1.Track.TrackId, r2.Track.TrackId);
-		Assert.NotEqual(inactiveId, r1.Track.TrackId);
-		Assert.NotEqual(inactiveId, r2.Track.TrackId);
+		Assert.Contains(r1.Track.TrackId, new[] { activeLocal1, activeLocal2 });
+		Assert.Contains(r2.Track.TrackId, new[] { activeLocal1, activeLocal2 });
+		Assert.Equal("local", r1.Track.ProviderType);
+		Assert.Equal("local", r2.Track.ProviderType);
 
 		SelectedTrack fallback = await stateStore.SelectNextTrackAsync(roomCode);
-		Assert.Contains(fallback.TrackId, new[] { active1, active2 });
+		Assert.Contains(fallback.TrackId, new[] { activeLocal1, activeLocal2 });
 
-		if (r2.Track.TrackId == active2)
-		{
-			Assert.Equal("spotify", r2.Track.ProviderType);
-			Assert.Equal("spotify:track:222", r2.Track.PlaybackUri);
-		}
+		// Spotify room draws only 'spotify' tracks and never 'local' tracks
+		PostgresRoomDirectoryService directory = new(fixture.DataSource);
+		CreateRoomResultDto spotifyRoom = await directory.CreateRoomAsync(
+			hostUserId,
+			"Spotify Host",
+			10,
+			"replica-spotify-1",
+			"spotify",
+			"pl-1");
+
+		SelectedTrack spotifyPreview = await stateStore.SelectNextTrackAsync(spotifyRoom.RoomCode);
+		Assert.Equal(spotifyTrackId, spotifyPreview.TrackId);
+		Assert.Equal("spotify", spotifyPreview.ProviderType);
+		Assert.Equal("spotify:track:222", spotifyPreview.PlaybackUri);
+
+		StartedRoundRecord spotifyRound = await stateStore.StartRoundAsync(spotifyRoom.RoomCode, hostUserId, spotifyRoom.HostToken, 1, "___");
+		Assert.Equal(spotifyTrackId, spotifyRound.Track.TrackId);
+		Assert.Equal("spotify", spotifyRound.Track.ProviderType);
+		Assert.Equal("spotify:track:222", spotifyRound.Track.PlaybackUri);
 	}
 
 	[Fact]

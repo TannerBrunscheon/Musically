@@ -21,6 +21,16 @@ public interface IRoomDirectoryService
         string ownerInstanceId,
         CancellationToken cancellationToken = default);
 
+    Task<CreateRoomResultDto> CreateRoomAsync(
+        Guid hostUserId,
+        string hostName,
+        int totalRounds,
+        string ownerInstanceId,
+        string providerType,
+        string? externalPlaylistId,
+        CancellationToken cancellationToken = default) =>
+        CreateRoomAsync(hostUserId, hostName, totalRounds, ownerInstanceId, cancellationToken);
+
     Task<RoomSyncSnapshotDto> JoinRoomAsHostAsync(
         string roomCode,
         string hostToken,
@@ -62,25 +72,50 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
         int TotalScore,
         bool IsRegistered);
 
+    public Task<CreateRoomResultDto> CreateRoomAsync(
+        Guid hostUserId,
+        string hostName,
+        int totalRounds,
+        string ownerInstanceId,
+        CancellationToken cancellationToken = default) =>
+        CreateRoomAsync(
+            hostUserId,
+            hostName,
+            totalRounds,
+            ownerInstanceId,
+            providerType: "local",
+            externalPlaylistId: null,
+            cancellationToken);
+
     public async Task<CreateRoomResultDto> CreateRoomAsync(
         Guid hostUserId,
         string hostName,
         int totalRounds,
         string ownerInstanceId,
+        string providerType,
+        string? externalPlaylistId,
         CancellationToken cancellationToken = default)
     {
         string sanitizedHostName = NormalizeDisplayName(hostName, "Host");
         int clampedRounds = GameGroupNames.ClampTotalRounds(totalRounds);
+        string normalizedProvider = string.IsNullOrWhiteSpace(providerType)
+            ? "local"
+            : providerType.Trim().ToLowerInvariant();
+        string? normalizedPlaylistId = string.IsNullOrWhiteSpace(externalPlaylistId)
+            ? null
+            : externalPlaylistId.Trim();
         string hostToken = SecurityGuards.GenerateHostToken();
         string hostTokenHash = SecurityGuards.HashHostToken(hostToken);
 
         const string insertSql = """
             INSERT INTO rooms (
                 room_code, host_user_id, host_name, host_token_hash, status,
-                current_round_number, total_rounds, owner_instance_id, heartbeat_utc
+                current_round_number, total_rounds, owner_instance_id, heartbeat_utc,
+                provider_type, external_playlist_id
             ) VALUES (
                 @RoomCode, @HostUserId, @HostName, @HostTokenHash, @Status,
-                0, @TotalRounds, @OwnerInstanceId, now()
+                0, @TotalRounds, @OwnerInstanceId, now(),
+                @ProviderType, @ExternalPlaylistId
             )
             ON CONFLICT (room_code) DO NOTHING
             RETURNING room_code;
@@ -102,7 +137,9 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
                         HostTokenHash = hostTokenHash,
                         Status = nameof(RoomStatus.Lobby),
                         TotalRounds = clampedRounds,
-                        OwnerInstanceId = ownerInstanceId
+                        OwnerInstanceId = ownerInstanceId,
+                        ProviderType = normalizedProvider,
+                        ExternalPlaylistId = normalizedPlaylistId
                     },
                     cancellationToken: cancellationToken));
 
@@ -351,6 +388,8 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
         public required Guid HostUserId { get; init; }
         public required string HostTokenHash { get; set; }
         public required int TotalRounds { get; init; }
+        public string ProviderType { get; init; } = "local";
+        public string? ExternalPlaylistId { get; init; }
         public ConcurrentDictionary<string, PlayerEntry> Players { get; } = new(StringComparer.Ordinal);
     }
 
@@ -369,9 +408,36 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
         string hostName,
         int totalRounds,
         string ownerInstanceId,
+        CancellationToken cancellationToken = default) =>
+        CreateRoomAsync(
+            hostUserId,
+            hostName,
+            totalRounds,
+            ownerInstanceId,
+            providerType: "local",
+            externalPlaylistId: null,
+            cancellationToken);
+
+    public Task<CreateRoomResultDto> CreateRoomAsync(
+        Guid hostUserId,
+        string hostName,
+        int totalRounds,
+        string ownerInstanceId,
+        string providerType,
+        string? externalPlaylistId,
         CancellationToken cancellationToken = default)
     {
+        _ = hostName;
+        _ = ownerInstanceId;
+        cancellationToken.ThrowIfCancellationRequested();
+
         int clamped = GameGroupNames.ClampTotalRounds(totalRounds);
+        string normalizedProvider = string.IsNullOrWhiteSpace(providerType)
+            ? "local"
+            : providerType.Trim().ToLowerInvariant();
+        string? normalizedPlaylistId = string.IsNullOrWhiteSpace(externalPlaylistId)
+            ? null
+            : externalPlaylistId.Trim();
         string hostToken = SecurityGuards.GenerateHostToken();
         string hash = SecurityGuards.HashHostToken(hostToken);
 
@@ -383,7 +449,9 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
                 RoomCode = code,
                 HostUserId = hostUserId,
                 HostTokenHash = hash,
-                TotalRounds = clamped
+                TotalRounds = clamped,
+                ProviderType = normalizedProvider,
+                ExternalPlaylistId = normalizedPlaylistId
             };
 
             if (_rooms.TryAdd(code, entry))

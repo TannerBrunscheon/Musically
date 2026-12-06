@@ -66,10 +66,19 @@ public sealed class RoomEngineDatabaseFixture : IAsyncLifetime
         string repoRoot = ResolveRepoRoot();
         string v2Sql = await File.ReadAllTextAsync(
             Path.Combine(repoRoot, "Musically.Database", "migrations", "V2__core_game_tables.sql"));
+        string v3Sql = await File.ReadAllTextAsync(
+            Path.Combine(repoRoot, "Musically.Database", "migrations", "V3__room_music_source.sql"));
 
         await using NpgsqlConnection schemaConn = await DataSource.OpenConnectionAsync();
-        await using NpgsqlCommand v2Cmd = new(v2Sql, schemaConn);
-        await v2Cmd.ExecuteNonQueryAsync();
+        await using (NpgsqlCommand v2Cmd = new(v2Sql, schemaConn))
+        {
+            await v2Cmd.ExecuteNonQueryAsync();
+        }
+
+        await using (NpgsqlCommand v3Cmd = new(v3Sql, schemaConn))
+        {
+            await v3Cmd.ExecuteNonQueryAsync();
+        }
     }
 
     public async Task DisposeAsync()
@@ -264,10 +273,22 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
             return inner.StartRoundAsync(roomCode, hostUserId, hostToken, roundNumber, maskedInitial, cancellationToken);
         }
 
+        public Task<StartedRoundRecord> StartRoundAsync(string roomCode, Guid hostUserId, string hostToken, int roundNumber, string maskedInitial, string providerType, IReadOnlyCollection<Guid>? allowedTrackIds, CancellationToken cancellationToken = default)
+        {
+            CheckGuard(nameof(StartRoundAsync));
+            return inner.StartRoundAsync(roomCode, hostUserId, hostToken, roundNumber, maskedInitial, providerType, allowedTrackIds, cancellationToken);
+        }
+
         public Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(string roomCode, Guid hostUserId, int roundNumber, string maskedInitial, CancellationToken cancellationToken = default)
         {
             CheckGuard(nameof(StartRoundForAutoAdvanceAsync));
             return inner.StartRoundForAutoAdvanceAsync(roomCode, hostUserId, roundNumber, maskedInitial, cancellationToken);
+        }
+
+        public Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(string roomCode, Guid hostUserId, int roundNumber, string maskedInitial, string providerType, IReadOnlyCollection<Guid>? allowedTrackIds, CancellationToken cancellationToken = default)
+        {
+            CheckGuard(nameof(StartRoundForAutoAdvanceAsync));
+            return inner.StartRoundForAutoAdvanceAsync(roomCode, hostUserId, roundNumber, maskedInitial, providerType, allowedTrackIds, cancellationToken);
         }
 
         public Task MarkPlaybackStartedAsync(string roomCode, Guid roundId, DateTimeOffset startedAtUtc, CancellationToken cancellationToken = default)
@@ -1152,6 +1173,22 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
             return result;
         }
 
+        public async Task<StartedRoundRecord> StartRoundAsync(
+            string roomCode,
+            Guid hostUserId,
+            string hostToken,
+            int roundNumber,
+            string maskedInitial,
+            string providerType,
+            IReadOnlyCollection<Guid>? allowedTrackIds,
+            CancellationToken cancellationToken = default)
+        {
+            StartedRoundRecord result = await inner.StartRoundAsync(roomCode, hostUserId, hostToken, roundNumber, maskedInitial, providerType, allowedTrackIds, cancellationToken);
+            // Simulate caller connection abort immediately after DB commit
+            cts.Cancel();
+            return result;
+        }
+
         public Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(
             string roomCode,
             Guid hostUserId,
@@ -1159,6 +1196,16 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
             string maskedInitial,
             CancellationToken cancellationToken = default)
             => inner.StartRoundForAutoAdvanceAsync(roomCode, hostUserId, roundNumber, maskedInitial, cancellationToken);
+
+        public Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(
+            string roomCode,
+            Guid hostUserId,
+            int roundNumber,
+            string maskedInitial,
+            string providerType,
+            IReadOnlyCollection<Guid>? allowedTrackIds,
+            CancellationToken cancellationToken = default)
+            => inner.StartRoundForAutoAdvanceAsync(roomCode, hostUserId, roundNumber, maskedInitial, providerType, allowedTrackIds, cancellationToken);
 
         public Task MarkPlaybackStartedAsync(string roomCode, Guid roundId, DateTimeOffset startedAtUtc, CancellationToken cancellationToken = default)
             => inner.MarkPlaybackStartedAsync(roomCode, roundId, startedAtUtc, cancellationToken);
@@ -1230,6 +1277,17 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
             CancellationToken cancellationToken = default)
             => inner.StartRoundAsync(roomCode, hostUserId, hostToken, roundNumber, maskedInitial, cancellationToken);
 
+        public Task<StartedRoundRecord> StartRoundAsync(
+            string roomCode,
+            Guid hostUserId,
+            string hostToken,
+            int roundNumber,
+            string maskedInitial,
+            string providerType,
+            IReadOnlyCollection<Guid>? allowedTrackIds,
+            CancellationToken cancellationToken = default)
+            => inner.StartRoundAsync(roomCode, hostUserId, hostToken, roundNumber, maskedInitial, providerType, allowedTrackIds, cancellationToken);
+
         public Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(
             string roomCode,
             Guid hostUserId,
@@ -1237,6 +1295,16 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
             string maskedInitial,
             CancellationToken cancellationToken = default)
             => inner.StartRoundForAutoAdvanceAsync(roomCode, hostUserId, roundNumber, maskedInitial, cancellationToken);
+
+        public Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(
+            string roomCode,
+            Guid hostUserId,
+            int roundNumber,
+            string maskedInitial,
+            string providerType,
+            IReadOnlyCollection<Guid>? allowedTrackIds,
+            CancellationToken cancellationToken = default)
+            => inner.StartRoundForAutoAdvanceAsync(roomCode, hostUserId, roundNumber, maskedInitial, providerType, allowedTrackIds, cancellationToken);
 
         public Task MarkPlaybackStartedAsync(string roomCode, Guid roundId, DateTimeOffset startedAtUtc, CancellationToken cancellationToken = default)
             => inner.MarkPlaybackStartedAsync(roomCode, roundId, startedAtUtc, cancellationToken);

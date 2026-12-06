@@ -83,9 +83,8 @@ export default defineRailway((ctx) => {
       Logto__ClientId: preserve(),
       Logto__ClientSecret: preserve(),
       Auth__BootstrapAdminEmail: preserve(),
-      // Starting in Card 005, add Spotify keys with `preserve()`:
-      // Spotify__ClientId: preserve(),
-      // Spotify__ClientSecret: preserve(),
+      Spotify__ClientId: preserve(),
+      Spotify__ClientSecret: preserve(),
     },
   });
 

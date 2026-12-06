@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using Dapper;
 using Musically.API.Contracts;
 using Musically.API.Hubs;
+using Musically.API.Music;
 using Musically.API.Security;
 using Npgsql;
 
@@ -69,7 +70,9 @@ public sealed record RecoveredRoomRecord(
 	DateTimeOffset HeartbeatUtc,
 	RecoveredRoundRecord? CurrentRound,
 	IReadOnlyList<RecoveredRoomPlayer> Players,
-	IReadOnlyList<RecoveredRoundSolve> CurrentRoundSolves);
+	IReadOnlyList<RecoveredRoundSolve> CurrentRoundSolves,
+	string ProviderType = "local",
+	string? ExternalPlaylistId = null);
 
 /// <summary>
 /// Persistence store for round lifecycle transitions, track selection, player connection state,
@@ -89,12 +92,33 @@ public interface IRoomStateStore
 		string maskedInitial,
 		CancellationToken cancellationToken = default);
 
+	Task<StartedRoundRecord> StartRoundAsync(
+		string roomCode,
+		Guid hostUserId,
+		string hostToken,
+		int roundNumber,
+		string maskedInitial,
+		string providerType,
+		IReadOnlyCollection<Guid>? allowedTrackIds,
+		CancellationToken cancellationToken = default) =>
+		StartRoundAsync(roomCode, hostUserId, hostToken, roundNumber, maskedInitial, cancellationToken);
+
 	Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(
 		string roomCode,
 		Guid hostUserId,
 		int roundNumber,
 		string maskedInitial,
 		CancellationToken cancellationToken = default);
+
+	Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(
+		string roomCode,
+		Guid hostUserId,
+		int roundNumber,
+		string maskedInitial,
+		string providerType,
+		IReadOnlyCollection<Guid>? allowedTrackIds,
+		CancellationToken cancellationToken = default) =>
+		StartRoundForAutoAdvanceAsync(roomCode, hostUserId, roundNumber, maskedInitial, cancellationToken);
 
 	Task MarkPlaybackStartedAsync(
 		string roomCode,
@@ -166,7 +190,9 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 		string HostTokenHash,
 		string Status,
 		int CurrentRoundNumber,
-		int TotalRounds);
+		int TotalRounds,
+		string ProviderType,
+		string? ExternalPlaylistId);
 
 	private sealed record ClaimedRoomRow(
 		string RoomCode,
@@ -177,7 +203,9 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 		int CurrentRoundNumber,
 		int TotalRounds,
 		string OwnerInstanceId,
-		DateTime HeartbeatUtc);
+		DateTime HeartbeatUtc,
+		string ProviderType,
+		string? ExternalPlaylistId);
 
 	private sealed record RecoveredRoundDbRow(
 		Guid RoundId,
@@ -231,6 +259,31 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 		    t.duration_ms AS DurationMs
 		FROM tracks t
 		WHERE t.is_active = true
+		  AND t.provider_type = @ProviderType
+		ORDER BY EXISTS (
+		    SELECT 1
+		    FROM rounds r
+		    WHERE r.room_code = @RoomCode
+		      AND r.track_id = t.track_id
+		) ASC, random()
+		LIMIT 1;
+		""";
+
+	private const string SelectNextTrackFromPlaylistSql = """
+		SELECT
+		    t.track_id AS TrackId,
+		    t.raw_title AS RawTitle,
+		    t.clean_title AS CleanTitle,
+		    t.artist_name AS ArtistName,
+		    t.album_art_url AS AlbumArtUrl,
+		    t.provider_type AS ProviderType,
+		    COALESCE(NULLIF(t.audio_url, ''), NULLIF(t.external_track_id, ''), '') AS PlaybackUri,
+		    t.start_offset_ms AS StartOffsetMs,
+		    t.duration_ms AS DurationMs
+		FROM tracks t
+		WHERE t.is_active = true
+		  AND t.provider_type = @ProviderType
+		  AND t.track_id = ANY(@AllowedTrackIds)
 		ORDER BY EXISTS (
 		    SELECT 1
 		    FROM rounds r
@@ -247,8 +300,21 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 		string normalizedCode = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(roomCode);
 		await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
 
+		string? providerType = await connection.QuerySingleOrDefaultAsync<string?>(
+			new CommandDefinition(
+				"SELECT provider_type FROM rooms WHERE room_code = @RoomCode;",
+				new { RoomCode = normalizedCode },
+				cancellationToken: cancellationToken));
+
 		SelectedTrack? track = await connection.QuerySingleOrDefaultAsync<SelectedTrack>(
-			new CommandDefinition(SelectNextTrackSql, new { RoomCode = normalizedCode }, cancellationToken: cancellationToken));
+			new CommandDefinition(
+				SelectNextTrackSql,
+				new
+				{
+					RoomCode = normalizedCode,
+					ProviderType = string.IsNullOrWhiteSpace(providerType) ? "local" : providerType.Trim().ToLowerInvariant()
+				},
+				cancellationToken: cancellationToken));
 
 		return track ?? throw new InvalidOperationException("No active tracks are available.");
 	}
@@ -260,7 +326,18 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 		int roundNumber,
 		string maskedInitial,
 		CancellationToken cancellationToken = default) =>
-		StartRoundCoreAsync(roomCode, hostUserId, hostToken, verifyHostToken: true, roundNumber, maskedInitial, cancellationToken);
+		StartRoundCoreAsync(roomCode, hostUserId, hostToken, verifyHostToken: true, roundNumber, maskedInitial, providerType: null, allowedTrackIds: null, cancellationToken);
+
+	public Task<StartedRoundRecord> StartRoundAsync(
+		string roomCode,
+		Guid hostUserId,
+		string hostToken,
+		int roundNumber,
+		string maskedInitial,
+		string providerType,
+		IReadOnlyCollection<Guid>? allowedTrackIds,
+		CancellationToken cancellationToken = default) =>
+		StartRoundCoreAsync(roomCode, hostUserId, hostToken, verifyHostToken: true, roundNumber, maskedInitial, providerType, allowedTrackIds, cancellationToken);
 
 	public Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(
 		string roomCode,
@@ -268,7 +345,17 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 		int roundNumber,
 		string maskedInitial,
 		CancellationToken cancellationToken = default) =>
-		StartRoundCoreAsync(roomCode, hostUserId, hostToken: null, verifyHostToken: false, roundNumber, maskedInitial, cancellationToken);
+		StartRoundCoreAsync(roomCode, hostUserId, hostToken: null, verifyHostToken: false, roundNumber, maskedInitial, providerType: null, allowedTrackIds: null, cancellationToken);
+
+	public Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(
+		string roomCode,
+		Guid hostUserId,
+		int roundNumber,
+		string maskedInitial,
+		string providerType,
+		IReadOnlyCollection<Guid>? allowedTrackIds,
+		CancellationToken cancellationToken = default) =>
+		StartRoundCoreAsync(roomCode, hostUserId, hostToken: null, verifyHostToken: false, roundNumber, maskedInitial, providerType, allowedTrackIds, cancellationToken);
 
 	private async Task<StartedRoundRecord> StartRoundCoreAsync(
 		string roomCode,
@@ -277,6 +364,8 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 		bool verifyHostToken,
 		int roundNumber,
 		string maskedInitial,
+		string? providerType,
+		IReadOnlyCollection<Guid>? allowedTrackIds,
 		CancellationToken cancellationToken)
 	{
 		string normalizedCode = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(roomCode);
@@ -291,7 +380,9 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 			    host_token_hash AS HostTokenHash,
 			    status AS Status,
 			    current_round_number AS CurrentRoundNumber,
-			    total_rounds AS TotalRounds
+			    total_rounds AS TotalRounds,
+			    provider_type AS ProviderType,
+			    external_playlist_id AS ExternalPlaylistId
 			FROM rooms
 			WHERE room_code = @RoomCode
 			FOR UPDATE;
@@ -322,8 +413,27 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 			throw new InvalidOperationException($"Round number {roundNumber} is outside room total rounds (1..{room.TotalRounds}).");
 		}
 
-		SelectedTrack? track = await connection.QuerySingleOrDefaultAsync<SelectedTrack>(
-			new CommandDefinition(SelectNextTrackSql, new { RoomCode = normalizedCode }, transaction: transaction, cancellationToken: cancellationToken));
+		string effectiveProvider = !string.IsNullOrWhiteSpace(providerType)
+			? providerType.Trim().ToLowerInvariant()
+			: (string.IsNullOrWhiteSpace(room.ProviderType) ? "local" : room.ProviderType.Trim().ToLowerInvariant());
+
+		Guid[]? allowedArray = allowedTrackIds is { Count: > 0 }
+			? allowedTrackIds.Distinct().ToArray()
+			: null;
+
+		SelectedTrack? track = allowedArray is { Length: > 0 }
+			? await connection.QuerySingleOrDefaultAsync<SelectedTrack>(
+				new CommandDefinition(
+					SelectNextTrackFromPlaylistSql,
+					new { RoomCode = normalizedCode, ProviderType = effectiveProvider, AllowedTrackIds = allowedArray },
+					transaction: transaction,
+					cancellationToken: cancellationToken))
+			: await connection.QuerySingleOrDefaultAsync<SelectedTrack>(
+				new CommandDefinition(
+					SelectNextTrackSql,
+					new { RoomCode = normalizedCode, ProviderType = effectiveProvider },
+					transaction: transaction,
+					cancellationToken: cancellationToken));
 
 		if (track is null)
 		{
@@ -709,7 +819,9 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 			        current_round_number AS CurrentRoundNumber,
 			        total_rounds AS TotalRounds,
 			        owner_instance_id AS OwnerInstanceId,
-			        heartbeat_utc AS HeartbeatUtc
+			        heartbeat_utc AS HeartbeatUtc,
+			        provider_type AS ProviderType,
+			        external_playlist_id AS ExternalPlaylistId
 			)
 			SELECT
 			    RoomCode,
@@ -720,7 +832,9 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 			    CurrentRoundNumber,
 			    TotalRounds,
 			    OwnerInstanceId,
-			    HeartbeatUtc
+			    HeartbeatUtc,
+			    ProviderType,
+			    ExternalPlaylistId
 			FROM claimed
 			ORDER BY RoomCode ASC;
 			""";
@@ -889,7 +1003,9 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 				ToUtcOffset(room.HeartbeatUtc),
 				currentRound,
 				players,
-				solves));
+				solves,
+				string.IsNullOrWhiteSpace(room.ProviderType) ? "local" : room.ProviderType,
+				room.ExternalPlaylistId));
 		}
 
 		return recovered;
@@ -928,6 +1044,9 @@ public sealed class InMemoryRoomStateStore : IRoomStateStore
 		public required string HostTokenHash { get; set; }
 		public required int TotalRounds { get; init; }
 		public string OwnerInstanceId { get; set; } = string.Empty;
+		public string ProviderType { get; init; } = "local";
+		public string? ExternalPlaylistId { get; init; }
+		public IReadOnlyList<SelectedTrack>? PlaylistTracks { get; init; }
 		public RoomStatus Status { get; set; } = RoomStatus.Lobby;
 		public int CurrentRoundNumber { get; set; }
 		public DateTimeOffset HeartbeatUtc { get; set; } = DateTimeOffset.UtcNow;
@@ -935,67 +1054,15 @@ public sealed class InMemoryRoomStateStore : IRoomStateStore
 		public ConcurrentDictionary<string, bool> PlayerConnections { get; } = new(StringComparer.Ordinal);
 	}
 
-	private static readonly IReadOnlyList<SelectedTrack> DefaultDemoTracks =
-	[
-		new(
-			Guid.Parse("00000000-0000-4000-8000-000000000001"),
-			"Midnight Skyline (Radio Edit)",
-			"Midnight Skyline",
-			"Sample Quartet",
-			null,
-			"local",
-			"/media/00000000-0000-4000-8000-000000000001",
-			0,
-			30000),
-		new(
-			Guid.Parse("00000000-0000-4000-8000-000000000002"),
-			"Golden Hour Drive",
-			"Golden Hour Drive",
-			"The Neon Pines",
-			null,
-			"local",
-			"/media/00000000-0000-4000-8000-000000000002",
-			0,
-			30000),
-		new(
-			Guid.Parse("00000000-0000-4000-8000-000000000003"),
-			"Electric Harbor - Live",
-			"Electric Harbor",
-			"harborline",
-			null,
-			"local",
-			"/media/00000000-0000-4000-8000-000000000003",
-			0,
-			30000),
-		new(
-			Guid.Parse("00000000-0000-4000-8000-000000000004"),
-			"Paper Lanterns",
-			"Paper Lanterns",
-			"glass & cedar",
-			null,
-			"local",
-			"/media/00000000-0000-4000-8000-000000000004",
-			0,
-			30000),
-		new(
-			Guid.Parse("00000000-0000-4000-8000-000000000005"),
-			"Starlight Boulevard (2024 Remaster)",
-			"Starlight Boulevard",
-			"Echo Valley",
-			null,
-			"local",
-			"/media/00000000-0000-4000-8000-000000000005",
-			0,
-			30000)
-	];
-
 	private readonly ConcurrentDictionary<string, RoomStateEntry> _rooms = new(StringComparer.Ordinal);
 	private readonly Lock _tracksLock = new();
-	private readonly List<SelectedTrack> _tracks;
+	private readonly List<CatalogTrackRecord> _tracks;
 
 	public InMemoryRoomStateStore(IEnumerable<SelectedTrack>? seedTracks = null)
 	{
-		_tracks = seedTracks is null ? [.. DefaultDemoTracks] : [.. seedTracks];
+		_tracks = seedTracks is null
+			? [.. LocalDemoTrackCatalog.Tracks]
+			: seedTracks.Select(ToCatalogRecord).ToList();
 	}
 
 	public void RegisterRoom(
@@ -1003,16 +1070,25 @@ public sealed class InMemoryRoomStateStore : IRoomStateStore
 		Guid hostUserId,
 		string hostTokenHash,
 		int totalRounds,
-		string ownerInstanceId)
+		string ownerInstanceId,
+		string providerType = "local",
+		string? externalPlaylistId = null,
+		IReadOnlyList<SelectedTrack>? playlistTracks = null)
 	{
 		string normalizedCode = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(roomCode);
+		string normalizedProvider = string.IsNullOrWhiteSpace(providerType)
+			? "local"
+			: providerType.Trim().ToLowerInvariant();
 		_rooms[normalizedCode] = new RoomStateEntry
 		{
 			RoomCode = normalizedCode,
 			HostUserId = hostUserId,
 			HostTokenHash = hostTokenHash,
 			TotalRounds = totalRounds,
-			OwnerInstanceId = ownerInstanceId
+			OwnerInstanceId = ownerInstanceId,
+			ProviderType = normalizedProvider,
+			ExternalPlaylistId = string.IsNullOrWhiteSpace(externalPlaylistId) ? null : externalPlaylistId.Trim(),
+			PlaylistTracks = playlistTracks is { Count: > 0 } ? [.. playlistTracks] : null
 		};
 	}
 
@@ -1034,9 +1110,175 @@ public sealed class InMemoryRoomStateStore : IRoomStateStore
 		lock (_tracksLock)
 		{
 			_tracks.Clear();
-			_tracks.AddRange(tracks);
+			_tracks.AddRange(tracks.Select(ToCatalogRecord));
 		}
 	}
+
+	internal IReadOnlyList<CatalogTrackRecord> GetCatalogSnapshot(string? providerType, bool? isActive)
+	{
+		string? normalizedProvider = string.IsNullOrWhiteSpace(providerType)
+			? null
+			: providerType.Trim().ToLowerInvariant();
+
+		lock (_tracksLock)
+		{
+			return _tracks
+				.Where(t =>
+					(normalizedProvider is null || string.Equals(t.ProviderType, normalizedProvider, StringComparison.OrdinalIgnoreCase)) &&
+					(!isActive.HasValue || t.IsActive == isActive.Value))
+				.OrderBy(t => t.CreatedAtUtc)
+				.ThenBy(t => t.TrackId)
+				.ToArray();
+		}
+	}
+
+	internal CatalogTrackRecord? GetCatalogTrack(Guid trackId)
+	{
+		lock (_tracksLock)
+		{
+			return _tracks.FirstOrDefault(t => t.TrackId == trackId);
+		}
+	}
+
+	internal bool TryAddCatalogTrack(CatalogTrackRecord track)
+	{
+		lock (_tracksLock)
+		{
+			if (!string.IsNullOrWhiteSpace(track.ExternalTrackId) &&
+			    _tracks.Any(t =>
+				    string.Equals(t.ProviderType, track.ProviderType, StringComparison.OrdinalIgnoreCase) &&
+				    string.Equals(t.ExternalTrackId, track.ExternalTrackId, StringComparison.Ordinal)))
+			{
+				return false;
+			}
+
+			if (_tracks.Any(t => t.TrackId == track.TrackId))
+			{
+				return false;
+			}
+
+			_tracks.Add(track);
+			return true;
+		}
+	}
+
+	internal CatalogTrackRecord? UpdateCatalogTrack(Guid trackId, Func<CatalogTrackRecord, CatalogTrackRecord> updater)
+	{
+		lock (_tracksLock)
+		{
+			int index = _tracks.FindIndex(t => t.TrackId == trackId);
+			if (index < 0)
+			{
+				return null;
+			}
+
+			CatalogTrackRecord updated = updater(_tracks[index]);
+			_tracks[index] = updated;
+			return updated;
+		}
+	}
+
+	internal bool RemoveCatalogTrack(Guid trackId)
+	{
+		lock (_tracksLock)
+		{
+			int index = _tracks.FindIndex(t => t.TrackId == trackId);
+			if (index < 0)
+			{
+				return false;
+			}
+
+			_tracks.RemoveAt(index);
+			return true;
+		}
+	}
+
+	internal CatalogTrackRecord UpsertExternalCatalogTrack(
+		string providerType,
+		string externalTrackId,
+		string rawTitle,
+		string cleanTitle,
+		string artistName,
+		string? albumArtUrl,
+		int startOffsetMs,
+		int durationMs)
+	{
+		lock (_tracksLock)
+		{
+			int index = _tracks.FindIndex(t =>
+				string.Equals(t.ProviderType, providerType, StringComparison.OrdinalIgnoreCase) &&
+				string.Equals(t.ExternalTrackId, externalTrackId, StringComparison.Ordinal));
+
+			if (index >= 0)
+			{
+				CatalogTrackRecord existing = _tracks[index];
+				CatalogTrackRecord updated = existing with
+				{
+					RawTitle = rawTitle,
+					CleanTitle = cleanTitle,
+					ArtistName = artistName,
+					AlbumArtUrl = albumArtUrl,
+					AudioUrl = null,
+					StartOffsetMs = startOffsetMs,
+					DurationMs = durationMs,
+					IsActive = true
+				};
+				_tracks[index] = updated;
+				return updated;
+			}
+
+			CatalogTrackRecord created = new(
+				Guid.NewGuid(),
+				providerType,
+				externalTrackId,
+				rawTitle,
+				cleanTitle,
+				artistName,
+				albumArtUrl,
+				null,
+				startOffsetMs,
+				durationMs,
+				true,
+				DateTimeOffset.UtcNow);
+			_tracks.Add(created);
+			return created;
+		}
+	}
+
+	internal void SeedMissingLocalDemoTracks(IReadOnlyList<CatalogTrackRecord> demoTracks)
+	{
+		lock (_tracksLock)
+		{
+			foreach (CatalogTrackRecord demo in demoTracks)
+			{
+				bool exists = _tracks.Any(t =>
+					t.TrackId == demo.TrackId ||
+					(!string.IsNullOrWhiteSpace(demo.ExternalTrackId) &&
+					 string.Equals(t.ProviderType, demo.ProviderType, StringComparison.OrdinalIgnoreCase) &&
+					 string.Equals(t.ExternalTrackId, demo.ExternalTrackId, StringComparison.Ordinal)));
+
+				if (!exists)
+				{
+					_tracks.Add(demo);
+				}
+			}
+		}
+	}
+
+	private static CatalogTrackRecord ToCatalogRecord(SelectedTrack track) =>
+		new(
+			track.TrackId,
+			string.IsNullOrWhiteSpace(track.ProviderType) ? "local" : track.ProviderType.Trim().ToLowerInvariant(),
+			string.Equals(track.ProviderType, "local", StringComparison.OrdinalIgnoreCase) ? null : track.PlaybackUri,
+			track.RawTitle,
+			track.CleanTitle,
+			track.ArtistName,
+			track.AlbumArtUrl,
+			string.Equals(track.ProviderType, "local", StringComparison.OrdinalIgnoreCase) ? track.PlaybackUri : null,
+			Math.Max(0, track.StartOffsetMs),
+			Math.Max(1, track.DurationMs),
+			true,
+			DateTimeOffset.UtcNow);
 
 	public Task<SelectedTrack> SelectNextTrackAsync(
 		string roomCode,
@@ -1045,7 +1287,7 @@ public sealed class InMemoryRoomStateStore : IRoomStateStore
 		cancellationToken.ThrowIfCancellationRequested();
 		string normalizedCode = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(roomCode);
 		_rooms.TryGetValue(normalizedCode, out RoomStateEntry? room);
-		return Task.FromResult(SelectTrackCore(room));
+		return Task.FromResult(SelectTrackCore(room, providerTypeOverride: null, allowedTrackIds: null));
 	}
 
 	public Task<StartedRoundRecord> StartRoundAsync(
@@ -1055,7 +1297,18 @@ public sealed class InMemoryRoomStateStore : IRoomStateStore
 		int roundNumber,
 		string maskedInitial,
 		CancellationToken cancellationToken = default) =>
-		StartRoundCoreAsync(roomCode, hostUserId, hostToken, verifyHostToken: true, roundNumber, maskedInitial, cancellationToken);
+		StartRoundCoreAsync(roomCode, hostUserId, hostToken, verifyHostToken: true, roundNumber, maskedInitial, providerType: null, allowedTrackIds: null, cancellationToken);
+
+	public Task<StartedRoundRecord> StartRoundAsync(
+		string roomCode,
+		Guid hostUserId,
+		string hostToken,
+		int roundNumber,
+		string maskedInitial,
+		string providerType,
+		IReadOnlyCollection<Guid>? allowedTrackIds,
+		CancellationToken cancellationToken = default) =>
+		StartRoundCoreAsync(roomCode, hostUserId, hostToken, verifyHostToken: true, roundNumber, maskedInitial, providerType, allowedTrackIds, cancellationToken);
 
 	public Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(
 		string roomCode,
@@ -1063,7 +1316,17 @@ public sealed class InMemoryRoomStateStore : IRoomStateStore
 		int roundNumber,
 		string maskedInitial,
 		CancellationToken cancellationToken = default) =>
-		StartRoundCoreAsync(roomCode, hostUserId, hostToken: null, verifyHostToken: false, roundNumber, maskedInitial, cancellationToken);
+		StartRoundCoreAsync(roomCode, hostUserId, hostToken: null, verifyHostToken: false, roundNumber, maskedInitial, providerType: null, allowedTrackIds: null, cancellationToken);
+
+	public Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(
+		string roomCode,
+		Guid hostUserId,
+		int roundNumber,
+		string maskedInitial,
+		string providerType,
+		IReadOnlyCollection<Guid>? allowedTrackIds,
+		CancellationToken cancellationToken = default) =>
+		StartRoundCoreAsync(roomCode, hostUserId, hostToken: null, verifyHostToken: false, roundNumber, maskedInitial, providerType, allowedTrackIds, cancellationToken);
 
 	private Task<StartedRoundRecord> StartRoundCoreAsync(
 		string roomCode,
@@ -1072,6 +1335,8 @@ public sealed class InMemoryRoomStateStore : IRoomStateStore
 		bool verifyHostToken,
 		int roundNumber,
 		string maskedInitial,
+		string? providerType,
+		IReadOnlyCollection<Guid>? allowedTrackIds,
 		CancellationToken cancellationToken)
 	{
 		cancellationToken.ThrowIfCancellationRequested();
@@ -1103,7 +1368,7 @@ public sealed class InMemoryRoomStateStore : IRoomStateStore
 				throw new InvalidOperationException($"Round number {roundNumber} is outside room total rounds (1..{room.TotalRounds}).");
 			}
 
-			SelectedTrack track = SelectTrackCore(room);
+			SelectedTrack track = SelectTrackCore(room, providerType, allowedTrackIds);
 			room.UsedTrackIds.Add(track.TrackId);
 			room.CurrentRoundNumber = roundNumber;
 			room.Status = RoomStatus.Buffering;
@@ -1296,17 +1561,56 @@ public sealed class InMemoryRoomStateStore : IRoomStateStore
 		}
 	}
 
-	private SelectedTrack SelectTrackCore(RoomStateEntry? room)
+	private SelectedTrack SelectTrackCore(
+		RoomStateEntry? room,
+		string? providerTypeOverride,
+		IReadOnlyCollection<Guid>? allowedTrackIds)
 	{
+		if (room?.PlaylistTracks is { Count: > 0 } playlistTracks)
+		{
+			List<SelectedTrack> unusedPlaylist = playlistTracks
+				.Where(t => !room.UsedTrackIds.Contains(t.TrackId))
+				.ToList();
+			if (unusedPlaylist.Count > 0)
+			{
+				return unusedPlaylist[RandomNumberGenerator.GetInt32(unusedPlaylist.Count)];
+			}
+
+			return playlistTracks[RandomNumberGenerator.GetInt32(playlistTracks.Count)];
+		}
+
+		string effectiveProvider = !string.IsNullOrWhiteSpace(providerTypeOverride)
+			? providerTypeOverride.Trim().ToLowerInvariant()
+			: (room?.ProviderType ?? "local");
+
+		HashSet<Guid>? allowedSet = allowedTrackIds is { Count: > 0 }
+			? [.. allowedTrackIds]
+			: null;
+
 		List<SelectedTrack> snapshot;
 		lock (_tracksLock)
 		{
-			if (_tracks.Count == 0)
-			{
-				throw new InvalidOperationException("No active tracks are available.");
-			}
+			snapshot = _tracks
+				.Where(t =>
+					t.IsActive &&
+					string.Equals(t.ProviderType, effectiveProvider, StringComparison.OrdinalIgnoreCase) &&
+					(allowedSet is null || allowedSet.Contains(t.TrackId)))
+				.Select(t => new SelectedTrack(
+					t.TrackId,
+					t.RawTitle,
+					t.CleanTitle,
+					t.ArtistName,
+					t.AlbumArtUrl,
+					t.ProviderType,
+					!string.IsNullOrWhiteSpace(t.AudioUrl) ? t.AudioUrl : t.ExternalTrackId ?? string.Empty,
+					t.StartOffsetMs,
+					t.DurationMs))
+				.ToList();
+		}
 
-			snapshot = [.. _tracks];
+		if (snapshot.Count == 0)
+		{
+			throw new InvalidOperationException($"No active tracks are available for provider '{effectiveProvider}'.");
 		}
 
 		if (room is not null)
