@@ -4,6 +4,7 @@ import type { HubConnection } from '@microsoft/signalr';
 import { HubConnectionState } from '@microsoft/signalr';
 import {
   Html5AudioPlayer,
+  SILENT_WAV_DATA_URI,
   SpotifyWebPlaybackPlayer,
   isSpotifyDrmSupported,
   type SpotifySdkConstructor,
@@ -510,6 +511,20 @@ describe('HostAudioPlayer', () => {
     expect(player.getCurrentElapsedMs()).toBe(6000);
 
     player.dispose();
+  });
+
+  it('Html5AudioPlayer uses a non-empty PCM WAV data URI and propagates NotAllowedError on unlock', async () => {
+    const [, b64] = SILENT_WAV_DATA_URI.split(',');
+    const bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
+    expect(bytes.byteLength).toBeGreaterThan(44);
+    const dataSize =
+      bytes[40] | (bytes[41] << 8) | (bytes[42] << 16) | (bytes[43] << 24);
+    expect(dataSize).toBeGreaterThan(0);
+
+    const blockedAudio = new FakeAudioElement();
+    blockedAudio.play = () => Promise.reject(Object.assign(new Error('Blocked'), { name: 'NotAllowedError' }));
+    const blockedPlayer = new Html5AudioPlayer(() => blockedAudio as unknown as HTMLAudioElement);
+    await expect(blockedPlayer.unlockFromGesture()).rejects.toThrow('Blocked');
   });
 
   it('SpotifyWebPlaybackPlayer checks DRM and normalizes round-relative elapsed time', async () => {
