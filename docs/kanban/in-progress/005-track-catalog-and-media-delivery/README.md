@@ -1,6 +1,6 @@
 # Card 005 — Pluggable Music Providers (Demo Seeds & Native Spotify Premium)
 
-- **Status:** `todo`
+- **Status:** `in-progress`
 - **Depends On:** `002`
 
 ## Goal
@@ -24,7 +24,7 @@ Implement a clean, pluggable `IMusicProvider` architecture starting with a built
 
 ## Acceptance Criteria
 
-- [ ] Demo `local` tracks stream via `/media/{trackId}` with `206 Partial Content` HTTP Range support and play immediately with zero external accounts.
-- [ ] A Host with Spotify Premium can connect their account, select a playlist, and play tracks cleanly through `LoadTrack("spotify", "spotify:track:...", startOffsetMs, durationMs)`.
-- [ ] `user_music_connections.encrypted_refresh_token` is encrypted via `IDataProtector`, and Player clients never receive `playbackUri` or Spotify tokens in any SignalR message.
-- [ ] Non-admin callers receive `403 Forbidden` on `/api/tracks`, and adding a mock `IMusicProvider` requires zero changes to `GameHub` or `RoomTickHostedService`.
+- [x] Demo `local` tracks stream via `/media/{trackId}` with `206 Partial Content` HTTP Range support and play immediately with zero external accounts.
+- [ ] A Host with Spotify Premium can connect their account, select a playlist, and play tracks cleanly through `LoadTrack("spotify", "spotify:track:...", startOffsetMs, durationMs)`. *(Backend OAuth/encryption/API/SignalR flow and HostView UI verified via mocked HTTP & Vitest; awaiting live Spotify Developer app credentials in environment.)*
+- [x] `user_music_connections.encrypted_refresh_token` is encrypted via `IDataProtector`, and Player clients never receive `playbackUri` or Spotify tokens in any SignalR message.
+- [x] Non-admin callers receive `403 Forbidden` on `/api/tracks`, and adding a mock `IMusicProvider` requires zero changes to `GameHub` or `RoomTickHostedService`.

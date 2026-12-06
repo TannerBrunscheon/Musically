@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.SignalR;
 using Musically.API.Auth;
 using Musically.API.Game;
 using Musically.API.Hubs;
+using Musically.API.Music;
 using Musically.API.Security;
 using Npgsql;
 using PostgreSignalR;
@@ -34,6 +35,8 @@ if (!string.IsNullOrWhiteSpace(connectionString))
     builder.Services.AddScoped<IUserSyncService, UserSyncService>();
     builder.Services.AddSingleton<IRoomDirectoryService, PostgresRoomDirectoryService>();
     builder.Services.AddSingleton<IRoomStateStore, PostgresRoomStateStore>();
+    builder.Services.AddSingleton<IMusicConnectionStore, PostgresMusicConnectionStore>();
+    builder.Services.AddSingleton<ITrackCatalogService, PostgresTrackCatalogService>();
     builder.Services.AddSingleton<RoundPersistenceHostedService>();
     builder.Services.AddSingleton<ISolveEventSink>(sp => sp.GetRequiredService<RoundPersistenceHostedService>());
     builder.Services.AddHostedService(sp => sp.GetRequiredService<RoundPersistenceHostedService>());
@@ -41,11 +44,27 @@ if (!string.IsNullOrWhiteSpace(connectionString))
 else
 {
     builder.Services.AddSingleton<IRoomDirectoryService, InMemoryRoomDirectoryService>();
-    builder.Services.AddSingleton<IRoomStateStore, InMemoryRoomStateStore>();
+    builder.Services.AddSingleton<InMemoryRoomStateStore>();
+    builder.Services.AddSingleton<IRoomStateStore>(sp => sp.GetRequiredService<InMemoryRoomStateStore>());
+    builder.Services.AddSingleton<IMusicConnectionStore, InMemoryMusicConnectionStore>();
+    builder.Services.AddSingleton<ITrackCatalogService>(sp =>
+        new InMemoryTrackCatalogService(sp.GetRequiredService<InMemoryRoomStateStore>()));
     builder.Services.AddSingleton<ISolveEventSink, NoOpSolveEventSink>();
 }
 
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.Configure<SpotifyOptions>(builder.Configuration.GetSection(SpotifyOptions.SectionName));
+builder.Services.AddHttpClient(SpotifyMusicProvider.HttpClientName, client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(15);
+});
+builder.Services.AddSingleton<LocalDemoMusicProvider>();
+builder.Services.AddSingleton<SpotifyMusicProvider>();
+builder.Services.AddSingleton<IMusicProvider>(sp => sp.GetRequiredService<LocalDemoMusicProvider>());
+builder.Services.AddSingleton<IMusicProvider>(sp => sp.GetRequiredService<SpotifyMusicProvider>());
+builder.Services.AddSingleton<IMusicProviderRegistry, MusicProviderRegistry>();
+builder.Services.AddHostedService<LocalDemoTrackSeeder>();
+
 builder.Services.AddSingleton<RoomEngineService>();
 builder.Services.AddHostedService<RoomTickHostedService>();
 

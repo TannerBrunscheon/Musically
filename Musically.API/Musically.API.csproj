@@ -15,4 +15,13 @@
     <PackageReference Include="PostgreSignalR" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Content Remove="Media\*.mp3" />
+    <None Remove="Media\*.mp3" />
+    <Content Include="Media\*.mp3">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+
 </Project>

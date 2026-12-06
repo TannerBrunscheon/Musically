@@ -21,10 +21,6 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
         string providerType = "local",
         string? externalPlaylistId = null)
     {
-        // providerType and externalPlaylistId are wired to IMusicProvider in Card 005.
-        _ = providerType;
-        _ = externalPlaylistId;
-
         Guid hostUserId = RequireUserId();
         try
         {
@@ -33,6 +29,8 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
                 hostName,
                 totalRounds,
                 Context.ConnectionId,
+                providerType: providerType,
+                externalPlaylistId: externalPlaylistId,
                 cancellationToken: Context.ConnectionAborted);
 
             await Groups.AddToGroupAsync(

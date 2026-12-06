@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, onMounted, onServerPrefetch, onUnmounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import QRCode from 'qrcode';
 import {
@@ -10,15 +10,17 @@ import {
 import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
 import RevealBoard from '@/components/RevealBoard.vue';
 import { gameHubClient } from '@/services/gameHubClient';
-import { useAuthStore } from '@/stores/useAuthStore';
+import { normalizeLocalReturnUrl, useAuthStore } from '@/stores/useAuthStore';
 import {
   type HostAudioStatus,
+  type MusicProviderInfo,
   type MusicProviderType,
   type PlayerSolvedNotificationPayload,
   type PlayerSummaryDto,
   RoomStatus,
   type RoomSyncSnapshotDto,
   type RoundSummaryInfo,
+  type SpotifyPlaylistSummary,
 } from '@/types/game';
 import {
   applyRevealsToMask,
@@ -45,11 +47,6 @@ interface SolveFeedEntry extends PlayerSolvedNotificationPayload {
   roundNumber: number;
 }
 
-interface MusicProviderInfo {
-  providerType: string;
-  connected?: boolean;
-}
-
 const SYNC_INTERVAL_MS = 2000;
 const UI_TICK_MS = 250;
 const SUMMARY_FADE_OUT_MS = 700;
@@ -66,8 +63,15 @@ const providerTypeInput = ref<MusicProviderType>('local');
 const autoAdvanceEnabled = ref(false);
 const summaryDelaySeconds = ref(DEFAULT_SUMMARY_DURATION_MS / 1000);
 const rejoinCodeInput = ref('');
+const spotifyConfigured = ref<boolean | null>(null);
 const spotifyConnected = ref<boolean | null>(null);
 const spotifyDrmAvailable = ref<boolean | null>(null);
+const spotifyPlaylists = ref<SpotifyPlaylistSummary[]>([]);
+const selectedSpotifyPlaylistId = ref('');
+const loadingSpotifyPlaylists = ref(false);
+const disconnectingSpotify = ref(false);
+const spotifyBannerSuccess = ref<string | null>(null);
+const spotifyBannerError = ref<string | null>(null);
 
 // Active room state
 const roomCode = ref<string | null>(null);
@@ -134,6 +138,12 @@ const progressPercent = computed(() => {
 const summaryDurationMs = computed(() => clampSummaryDurationMs(summaryDelaySeconds.value * 1000));
 
 const isFinalRound = computed(() => roundNumber.value >= totalRounds.value && totalRounds.value > 0);
+
+const spotifySelectionMissing = computed(
+  () =>
+    providerTypeInput.value === 'spotify' &&
+    (!spotifyConnected.value || !selectedSpotifyPlaylistId.value),
+);
 
 const statusBadge = computed(() => {
   switch (status.value) {
@@ -535,6 +545,17 @@ async function handleCreateRoom(): Promise<void> {
     return;
   }
 
+  if (providerTypeInput.value === 'spotify') {
+    if (!spotifyConnected.value) {
+      errorMessage.value = 'Connect your Spotify Premium account before creating a Spotify room.';
+      return;
+    }
+    if (!selectedSpotifyPlaylistId.value) {
+      errorMessage.value = 'Select a Spotify playlist before creating a room.';
+      return;
+    }
+  }
+
   busyAction.value = true;
   errorMessage.value = null;
 
@@ -542,12 +563,14 @@ async function handleCreateRoom(): Promise<void> {
     const clampedRounds = clampTotalRounds(totalRoundsInput.value);
     totalRoundsInput.value = clampedRounds;
     const hostName = hostDisplayName.value.trim() || authStore.displayName || 'Host';
+    const externalPlaylistId =
+      providerTypeInput.value === 'spotify' ? selectedSpotifyPlaylistId.value : null;
 
     const created = await gameHubClient.createRoom(
       hostName,
       clampedRounds,
       providerTypeInput.value,
-      null,
+      externalPlaylistId,
     );
 
     setHostToken(created.roomCode, created.hostToken);
@@ -802,14 +825,139 @@ function handlePlayAgain(): void {
   void router.replace({ name: 'host' });
 }
 
+function getSingleQueryParam(value: unknown): string | null {
+  if (typeof value === 'string') {
+    return value;
+  }
+  if (Array.isArray(value) && typeof value[0] === 'string') {
+    return value[0];
+  }
+  return null;
+}
+
+function formatSpotifyErrorMessage(code: string): string {
+  switch (code.trim()) {
+    case 'access_denied':
+      return 'Spotify authorization was cancelled. Connect Spotify Premium to host with Spotify.';
+    case 'invalid_state':
+    case 'expired_state':
+    case 'state_mismatch':
+    case 'invalid_oauth_state':
+      return 'Spotify sign-in session expired. Please try connecting Spotify again.';
+    case 'not_configured':
+    case 'auth_not_configured':
+    case 'spotify_not_configured':
+      return 'Spotify OAuth is not configured on this server yet.';
+    case 'spotify_not_premium':
+      return 'Spotify Premium is required to host games with Spotify Web Playback.';
+    case 'token_exchange_failed':
+    case 'token_response_invalid':
+    case 'profile_lookup_failed':
+    case 'profile_response_invalid':
+    case 'oauth_failed':
+      return 'Unable to complete Spotify sign-in. Please try again.';
+    default:
+      return 'Unable to link Spotify account. Please try again.';
+  }
+}
+
+function syncSpotifyQueryBanners(): void {
+  const connectedParam = getSingleQueryParam(route.query.spotifyConnected);
+  const errorParam = getSingleQueryParam(route.query.spotifyError);
+
+  if (connectedParam === '1' || connectedParam === 'true') {
+    spotifyBannerSuccess.value =
+      'Spotify Premium connected! Select a playlist below to host a game.';
+    spotifyBannerError.value = null;
+    providerTypeInput.value = 'spotify';
+  }
+
+  if (errorParam) {
+    spotifyBannerError.value = formatSpotifyErrorMessage(errorParam);
+    spotifyBannerSuccess.value = null;
+    providerTypeInput.value = 'spotify';
+  }
+}
+
+function handleConnectSpotify(): void {
+  const returnUrl = normalizeLocalReturnUrl('/host');
+  const connectUrl = `/api/music/spotify/connect?returnUrl=${encodeURIComponent(returnUrl)}`;
+  if (typeof globalThis.location?.assign === 'function') {
+    globalThis.location.assign(connectUrl);
+  }
+}
+
+async function fetchSpotifyPlaylists(): Promise<void> {
+  if (!authStore.isAuthenticated || !spotifyConnected.value) {
+    spotifyPlaylists.value = [];
+    selectedSpotifyPlaylistId.value = '';
+    return;
+  }
+
+  loadingSpotifyPlaylists.value = true;
+  try {
+    const playlists = await fetchJson<SpotifyPlaylistSummary[]>('/api/music/spotify/playlists');
+    const normalized = Array.isArray(playlists) ? playlists : [];
+    spotifyPlaylists.value = normalized;
+    if (
+      normalized.length > 0 &&
+      !normalized.some((playlist) => playlist.id === selectedSpotifyPlaylistId.value)
+    ) {
+      selectedSpotifyPlaylistId.value = normalized[0]!.id;
+    } else if (normalized.length === 0) {
+      selectedSpotifyPlaylistId.value = '';
+    }
+  } catch (err) {
+    spotifyPlaylists.value = [];
+    selectedSpotifyPlaylistId.value = '';
+    spotifyBannerError.value =
+      err instanceof Error ? err.message : 'Unable to load your Spotify playlists.';
+  } finally {
+    loadingSpotifyPlaylists.value = false;
+  }
+}
+
+async function handleDisconnectSpotify(): Promise<void> {
+  disconnectingSpotify.value = true;
+  errorMessage.value = null;
+  spotifyBannerSuccess.value = null;
+  spotifyBannerError.value = null;
+
+  try {
+    await fetchJson<unknown>('/api/music/spotify/disconnect', {
+      method: 'DELETE',
+    });
+    spotifyConnected.value = false;
+    spotifyPlaylists.value = [];
+    selectedSpotifyPlaylistId.value = '';
+    spotifyBannerSuccess.value = 'Spotify account disconnected.';
+  } catch (err) {
+    spotifyBannerError.value =
+      err instanceof Error ? err.message : 'Failed to disconnect Spotify account.';
+  } finally {
+    disconnectingSpotify.value = false;
+  }
+}
+
 async function probeMusicProviders(): Promise<void> {
   try {
     const providers = await fetchJson<MusicProviderInfo[]>('/api/music/providers');
-    const spotify = providers.find((p) => p.providerType === 'spotify');
+    const spotify = Array.isArray(providers)
+      ? providers.find((p) => p.providerType === 'spotify')
+      : undefined;
+    spotifyConfigured.value = Boolean(spotify?.configured);
     spotifyConnected.value = Boolean(spotify?.connected);
   } catch {
-    // Card 005 music provider API may not be present yet; gracefully default to not linked.
+    // Music provider API may not be present yet; gracefully default to not linked.
+    spotifyConfigured.value = false;
     spotifyConnected.value = false;
+  }
+
+  if (spotifyConnected.value && authStore.isAuthenticated) {
+    await fetchSpotifyPlaylists();
+  } else {
+    spotifyPlaylists.value = [];
+    selectedSpotifyPlaylistId.value = '';
   }
 
   try {
@@ -837,6 +985,14 @@ async function maybeRecoverRouteRoom(): Promise<void> {
 }
 
 watch(
+  () => [route.query.spotifyConnected, route.query.spotifyError],
+  () => {
+    syncSpotifyQueryBanners();
+  },
+  { immediate: true },
+);
+
+watch(
   () => [authStore.initialized, authStore.isAuthenticated, route.params.roomCode],
   () => {
     if (authStore.initialized && !authStore.isAuthenticated && roomCode.value) {
@@ -848,12 +1004,15 @@ watch(
   { immediate: true },
 );
 
+onServerPrefetch(() => probeMusicProviders());
+
 onMounted(() => {
   registerHubListeners();
   if (!authStore.initialized) {
-    void authStore.fetchMe();
+    void authStore.fetchMe().then(() => probeMusicProviders());
+  } else {
+    void probeMusicProviders();
   }
-  void probeMusicProviders();
 });
 
 onUnmounted(() => {
@@ -864,6 +1023,19 @@ onUnmounted(() => {
   unsubscribers.length = 0;
   audioPlayer?.dispose();
   audioPlayer = null;
+});
+
+defineExpose({
+  providerTypeInput,
+  spotifyConfigured,
+  spotifyConnected,
+  spotifyPlaylists,
+  selectedSpotifyPlaylistId,
+  probeMusicProviders,
+  fetchSpotifyPlaylists,
+  handleCreateRoom,
+  handleDisconnectSpotify,
+  handleConnectSpotify,
 });
 </script>
 
@@ -914,6 +1086,34 @@ onUnmounted(() => {
             <span class="badge text-bg-dark border border-secondary-subtle">
               Host: {{ authStore.displayName }}
             </span>
+          </div>
+
+          <div
+            v-if="spotifyBannerSuccess"
+            class="alert alert-success py-2 small d-flex justify-content-between align-items-center gap-2"
+          >
+            <span><i class="bi bi-check-circle-fill me-2"></i>{{ spotifyBannerSuccess }}</span>
+            <button
+              type="button"
+              class="btn-close btn-close-white btn-sm"
+              aria-label="Dismiss Spotify notification"
+              @click="spotifyBannerSuccess = null"
+            ></button>
+          </div>
+
+          <div
+            v-if="spotifyBannerError"
+            class="alert alert-warning py-2 small d-flex justify-content-between align-items-center gap-2"
+          >
+            <span>
+              <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ spotifyBannerError }}
+            </span>
+            <button
+              type="button"
+              class="btn-close btn-close-white btn-sm"
+              aria-label="Dismiss Spotify error"
+              @click="spotifyBannerError = null"
+            ></button>
           </div>
 
           <div v-if="errorMessage" class="alert alert-danger py-2 small">
@@ -996,21 +1196,111 @@ onUnmounted(() => {
                 </div>
               </div>
 
-              <div
-                v-if="providerTypeInput === 'spotify'"
-                class="alert alert-info py-2 px-3 mt-2 mb-0 small"
-              >
-                <i class="bi bi-info-circle me-1"></i>
-                <span v-if="spotifyConnected">
-                  Spotify account linked.
-                  <span v-if="spotifyDrmAvailable === false">
-                    Warning: Widevine DRM (EME) was not detected in this browser.
-                  </span>
-                </span>
-                <span v-else>
-                  Spotify account linking (Card 005) is not linked yet — the server falls back to
-                  built-in demo tracks until Spotify OAuth is connected.
-                </span>
+              <div v-if="providerTypeInput === 'spotify'" class="ms-subcard p-3 mt-2">
+                <div v-if="spotifyConnected" class="d-flex flex-column gap-3">
+                  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <span class="badge text-bg-success px-2 py-1">
+                      <i class="bi bi-check-circle-fill me-1"></i>Spotify Connected
+                    </span>
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-outline-danger"
+                      :disabled="disconnectingSpotify || busyAction"
+                      @click="handleDisconnectSpotify"
+                    >
+                      <span
+                        v-if="disconnectingSpotify"
+                        class="spinner-border spinner-border-sm me-1"
+                      ></span>
+                      <i v-else class="bi bi-link-45deg me-1"></i>Disconnect
+                    </button>
+                  </div>
+
+                  <div
+                    v-if="spotifyDrmAvailable === false"
+                    class="alert alert-warning py-2 px-3 mb-0 small"
+                  >
+                    <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                    Widevine DRM (EME) was not detected in this browser. Spotify Web Playback
+                    requires a supported desktop browser with DRM enabled.
+                  </div>
+
+                  <div>
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                      <label
+                        for="spotifyPlaylistSelect"
+                        class="form-label small text-secondary fw-semibold mb-0"
+                      >
+                        Playlist
+                      </label>
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-outline-light py-0 px-2"
+                        :disabled="loadingSpotifyPlaylists || busyAction"
+                        @click="fetchSpotifyPlaylists"
+                      >
+                        <span
+                          v-if="loadingSpotifyPlaylists"
+                          class="spinner-border spinner-border-sm me-1"
+                        ></span>
+                        <i v-else class="bi bi-arrow-clockwise me-1"></i>Refresh
+                      </button>
+                    </div>
+
+                    <div v-if="loadingSpotifyPlaylists" class="small text-secondary py-2">
+                      <span class="spinner-border spinner-border-sm me-2"></span>Loading playlists...
+                    </div>
+                    <div v-else-if="spotifyPlaylists.length === 0" class="small text-warning py-1">
+                      No Spotify playlists found on this account. Create or follow a playlist on
+                      Spotify, then click Refresh.
+                    </div>
+                    <select
+                      v-else
+                      id="spotifyPlaylistSelect"
+                      v-model="selectedSpotifyPlaylistId"
+                      class="form-select bg-dark text-light border-secondary"
+                    >
+                      <option disabled value="">Select a playlist...</option>
+                      <option
+                        v-for="playlist in spotifyPlaylists"
+                        :key="playlist.id"
+                        :value="playlist.id"
+                      >
+                        {{ playlist.name }} ({{ playlist.trackCount }} tracks){{
+                          playlist.ownerName ? ` — ${playlist.ownerName}` : ''
+                        }}
+                      </option>
+                    </select>
+                  </div>
+                </div>
+
+                <div v-else class="d-flex flex-column gap-2">
+                  <div class="small text-secondary">
+                    <i class="bi bi-spotify text-success me-1"></i>
+                    Link your Spotify Premium account to choose one of your playlists and stream
+                    tracks through this browser.
+                  </div>
+
+                  <div
+                    v-if="spotifyConfigured === false"
+                    class="alert alert-secondary py-2 px-3 mb-0 small"
+                  >
+                    <i class="bi bi-info-circle me-1"></i>
+                    Spotify OAuth is not configured on this server yet. You can still host
+                    immediately using the Built-in Demo Pack.
+                  </div>
+
+                  <div>
+                    <button
+                      type="button"
+                      class="btn btn-success fw-semibold"
+                      :disabled="busyAction || spotifyConfigured === false"
+                      @click="handleConnectSpotify"
+                    >
+                      <i class="bi bi-spotify me-2"></i>Connect Spotify Premium
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -1050,7 +1340,7 @@ onUnmounted(() => {
             <button
               type="submit"
               class="btn btn-warning btn-lg fw-bold text-dark"
-              :disabled="busyAction"
+              :disabled="busyAction || spotifySelectionMissing"
             >
               <span v-if="busyAction" class="spinner-border spinner-border-sm me-2"></span>
               <i v-else class="bi bi-rocket-takeoff me-2"></i>Create Room

@@ -103,6 +103,9 @@ public sealed class RoomRuntimeState : IDisposable
     public string HostName { get; }
     public string HostTokenHash { get; set; }
     public int TotalRounds { get; }
+    public string ProviderType { get; set; } = "local";
+    public string? ExternalPlaylistId { get; set; }
+    public IReadOnlyList<Guid>? PlaylistTrackIds { get; set; }
     public DateTimeOffset CreatedAtUtc { get; }
 
     public RoomStatus Status { get; set; } = RoomStatus.Lobby;
