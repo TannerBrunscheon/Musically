@@ -326,6 +326,7 @@ public sealed class ApiIntegrationTests
                             {
                                 Issuer = "https://auth.musically.test/oidc",
                                 AuthorizationEndpoint = "https://auth.musically.test/oidc/auth",
+                                PushedAuthorizationRequestEndpoint = "https://auth.musically.test/oidc/request",
                                 TokenEndpoint = "https://auth.musically.test/oidc/token",
                                 EndSessionEndpoint = "https://auth.musically.test/oidc/session/end"
                             };

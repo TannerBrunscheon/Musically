@@ -30,6 +30,7 @@ Every Pull Request **must** include a card movement in `docs/kanban/`:
 | `004` | [Host & Player Web Clients](in-progress/004-host-and-player-web-clients/README.md) | **Milestone 3:** Vue 3 `useAuthStore` (`/api/auth/*`, zero Vue auth SDK), Host (login gate, `<audio>`, post-refresh resume, 2s heartbeat, live feed) & Player (guest-first UUIDv4 + optional Logto profile/stats/claim, masked board, cooldown, reconnect resync) |
 | `005` | [Pluggable Music Providers (Demo Seeds & Native Spotify)](in-progress/005-track-catalog-and-media-delivery/README.md) | `IMusicProvider` abstraction (`local` royalty-free demo MP3 pack + native `spotify` Host Premium OAuth/playlists), Admin (`is_admin`) `/api/tracks`, and extensible provider seam |
 | `008` | [Bootstrap Railway `test` Environment](in-progress/008-bootstrap-railway-test-environment/README.md) | Add `FLYWAY_CONNECT_RETRIES=10` and trigger `plan-test` / `apply-test` GitOps provisioning for `test` |
+| `009` | [Live Smoke Suite & Logto PAR Auth Fix](in-progress/009-live-smoke-and-test-walkthrough/README.md) | Disable `.NET` OIDC PAR (`PushedAuthorizationBehavior.Disable`) for Logto compatibility, add automated `scripts/smoke-test.mjs`, and document full QA walkthrough |
 
 ### Todo (Proposed)
 | # | Card | Summary |

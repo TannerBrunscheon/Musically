@@ -85,6 +85,9 @@ public static class AuthConfigurationExtensions
                 options.ResponseType = OpenIdConnectResponseType.Code;
                 options.ResponseMode = OpenIdConnectResponseMode.Query;
                 options.UsePkce = true;
+                // Logto's PAR (/oidc/request) rejects standard client OIDC pushes with invalid_scope in .NET 9+;
+                // disable PAR so PKCE Authorization Code redirects go straight to Logto's /oidc/auth endpoint.
+                options.PushedAuthorizationBehavior = PushedAuthorizationBehavior.Disable;
                 options.GetClaimsFromUserInfoEndpoint = true;
                 options.MapInboundClaims = false;
                 options.SaveTokens = true;
