@@ -327,6 +327,15 @@ public sealed class RoomEngineService : IDisposable
         try
         {
             ApplyMusicSourceIfMissingUnderLock(state, directoryResult.MusicSource);
+
+            bool duplicateInMemory = state.PlayersBySessionId.Values.Any(p =>
+                !string.Equals(p.PlayerSessionId, normalizedSid, StringComparison.Ordinal) &&
+                string.Equals(p.DisplayName, sanitizedName, StringComparison.OrdinalIgnoreCase));
+            if (duplicateInMemory)
+            {
+                throw new InvalidOperationException($"Username '{sanitizedName}' is already taken in this room.");
+            }
+
             DateTimeOffset now = _timeProvider.GetUtcNow();
             if (!state.PlayersBySessionId.TryGetValue(normalizedSid, out RoomPlayerState? player))
             {

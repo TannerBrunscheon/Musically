@@ -13,6 +13,7 @@ import {
   type RoomSyncSnapshotDto,
   type RoundSummaryInfo,
 } from '@/types/game';
+import { fetchSuggestedGuestUsername, generateLocalMusicGuestName } from '@/utils/guestNames';
 import { applyRevealsToDualMasks, DEFAULT_ROUND_DURATION_MS, formatDurationMs } from '@/utils/maskUtils';
 import {
   getOrCreatePlayerSessionId,
@@ -22,6 +23,7 @@ import {
 
 const PLAYER_DISPLAY_NAME_KEY = 'musically.playerDisplayName';
 const ACTIVE_PLAYER_ROOM_KEY = 'musically.activePlayerRoom';
+const PENDING_GUEST_CLAIM_KEY = 'musically.pendingGuestClaim';
 const UI_TICK_MS = 250;
 const COOLDOWN_TICK_MS = 50;
 
@@ -39,6 +41,8 @@ const playerSessionId = getOrCreatePlayerSessionId();
 // Join form state
 const roomCodeInput = ref('');
 const displayNameInput = ref('');
+const nameEditedByUser = ref(false);
+const shufflingName = ref(false);
 const joining = ref(false);
 const joinError = ref<string | null>(null);
 
@@ -463,14 +467,43 @@ async function handleSubmitGuess(): Promise<void> {
   }
 }
 
-async function handleInlineClaim(): Promise<void> {
+async function handleShuffleGuestName(): Promise<void> {
+  shufflingName.value = true;
+  nameEditedByUser.value = false;
+  try {
+    displayNameInput.value = await fetchSuggestedGuestUsername(roomCodeInput.value);
+  } finally {
+    shufflingName.value = false;
+  }
+}
+
+function handleSignUpAndClaim(): void {
+  try {
+    globalThis.sessionStorage?.setItem(PENDING_GUEST_CLAIM_KEY, 'true');
+  } catch {
+    // Ignore storage quota errors.
+  }
+  authStore.login(route.fullPath || '/play');
+}
+
+async function handleInlineClaim(adoptGuestDisplayName = false): Promise<void> {
   claimingStats.value = true;
   claimResultMessage.value = null;
   claimErrorMessage.value = null;
 
   try {
-    const res = await authStore.claimGuest(playerSessionId);
-    claimResultMessage.value = `Claimed ${res.claimedRooms} room(s) and ${res.claimedRoundResults} round result(s) to your profile.`;
+    const res = await authStore.claimGuest(playerSessionId, adoptGuestDisplayName);
+    if (res.displayName) {
+      joinedDisplayName.value = res.displayName;
+      displayNameInput.value = res.displayName;
+      globalThis.localStorage?.setItem(PLAYER_DISPLAY_NAME_KEY, res.displayName);
+      if (joinedRoomCode.value) {
+        saveActiveRoom(joinedRoomCode.value, res.displayName);
+      }
+    }
+    claimResultMessage.value = res.displayName
+      ? `Saved username '${res.displayName}' and claimed ${res.claimedRooms} room(s) and ${res.claimedRoundResults} round result(s) to your profile.`
+      : `Claimed ${res.claimedRooms} room(s) and ${res.claimedRoundResults} round result(s) to your profile.`;
   } catch (err) {
     if (err instanceof HttpError && err.status === 429) {
       claimErrorMessage.value = 'Rate limit reached — please wait a minute before retrying.';
@@ -517,8 +550,19 @@ watch(
 watch(
   () => authStore.displayName,
   (name) => {
-    if (name && (!displayNameInput.value.trim() || displayNameInput.value === 'Player')) {
+    if (name && (!displayNameInput.value.trim() || (!nameEditedByUser.value && !joinedRoomCode.value))) {
       displayNameInput.value = name;
+    }
+  },
+  { immediate: true },
+);
+
+watch(
+  () => authStore.isAuthenticated,
+  (authenticated) => {
+    if (authenticated && globalThis.sessionStorage?.getItem(PENDING_GUEST_CLAIM_KEY) === 'true') {
+      globalThis.sessionStorage?.removeItem(PENDING_GUEST_CLAIM_KEY);
+      void handleInlineClaim(true);
     }
   },
   { immediate: true },
@@ -528,8 +572,20 @@ onMounted(() => {
   registerHubListeners();
 
   const savedName = globalThis.localStorage?.getItem(PLAYER_DISPLAY_NAME_KEY);
+  const hasSavedGuestName = Boolean(savedName && savedName.trim() && savedName.trim() !== 'Player');
   if (!displayNameInput.value.trim()) {
-    displayNameInput.value = authStore.displayName || savedName || '';
+    if (authStore.displayName) {
+      displayNameInput.value = authStore.displayName;
+    } else if (hasSavedGuestName && savedName) {
+      displayNameInput.value = savedName;
+    } else {
+      displayNameInput.value = generateLocalMusicGuestName();
+      void fetchSuggestedGuestUsername(roomCodeInput.value).then((suggested) => {
+        if (!authStore.isAuthenticated && !nameEditedByUser.value && !joinedRoomCode.value) {
+          displayNameInput.value = suggested;
+        }
+      });
+    }
   }
 
   const routeCode = typeof route.params.roomCode === 'string' ? normalizeRoomCode(route.params.roomCode) : '';
@@ -587,18 +643,35 @@ onUnmounted(() => {
 
         <div>
           <label for="playerDisplayName" class="form-label small text-uppercase text-secondary fw-semibold">
-            Your Display Name
+            Your Username
           </label>
-          <input
-            id="playerDisplayName"
-            v-model="displayNameInput"
-            type="text"
-            maxlength="40"
-            required
-            autocomplete="nickname"
-            placeholder="e.g. MelodyKing"
-            class="form-control form-control-lg bg-dark text-light border-secondary"
-          />
+          <div class="input-group input-group-lg">
+            <input
+              id="playerDisplayName"
+              v-model="displayNameInput"
+              type="text"
+              maxlength="40"
+              required
+              autocomplete="nickname"
+              placeholder="e.g. VinylFox"
+              class="form-control bg-dark text-light border-secondary"
+              @input="nameEditedByUser = true"
+            />
+            <button
+              v-if="!authStore.isAuthenticated"
+              type="button"
+              class="btn btn-outline-secondary"
+              title="Roll a random music username"
+              :disabled="shufflingName || joining"
+              @click="handleShuffleGuestName"
+            >
+              <span v-if="shufflingName" class="spinner-border spinner-border-sm"></span>
+              <i v-else class="bi bi-shuffle"></i>
+            </button>
+          </div>
+          <div v-if="!authStore.isAuthenticated" class="form-text text-secondary">
+            Unique music-themed guest name generated for you — edit or shuffle anytime.
+          </div>
         </div>
 
         <button
@@ -915,7 +988,7 @@ onUnmounted(() => {
             <button
               type="button"
               class="btn btn-warning fw-bold text-dark"
-              @click="authStore.login(route.fullPath || '/play')"
+              @click="handleSignUpAndClaim"
             >
               <i class="bi bi-trophy me-2"></i>Sign In &amp; Claim These Stats
             </button>
@@ -929,7 +1002,7 @@ onUnmounted(() => {
               type="button"
               class="btn btn-outline-warning fw-semibold"
               :disabled="claimingStats"
-              @click="handleInlineClaim"
+              @click="handleInlineClaim(true)"
             >
               <span v-if="claimingStats" class="spinner-border spinner-border-sm me-2"></span>
               <i v-else class="bi bi-cloud-arrow-up me-1"></i>Claim These Stats

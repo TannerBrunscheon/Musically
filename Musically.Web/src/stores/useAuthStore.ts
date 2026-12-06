@@ -202,7 +202,10 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  async function claimGuest(playerSessionId?: string): Promise<ClaimGuestResponse> {
+  async function claimGuest(
+    playerSessionId?: string,
+    adoptGuestDisplayName = false,
+  ): Promise<ClaimGuestResponse> {
     const candidate = (playerSessionId ?? getOrCreatePlayerSessionId()).trim().toLowerCase();
     if (!isValidUuidV4(candidate)) {
       throw new Error('Player session ID must be a valid UUIDv4.');
@@ -211,10 +214,27 @@ export const useAuthStore = defineStore('auth', () => {
     loading.value = true;
     error.value = null;
     try {
-      return await fetchJson<ClaimGuestResponse>('/api/profile/claim-guest', {
+      const response = await fetchJson<ClaimGuestResponse>('/api/profile/claim-guest', {
         method: 'POST',
-        body: JSON.stringify({ playerSessionId: candidate }),
+        body: JSON.stringify(
+          adoptGuestDisplayName
+            ? { playerSessionId: candidate, adoptGuestDisplayName: true }
+            : { playerSessionId: candidate },
+        ),
       });
+      if (response.displayName && user.value) {
+        user.value = {
+          ...user.value,
+          displayName: response.displayName,
+        };
+      }
+      if (response.displayName && profile.value) {
+        profile.value = {
+          ...profile.value,
+          displayName: response.displayName,
+        };
+      }
+      return response;
     } catch (err) {
       error.value = err instanceof Error ? err.message : 'Failed to claim guest history.';
       throw err;

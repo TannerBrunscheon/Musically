@@ -76,6 +76,8 @@ public sealed class MusicProvidersDatabaseFixture : IAsyncLifetime
             Path.Combine(repoRoot, "Musically.Database", "migrations", "V3__room_music_source.sql"));
         string v4Sql = await File.ReadAllTextAsync(
             Path.Combine(repoRoot, "Musically.Database", "migrations", "V4__sixty_second_rounds_and_dual_solve.sql"));
+        string v5Sql = await File.ReadAllTextAsync(
+            Path.Combine(repoRoot, "Musically.Database", "migrations", "V5__unique_usernames.sql"));
 
         await using NpgsqlConnection schemaConn = await DataSource.OpenConnectionAsync();
         await using (NpgsqlCommand v2Cmd = new(v2Sql, schemaConn))
@@ -91,6 +93,11 @@ public sealed class MusicProvidersDatabaseFixture : IAsyncLifetime
         await using (NpgsqlCommand v4Cmd = new(v4Sql, schemaConn))
         {
             await v4Cmd.ExecuteNonQueryAsync();
+        }
+
+        await using (NpgsqlCommand v5Cmd = new(v5Sql, schemaConn))
+        {
+            await v5Cmd.ExecuteNonQueryAsync();
         }
     }
 

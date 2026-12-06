@@ -90,11 +90,13 @@ export interface PlayerStats {
 
 export interface ClaimGuestRequest {
   playerSessionId: string;
+  adoptGuestDisplayName?: boolean;
 }
 
 export interface ClaimGuestResponse {
   claimedRooms: number;
   claimedRoundResults: number;
+  displayName?: string | null;
 }
 
 export type MusicProviderType = 'local' | 'spotify' | (string & {});

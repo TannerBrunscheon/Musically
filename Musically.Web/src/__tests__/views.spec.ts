@@ -498,3 +498,71 @@ describe('HostView Spotify OAuth & playlist picker', () => {
     expect(html).not.toContain('Please click evil link');
   });
 });
+
+describe('Card 018 guest usernames and claim flow', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    vi.stubGlobal('localStorage', new MemoryStorage());
+    vi.stubGlobal('sessionStorage', new MemoryStorage());
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('renders username shuffle control for guests in PlayerView and generates music names', async () => {
+    const { generateLocalMusicGuestName } = await import('@/utils/guestNames');
+    const generated = generateLocalMusicGuestName();
+    expect(generated.length).toBeGreaterThanOrEqual(4);
+    expect(generated.length).toBeLessThanOrEqual(40);
+
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const authStore = useAuthStore();
+    authStore.initialized = true;
+    authStore.user = null;
+
+    const r = createTestRouter('/play/ABCD');
+    await r.isReady();
+
+    const app = createSSRApp({ render: () => h(PlayerView) });
+    app.use(pinia);
+    app.use(r);
+
+    const html = await renderToString(app);
+    expect(html).toContain('Your Username');
+    expect(html).toContain('bi-shuffle');
+  });
+
+  it('updates authStore user displayName when claimGuest adopts a guest username', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const authStore = useAuthStore();
+    authStore.initialized = true;
+    authStore.user = {
+      userId: '22222222-2222-4222-8222-222222222222',
+      displayName: 'freshuser@musically.test',
+      avatarUrl: null,
+      isAdmin: false,
+    };
+
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          claimedRooms: 1,
+          claimedRoundResults: 3,
+          displayName: 'VinylFox',
+        }),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await authStore.claimGuest('11111111-1111-4111-8111-111111111111', true);
+    expect(res.claimedRooms).toBe(1);
+    expect(res.displayName).toBe('VinylFox');
+    expect(authStore.displayName).toBe('VinylFox');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
