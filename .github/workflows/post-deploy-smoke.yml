@@ -1,0 +1,79 @@
+name: Post-Deploy Smoke (Test)
+
+on:
+  push:
+    branches: [ "develop" ]
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Target URL to run smoke suite against"
+        required: false
+        default: "https://musically-test.northforty.dev"
+
+jobs:
+  smoke-test-env:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: "npm"
+          cache-dependency-path: Musically.Web/package-lock.json
+
+      - name: Install @microsoft/signalr runtime dependency
+        working-directory: Musically.Web
+        run: npm ci --omit=dev
+
+      - name: Detect whether Railway API/Web services will rebuild
+        id: detect
+        run: |
+          api_changed=false
+          web_changed=false
+          if [ "${{ github.event_name }}" = "push" ] && [ -n "${{ github.event.before }}" ]; then
+            changed=$(git diff --name-only "${{ github.event.before }}" "${{ github.sha }}" || true)
+            echo "Changed files:"
+            printf '%s\n' "$changed"
+            if printf '%s\n' "$changed" | grep -qE '^(Musically\.API/|Directory\.Packages\.props$|build/Dockerfiles/API\.Dockerfile$)'; then
+              api_changed=true
+            fi
+            if printf '%s\n' "$changed" | grep -qE '^(Musically\.Web/|build/Dockerfiles/(Web\.Dockerfile|Caddyfile)$)'; then
+              web_changed=true
+            fi
+          fi
+          echo "api_changed=$api_changed" >> "$GITHUB_OUTPUT"
+          echo "web_changed=$web_changed" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for Railway test rollout & run live smoke suite
+        env:
+          TARGET_URL: ${{ inputs.base_url || 'https://musically-test.northforty.dev' }}
+          EXPECTED_SHA: ${{ github.sha }}
+          API_CHANGED: ${{ steps.detect.outputs.api_changed }}
+          WEB_CHANGED: ${{ steps.detect.outputs.web_changed }}
+        run: |
+          set -euo pipefail
+          if [ "$API_CHANGED" = "true" ]; then
+            echo "API changed; waiting for $TARGET_URL/api/health commitSha=$EXPECTED_SHA..."
+            matched=false
+            for i in $(seq 1 40); do
+              body=$(curl -fsS -m 10 "$TARGET_URL/api/health" 2>/dev/null || true)
+              if printf '%s' "$body" | python3 -c "import json,sys; d=json.loads(sys.stdin.read()); sys.exit(0 if d.get('database')=='connected' and d.get('commitSha')=='$EXPECTED_SHA' else 1)" 2>/dev/null; then
+                echo "Live API rolled out commitSha=$EXPECTED_SHA"
+                matched=true
+                break
+              fi
+              sleep 10
+            done
+            if [ "$matched" != "true" ]; then
+              echo "::warning::Timed out waiting for commitSha=$EXPECTED_SHA on /api/health; running smoke suite against current live deployment anyway."
+            fi
+          elif [ "$WEB_CHANGED" = "true" ]; then
+            echo "Web changed; waiting 75s for Railway Web build & rollout..."
+            sleep 75
+          fi
+
+          node scripts/smoke-test.mjs "$TARGET_URL"
