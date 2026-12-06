@@ -25,30 +25,6 @@ public sealed record DemoBotProfile(
 
 public static class DemoBotScheduleBuilder
 {
-    private static readonly string[] BotNames =
-    [
-        "AriaBeats",
-        "VinylVince",
-        "SynthSam",
-        "EchoElena",
-        "BassDropBen",
-        "IndieIvy",
-        "RiffRiley",
-        "GrooveGus",
-        "TempoTess",
-        "HiHatHank",
-        "ReverbRuby",
-        "LoFiLeo",
-        "ChordChloe",
-        "BeatriceMix",
-        "TrebleToby",
-        "DJ_Dante",
-        "FunkFiona",
-        "SnareSora",
-        "ChorusCam",
-        "FadeInFaye"
-    ];
-
     private static readonly string[] ProbeGuesses =
     [
         "midnight echoes",
@@ -62,16 +38,18 @@ public static class DemoBotScheduleBuilder
     ];
 
     /// <summary>
-    /// Builds deterministic bot personas distributed across Fast, Balanced, and Casual skill tiers.
+    /// Builds deterministic bot personas distributed across Fast, Balanced, and Casual skill tiers,
+    /// using <see cref="GuestUsernameGenerator"/> for unique music-themed usernames.
     /// </summary>
     public static IReadOnlyList<DemoBotProfile> BuildProfiles(int botCount)
     {
         int count = Math.Clamp(botCount, 1, 50);
+        IReadOnlyList<string> generatedNames = GuestUsernameGenerator.GenerateUniqueRoomCandidates(count);
         List<DemoBotProfile> profiles = new(count);
 
         for (int i = 0; i < count; i++)
         {
-            string name = i < BotNames.Length ? BotNames[i] : $"Player_{i + 1:D2}";
+            string name = generatedNames[i];
             DemoBotTier tier = (i % 4) switch
             {
                 0 => DemoBotTier.Fast,

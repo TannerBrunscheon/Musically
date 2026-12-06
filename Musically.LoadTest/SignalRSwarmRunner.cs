@@ -669,12 +669,13 @@ public static class SignalRSwarmRunner
             foreach (SimulatedHostClient host in hosts)
             {
                 string code = host.RoomCode ?? throw new InvalidOperationException("Missing created RoomCode.");
+                IReadOnlyList<string> roomPlayerNames = GuestUsernameGenerator.GenerateUniqueRoomCandidates(playersPerRoom);
                 for (int p = 0; p < playersPerRoom; p++)
                 {
                     players.Add(new SimulatedPlayerClient(
                         options.Origin,
                         code,
-                        $"LoadP-{code}-{p + 1:D3}",
+                        roomPlayerNames[p],
                         metrics,
                         options.ConnectTimeoutMs,
                         options.OperationTimeoutMs));
@@ -883,12 +884,14 @@ public static class SignalRSwarmRunner
         {
             foreach (string code in options.RoomCodes)
             {
+                IReadOnlyList<string> roomPlayerNames =
+                    GuestUsernameGenerator.GenerateUniqueRoomCandidates(options.PlayersPerRoom, forceNumericTag: true);
                 for (int p = 0; p < options.PlayersPerRoom; p++)
                 {
                     players.Add(new SimulatedPlayerClient(
                         options.Origin,
                         code,
-                        $"RemoteP-{code}-{p + 1:D3}",
+                        roomPlayerNames[p],
                         metrics,
                         options.ConnectTimeoutMs,
                         options.OperationTimeoutMs));

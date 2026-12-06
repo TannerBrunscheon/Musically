@@ -12,7 +12,7 @@ namespace Musically.API.Controllers;
 
 public sealed record UpdateProfileRequest(string? DisplayName);
 
-public sealed record ClaimGuestRequest(string? PlayerSessionId);
+public sealed record ClaimGuestRequest(string? PlayerSessionId, bool AdoptGuestDisplayName = false);
 
 public sealed record MissingUserClaim;
 
@@ -21,6 +21,8 @@ public sealed record ProfileStoreUnavailable;
 public sealed record ProfileNotFound;
 
 public sealed record ProfileValidationError(string ErrorCode, string Message);
+
+public sealed record ProfileUsernameConflict(string Message);
 
 public union ProfileLookupOutcome(
     UserRecord,
@@ -32,6 +34,7 @@ public union ProfileUpdateOutcome(
     UserRecord,
     MissingUserClaim,
     ProfileValidationError,
+    ProfileUsernameConflict,
     ProfileStoreUnavailable,
     ProfileNotFound);
 
@@ -56,6 +59,19 @@ public sealed class ProfileController(
     RoomEngineService roomEngine,
     IUserSyncService? userSync = null) : ControllerBase
 {
+    [AllowAnonymous]
+    [HttpGet("suggest-username")]
+    public async Task<IActionResult> SuggestUsernameAsync(
+        [FromQuery] string? roomCode,
+        CancellationToken cancellationToken)
+    {
+        string suggestion = userSync is not null
+            ? await userSync.SuggestGuestUsernameAsync(roomCode, cancellationToken)
+            : GuestUsernameGenerator.GenerateCandidate();
+
+        return Ok(new { username = suggestion });
+    }
+
     [HttpGet("me")]
     public async Task<IActionResult> GetMeAsync(CancellationToken cancellationToken) =>
         await ExecuteGetMeAsync(cancellationToken) switch
@@ -74,6 +90,7 @@ public sealed class ProfileController(
         {
             MissingUserClaim => Unauthorized(),
             ProfileValidationError err => ValidationFailure(err),
+            ProfileUsernameConflict conflict => Conflict(new { error = "username_taken", message = conflict.Message }),
             ProfileStoreUnavailable => DatabaseUnavailable(),
             ProfileNotFound => NotFound(new { error = "profile_not_found" }),
             UserRecord updated => ToProfileResult(updated)
@@ -107,7 +124,8 @@ public sealed class ProfileController(
             ClaimGuestResult result => Ok(new
             {
                 result.ClaimedRooms,
-                result.ClaimedRoundResults
+                result.ClaimedRoundResults,
+                displayName = result.AdoptedDisplayName
             })
         };
 
@@ -149,22 +167,22 @@ public sealed class ProfileController(
             return new ProfileStoreUnavailable();
         }
 
-        UserRecord? updated = await userSync.UpdateDisplayNameAsync(userId, trimmedDisplayName, cancellationToken);
+        UserRecord? updated;
+        try
+        {
+            updated = await userSync.UpdateDisplayNameAsync(userId, trimmedDisplayName, cancellationToken);
+        }
+        catch (UsernameAlreadyTakenException ex)
+        {
+            return new ProfileUsernameConflict(ex.Message);
+        }
+
         if (updated is null)
         {
             return new ProfileNotFound();
         }
 
-        AuthenticateResult cookieAuth = await HttpContext.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-        if (cookieAuth.Succeeded && cookieAuth.Principal is not null)
-        {
-            ClaimsPrincipal enriched = UserSyncService.EnrichPrincipal(cookieAuth.Principal, updated);
-            await HttpContext.SignInAsync(
-                CookieAuthenticationDefaults.AuthenticationScheme,
-                enriched,
-                cookieAuth.Properties);
-        }
-
+        await RefreshAuthCookieAsync(updated);
         return updated;
     }
 
@@ -209,6 +227,7 @@ public sealed class ProfileController(
         ClaimGuestResult result = await userSync.ClaimGuestHistoryAsync(
             userId,
             normalizedSessionId,
+            request.AdoptGuestDisplayName,
             cancellationToken);
 
         await roomEngine.LinkClaimedPlayerSessionAsync(
@@ -216,7 +235,34 @@ public sealed class ProfileController(
             userId,
             cancellationToken);
 
+        if (!string.IsNullOrWhiteSpace(result.AdoptedDisplayName))
+        {
+            UserRecord? refreshed = await userSync.GetUserByIdAsync(userId, cancellationToken);
+            if (refreshed is not null)
+            {
+                await RefreshAuthCookieAsync(refreshed);
+            }
+        }
+
         return result;
+    }
+
+    private async Task RefreshAuthCookieAsync(UserRecord user)
+    {
+        if (HttpContext is null)
+        {
+            return;
+        }
+
+        AuthenticateResult cookieAuth = await HttpContext.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        if (cookieAuth.Succeeded && cookieAuth.Principal is not null)
+        {
+            ClaimsPrincipal enriched = UserSyncService.EnrichPrincipal(cookieAuth.Principal, user);
+            await HttpContext.SignInAsync(
+                CookieAuthenticationDefaults.AuthenticationScheme,
+                enriched,
+                cookieAuth.Properties);
+        }
     }
 
     private bool TryGetUserId(out Guid userId) =>

@@ -500,6 +500,95 @@ describe('HostView Spotify OAuth & playlist picker', () => {
   });
 });
 
+describe('Card 018 guest usernames and claim flow', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    vi.stubGlobal('localStorage', new MemoryStorage());
+    vi.stubGlobal('sessionStorage', new MemoryStorage());
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('renders username shuffle control for guests in PlayerView and generates music names', async () => {
+    const { generateLocalMusicGuestName } = await import('@/utils/guestNames');
+    const generated = generateLocalMusicGuestName();
+    expect(generated.length).toBeGreaterThanOrEqual(4);
+    expect(generated.length).toBeLessThanOrEqual(40);
+
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const authStore = useAuthStore();
+    authStore.initialized = true;
+    authStore.user = null;
+
+    const r = createTestRouter('/play/ABCD');
+    await r.isReady();
+
+    const app = createSSRApp({ render: () => h(PlayerView) });
+    app.use(pinia);
+    app.use(r);
+
+    const html = await renderToString(app);
+    expect(html).toContain('Your Username');
+    expect(html).toContain('bi-shuffle');
+  });
+
+  it('updates authStore user displayName when claimGuest adopts a guest username', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const authStore = useAuthStore();
+    authStore.initialized = true;
+    authStore.user = {
+      userId: '22222222-2222-4222-8222-222222222222',
+      displayName: 'freshuser@musically.test',
+      avatarUrl: null,
+      isAdmin: false,
+    };
+
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          claimedRooms: 1,
+          claimedRoundResults: 3,
+          displayName: 'VinylFox',
+        }),
+        { status: 200 },
+      ),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await authStore.claimGuest('11111111-1111-4111-8111-111111111111', true);
+    expect(res.claimedRooms).toBe(1);
+    expect(res.displayName).toBe('VinylFox');
+    expect(authStore.displayName).toBe('VinylFox');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('fetches /api/profile/suggest-username when online and falls back locally on failure', async () => {
+    const { fetchSuggestedGuestUsername } = await import('@/utils/guestNames');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        expect(url).toBe('/api/profile/suggest-username?roomCode=AB12');
+        return new Response(JSON.stringify({ username: 'DiscoFox' }), { status: 200 });
+      }),
+    );
+    expect(await fetchSuggestedGuestUsername('ab12')).toBe('DiscoFox');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({}), { status: 500 })),
+    );
+    const fallback = await fetchSuggestedGuestUsername('ab12');
+    expect(fallback.length).toBeGreaterThanOrEqual(4);
+    expect(fallback.length).toBeLessThanOrEqual(40);
+  });
+});
+
 describe('Card 014 paginated lobby roster and clean reveal-only playing screen', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
