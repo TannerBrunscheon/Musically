@@ -81,6 +81,47 @@ public static class GuestUsernameGenerator
         return $"{adjective}{noun}{tag}";
     }
 
+    /// <summary>
+    /// Generates <paramref name="count"/> distinct case-insensitive music-themed usernames
+    /// suitable for simulated players and load-test rooms.
+    /// </summary>
+    public static IReadOnlyList<string> GenerateUniqueRoomCandidates(int count, bool forceNumericTag = false)
+    {
+        if (count <= 0)
+        {
+            return [];
+        }
+
+        List<string> names = new(count);
+        HashSet<string> used = new(StringComparer.OrdinalIgnoreCase);
+
+        for (int i = 0; i < count; i++)
+        {
+            string? picked = null;
+            for (int attempt = 0; attempt < 24; attempt++)
+            {
+                bool useTag = forceNumericTag || attempt >= 6 || i >= Adjectives.Length * Nouns.Length / 2;
+                string candidate = GenerateCandidate(includeNumericTag: useTag);
+                if (used.Add(candidate))
+                {
+                    picked = candidate;
+                    break;
+                }
+            }
+
+            if (picked is null)
+            {
+                string fallback = $"{GenerateCandidate(includeNumericTag: true)}_{i + 1}";
+                picked = fallback.Length <= 40 ? fallback : fallback[..40];
+                used.Add(picked);
+            }
+
+            names.Add(picked);
+        }
+
+        return names;
+    }
+
     public static async Task<string> SuggestAvailableUsernameAsync(
         NpgsqlDataSource? dataSource,
         string? roomCode = null,
