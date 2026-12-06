@@ -86,6 +86,7 @@ const topPlayers = ref<PlayerSummaryDto[]>([]);
 const lobbyPlayersPage = ref<PlayerSummaryDto[]>([]);
 const lobbyPage = ref(1);
 const lobbyTotalPages = ref(1);
+const lobbyPlayersLoaded = ref(false);
 const roundSummary = ref<RoundSummaryInfo | null>(null);
 const finalStandings = ref<PlayerSummaryDto[]>([]);
 
@@ -116,6 +117,7 @@ let summaryTimerId: ReturnType<typeof setInterval> | null = null;
 let lastUiTickAtMs = 0;
 let lastSummaryTickAtMs = 0;
 let autoJoinAttemptedForParam: string | null = null;
+let lobbyPageRequestSeq = 0;
 const unsubscribers: Array<() => void> = [];
 
 const joinUrl = computed(() => {
@@ -350,6 +352,14 @@ function fadeAndStopAudioOnGameEnd(): void {
 }
 
 function applySnapshot(snapshot: RoomSyncSnapshotDto): void {
+  const roomChanged = roomCode.value !== snapshot.roomCode;
+  if (roomChanged) {
+    lobbyPage.value = 1;
+    lobbyTotalPages.value = 1;
+    lobbyPlayersPage.value = [];
+    lobbyPlayersLoaded.value = false;
+  }
+
   roomCode.value = snapshot.roomCode;
   status.value = snapshot.status;
   roundNumber.value = snapshot.roundNumber;
@@ -404,20 +414,29 @@ function applySnapshot(snapshot: RoomSyncSnapshotDto): void {
 }
 
 async function loadLobbyPlayersPage(requestedPage = lobbyPage.value): Promise<void> {
-  if (!roomCode.value) {
+  if (!roomCode.value || status.value !== RoomStatus.Lobby) {
     return;
   }
+
+  const targetPage = Math.max(1, requestedPage);
+  lobbyPage.value = targetPage;
+  const seq = ++lobbyPageRequestSeq;
 
   try {
     const pageResult = await gameHubClient.getRoomPlayersPage(
       roomCode.value,
-      requestedPage,
+      targetPage,
       LOBBY_PAGE_SIZE,
     );
+    if (seq !== lobbyPageRequestSeq || status.value !== RoomStatus.Lobby || !roomCode.value) {
+      return;
+    }
+
     lobbyPlayersPage.value = pageResult.players;
     lobbyPage.value = pageResult.page;
     lobbyTotalPages.value = pageResult.totalPages;
-    activePlayerCount.value = Math.max(activePlayerCount.value, pageResult.totalCount);
+    lobbyPlayersLoaded.value = true;
+    activePlayerCount.value = pageResult.totalCount;
   } catch {
     // Fall back to snapshot roster while reconnecting.
   }
@@ -599,6 +618,7 @@ async function handleCreateRoom(): Promise<void> {
     lobbyPlayersPage.value = [];
     lobbyPage.value = 1;
     lobbyTotalPages.value = 1;
+    lobbyPlayersLoaded.value = false;
     activePlayerCount.value = 0;
     roundSummary.value = null;
     finalStandings.value = [];
@@ -831,6 +851,7 @@ function handlePlayAgain(): void {
   lobbyPlayersPage.value = [];
   lobbyPage.value = 1;
   lobbyTotalPages.value = 1;
+  lobbyPlayersLoaded.value = false;
   activePlayerCount.value = 0;
   roundSummary.value = null;
   finalStandings.value = [];
@@ -1532,7 +1553,11 @@ defineExpose({
         <div class="col-12 col-lg-7">
           <section class="ms-card p-4 h-100">
             <PaginatedLobbyRoster
-              :players="lobbyPlayersPage.length > 0 ? lobbyPlayersPage : topPlayers"
+              :players="
+                lobbyPlayersLoaded || lobbyPage > 1
+                  ? lobbyPlayersPage
+                  : topPlayers.slice(0, LOBBY_PAGE_SIZE)
+              "
               :total-count="activePlayerCount"
               :page="lobbyPage"
               :total-pages="lobbyTotalPages"
@@ -1598,7 +1623,6 @@ defineExpose({
                   :mask="currentTitleMask"
                   label="Song title reveal board"
                   :is-paused="status === RoomStatus.Paused"
-                  compact
                 />
               </div>
               <div>
@@ -1609,7 +1633,6 @@ defineExpose({
                   :mask="currentArtistMask"
                   label="Artist reveal board"
                   :is-paused="status === RoomStatus.Paused"
-                  compact
                 />
               </div>
             </div>

@@ -130,10 +130,12 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
     [Authorize]
     public async Task<RoomPlayersPageDto> GetRoomPlayersPage(string roomCode, int page = 1, int pageSize = 12)
     {
+        Guid hostUserId = RequireUserId();
         try
         {
             return await roomEngine.GetRoomPlayersPageAsync(
                 roomCode,
+                hostUserId,
                 page,
                 pageSize,
                 Context.ConnectionAborted);

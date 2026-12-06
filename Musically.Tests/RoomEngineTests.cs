@@ -1903,7 +1903,8 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
     public async Task GetRoomPlayersPageAsync_ReturnsAllInMemoryPlayersPaginatedWithoutCap()
     {
         (RoomEngineService engine, _, _, _, _) = CreateEngine();
-        CreateRoomResultDto room = await engine.CreateRoomAsync(Guid.NewGuid(), "Host", 5, "conn-host");
+        Guid hostId = Guid.NewGuid();
+        CreateRoomResultDto room = await engine.CreateRoomAsync(hostId, "Host", 5, "conn-host");
 
         for (int i = 1; i <= 20; i++)
         {
@@ -1915,14 +1916,29 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
                 $"conn-p-{i}");
         }
 
-        RoomPlayersPageDto p1 = await engine.GetRoomPlayersPageAsync(room.RoomCode, page: 1, pageSize: 12);
-        RoomPlayersPageDto p2 = await engine.GetRoomPlayersPageAsync(room.RoomCode, page: 2, pageSize: 12);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            engine.GetRoomPlayersPageAsync(room.RoomCode, Guid.NewGuid(), page: 1, pageSize: 12));
+
+        RoomPlayersPageDto p1 = await engine.GetRoomPlayersPageAsync(room.RoomCode, hostId, page: 1, pageSize: 12);
+        RoomPlayersPageDto p2 = await engine.GetRoomPlayersPageAsync(room.RoomCode, hostId, page: 2, pageSize: 12);
 
         Assert.Equal(20, p1.TotalCount);
         Assert.Equal(2, p1.TotalPages);
         Assert.Equal(12, p1.Players.Count);
         Assert.Equal(8, p2.Players.Count);
         Assert.Equal(20, p1.Players.Concat(p2.Players).Select(p => p.PlayerId).Distinct().Count());
+
+        // Disconnect 9 players so connected roster shrinks from 20 -> 11 (2 pages -> 1 page) and page 2 clamps to 1
+        for (int i = 12; i <= 20; i++)
+        {
+            await engine.HandleDisconnectAsync($"conn-p-{i}");
+        }
+
+        RoomPlayersPageDto afterDisconnect = await engine.GetRoomPlayersPageAsync(room.RoomCode, hostId, page: 2, pageSize: 12);
+        Assert.Equal(11, afterDisconnect.TotalCount);
+        Assert.Equal(1, afterDisconnect.TotalPages);
+        Assert.Equal(1, afterDisconnect.Page);
+        Assert.Equal(11, afterDisconnect.Players.Count);
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition, TimeSpan timeout)

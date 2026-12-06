@@ -530,9 +530,12 @@ public sealed class PostgresPersistenceTests(PostgresDatabaseFixture fixture)
                 CancellationToken.None);
         }
 
-        RoomPlayersPageDto page1 = await directory.GetRoomPlayersPageAsync(room.RoomCode, page: 1, pageSize: 10, CancellationToken.None);
-        RoomPlayersPageDto page2 = await directory.GetRoomPlayersPageAsync(room.RoomCode, page: 2, pageSize: 10, CancellationToken.None);
-        RoomPlayersPageDto page3 = await directory.GetRoomPlayersPageAsync(room.RoomCode, page: 99, pageSize: 10, CancellationToken.None);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            directory.GetRoomPlayersPageAsync(room.RoomCode, Guid.NewGuid(), page: 1, pageSize: 10, CancellationToken.None));
+
+        RoomPlayersPageDto page1 = await directory.GetRoomPlayersPageAsync(room.RoomCode, host.UserId, page: 1, pageSize: 10, CancellationToken.None);
+        RoomPlayersPageDto page2 = await directory.GetRoomPlayersPageAsync(room.RoomCode, host.UserId, page: 2, pageSize: 10, CancellationToken.None);
+        RoomPlayersPageDto page3 = await directory.GetRoomPlayersPageAsync(room.RoomCode, host.UserId, page: 99, pageSize: 10, CancellationToken.None);
 
         Assert.Equal(22, page1.TotalCount);
         Assert.Equal(3, page1.TotalPages);
@@ -549,6 +552,18 @@ public sealed class PostgresPersistenceTests(PostgresDatabaseFixture fixture)
             .Select(p => p.DisplayName)
             .ToHashSet(StringComparer.Ordinal);
         Assert.Equal(22, allNames.Count);
+
+        // Disconnected players are excluded from lobby pages and shrink TotalPages cleanly
+        await using NpgsqlConnection conn = await fixture.DataSource.OpenConnectionAsync();
+        await conn.ExecuteAsync(
+            "UPDATE room_players SET is_connected = false WHERE room_code = @RoomCode AND display_name IN ('LobbyGuest_21', 'LobbyGuest_22');",
+            new { room.RoomCode });
+
+        RoomPlayersPageDto shrunk = await directory.GetRoomPlayersPageAsync(room.RoomCode, host.UserId, page: 3, pageSize: 10, CancellationToken.None);
+        Assert.Equal(20, shrunk.TotalCount);
+        Assert.Equal(2, shrunk.TotalPages);
+        Assert.Equal(2, shrunk.Page);
+        Assert.Equal(10, shrunk.Players.Count);
     }
 
     private static ClaimsPrincipal BuildOidcPrincipal(string subject, string email, string name) =>

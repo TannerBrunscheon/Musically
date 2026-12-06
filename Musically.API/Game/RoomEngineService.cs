@@ -374,6 +374,7 @@ public sealed class RoomEngineService : IDisposable
 
     public async Task<RoomPlayersPageDto> GetRoomPlayersPageAsync(
         string roomCode,
+        Guid callerUserId,
         int page = 1,
         int pageSize = 12,
         CancellationToken cancellationToken = default)
@@ -384,11 +385,19 @@ public sealed class RoomEngineService : IDisposable
             await state.SyncLock.WaitAsync(cancellationToken);
             try
             {
-                if (state.PlayersBySessionId.Count > 0)
+                if (state.HostUserId != Guid.Empty)
                 {
+                    if (state.HostUserId != callerUserId)
+                    {
+                        throw new InvalidOperationException("Room not found or caller is not the room host.");
+                    }
+
                     IReadOnlyList<PlayerSummaryDto> ordered = state.PlayersBySessionId.Values
+                        .Where(p => p.IsConnected)
                         .OrderByDescending(p => p.TotalScore)
                         .ThenBy(p => p.DisplayName, StringComparer.OrdinalIgnoreCase)
+                        .ThenBy(p => p.LastSeenUtc)
+                        .ThenBy(p => p.PublicPlayerId)
                         .Select(p => p.ToSummaryDto())
                         .ToArray();
 
@@ -405,7 +414,7 @@ public sealed class RoomEngineService : IDisposable
             }
         }
 
-        return await _roomDirectory.GetRoomPlayersPageAsync(normalizedCode, page, pageSize, cancellationToken);
+        return await _roomDirectory.GetRoomPlayersPageAsync(normalizedCode, callerUserId, page, pageSize, cancellationToken);
     }
 
     public async Task LinkClaimedPlayerSessionAsync(

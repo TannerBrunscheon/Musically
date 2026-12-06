@@ -1,6 +1,6 @@
 # Card 014: Paginated Full-Player Lobby & Clean Reveal-Only Play Screen
 
-- **Status:** `todo`
+- **Status:** `in-progress` (`develop` / PR #18)
 - **Depends On:** `004`, `012`
 
 ## Goal
@@ -26,6 +26,6 @@ Focus the pre-round and active-guess UI around suspense and large-room clarity: 
      - Ensure no live standings or other-player solve feed appears on the player's active guessing screen; keep only the reveal boards, guess input, personal solve status badges, and round progress.
 
 ## Acceptance Criteria
-- [ ] A lobby with 40+ joined players auto-scrolls across pages showing every player (not capped at 15) and also supports manual `Prev`/`Next` navigation.
-- [ ] During active play (`Playing` / `Paused` / `Buffering`), neither standings nor solve feed are shown on the main guess/host reveal screen.
-- [ ] Backend unit tests, Vue unit tests (`views.spec.ts`), and `npm run build` pass with zero warnings.
+- [x] A lobby with 40+ joined players auto-scrolls across pages showing every player (not capped at 15) and also supports manual `Prev`/`Next` navigation.
+- [x] During active play (`Playing` / `Paused` / `Buffering`), neither standings nor solve feed are shown on the main guess/host reveal screen.
+- [x] Backend unit tests, Vue unit tests (`views.spec.ts`), and `npm run build` pass with zero warnings.

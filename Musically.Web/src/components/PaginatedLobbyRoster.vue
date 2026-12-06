@@ -37,10 +37,12 @@ function goToPage(next: number): void {
 }
 
 function goPrev(): void {
+  restartAutoTimer();
   goToPage(safePage.value - 1);
 }
 
 function goNext(): void {
+  restartAutoTimer();
   goToPage(safePage.value + 1);
 }
 
@@ -85,13 +87,12 @@ onUnmounted(() => {
 
 <template>
   <div
-    class="ms-leaderboard-panel"
     @mouseenter="hovering = true"
     @mouseleave="hovering = false"
   >
     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
       <div class="d-flex align-items-center gap-2">
-        <h3 class="h6 text-uppercase tracking-wide text-secondary fw-semibold mb-0">
+        <h3 class="h6 text-uppercase text-secondary fw-semibold mb-0">
           Joined Players
         </h3>
         <span class="badge text-bg-dark border border-secondary-subtle text-warning">
@@ -143,7 +144,7 @@ onUnmounted(() => {
         class="ms-leaderboard-row d-flex align-items-center justify-content-between px-3 py-2 rounded-3"
       >
         <div class="d-flex align-items-center gap-2 min-w-0">
-          <span class="ms-rank-pill">{{ startIndex + idx + 1 }}</span>
+          <span class="badge rounded-pill text-bg-secondary">#{{ startIndex + idx + 1 }}</span>
           <span class="fw-semibold text-truncate">{{ player.displayName }}</span>
           <span
             v-if="player.isRegistered"

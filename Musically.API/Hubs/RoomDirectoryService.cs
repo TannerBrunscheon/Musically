@@ -95,6 +95,7 @@ public interface IRoomDirectoryService
 
     Task<RoomPlayersPageDto> GetRoomPlayersPageAsync(
         string roomCode,
+        Guid callerUserId,
         int page = 1,
         int pageSize = 12,
         CancellationToken cancellationToken = default) =>
@@ -443,6 +444,7 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
 
     public async Task<RoomPlayersPageDto> GetRoomPlayersPageAsync(
         string roomCode,
+        Guid callerUserId,
         int page = 1,
         int pageSize = 12,
         CancellationToken cancellationToken = default)
@@ -451,12 +453,17 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
         int clampedPageSize = Math.Clamp(pageSize, 1, 50);
 
         await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        await LoadRoomOrThrowAsync(connection, normalizedCode, cancellationToken);
+        RoomDbRow room = await LoadRoomOrThrowAsync(connection, normalizedCode, cancellationToken);
+        if (room.HostUserId != callerUserId)
+        {
+            throw new InvalidOperationException("Room not found or caller is not the room host.");
+        }
 
         const string totalSql = """
             SELECT COUNT(*)::int
             FROM room_players
-            WHERE room_code = @RoomCode;
+            WHERE room_code = @RoomCode
+              AND is_connected = true;
             """;
 
         int totalCount = await connection.ExecuteScalarAsync<int>(
@@ -474,7 +481,8 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
                 (user_id IS NOT NULL) AS IsRegistered
             FROM room_players
             WHERE room_code = @RoomCode
-            ORDER BY total_score DESC, LOWER(display_name) ASC, last_seen_utc ASC
+              AND is_connected = true
+            ORDER BY total_score DESC, LOWER(display_name) ASC, last_seen_utc ASC, public_player_id ASC
             LIMIT @PageSize OFFSET @Offset;
             """;
 
@@ -811,15 +819,16 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
 
     public Task<RoomPlayersPageDto> GetRoomPlayersPageAsync(
         string roomCode,
+        Guid callerUserId,
         int page = 1,
         int pageSize = 12,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         string normalized = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(roomCode);
-        if (!_rooms.TryGetValue(normalized, out RoomEntry? room))
+        if (!_rooms.TryGetValue(normalized, out RoomEntry? room) || room.HostUserId != callerUserId)
         {
-            throw new InvalidOperationException($"Room '{normalized}' was not found.");
+            throw new InvalidOperationException("Room not found or caller is not the room host.");
         }
 
         lock (room)
@@ -827,6 +836,7 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
             IReadOnlyList<PlayerSummaryDto> ordered = room.Players.Values
                 .OrderByDescending(p => p.TotalScore)
                 .ThenBy(p => p.DisplayName, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(p => p.PublicPlayerId)
                 .Select(p => new PlayerSummaryDto(p.PublicPlayerId, p.DisplayName, p.TotalScore, null, p.UserId.HasValue))
                 .ToArray();
 
