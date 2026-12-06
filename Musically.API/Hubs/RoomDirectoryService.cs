@@ -97,7 +97,7 @@ public interface IRoomDirectoryService
         string roomCode,
         Guid callerUserId,
         int page = 1,
-        int pageSize = 12,
+        int pageSize = 10,
         CancellationToken cancellationToken = default) =>
         Task.FromResult(new RoomPlayersPageDto(
             GameGroupNames.NormalizeRoomCode(roomCode),
@@ -446,7 +446,7 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
         string roomCode,
         Guid callerUserId,
         int page = 1,
-        int pageSize = 12,
+        int pageSize = 10,
         CancellationToken cancellationToken = default)
     {
         string normalizedCode = ValidateRoomCodeOrThrow(roomCode);
@@ -821,7 +821,7 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
         string roomCode,
         Guid callerUserId,
         int page = 1,
-        int pageSize = 12,
+        int pageSize = 10,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

@@ -376,7 +376,7 @@ public sealed class RoomEngineService : IDisposable
         string roomCode,
         Guid callerUserId,
         int page = 1,
-        int pageSize = 12,
+        int pageSize = 10,
         CancellationToken cancellationToken = default)
     {
         string normalizedCode = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(roomCode);

@@ -248,7 +248,7 @@ export class GameHubClient {
   async getRoomPlayersPage(
     roomCode: string,
     page = 1,
-    pageSize = 12,
+    pageSize = 10,
   ): Promise<RoomPlayersPageDto> {
     await this.ensureConnected();
     return this.requireConnection().invoke<RoomPlayersPageDto>(

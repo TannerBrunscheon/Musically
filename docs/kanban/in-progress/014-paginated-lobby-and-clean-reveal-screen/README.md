@@ -13,8 +13,8 @@ Focus the pre-round and active-guess UI around suspense and large-room clarity: 
      - Currently `RoomRosterUpdated` and `LeaderboardPanel` cap `topPlayers` at `GameGroupNames.MaxLeaderboardEntries` (`15`).
      - Keep real-time broadcast deltas compact while exposing a paginated roster query (e.g., `GameHub.GetRoomPlayersPage(roomCode, page, pageSize)` returning `{ totalCount, page, pageSize, totalPages, players }`) sorted cleanly for lobby display (join order or alphabetical), usable by the Host in `RoomStatus.Lobby`.
    - **Frontend (`Musically.Web` — `HostView.vue`):**
-     - Replace the Top-15-capped `"Joined Players"` `LeaderboardPanel` on the `RoomStatus.Lobby` screen with a paginated roster showing **all** connected players, page controls (`Prev` / `Next` / page indicator), and total active count badge.
-     - Automatically scroll / cycle through pages on a timed interval (e.g., advancing pages cleanly and looping back to page 1 when `totalPages > 1`, with an option to pause auto-scroll or step manually via `Prev` / `Next`) so everyone in the room sees their name on the big screen without manual host interaction.
+     - Replace the Top-15-capped `"Joined Players"` `LeaderboardPanel` on the `RoomStatus.Lobby` screen with a paginated roster showing **all** connected players (**10 per page**), page controls (`Prev` / `Next` / page indicator), and total active count badge.
+     - Automatically scroll / cycle through pages on a timed interval (advancing pages cleanly and **auto-looping** back to page 1 when `totalPages > 1`, with an option to pause auto-scroll or step manually via `Prev` / `Next`) so everyone in the room sees their name on the big screen without manual host interaction.
      - Automatically refresh or reconcile the active page cleanly when players join/leave via `RoomRosterUpdated`.
 
 2. **Clean Reveal-Only Active Guess Screen:**

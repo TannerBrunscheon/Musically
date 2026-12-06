@@ -513,9 +513,9 @@ describe('Card 014 paginated lobby roster and clean reveal-only playing screen',
   });
 
   it('renders PaginatedLobbyRoster with total count, global offset ranks, and page controls', async () => {
-    const page2Players: PlayerSummaryDto[] = Array.from({ length: 12 }, (_, idx) => ({
-      playerId: `p-${idx + 13}`,
-      displayName: `Player ${idx + 13}`,
+    const page2Players: PlayerSummaryDto[] = Array.from({ length: 10 }, (_, idx) => ({
+      playerId: `p-${idx + 11}`,
+      displayName: `Player ${idx + 11}`,
       totalScore: 0,
       lastRoundPoints: null,
       isRegistered: idx % 2 === 0,
@@ -528,7 +528,7 @@ describe('Card 014 paginated lobby roster and clean reveal-only playing screen',
           totalCount: 25,
           page: 2,
           totalPages: 3,
-          pageSize: 12,
+          pageSize: 10,
         }),
     });
 
@@ -536,9 +536,9 @@ describe('Card 014 paginated lobby roster and clean reveal-only playing screen',
     expect(html).toContain('Joined Players');
     expect(html).toContain('25');
     expect(html).toContain('2 / 3');
-    expect(html).toContain('#13');
-    expect(html).toContain('Player 13');
-    expect(html).toContain('Player 24');
+    expect(html).toContain('#11');
+    expect(html).toContain('Player 11');
+    expect(html).toContain('Player 20');
     expect(html).toContain('Previous players page');
     expect(html).toContain('Next players page');
   });

@@ -13,7 +13,7 @@ const props = withDefaults(
     autoScrollIntervalMs?: number;
   }>(),
   {
-    pageSize: 12,
+    pageSize: 10,
     emptyText: 'Waiting for players to scan the QR code or enter the room code...',
     autoScrollIntervalMs: 4500,
   },

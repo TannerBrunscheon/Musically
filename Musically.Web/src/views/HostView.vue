@@ -47,7 +47,7 @@ const SYNC_INTERVAL_MS = 2000;
 const UI_TICK_MS = 250;
 const SUMMARY_FADE_OUT_MS = 700;
 const GAME_END_FADE_OUT_MS = 600;
-const LOBBY_PAGE_SIZE = 12;
+const LOBBY_PAGE_SIZE = 10;
 
 const route = useRoute();
 const router = useRouter();
