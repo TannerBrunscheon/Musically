@@ -53,6 +53,10 @@ public sealed class HealthStatusBuilderTests
 
 		UnhealthyHealthProbe prod = Assert.IsType<UnhealthyHealthProbe>(prodOutcome.Value);
 		Assert.Equal("unconfigured", prod.Payload.Database);
+
+		HealthStatusResponse withSha = HealthStatusBuilder.Build(true, true, DateTimeOffset.UtcNow, "abc1234 ");
+		Assert.Equal("abc1234", withSha.CommitSha);
+		Assert.Null(HealthStatusBuilder.Build(false, false, DateTimeOffset.UtcNow, "  ").CommitSha);
 	}
 
 	[Fact]

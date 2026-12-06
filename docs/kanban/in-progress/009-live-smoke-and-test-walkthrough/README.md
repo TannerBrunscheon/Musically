@@ -16,4 +16,4 @@ Fix `.NET` OIDC Pushed Authorization Request (`invalid_scope`) compatibility wit
 ## Acceptance Criteria
 
 - [x] `dotnet test Musically.sln -c Release` passes on `.NET 11` + Postgres 17 with PAR endpoint guard in `ApiIntegrationTests`.
-- [ ] Live smoke script (`node scripts/smoke-test.mjs https://musically-test.northforty.dev`) passes every check including `302 -> auth.northforty.dev/oidc/auth`.
+- [x] Live smoke script (`node scripts/smoke-test.mjs https://musically-test.northforty.dev`) passes every check including `302 -> auth.northforty.dev/oidc/auth`.
