@@ -35,8 +35,12 @@ Every Pull Request **must** include a card movement in `docs/kanban/`:
 | `011` | [Browser Audio Unlock & MPEG-1 MP3 Compatibility](in-progress/011-html5-audio-firefox-compat/README.md) | Replace 0-sample silent WAV unlock probe with 44.1 kHz 10 ms PCM WAV and encode bundled demo MP3s at standard 44.1 kHz MPEG-1 Layer III |
 | `012` | [60s Rounds, Start-From-Beginning & Dual Title/Artist Bag](in-progress/012-60s-rounds-and-dual-title-artist-guess/README.md) | Play from `0 ms` for `60,000 ms` rounds, re-encode 62s demo MP3s, pool Title + Artist letters into one reveal bag, and require separate Title + Artist guesses in any order (`V4` schema) |
 | `006` | [Load Testing & Crash Recovery Verification](in-progress/006-load-testing-and-multi-replica-verification/README.md) | **Milestone 4:** `Musically.LoadTest` harness (`20×100 = 2,020` WS, instantaneous `--burst-window-ms 0` guess storms, `<1s` API `SIGKILL` recovery, manual GH workflows & PC script) |
+| `013` | [Automated Demo Game Runner & Realistic Bot Crowd](in-progress/013-automated-demo-game/README.md) | `--mode demo-game` & `scripts/demo-game.sh` supporting automated Host + 15 tiered bots and zero-cookie Crowd Bots for browser-hosted rooms |
 
 ### Todo (Proposed)
 | # | Card | Summary |
 | :--- | :--- | :--- |
 | `007` | [Production Hardening & Railway Cutover](todo/007-production-hardening-and-railway-cutover/README.md) | Rate limiting, room TTL eviction, observability, Railway `test` QA sign-off, and `production` launch |
+| `014` | [Paginated Full-Player Lobby & Clean Reveal Screen](todo/014-paginated-lobby-and-clean-reveal-screen/README.md) | Paginated all-player roster in pre-round lobby (removing Top-15 cap) and clean Reveal-only active play screen (drop Standings & Solve Feed) |
+| `015` | [Game -> Rounds -> Songs & Chunked Dual Scoreboards](todo/015-rounds-songs-hierarchy-and-chunked-scoreboards/README.md) | Split Game into Rounds and Songs; show two separate scoreboards (current vs overall) with bottom-up chunks of 5 and top-5 one-by-one reveal |
+| `016` | [Host Song Queue, Playlist Search, Swap & Drag Reorder](todo/016-host-song-queue-search-swap-and-drag-reorder/README.md) | Host-only upcoming song queue with click-and-drag reordering, track swapping, and playlist search to add/insert songs |
