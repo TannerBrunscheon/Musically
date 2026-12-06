@@ -80,4 +80,66 @@ public sealed class LoadTestHarnessTests
         Assert.Equal(1500, opts.GuessBurstWindowMs);
         Assert.False(opts.EnableSlaGate);
     }
+
+    [Fact]
+    public void LoadTestOptions_ParsesDemoGameAndSingleRoomCodeAlias()
+    {
+        LoadTestOptions opts = LoadTestOptions.Parse(
+        [
+            "--mode", "demo-game",
+            "--room-code", "k9p2",
+            "--bots", "18",
+            "--lobby-wait-seconds", "45",
+            "--summary-ms", "6000",
+            "--no-wait"
+        ]);
+
+        Assert.Equal(LoadTestMode.DemoGame, opts.Mode);
+        Assert.Equal(5, opts.Rounds);
+        Assert.Equal(["K9P2"], opts.RoomCodes);
+        Assert.Equal(18, opts.DemoBotCount);
+        Assert.Equal(45, opts.DemoLobbyWaitSeconds);
+        Assert.Equal(6000, opts.DemoRoundSummaryPauseMs);
+        Assert.True(opts.DemoNoWait);
+    }
+
+    [Fact]
+    public void DemoBotScheduleBuilder_DistributesTiersAnswersAndCustomPlaylistProbes()
+    {
+        IReadOnlyList<DemoBotProfile> profiles = DemoBotScheduleBuilder.BuildProfiles(15);
+        Assert.Equal(15, profiles.Count);
+        Assert.Contains(profiles, p => p.Tier == DemoBotTier.Fast);
+        Assert.Contains(profiles, p => p.Tier == DemoBotTier.Balanced);
+        Assert.Contains(profiles, p => p.Tier == DemoBotTier.Casual);
+        Assert.Contains(profiles, p => !p.SolvesBoth);
+
+        ResolvedDemoAnswer answer = new("Midnight Skyline", "Sample Quartet");
+        HashSet<string> firstTargets = [];
+        foreach (DemoBotProfile profile in profiles)
+        {
+            IReadOnlyList<DemoGuessStep> schedule = DemoBotScheduleBuilder.BuildRoundSchedule(profile, answer, roundNumber: 1);
+            Assert.NotEmpty(schedule);
+
+            for (int i = 0; i < schedule.Count; i++)
+            {
+                Assert.True(schedule[i].Delay >= TimeSpan.FromMilliseconds(4500));
+                Assert.True(schedule[i].Delay < TimeSpan.FromMilliseconds(58000));
+                if (i > 0)
+                {
+                    Assert.True(schedule[i].Delay >= schedule[i - 1].Delay);
+                }
+            }
+
+            DemoGuessStep firstAnswer = schedule.First(s => !s.IsProbe);
+            firstTargets.Add(firstAnswer.GuessText);
+        }
+
+        Assert.Contains("Midnight Skyline", firstTargets);
+        Assert.Contains("Sample Quartet", firstTargets);
+
+        // Non-demo playlists emit harmless probe guesses without crashing.
+        IReadOnlyList<DemoGuessStep> unknownPlaylistSchedule = DemoBotScheduleBuilder.BuildRoundSchedule(profiles[0], knownAnswer: null, roundNumber: 2);
+        Assert.NotEmpty(unknownPlaylistSchedule);
+        Assert.All(unknownPlaylistSchedule, step => Assert.True(step.IsProbe));
+    }
 }
