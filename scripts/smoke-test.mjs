@@ -73,7 +73,13 @@ await check('GET /api/auth/login?returnUrl=/host challenges Logto OIDC cleanly',
   assert.equal(res.status, 302, `Expected 302 redirect to Logto, got ${res.status}`);
   const location = res.headers.get('location') ?? '';
   assert.ok(location.includes('/oidc/auth'), `Unexpected redirect Location: ${location}`);
-  return `302 -> ${location.split('?')[0]}`;
+  const redirectUri = new URL(location).searchParams.get('redirect_uri');
+  assert.equal(
+    redirectUri,
+    `${baseUrl}/api/auth/callback`,
+    `OIDC redirect_uri mismatch (check proxy X-Forwarded-Proto): ${redirectUri}`,
+  );
+  return `302 -> ${location.split('?')[0]} (redirect_uri=${redirectUri})`;
 });
 
 await check('GET /api/auth/login rejects open redirects', async () => {
