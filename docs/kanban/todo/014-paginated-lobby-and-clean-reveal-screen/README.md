@@ -14,6 +14,7 @@ Focus the pre-round and active-guess UI around suspense and large-room clarity: 
      - Keep real-time broadcast deltas compact while exposing a paginated roster query (e.g., `GameHub.GetRoomPlayersPage(roomCode, page, pageSize)` returning `{ totalCount, page, pageSize, totalPages, players }`) sorted cleanly for lobby display (join order or alphabetical), usable by the Host in `RoomStatus.Lobby`.
    - **Frontend (`Musically.Web` — `HostView.vue`):**
      - Replace the Top-15-capped `"Joined Players"` `LeaderboardPanel` on the `RoomStatus.Lobby` screen with a paginated roster showing **all** connected players, page controls (`Prev` / `Next` / page indicator), and total active count badge.
+     - Automatically scroll / cycle through pages on a timed interval (e.g., advancing pages cleanly and looping back to page 1 when `totalPages > 1`, with an option to pause auto-scroll or step manually via `Prev` / `Next`) so everyone in the room sees their name on the big screen without manual host interaction.
      - Automatically refresh or reconcile the active page cleanly when players join/leave via `RoomRosterUpdated`.
 
 2. **Clean Reveal-Only Active Guess Screen:**
@@ -25,6 +26,6 @@ Focus the pre-round and active-guess UI around suspense and large-room clarity: 
      - Ensure no live standings or other-player solve feed appears on the player's active guessing screen; keep only the reveal boards, guess input, personal solve status badges, and round progress.
 
 ## Acceptance Criteria
-- [ ] A lobby with 40+ joined players allows the host to page through every player (not capped at 15).
+- [ ] A lobby with 40+ joined players auto-scrolls across pages showing every player (not capped at 15) and also supports manual `Prev`/`Next` navigation.
 - [ ] During active play (`Playing` / `Paused` / `Buffering`), neither standings nor solve feed are shown on the main guess/host reveal screen.
 - [ ] Backend unit tests, Vue unit tests (`views.spec.ts`), and `npm run build` pass with zero warnings.

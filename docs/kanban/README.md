@@ -41,6 +41,6 @@ Every Pull Request **must** include a card movement in `docs/kanban/`:
 | # | Card | Summary |
 | :--- | :--- | :--- |
 | `007` | [Production Hardening & Railway Cutover](todo/007-production-hardening-and-railway-cutover/README.md) | Rate limiting, room TTL eviction, observability, Railway `test` QA sign-off, and `production` launch |
-| `014` | [Paginated Full-Player Lobby & Clean Reveal Screen](todo/014-paginated-lobby-and-clean-reveal-screen/README.md) | Paginated all-player roster in pre-round lobby (removing Top-15 cap) and clean Reveal-only active play screen (drop Standings & Solve Feed) |
+| `014` | [Paginated Auto-Scroll Lobby & Clean Reveal Screen](todo/014-paginated-lobby-and-clean-reveal-screen/README.md) | Auto-scrolling paginated all-player roster in pre-round lobby (removing Top-15 cap) and clean Reveal-only active play screen (drop Standings & Solve Feed) |
 | `015` | [Game -> Rounds -> Songs & Chunked Dual Scoreboards](todo/015-rounds-songs-hierarchy-and-chunked-scoreboards/README.md) | Split Game into Rounds and Songs; show two separate scoreboards (current vs overall) with bottom-up chunks of 5 and top-5 one-by-one reveal |
 | `016` | [Host Admin Console, Queue Editor & Stage Split](todo/016-host-admin-console-queue-and-stage-split/README.md) | Separate Stage Leaderboard page vs private Host Admin page (monitor song, all players/scores, arbitrary +/- points, kick player, search/swap & click-drag song queue) |
