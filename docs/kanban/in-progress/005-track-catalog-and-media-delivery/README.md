@@ -1,6 +1,6 @@
 # Card 005 — Pluggable Music Providers (Demo Seeds & Native Spotify Premium)
 
-- **Status:** `todo`
+- **Status:** `in-progress`
 - **Depends On:** `002`
 
 ## Goal
