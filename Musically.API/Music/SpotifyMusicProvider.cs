@@ -81,6 +81,9 @@ public sealed class SpotifyMusicProvider : IMusicProvider
         [JsonPropertyName("name")]
         public string? Name { get; init; }
 
+        [JsonPropertyName("items")]
+        public SpotifyPlaylistTracksCountObject? Items { get; init; }
+
         [JsonPropertyName("tracks")]
         public SpotifyPlaylistTracksCountObject? Tracks { get; init; }
 
@@ -137,6 +140,9 @@ public sealed class SpotifyMusicProvider : IMusicProvider
     {
         [JsonPropertyName("is_local")]
         public bool IsLocal { get; init; }
+
+        [JsonPropertyName("item")]
+        public SpotifyTrackApiObject? Item { get; init; }
 
         [JsonPropertyName("track")]
         public SpotifyTrackApiObject? Track { get; init; }
@@ -493,7 +499,7 @@ public sealed class SpotifyMusicProvider : IMusicProvider
                 playlists.Add(new SpotifyPlaylistSummary(
                     item.Id.Trim(),
                     item.Name.Trim(),
-                    Math.Max(0, item.Tracks?.Total ?? 0),
+                    Math.Max(0, item.Items?.Total ?? item.Tracks?.Total ?? 0),
                     item.Images?.FirstOrDefault(i => !string.IsNullOrWhiteSpace(i.Url))?.Url,
                     string.IsNullOrWhiteSpace(item.Owner?.DisplayName) ? null : item.Owner.DisplayName.Trim()));
             }
@@ -536,7 +542,7 @@ public sealed class SpotifyMusicProvider : IMusicProvider
         CancellationToken cancellationToken)
     {
         HttpClient client = _httpClientFactory.CreateClient(HttpClientName);
-        string? nextUrl = $"https://api.spotify.com/v1/playlists/{Uri.EscapeDataString(normalizedPlaylistId)}/tracks?limit=100";
+        string? nextUrl = $"https://api.spotify.com/v1/playlists/{Uri.EscapeDataString(normalizedPlaylistId)}/items?limit=100";
         Dictionary<string, UpsertExternalTrackInput> deduplicated = new(StringComparer.Ordinal);
 
         for (int page = 0; page < 5 && !string.IsNullOrWhiteSpace(nextUrl); page++)
@@ -559,6 +565,14 @@ public sealed class SpotifyMusicProvider : IMusicProvider
                     $"Spotify playlist '{normalizedPlaylistId}' was not found.");
             }
 
+            if (response.StatusCode == HttpStatusCode.Forbidden)
+            {
+                return new PlaylistProviderError(
+                    ProviderType,
+                    "spotify_playlist_forbidden",
+                    $"Spotify returned 403 Forbidden for playlist '{normalizedPlaylistId}'. In Spotify Development Mode, select a playlist you own or collaborate on and ensure your account is allowlisted in the Spotify Developer Dashboard.");
+            }
+
             if (!response.IsSuccessStatusCode)
             {
                 return new PlaylistProviderError(
@@ -570,48 +584,49 @@ public sealed class SpotifyMusicProvider : IMusicProvider
             SpotifyPlaylistTracksApiResponse? body = await ReadJsonAsync<SpotifyPlaylistTracksApiResponse>(response, cancellationToken);
             if (body?.Items is not null)
             {
-                foreach (SpotifyPlaylistTrackApiItem item in body.Items)
+                foreach (SpotifyPlaylistTrackApiItem entry in body.Items)
                 {
-                    if (item.IsLocal || item.Track is null)
+                    SpotifyTrackApiObject? mediaTrack = entry.Item ?? entry.Track;
+                    if (entry.IsLocal || mediaTrack is null)
                     {
                         continue;
                     }
 
-                    if (!string.IsNullOrWhiteSpace(item.Track.Type) &&
-                        !string.Equals(item.Track.Type, "track", StringComparison.OrdinalIgnoreCase))
+                    if (!string.IsNullOrWhiteSpace(mediaTrack.Type) &&
+                        !string.Equals(mediaTrack.Type, "track", StringComparison.OrdinalIgnoreCase))
                     {
                         continue;
                     }
 
-                    if (string.IsNullOrWhiteSpace(item.Track.Id) || string.IsNullOrWhiteSpace(item.Track.Name))
+                    if (string.IsNullOrWhiteSpace(mediaTrack.Id) || string.IsNullOrWhiteSpace(mediaTrack.Name))
                     {
                         continue;
                     }
 
-                    string externalTrackId = string.IsNullOrWhiteSpace(item.Track.Uri)
-                        ? $"spotify:track:{item.Track.Id.Trim()}"
-                        : item.Track.Uri.Trim();
+                    string externalTrackId = string.IsNullOrWhiteSpace(mediaTrack.Uri)
+                        ? $"spotify:track:{mediaTrack.Id.Trim()}"
+                        : mediaTrack.Uri.Trim();
 
                     if (deduplicated.ContainsKey(externalTrackId))
                     {
                         continue;
                     }
 
-                    string rawTitle = item.Track.Name.Trim();
+                    string rawTitle = mediaTrack.Name.Trim();
                     string sanitized = TitleSanitizer.Sanitize(rawTitle);
                     string cleanTitle = string.IsNullOrWhiteSpace(sanitized) ? rawTitle : sanitized;
 
-                    string[] artists = item.Track.Artists?
+                    string[] artists = mediaTrack.Artists?
                         .Select(a => a.Name?.Trim())
                         .Where(n => !string.IsNullOrWhiteSpace(n))
                         .Cast<string>()
                         .ToArray() ?? [];
                     string artistName = artists.Length > 0 ? string.Join(", ", artists) : "Unknown Artist";
 
-                    string? albumArtUrl = item.Track.Album?.Images?
+                    string? albumArtUrl = mediaTrack.Album?.Images?
                         .FirstOrDefault(i => !string.IsNullOrWhiteSpace(i.Url))?.Url;
 
-                    (int startOffsetMs, int durationMs) = ComputeClipWindow(item.Track.DurationMs);
+                    (int startOffsetMs, int durationMs) = ComputeClipWindow(mediaTrack.DurationMs);
 
                     deduplicated[externalTrackId] = new UpsertExternalTrackInput(
                         ProviderType,

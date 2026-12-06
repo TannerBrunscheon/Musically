@@ -220,7 +220,7 @@ public sealed class MusicProvidersAndControllersTests(MusicProvidersDatabaseFixt
                         {
                             id = "pl_trivia_90s",
                             name = "90s Trivia Bangers",
-                            tracks = new { total = 2 },
+                            items = new { total = 2 },
                             images = new[] { new { url = "https://i.scdn.co/image/pl90s" } },
                             owner = new { display_name = "Tanner" }
                         }
@@ -228,7 +228,7 @@ public sealed class MusicProvidersAndControllersTests(MusicProvidersDatabaseFixt
                 });
             }
 
-            if (uri.AbsoluteUri.StartsWith("https://api.spotify.com/v1/playlists/pl_trivia_90s/tracks", StringComparison.Ordinal))
+            if (uri.AbsoluteUri.StartsWith("https://api.spotify.com/v1/playlists/pl_trivia_90s/items", StringComparison.Ordinal))
             {
                 return JsonResponse(new
                 {
@@ -237,7 +237,7 @@ public sealed class MusicProvidersAndControllersTests(MusicProvidersDatabaseFixt
                         new
                         {
                             is_local = false,
-                            track = new
+                            item = new
                             {
                                 id = "track001",
                                 uri = "spotify:track:track001",
@@ -251,7 +251,7 @@ public sealed class MusicProvidersAndControllersTests(MusicProvidersDatabaseFixt
                         new
                         {
                             is_local = false,
-                            track = new
+                            item = new
                             {
                                 id = "track002",
                                 uri = "spotify:track:track002",
@@ -265,7 +265,7 @@ public sealed class MusicProvidersAndControllersTests(MusicProvidersDatabaseFixt
                         new
                         {
                             is_local = true,
-                            track = new
+                            item = new
                             {
                                 id = "localfile",
                                 uri = "spotify:local:localfile",
@@ -281,9 +281,14 @@ public sealed class MusicProvidersAndControllersTests(MusicProvidersDatabaseFixt
                 });
             }
 
-            if (uri.AbsoluteUri.StartsWith("https://api.spotify.com/v1/playlists/missing_pl/tracks", StringComparison.Ordinal))
+            if (uri.AbsoluteUri.StartsWith("https://api.spotify.com/v1/playlists/missing_pl/items", StringComparison.Ordinal))
             {
                 return new HttpResponseMessage(HttpStatusCode.NotFound);
+            }
+
+            if (uri.AbsoluteUri.StartsWith("https://api.spotify.com/v1/playlists/forbidden_pl/items", StringComparison.Ordinal))
+            {
+                return new HttpResponseMessage(HttpStatusCode.Forbidden);
             }
 
             return new HttpResponseMessage(HttpStatusCode.NotFound);
@@ -613,6 +618,11 @@ public sealed class MusicProvidersAndControllersTests(MusicProvidersDatabaseFixt
         Assert.Equal("Midnight Skyline", midnight.CleanTitle);
         Assert.Equal(0, midnight.StartOffsetMs);
         Assert.Equal(24000, midnight.DurationMs);
+
+        ResolvePlaylistOutcome forbiddenOutcome = await provider.ResolvePlaylistTracksAsync(userId, "forbidden_pl");
+        PlaylistProviderError forbiddenError = Assert.IsType<PlaylistProviderError>(forbiddenOutcome.Value);
+        Assert.Equal("spotify_playlist_forbidden", forbiddenError.ErrorCode);
+        Assert.Contains("own or collaborate on", forbiddenError.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
