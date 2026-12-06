@@ -5,9 +5,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.SignalR;
 using Musically.API.Auth;
-using Musically.API.Endpoints;
 using Musically.API.Game;
-using Musically.API.Health;
 using Musically.API.Hubs;
 using Musically.API.Security;
 using Npgsql;
@@ -15,6 +13,7 @@ using PostgreSignalR;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
@@ -151,38 +150,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
 
-static async Task<IResult> CheckHealthAsync(
-    IServiceProvider services,
-    IHostEnvironment environment,
-    CancellationToken cancellationToken)
-{
-    NpgsqlDataSource? db = services.GetService<NpgsqlDataSource>();
-    if (db is null)
-    {
-        HealthStatusResponse unconfiguredPayload = HealthStatusBuilder.Build(false, false, DateTimeOffset.UtcNow);
-        return environment.IsDevelopment()
-            ? Results.Ok(unconfiguredPayload)
-            : Results.Json(unconfiguredPayload, statusCode: StatusCodes.Status503ServiceUnavailable);
-    }
-
-    try
-    {
-        await using NpgsqlConnection connection = await db.OpenConnectionAsync(cancellationToken);
-        await using NpgsqlCommand command = new("SELECT 1;", connection);
-        _ = await command.ExecuteScalarAsync(cancellationToken);
-        return Results.Ok(HealthStatusBuilder.Build(true, true, DateTimeOffset.UtcNow));
-    }
-    catch
-    {
-        return Results.Json(
-            HealthStatusBuilder.Build(true, false, DateTimeOffset.UtcNow),
-            statusCode: StatusCodes.Status503ServiceUnavailable);
-    }
-}
-
-app.MapGet("/health", CheckHealthAsync);
-app.MapGet("/api/health", CheckHealthAsync);
-app.MapAuthAndProfileEndpoints();
+app.MapControllers();
 app.MapHub<GameHub>("/hubs/game");
 
 app.Run();
