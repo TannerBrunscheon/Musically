@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.SignalR;
 using Musically.API.Auth;
 using Musically.API.Endpoints;
+using Musically.API.Game;
 using Musically.API.Health;
 using Musically.API.Hubs;
 using Musically.API.Security;
@@ -30,11 +31,21 @@ if (!string.IsNullOrWhiteSpace(connectionString))
     builder.Services.AddSingleton<NpgsqlDataSource>(_ => dataSource);
     builder.Services.AddScoped<IUserSyncService, UserSyncService>();
     builder.Services.AddSingleton<IRoomDirectoryService, PostgresRoomDirectoryService>();
+    builder.Services.AddSingleton<IRoomStateStore, PostgresRoomStateStore>();
+    builder.Services.AddSingleton<RoundPersistenceHostedService>();
+    builder.Services.AddSingleton<ISolveEventSink>(sp => sp.GetRequiredService<RoundPersistenceHostedService>());
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<RoundPersistenceHostedService>());
 }
 else
 {
     builder.Services.AddSingleton<IRoomDirectoryService, InMemoryRoomDirectoryService>();
+    builder.Services.AddSingleton<IRoomStateStore, InMemoryRoomStateStore>();
+    builder.Services.AddSingleton<ISolveEventSink, NoOpSolveEventSink>();
 }
+
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<RoomEngineService>();
+builder.Services.AddHostedService<RoomTickHostedService>();
 
 IDataProtectionBuilder dataProtection = builder.Services
     .AddDataProtection()
