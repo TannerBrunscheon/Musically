@@ -7,6 +7,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Musically.API", "Musically.
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Musically.Tests", "Musically.Tests\Musically.Tests.csproj", "{911D2F18-34CB-4492-BCEE-AE84F29E2371}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Musically.LoadTest", "Musically.LoadTest\Musically.LoadTest.csproj", "{4E0015EF-51AD-488D-B470-3286E8371478}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -41,6 +43,18 @@ Global
 		{911D2F18-34CB-4492-BCEE-AE84F29E2371}.Release|x64.Build.0 = Release|Any CPU
 		{911D2F18-34CB-4492-BCEE-AE84F29E2371}.Release|x86.ActiveCfg = Release|Any CPU
 		{911D2F18-34CB-4492-BCEE-AE84F29E2371}.Release|x86.Build.0 = Release|Any CPU
+		{4E0015EF-51AD-488D-B470-3286E8371478}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{4E0015EF-51AD-488D-B470-3286E8371478}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{4E0015EF-51AD-488D-B470-3286E8371478}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{4E0015EF-51AD-488D-B470-3286E8371478}.Debug|x64.Build.0 = Debug|Any CPU
+		{4E0015EF-51AD-488D-B470-3286E8371478}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{4E0015EF-51AD-488D-B470-3286E8371478}.Debug|x86.Build.0 = Debug|Any CPU
+		{4E0015EF-51AD-488D-B470-3286E8371478}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{4E0015EF-51AD-488D-B470-3286E8371478}.Release|Any CPU.Build.0 = Release|Any CPU
+		{4E0015EF-51AD-488D-B470-3286E8371478}.Release|x64.ActiveCfg = Release|Any CPU
+		{4E0015EF-51AD-488D-B470-3286E8371478}.Release|x64.Build.0 = Release|Any CPU
+		{4E0015EF-51AD-488D-B470-3286E8371478}.Release|x86.ActiveCfg = Release|Any CPU
+		{4E0015EF-51AD-488D-B470-3286E8371478}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

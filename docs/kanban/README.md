@@ -34,9 +34,9 @@ Every Pull Request **must** include a card movement in `docs/kanban/`:
 | `010` | [Automated Compose & Post-Deploy Smoke + README Badges](in-progress/010-ci-compose-and-post-deploy-smoke/README.md) | Expose `commitSha` on `/api/health`, run `compose-smoke` on PRs, auto-run post-deploy smoke on `develop` merges, and add live status badges to `README.md` |
 | `011` | [Browser Audio Unlock & MPEG-1 MP3 Compatibility](in-progress/011-html5-audio-firefox-compat/README.md) | Replace 0-sample silent WAV unlock probe with 44.1 kHz 10 ms PCM WAV and encode bundled demo MP3s at standard 44.1 kHz MPEG-1 Layer III |
 | `012` | [60s Rounds, Start-From-Beginning & Dual Title/Artist Bag](in-progress/012-60s-rounds-and-dual-title-artist-guess/README.md) | Play from `0 ms` for `60,000 ms` rounds, re-encode 62s demo MP3s, pool Title + Artist letters into one reveal bag, and require separate Title + Artist guesses in any order (`V4` schema) |
+| `006` | [Load Testing & Crash Recovery Verification](in-progress/006-load-testing-and-multi-replica-verification/README.md) | **Milestone 4:** `Musically.LoadTest` harness (`20×100 = 2,020` WS, instantaneous `--burst-window-ms 0` guess storms, `<1s` API `SIGKILL` recovery, manual GH workflows & PC script) |
 
 ### Todo (Proposed)
 | # | Card | Summary |
 | :--- | :--- | :--- |
-| `006` | [Load Testing & Crash Recovery Verification](todo/006-load-testing-and-multi-replica-verification/README.md) | **Milestone 4:** `Musically.LoadTest` simulating 20 Hosts + 2,000 Players on v1 `numReplicas = 1` (`< 100 ms` guess latency, `< 1 KB` deltas / `< 4 KB` Top 15, `< 5 s` crash recovery) |
 | `007` | [Production Hardening & Railway Cutover](todo/007-production-hardening-and-railway-cutover/README.md) | Rate limiting, room TTL eviction, observability, Railway `test` QA sign-off, and `production` launch |

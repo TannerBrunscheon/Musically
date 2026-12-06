@@ -21,6 +21,7 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\Musically.API\Musically.API.csproj" />
+    <ProjectReference Include="..\Musically.LoadTest\Musically.LoadTest.csproj" />
   </ItemGroup>
 
   <ItemGroup>

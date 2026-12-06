@@ -1831,6 +1831,74 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
         Assert.Equal(2, hub.GetByMethod("LoadTrack").Count);
     }
 
+    [Fact]
+    public async Task ImmediateRestartRecovery_HydratesColdShellEvenWhenHostReconnectsBeforeFirstHeartbeatSweep()
+    {
+        if (fixture.DataSource is null)
+        {
+            return;
+        }
+
+        Guid hostUserId = Guid.NewGuid();
+        Guid trackId = Guid.NewGuid();
+        string roomCode = "RUSH01";
+        string hostTokenHash = SecurityGuards.HashHostToken(SecurityGuards.GenerateHostToken());
+        Guid roundId = Guid.NewGuid();
+        string p1Sid = Guid.NewGuid().ToString("D");
+
+        await using (NpgsqlConnection conn = await fixture.DataSource.OpenConnectionAsync())
+        {
+            await conn.ExecuteAsync(
+                """
+                INSERT INTO users (user_id, logto_subject, email, display_name)
+                VALUES (@UserId, 'sub-rush', 'host@rush.test', 'Host Rush');
+
+                INSERT INTO tracks (track_id, provider_type, raw_title, clean_title, artist_name, audio_url, start_offset_ms, duration_ms, is_active)
+                VALUES (@TrackId, 'local', 'Golden Hour Drive', 'Golden Hour Drive', 'The Neon Pines', '/media/rush1', 0, 60000, true);
+
+                -- Same owner_instance_id and brand-new heartbeat_utc (< 5s stale!) simulating immediate container restart
+                INSERT INTO rooms (room_code, host_user_id, host_name, host_token_hash, status, current_round_number, total_rounds, owner_instance_id, heartbeat_utc)
+                VALUES (@RoomCode, @UserId, 'Host Rush', @HostTokenHash, 'Playing', 1, 10, 'same-container-id', now());
+
+                INSERT INTO rounds (round_id, room_code, round_number, track_id, reveal_seed, started_at_utc, paused_duration_ms, drift_adjustment_ms, last_known_audio_offset_ms)
+                VALUES (@RoundId, @RoomCode, 1, @TrackId, 999, now() - interval '10 seconds', 0, 0, 10000);
+
+                INSERT INTO room_players (room_code, player_session_id, display_name, total_score, is_connected)
+                VALUES (@RoomCode, @P1Sid, 'Fast Rejoiner', 450, true);
+
+                INSERT INTO round_results (round_id, room_code, round_number, track_id, player_session_id, solve_target, points_awarded, solve_time_ms)
+                VALUES (@RoundId, @RoomCode, 1, @TrackId, @P1Sid, 'artist', 450, 10000);
+                """,
+                new { UserId = hostUserId, TrackId = trackId, RoomCode = roomCode, HostTokenHash = hostTokenHash, RoundId = roundId, P1Sid = p1Sid });
+        }
+
+        PostgresRoomDirectoryService directory = new(fixture.DataSource);
+        PostgresRoomStateStore stateStore = new(fixture.DataSource);
+        RoomEngineService restartedEngine = new(
+            directory,
+            stateStore,
+            new RecordingSolveEventSink(),
+            new FakeHubContext(),
+            NullLogger<RoomEngineService>.Instance,
+            TimeProvider.System,
+            "same-container-id");
+
+        // Host calls RecoverHostToken BEFORE ProcessHeartbeatAndRecoveryAsync runs -> creates hollow shell
+        (CreateRoomResultDto creds, RoomSyncSnapshotDto earlySnap) = await restartedEngine.RecoverHostTokenAsync(roomCode, hostUserId, "conn-host-rush");
+        Assert.Null(earlySnap.CurrentRoundId);
+
+        // First startup recovery sweep claims same-container-id immediately AND hydrates the hollow shell!
+        await restartedEngine.ProcessHeartbeatAndRecoveryAsync();
+
+        Assert.True(restartedEngine.TryGetRoom(roomCode, out RoomRuntimeState? hydrated));
+        Assert.NotNull(hydrated!.CurrentRound);
+        Assert.Equal(roundId, hydrated.CurrentRound.RoundId);
+        Assert.True(hydrated.SolvedArtistPlayers.ContainsKey(p1Sid));
+
+        // Subsequent SyncPlaybackTime with the recovered token & roundId succeeds cleanly
+        await restartedEngine.SyncPlaybackTimeAsync(roomCode, hostUserId, creds.HostToken, roundId, 11000);
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition, TimeSpan timeout)
     {
         DateTime deadline = DateTime.UtcNow.Add(timeout);

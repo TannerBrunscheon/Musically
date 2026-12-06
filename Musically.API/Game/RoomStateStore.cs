@@ -179,6 +179,13 @@ public interface IRoomStateStore
 		string ownerInstanceId,
 		TimeSpan staleAfter,
 		CancellationToken cancellationToken = default);
+
+	Task<IReadOnlyList<RecoveredRoomRecord>> ClaimAbandonedActiveRoomsAsync(
+		string ownerInstanceId,
+		TimeSpan staleAfter,
+		bool includeOwnedOnStartup,
+		CancellationToken cancellationToken = default) =>
+		ClaimAbandonedActiveRoomsAsync(ownerInstanceId, staleAfter, cancellationToken);
 }
 
 /// <summary>
@@ -804,9 +811,16 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 				cancellationToken: cancellationToken));
 	}
 
+	public Task<IReadOnlyList<RecoveredRoomRecord>> ClaimAbandonedActiveRoomsAsync(
+		string ownerInstanceId,
+		TimeSpan staleAfter,
+		CancellationToken cancellationToken = default) =>
+		ClaimAbandonedActiveRoomsAsync(ownerInstanceId, staleAfter, includeOwnedOnStartup: false, cancellationToken);
+
 	public async Task<IReadOnlyList<RecoveredRoomRecord>> ClaimAbandonedActiveRoomsAsync(
 		string ownerInstanceId,
 		TimeSpan staleAfter,
+		bool includeOwnedOnStartup,
 		CancellationToken cancellationToken = default)
 	{
 		ArgumentException.ThrowIfNullOrWhiteSpace(ownerInstanceId);
@@ -819,7 +833,8 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 			    SET owner_instance_id = @OwnerInstanceId,
 			        heartbeat_utc = now()
 			    WHERE status IN ('Buffering', 'Playing', 'Paused', '1', '2', '3')
-			      AND heartbeat_utc < now() - (@StaleAfterMs * interval '1 millisecond')
+			      AND (heartbeat_utc < now() - (@StaleAfterMs * interval '1 millisecond')
+			           OR (@IncludeOwnedOnStartup = true AND owner_instance_id = @OwnerInstanceId))
 			    RETURNING
 			        room_code AS RoomCode,
 			        host_user_id AS HostUserId,
@@ -860,7 +875,8 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 				new
 				{
 					OwnerInstanceId = trimmedOwner,
-					StaleAfterMs = staleAfterMs
+					StaleAfterMs = staleAfterMs,
+					IncludeOwnedOnStartup = includeOwnedOnStartup
 				},
 				transaction: transaction,
 				cancellationToken: cancellationToken))).ToList();
