@@ -1,12 +1,12 @@
 # Musically
 
-Monorepo for **Musically** — a real-time, multiplayer, host-led musical Wheel-of-Fortune trivia game built on `.NET 10`, `ASP.NET Core SignalR`, `PostgreSignalR`, `PostgreSQL 17`, `Flyway 13`, and `Vue 3`, hosted on Railway.
+Monorepo for **Musically** — a real-time, multiplayer, host-led musical Wheel-of-Fortune trivia game built on `.NET 11`, `ASP.NET Core SignalR`, `PostgreSignalR`, `PostgreSQL 17`, `Flyway 13`, and `Vue 3`, hosted on Railway.
 
 > **Current Status:** Bootstrap & Documentation Phase ([Card 001](docs/kanban/in-progress/001-repo-bootstrap-and-architecture-docs/README.md)). Requirements, proposed architecture, SignalR contracts, implementation cards, and a minimal walking-skeleton (`/health`, `/api/health`, `V1__bootstrap.sql`, Vue landing page) are ready on `develop` for review before Milestone 1 begins.
 
 ## Repository Layout
 
-- `Musically.API/` — `.NET 10 LTS` Web API & SignalR Hub (`Health` probe scaffolded; `GameHub` & room engine planned in Cards `002`–`003`)
+- `Musically.API/` — `.NET 11` Web API & SignalR Hub (`Controllers/`, `GameHub`, and room engine)
 - `Musically.Tests/` — `xUnit` test project for pure domain logic & invariants
 - `Musically.Web/` — `Vue 3 + TypeScript + Vite + Pinia + Bootstrap 5` SPA (served via `Caddy 2`)
 - `Musically.Database/` — `PostgreSQL 17` Flyway migrations (`migrations/`) and local-only seeds (`seeds/`)
@@ -28,7 +28,7 @@ docker compose -f build/docker-compose.yaml up --build
 Or run services individually for fast hot-reload:
 
 ```bash
-# Backend API (.NET 10)
+# Backend API (.NET 11)
 dotnet watch --project Musically.API
 
 # Backend Tests

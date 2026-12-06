@@ -1,6 +1,6 @@
 # Card 004 — Host & Player Web Clients (Milestone 3)
 
-- **Status:** `todo`
+- **Status:** `in-progress`
 - **Depends On:** `003`, `005`
 
 ## Goal
@@ -30,7 +30,7 @@ Build the responsive Vue 3 Host and Player experiences over SignalR WebSockets (
 
 ## Acceptance Criteria
 
-- [ ] `npm --prefix Musically.Web run lint:oxlint` and `npm --prefix Musically.Web run build` pass with 0 errors/warnings.
+- [x] `npm --prefix Musically.Web run lint:oxlint` and `npm --prefix Musically.Web run build` pass with 0 errors/warnings.
 - [ ] Guests can join and play a full round without logging in; signing in via Logto BFF links lifetime stats and unlocks Host room creation.
 - [ ] Full round lifecycle (including pause/resume & Host refresh recovery) works locally via Caddy (`:8080`) on `/hubs/game` WebSockets.
 - [ ] Hard-refreshing Host or Player mid-round restores state seamlessly via `FullStateSync`.

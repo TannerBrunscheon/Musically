@@ -52,7 +52,7 @@ export default defineRailway((ctx) => {
     },
   });
 
-  // Private .NET 10 LTS API + SignalR Hub (proxied internally via Caddy).
+  // Private .NET 11 API + SignalR Hub (proxied internally via Caddy).
   // v1 invariant: strictly 1 replica because PostgreSignalR only broadcasts server->client.
   const api = service("API", {
     source: repoSource,

@@ -17,7 +17,7 @@ flowchart TD
     Players <-.->|"Optional OIDC Redirects via /api/auth/*"| Caddy
     Host <-.->|"Optional Spotify Web Playback SDK (DRM)"| Spotify["Spotify Audio & Web API (Host Premium)"]
     Host -.->|"Future R2 / CDN Audio"| R2["Cloudflare R2 / S3 (Optional Provider)"]
-    Caddy -->|"/api/*, /hubs/*, /media/*"| API[".NET 10 LTS API + SignalR Hub + OIDC BFF + IMusicProvider"]
+    Caddy -->|"/api/*, /hubs/*, /media/*"| API[".NET 11 API + SignalR Hub + OIDC BFF + IMusicProvider"]
     API <-->|"OIDC Code + PKCE + /oidc/me"| Logto["Shared Self-Hosted Logto (Standalone Identity Project :3001 / Console :3002)"]
     API -.->|"Playlist Lookup & Token Refresh"| Spotify
     API -->|"PostgreSignalR LISTEN/NOTIFY + Users + Data Protection Keys + Npgsql Bulk Persistence"| PG[("PostgreSQL 17 (Railway Plugin)")]
@@ -28,9 +28,9 @@ flowchart TD
 
 | Path | Purpose | Card |
 | :--- | :--- | :--- |
-| `Musically.sln` | Root .NET 10 solution | `001` (Done) |
+| `Musically.sln` | Root .NET 11 solution | `001` (Done) |
 | `Directory.Packages.props` | Central NuGet version management | `001` (Done) |
-| `Musically.API/` | ASP.NET Core `.NET 10` Web API, SignalR `GameHub`, in-memory room engine, background services | `001`–`003` |
+| `Musically.API/` | ASP.NET Core `.NET 11` Web API, SignalR `GameHub`, in-memory room engine, background services | `001`–`003` |
 | `Musically.Tests/` | `xUnit` unit & integration tests (sanitizer, reveal scheduler, Damerau-Levenshtein, scorer) | `001`–`003` |
 | `Musically.Web/` | `Vue 3 + TypeScript + Vite + Pinia + Bootstrap 5` Host & Player SPA | `001`, `004` |
 | `Musically.Database/` | `Flyway 13` migrations (`migrations/`) and local-only repeatable seeds (`seeds/`) | `001`, `002` |
@@ -227,7 +227,7 @@ The draft spec defines 4 tables (`rooms`, `room_players`, `tracks`, `round_resul
 
 ## 9. Self-Hosted Logto OIDC BFF (`HttpOnly` Cookie), Identity & Security
 
-### 9.1 Self-Hosted Logto + `.NET 10` OIDC BFF (Standalone `Identity` SSO Project)
+### 9.1 Self-Hosted Logto + `.NET 11` OIDC BFF (Standalone `Identity` SSO Project)
 * **Zero In-App Credential Management (`$0` MAU Fees):** Authentication UI, Email/Password (Argon2), Google/Apple/Discord OAuth, Passkeys/MFA, and Password Resets are handled by our standalone shared **Logto** SSO project on Railway (**`Identity`**, managed via Railway IaC in `TannerBrunscheon/Identity` — `logto-auth` on `:3001`, `logto-admin` on `:3002`, and dedicated Logto Postgres, shared with `TeeTimeTally` and future apps). `Musically.API` stores **zero passwords, OAuth secrets, or WebAuthn credentials**.
 * **Server-Side OIDC BFF (`AddCookie` + `AddOpenIdConnect`):** Configure a **Traditional Web** application per environment in Logto (`Logto:Authority = https://logto-auth-production-1067af9e.up.railway.app/oidc` or `https://auth.<yourdomain>/oidc`, `Logto:ClientId`, `Logto:ClientSecret`). `Musically.API` registers `CookieAuthenticationDefaults.AuthenticationScheme` (`musically.auth`, `HttpOnly`, `SameSite=Lax`, `CookieSecurePolicy.Always` non-Dev / `SameAsRequest` Dev, `401` JSON on `/api/*` API challenges) paired with `OpenIdConnectDefaults.AuthenticationScheme` (`ResponseType = "code"`, `UsePkce = true`, `GetClaimsFromUserInfoEndpoint = true`, `CallbackPath = "/api/auth/callback"`, `SignedOutCallbackPath = "/api/auth/signout-callback"`).
 * **Zero Browser Tokens & Zero Vue Auth SDK:** `Musically.Web` never installs an OIDC SDK and never handles JWTs or refresh tokens. Sign-in redirects to `/api/auth/login?returnUrl=...` (validated as strictly local: `StartsWith('/') && !StartsWith("//")` to prevent Open Redirects), and Caddy reverse-proxies `/api/*` and `/hubs/*` on the same origin so the `HttpOnly` cookie travels automatically on REST requests and SignalR WebSocket upgrades (`skipNegotiation: true`). Zero `?access_token=` query strings exist in WebSocket URLs or proxy logs.

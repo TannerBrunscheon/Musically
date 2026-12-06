@@ -37,7 +37,7 @@ services:
       db:
         condition: service_healthy
 
-  # .NET 10 LTS API + SignalR Hub
+  # .NET 11 API + SignalR Hub
   api:
     build:
       context: ..

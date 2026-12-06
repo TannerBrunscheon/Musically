@@ -1,0 +1,405 @@
+import {
+  HttpTransportType,
+  HubConnection,
+  HubConnectionBuilder,
+  HubConnectionState,
+  LogLevel,
+} from '@microsoft/signalr';
+import type {
+  CharRevealDto,
+  CreateRoomResultDto,
+  MusicProviderType,
+  PlayerSummaryDto,
+  RoomSyncSnapshotDto,
+} from '@/types/game';
+import { DEFAULT_SUMMARY_DURATION_MS, DEFAULT_TOTAL_ROUNDS } from '@/utils/maskUtils';
+
+export const GAME_HUB_URL = '/hubs/game';
+export const GAME_HUB_RECONNECT_DELAYS_MS = [0, 1000, 2000, 5000, 10000];
+
+export interface GameClientEvents {
+  LoadTrack: (
+    roundId: string,
+    providerType: string,
+    playbackUri: string,
+    startOffsetMs: number,
+    durationMs: number,
+  ) => void;
+  PlayerSolvedNotification: (
+    playerId: string,
+    displayName: string,
+    pointsAwarded: number,
+    totalScore: number,
+    solveTimeMs: number,
+  ) => void;
+  RoomRosterUpdated: (activePlayerCount: number, topPlayers: PlayerSummaryDto[]) => void;
+  RoundStarted: (
+    roundId: string,
+    roundNumber: number,
+    totalRounds: number,
+    initialMask: string,
+    durationMs: number,
+  ) => void;
+  RevealCharacters: (roundId: string, reveals: CharRevealDto[]) => void;
+  RoundPaused: (roundId: string, elapsedMs: number) => void;
+  RoundResumed: (roundId: string, elapsedMs: number) => void;
+  RoundEnded: (
+    roundId: string,
+    title: string,
+    artist: string,
+    albumArtUrl: string | null,
+    leaderboard: PlayerSummaryDto[],
+  ) => void;
+  GameEnded: (totalRounds: number, finalLeaderboard: PlayerSummaryDto[]) => void;
+  GuessAccepted: (
+    roundId: string,
+    pointsAwarded: number,
+    totalScore: number,
+    rankInRound: number,
+  ) => void;
+  GuessRejected: (roundId: string, reason: string, cooldownMs: number) => void;
+  FullStateSync: (snapshot: RoomSyncSnapshotDto) => void;
+}
+
+export type GameClientEventName = keyof GameClientEvents;
+export type ReconnectedCallback = (connectionId?: string) => Promise<void> | void;
+export type ReconnectingCallback = (error?: Error) => void;
+export type ClosedCallback = (error?: Error) => void;
+
+const SERVER_EVENT_NAMES: readonly GameClientEventName[] = [
+  'LoadTrack',
+  'PlayerSolvedNotification',
+  'RoomRosterUpdated',
+  'RoundStarted',
+  'RevealCharacters',
+  'RoundPaused',
+  'RoundResumed',
+  'RoundEnded',
+  'GameEnded',
+  'GuessAccepted',
+  'GuessRejected',
+  'FullStateSync',
+];
+
+export function createPinnedGameHubConnection(): HubConnection {
+  return new HubConnectionBuilder()
+    .withUrl(GAME_HUB_URL, {
+      skipNegotiation: true,
+      transport: HttpTransportType.WebSockets,
+    })
+    .withAutomaticReconnect([...GAME_HUB_RECONNECT_DELAYS_MS])
+    .configureLogging(LogLevel.Information)
+    .build();
+}
+
+export class GameHubClient {
+  private readonly connectionFactory: () => HubConnection;
+  private connection: HubConnection | null = null;
+  private startPromise: Promise<void> | null = null;
+
+  private readonly eventListeners = new Map<
+    GameClientEventName,
+    Set<(...args: unknown[]) => void>
+  >();
+  private readonly reconnectedCallbacks = new Set<ReconnectedCallback>();
+  private readonly reconnectingCallbacks = new Set<ReconnectingCallback>();
+  private readonly closedCallbacks = new Set<ClosedCallback>();
+
+  constructor(connectionFactory: () => HubConnection = createPinnedGameHubConnection) {
+    this.connectionFactory = connectionFactory;
+  }
+
+  get state(): HubConnectionState {
+    return this.connection?.state ?? HubConnectionState.Disconnected;
+  }
+
+  get connectionId(): string | null {
+    return this.connection?.connectionId ?? null;
+  }
+
+  on<K extends GameClientEventName>(eventName: K, handler: GameClientEvents[K]): () => void {
+    let listeners = this.eventListeners.get(eventName);
+    if (!listeners) {
+      listeners = new Set();
+      this.eventListeners.set(eventName, listeners);
+    }
+
+    const wrapped = handler as (...args: unknown[]) => void;
+    listeners.add(wrapped);
+
+    return () => {
+      listeners?.delete(wrapped);
+    };
+  }
+
+  setHandlers(handlers: Partial<GameClientEvents>): () => void {
+    const unsubscribers: Array<() => void> = [];
+    for (const eventName of SERVER_EVENT_NAMES) {
+      const handler = handlers[eventName];
+      if (handler) {
+        unsubscribers.push(this.on(eventName, handler as GameClientEvents[typeof eventName]));
+      }
+    }
+
+    return () => {
+      for (const unsubscribe of unsubscribers) {
+        unsubscribe();
+      }
+    };
+  }
+
+  onReconnected(callback: ReconnectedCallback): () => void {
+    this.reconnectedCallbacks.add(callback);
+    return () => {
+      this.reconnectedCallbacks.delete(callback);
+    };
+  }
+
+  onReconnecting(callback: ReconnectingCallback): () => void {
+    this.reconnectingCallbacks.add(callback);
+    return () => {
+      this.reconnectingCallbacks.delete(callback);
+    };
+  }
+
+  onClose(callback: ClosedCallback): () => void {
+    this.closedCallbacks.add(callback);
+    return () => {
+      this.closedCallbacks.delete(callback);
+    };
+  }
+
+  async ensureConnected(): Promise<void> {
+    const conn = this.getOrCreateConnection();
+    if (conn.state === HubConnectionState.Connected) {
+      return;
+    }
+
+    if (this.startPromise) {
+      return this.startPromise;
+    }
+
+    if (conn.state !== HubConnectionState.Disconnected) {
+      return;
+    }
+
+    this.startPromise = conn.start().finally(() => {
+      this.startPromise = null;
+    });
+    return this.startPromise;
+  }
+
+  async stop(): Promise<void> {
+    const conn = this.connection;
+    this.startPromise = null;
+    if (!conn) {
+      return;
+    }
+
+    this.detachListeners(conn);
+    this.connection = null;
+
+    if (conn.state !== HubConnectionState.Disconnected) {
+      await conn.stop();
+    }
+  }
+
+  /**
+   * Tears down the active WebSocket connection and opens a fresh one so updated
+   * `HttpOnly` auth cookies are applied cleanly on the next WebSocket upgrade handshake.
+   */
+  async restartConnection(): Promise<void> {
+    await this.stop();
+    await this.ensureConnected();
+  }
+
+  async createRoom(
+    hostName: string,
+    totalRounds = DEFAULT_TOTAL_ROUNDS,
+    providerType: MusicProviderType = 'local',
+    externalPlaylistId: string | null = null,
+  ): Promise<CreateRoomResultDto> {
+    await this.ensureConnected();
+    return this.requireConnection().invoke<CreateRoomResultDto>(
+      'CreateRoom',
+      hostName,
+      totalRounds,
+      providerType,
+      externalPlaylistId,
+    );
+  }
+
+  async joinRoomAsHost(roomCode: string, hostToken: string): Promise<void> {
+    await this.ensureConnected();
+    await this.requireConnection().invoke('JoinRoomAsHost', roomCode, hostToken);
+  }
+
+  async recoverHostToken(roomCode: string): Promise<CreateRoomResultDto> {
+    await this.ensureConnected();
+    return this.requireConnection().invoke<CreateRoomResultDto>('RecoverHostToken', roomCode);
+  }
+
+  async joinRoomAsPlayer(
+    roomCode: string,
+    playerSessionId: string,
+    displayName: string,
+  ): Promise<void> {
+    await this.ensureConnected();
+    await this.requireConnection().invoke(
+      'JoinRoomAsPlayer',
+      roomCode,
+      playerSessionId,
+      displayName,
+    );
+  }
+
+  async startNextRound(roomCode: string, hostToken: string): Promise<void> {
+    await this.ensureConnected();
+    await this.requireConnection().invoke('StartNextRound', roomCode, hostToken);
+  }
+
+  async confirmPlaybackStarted(
+    roomCode: string,
+    hostToken: string,
+    roundId: string,
+  ): Promise<void> {
+    await this.ensureConnected();
+    await this.requireConnection().invoke(
+      'ConfirmPlaybackStarted',
+      roomCode,
+      hostToken,
+      roundId,
+    );
+  }
+
+  async resumePlayback(
+    roomCode: string,
+    hostToken: string,
+    roundId: string,
+    audioCurrentTimeMs: number,
+  ): Promise<void> {
+    await this.ensureConnected();
+    await this.requireConnection().invoke(
+      'ResumePlayback',
+      roomCode,
+      hostToken,
+      roundId,
+      Math.max(0, Math.round(audioCurrentTimeMs)),
+    );
+  }
+
+  async syncPlaybackTime(
+    roomCode: string,
+    hostToken: string,
+    roundId: string,
+    audioCurrentTimeMs: number,
+  ): Promise<void> {
+    await this.ensureConnected();
+    await this.requireConnection().invoke(
+      'SyncPlaybackTime',
+      roomCode,
+      hostToken,
+      roundId,
+      Math.max(0, Math.round(audioCurrentTimeMs)),
+    );
+  }
+
+  async finishGame(roomCode: string, hostToken: string): Promise<void> {
+    await this.ensureConnected();
+    await this.requireConnection().invoke('FinishGame', roomCode, hostToken);
+  }
+
+  async setAutoAdvance(
+    roomCode: string,
+    hostToken: string,
+    enabled: boolean,
+    summaryDurationMs = DEFAULT_SUMMARY_DURATION_MS,
+  ): Promise<void> {
+    await this.ensureConnected();
+    await this.requireConnection().invoke(
+      'SetAutoAdvance',
+      roomCode,
+      hostToken,
+      enabled,
+      Math.round(summaryDurationMs),
+    );
+  }
+
+  async submitGuess(
+    roomCode: string,
+    playerSessionId: string,
+    roundId: string,
+    guessText: string,
+  ): Promise<void> {
+    await this.ensureConnected();
+    await this.requireConnection().invoke(
+      'SubmitGuess',
+      roomCode,
+      playerSessionId,
+      roundId,
+      guessText,
+    );
+  }
+
+  private getOrCreateConnection(): HubConnection {
+    if (this.connection) {
+      return this.connection;
+    }
+
+    const conn = this.connectionFactory();
+    this.attachListeners(conn);
+    this.connection = conn;
+    return conn;
+  }
+
+  private requireConnection(): HubConnection {
+    if (!this.connection) {
+      throw new Error('SignalR connection is not initialized.');
+    }
+
+    return this.connection;
+  }
+
+  private attachListeners(conn: HubConnection): void {
+    for (const eventName of SERVER_EVENT_NAMES) {
+      conn.on(eventName, (...args: unknown[]) => {
+        const listeners = this.eventListeners.get(eventName);
+        if (!listeners) {
+          return;
+        }
+
+        for (const listener of Array.from(listeners)) {
+          listener(...args);
+        }
+      });
+    }
+
+    conn.onreconnected((connectionId) => {
+      for (const callback of Array.from(this.reconnectedCallbacks)) {
+        void Promise.resolve(callback(connectionId)).catch((err) => {
+          console.error('SignalR onReconnected callback failed:', err);
+        });
+      }
+    });
+
+    conn.onreconnecting((error) => {
+      for (const callback of Array.from(this.reconnectingCallbacks)) {
+        callback(error);
+      }
+    });
+
+    conn.onclose((error) => {
+      for (const callback of Array.from(this.closedCallbacks)) {
+        callback(error);
+      }
+    });
+  }
+
+  private detachListeners(conn: HubConnection): void {
+    for (const eventName of SERVER_EVENT_NAMES) {
+      conn.off(eventName);
+    }
+  }
+}
+
+export const gameHubClient = new GameHubClient();

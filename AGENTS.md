@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Musically is a real-time, multiplayer, host-led musical Wheel-of-Fortune trivia game built on a 2-service architecture (`Caddy + Vue 3 SPA` -> `.NET 10 LTS API + SignalR + PostgreSignalR` -> `PostgreSQL 17` + `Flyway 13`), hosted on Railway.
+Musically is a real-time, multiplayer, host-led musical Wheel-of-Fortune trivia game built on a 2-service architecture (`Caddy + Vue 3 SPA` -> `.NET 11 API + SignalR + PostgreSignalR` -> `PostgreSQL 17` + `Flyway 13`), hosted on Railway.
 
 ## How You Work Here
 
@@ -39,7 +39,7 @@ All plans, proposals, active work, and completed milestones live under `docs/kan
 | GitHub branching & branch protection guide | [docs/deployment/github-branch-protection.md](docs/deployment/github-branch-protection.md) |
 | Kanban board, proposals & active/done cards | [docs/kanban/README.md](docs/kanban/README.md) |
 | Database migrations & local repeatable seed | [Musically.Database/README.md](Musically.Database/README.md) |
-| Backend `.NET 10` rules | [Musically.API/AGENTS.md](Musically.API/AGENTS.md) |
+| Backend `.NET 11` rules | [Musically.API/AGENTS.md](Musically.API/AGENTS.md) |
 | Frontend `Vue 3` rules | [Musically.Web/AGENTS.md](Musically.Web/AGENTS.md) |
 
 Workspace skills live under `.agents/skills/` (`/build`, `/refactor`, `/challenge`, `/research`, `/status`), with fresh-context subagent prompts in `.agents/agents/`.
