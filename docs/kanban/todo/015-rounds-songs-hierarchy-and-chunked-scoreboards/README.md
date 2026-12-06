@@ -11,21 +11,23 @@ Split Musically's single-level round model into a proper **Game -> Rounds -> Son
 1. **Three-Tier Game Hierarchy (`Game -> Rounds -> Songs`) & Per-Round Playlists:**
    - **Domain & Persistence (`Musically.API` + `Musically.Database`):**
      - Replace the 1-tier `TotalRounds` (`1 round == 1 song`) model with:
-       - **Game:** Configured `TotalRounds` (e.g., 2–5 rounds per game) and `SongsPerRound` (e.g., 3–10 songs per round).
-       - **Round (Independent Playlist per Round):** Each Round can bind to its **own music source / playlist** (`providerType`, `externalPlaylistId`, optional round title/playlist display name — e.g. Round 1: *90s Hits*, Round 2: *Disney Favorites*, Round 3: *Demo Pack*) rather than sharing one single playlist for the entire game. A Round groups `SongsPerRound` songs drawn from its assigned playlist and accumulates each player's **Round Score** (`sum(song points in current round)`).
-       - **Song:** Individual 60s playback/guess challenge within a Round with its own **Song Score** and `round_solves` persistence (`V5__rounds_and_songs_hierarchy.sql` storing per-round music source/playlist config plus `song_number` / `song_scores` / `round_scores` cleanly alongside existing `rounds` / `round_solves`).
+       - **Game:** Configured `TotalRounds` (e.g., 2–5 rounds per game), default `SongsPerRound` (e.g., 3–10 songs per round), and **Scoring Mode (`Absolute` default vs `Relative` normalized, configured via `Card 017`)**.
+       - **Round (Independent Playlist per Round):** Each Round can bind to its **own music source / playlist** (`providerType`, `externalPlaylistId`, optional round title/playlist display name — e.g. Round 1: *90s Hits*, Round 2: *Disney Favorites*, Round 3: *Demo Pack*) rather than sharing one single playlist for the entire game. A Round groups its queued songs (`SongsPerRound`, dynamically bumped if the host adds songs mid-round) and accumulates each player's **Round Score** (`sum(song points in current round)` + any host Round score adjustments).
+       - **Song:** Individual 60s playback/guess challenge within a Round with its own **Song Score** and `round_solves` persistence (`V5__rounds_and_songs_hierarchy.sql` storing per-round music source/playlist config, room `scoring_mode`, plus `song_number` / `song_scores` / `round_scores` cleanly alongside existing `rounds` / `round_solves`).
+     - **Score Rollup (`Songs -> Rounds -> Game`):** Song scores always sum directly into the Round score; Round scores roll up into Overall Game score either directly (`Absolute`, default) or normalized per round (`Relative`).
      - Extend `RoomStatus` & hub contracts (`GameContracts.cs`, `RoomEngineService.cs`, `RoomRuntimeState.cs`) so state transitions distinguish:
        - **Song Completed (more songs remain in current round)** -> enters `SongSummary`.
        - **Round Completed (last song of a round ended, more rounds remain in game)** -> enters `RoundSummary`.
        - **Game Completed (last song of final round ended)** -> enters `Finished`.
      - Ensure `StartNextSong` / `StartNextRound`, auto-advance timers, and post-refresh/crash recovery (`RoomStateStore` + `FullStateSync`) preserve exact `(roundNumber, songNumber, songScores, roundScores, gameScores)`.
 
-2. **Full Bottom-Up Chunked Scoreboard Reveal (`ChunkedLeaderboardReveal.vue`):**
+2. **Full Bottom-Up Chunked Scoreboard Reveal (`ChunkedLeaderboardReveal.vue` on Stage vs Immediate on Player):**
    - Return the **full sorted scoreboard** for the summary screens (no 15-player cap) via SignalR / snapshot payload (respecting chunked/compact DTO serialization so even 100+ players stay lightweight).
-   - Animate the standings reveal from **last place up**:
+   - **Host Stage / Leaderboard Screen:** Animate the standings reveal from **last place up** (~`1.5s` pacing per step, holding auto-advance until reveal completes):
      - Divide ranks `#6..#N` from the bottom into **groups of 5** (e.g., for 23 players: `#23–#19`, `#18–#14`, `#13–#9`, `#8–#6`), revealing one chunk at a time upward.
      - Reveal the **final top 5 one by one** (`#5` -> `#4` -> `#3` -> `#2` -> `#1`).
-     - Provide Host pacing / `"Reveal All"` skip button so a host can speed up or inspect cleanly.
+     - Provide Host Admin pacing / `"Reveal All"` skip control cleanly.
+   - **Player Phones (`PlayerView.vue`):** Display updated Song / Round / Game placement & points **immediately** (no chunked animation delay on players' phones).
 
 3. **Two Separate Leaderboards at Every Summary Stage:**
    - **When a Song ends (does NOT end the Round):**

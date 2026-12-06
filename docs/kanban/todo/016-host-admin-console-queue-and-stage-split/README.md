@@ -8,13 +8,15 @@ Make the base host route a private **Host Admin Console webpage** and provide an
 
 ## Scope
 
-1. **Base Admin Page + Openable Stage / Leaderboard Display (`Musically.Web` — `router/index.ts`):**
+1. **Base Admin Page + Tokenized Read-Only Stage Display (`Musically.Web` — `router/index.ts`):**
    - **Base Host Admin Console (`/host/:roomCode?`):**
      - The primary host workspace opened at `/host` (create/configure room, then transition directly into the private Host Admin view for that room).
-     - Includes a prominent **"Open Leaderboard / Stage Screen"** action (opens `/stage/:roomCode` or `/host/:roomCode/display` in a new tab/window or copyable TV link for a projector/second screen).
+     - **Audio Playback & Speaker Selector:** Music audio playback runs on `/host` Admin by default, with a **Speaker / Output Selector** control (supporting device audio sink selection via Web Audio / `setSinkId` where available, plus Host-vs-Stage audio routing guard so opening both screens never creates double audio).
+     - **Openable Read-Only Stage URL (`/stage/:roomCode?dt=<displayToken>`):** Generates a scoped random **Display Token** (`DisplayTokenHash` stored on room & persisted in Postgres) with one-click **"Open Stage Display"** / **"Copy Stage Link"** (plus optional link regeneration) so a logged-out TV/projector browser can open the presentation screen without host privileges.
      - **Live Song Monitor & Transport Controls:** Displays the currently playing song's actual title, artist, album art, elapsed/remaining time, buffer/play/pause state, and host actions (`Pause`/`Resume`, `Skip`/`Start Next Song`, `Finish Game`).
-   - **Openable Stage / Leaderboard & Letter-Game Display (`/stage/:roomCode` or `/host/:roomCode/display`):**
-     - Clean big-screen presentation page designed to stay open on a TV/projector across the whole session (connected via SignalR with spoiler-free stage/host-display events—never showing upcoming songs or admin/moderation UI):
+     - **Round Options Drawer/Section (`Card 017`):** Embeds live-editable Round Options (auto-advance, upcoming round playlists/counts) alongside greyed-out locked game options (e.g. `Absolute` vs `Relative` once started).
+   - **Openable Read-Only Stage / Leaderboard & Letter-Game Display (`/stage/:roomCode?dt=<displayToken>`):**
+     - Strictly **read-only** big-screen presentation page designed to stay open on any TV/projector (authorized by room code + display token via dedicated `DisplayGroup`, with zero host/admin mutations and zero upcoming-track spoilers):
        - **Before the Game Starts (Lobby):** Prominently displays the **Room Code**, scannable **QR Code** for players to join, and the **auto-scrolling paginated all-players roster** (`Card 014`).
        - **During Active Play:** Displays the **Letter Reveal Game Board** (Song Title + Artist masks and countdown timer, with no standings or solve feed).
        - **Between Songs / Rounds / End of Game:** Displays track answer reveal + album art + **Dual Bottom-Up Chunked Scoreboards** (`Card 015`).
@@ -27,13 +29,14 @@ Make the base host route a private **Host Admin Console webpage** and provide an
      - View all upcoming queued songs grouped by **Round** (showing each Round's assigned playlist name, with support to change an unstarted Round's playlist cleanly).
      - **Click-and-Drag Reorder:** Smooth click-and-drag reordering across unlocked upcoming songs (within or across unstarted rounds, plus accessible up/down fallback buttons) synced authoritatively via `ReorderUpcomingQueue`.
      - **Swap Track:** Pick any upcoming slot and replace it with a different song from that round's playlist (`ReplaceQueuedTrack`).
-     - **Search & Add from Playlist:** Live search by title or artist across that round's selected playlist (or any connected playlist) to add/insert tracks into the upcoming lineup (`AddTrackToQueue`).
+     - **Search & Add from Playlist (Bumps Round Song Count):** Live search by title or artist across that round's selected playlist (or any connected playlist) to add/insert tracks into the upcoming lineup (`AddTrackToQueue`), incrementing `SongsPerRound` for that Round cleanly (`+1` song).
      - Lock already-played and currently-playing slots so playback never desyncs.
 
 3. **Full Player Roster, Score Adjustment & Kick Moderation:**
    - **All-Players Roster & Live Scores:** Searchable/paginated list of every player in the room showing current **Song**, **Round**, and **Overall Game** scores, connection state, and solve status.
-   - **Arbitrary Score Adjustment (`+` / `-` points):**
-     - Let the host add or subtract arbitrary points for any player (`AdjustPlayerScore(roomCode, hostToken, playerSessionId, deltaPoints, scope, reason?)`) on `GameHub`.
+   - **Arbitrary Score Adjustment (`+` / `-` points at Round Level):**
+     - Let the host add or subtract arbitrary points for any player (`AdjustPlayerScore(roomCode, hostToken, playerSessionId, roundNumber, deltaPoints, reason?)`) on `GameHub`.
+     - Adjustments apply directly to that player's **Round Score** and automatically roll up into the **Overall Game Score** according to the room's `Absolute` vs `Relative` setting (`Card 017`).
      - Persist adjustments cleanly to PostgreSQL (so score parity & crash recovery remain exact) and immediately broadcast updated standings to all screens.
    - **Kick Player:**
      - Let the host kick a disruptive/duplicate player (`KickPlayer(roomCode, hostToken, playerSessionId)`), evicting their connection, removing/blocking their active session from the room, and updating roster counts + leaderboards in real time.

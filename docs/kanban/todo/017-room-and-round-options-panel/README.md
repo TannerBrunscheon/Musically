@@ -1,0 +1,31 @@
+# Card 017: Room & Round Options Panel (Host Setup & Live Admin Controls)
+
+- **Status:** `todo`
+- **Depends On:** `015`, `016`
+
+## Goal
+Consolidate game rules and live pacing settings into a clear **Room & Round Options** experience across both initial room setup and the live **Host Admin Console** (`/host/:roomCode`), clearly distinguishing immutable game rules (greyed out once started) from settings the host can adjust dynamically mid-game.
+
+## Scope
+
+1. **Scoring Mode (`Absolute` vs `Relative`, Default: `Absolute`):**
+   - **Room-level rule (`CreateRoom` + persisted in `RoomRuntimeState` / DB):**
+     - **`Absolute` (Default):** Song points add straight into Round scores, and Round scores add straight into Overall Game scores. Adding extra songs to a Round increases that Round's total point weight naturally.
+     - **`Relative` (Normalized):** Each Round contributes an equal normalized weight toward the Overall Game score even if rounds have different `SongsPerRound` counts (e.g., when a host adds songs to one round).
+   - **Locked After Game Start:** Highlighted in the Admin Console **Round Options** panel as locked/greyed out once gameplay leaves `Lobby` so mid-game scoring formulas cannot silently shift retroactively.
+
+2. **Live Editable Round & Pacing Options (Active / Not Greyed Out):**
+   - **Move Auto-Advance Here:** Relocate the existing **Auto-Advance** toggle and summary duration selector cleanly into the unified **Round Options** panel (removing duplicate scattered toggles).
+   - **Per-Round Playlist & Song Count Overrides:** Allow editing **Songs per Round** (or adding/removing queued songs) and changing the **Playlist** for any Round that has not yet started; lock playlists/counts for already-completed or currently-active rounds while keeping upcoming rounds editable.
+   - **Stage Scoreboard Pacing:** Configure bottom-up reveal chunk cadence (chunks of 5 -> top 5 one by one) or skip/reveal-all behavior for the Stage Display (`Card 015`).
+
+3. **Backend Authorization & State Sync (`Musically.API`):**
+   - Expose typed Hub/REST validation in `RoomEngineService`:
+     - Reject mutations to locked fields (`ScoringMode`, already-played round playlists/counts) with clear error feedback if invoked after start.
+     - Broadcast live option updates to Host Admin and Stage Display (read-only) and persist in `RoomStateStore` so page refresh or API failover restores exact options.
+
+## Acceptance Criteria
+- [ ] Host Admin Console features a clean **Round Options** section housing Scoring Mode (`Absolute`/`Relative`), Auto-Advance, Summary Duration, and upcoming Round song-count/playlist controls.
+- [ ] `Absolute` vs `Relative` defaults to `Absolute`, is configurable in Lobby, and renders visibly disabled/greyed out with a lock indicator once the game starts (enforced server-side as well).
+- [ ] Editable options (Auto-Advance, upcoming Round song counts/playlists, scoreboard reveal pacing) remain active and apply cleanly mid-game.
+- [ ] Unit tests verify lock enforcement, both scoring modes (`Absolute` and `Relative`), and Postgres persistence across room recovery.
