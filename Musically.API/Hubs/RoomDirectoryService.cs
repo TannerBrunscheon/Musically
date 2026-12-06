@@ -92,6 +92,19 @@ public interface IRoomDirectoryService
         Guid? userId,
         string displayName,
         CancellationToken cancellationToken = default);
+
+    Task<RoomPlayersPageDto> GetRoomPlayersPageAsync(
+        string roomCode,
+        int page = 1,
+        int pageSize = 12,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(new RoomPlayersPageDto(
+            GameGroupNames.NormalizeRoomCode(roomCode),
+            0,
+            1,
+            Math.Clamp(pageSize, 1, 50),
+            1,
+            []));
 }
 
 /// <summary>
@@ -428,6 +441,76 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
         return (topPlayers, activeCount);
     }
 
+    public async Task<RoomPlayersPageDto> GetRoomPlayersPageAsync(
+        string roomCode,
+        int page = 1,
+        int pageSize = 12,
+        CancellationToken cancellationToken = default)
+    {
+        string normalizedCode = ValidateRoomCodeOrThrow(roomCode);
+        int clampedPageSize = Math.Clamp(pageSize, 1, 50);
+
+        await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await LoadRoomOrThrowAsync(connection, normalizedCode, cancellationToken);
+
+        const string totalSql = """
+            SELECT COUNT(*)::int
+            FROM room_players
+            WHERE room_code = @RoomCode;
+            """;
+
+        int totalCount = await connection.ExecuteScalarAsync<int>(
+            new CommandDefinition(totalSql, new { RoomCode = normalizedCode }, cancellationToken: cancellationToken));
+
+        int totalPages = Math.Max(1, (int)Math.Ceiling(totalCount / (double)clampedPageSize));
+        int clampedPage = Math.Clamp(page, 1, totalPages);
+        int offset = (clampedPage - 1) * clampedPageSize;
+
+        const string pageSql = """
+            SELECT
+                public_player_id AS PlayerId,
+                display_name AS DisplayName,
+                total_score AS TotalScore,
+                (user_id IS NOT NULL) AS IsRegistered
+            FROM room_players
+            WHERE room_code = @RoomCode
+            ORDER BY total_score DESC, LOWER(display_name) ASC, last_seen_utc ASC
+            LIMIT @PageSize OFFSET @Offset;
+            """;
+
+        IEnumerable<PlayerDbRow> rows = await connection.QueryAsync<PlayerDbRow>(
+            new CommandDefinition(
+                pageSql,
+                new { RoomCode = normalizedCode, PageSize = clampedPageSize, Offset = offset },
+                cancellationToken: cancellationToken));
+
+        IReadOnlyList<PlayerSummaryDto> players = rows
+            .Select(r => new PlayerSummaryDto(r.PlayerId, r.DisplayName, r.TotalScore, null, r.IsRegistered))
+            .ToArray();
+
+        return new RoomPlayersPageDto(normalizedCode, totalCount, clampedPage, clampedPageSize, totalPages, players);
+    }
+
+    internal static RoomPlayersPageDto BuildPageFromSortedRoster(
+        string roomCode,
+        IReadOnlyList<PlayerSummaryDto> sortedAllPlayers,
+        int page,
+        int pageSize)
+    {
+        int clampedPageSize = Math.Clamp(pageSize, 1, 50);
+        int totalCount = sortedAllPlayers.Count;
+        int totalPages = Math.Max(1, (int)Math.Ceiling(totalCount / (double)clampedPageSize));
+        int clampedPage = Math.Clamp(page, 1, totalPages);
+        int skip = (clampedPage - 1) * clampedPageSize;
+
+        IReadOnlyList<PlayerSummaryDto> pageSlice = sortedAllPlayers
+            .Skip(skip)
+            .Take(clampedPageSize)
+            .ToArray();
+
+        return new RoomPlayersPageDto(roomCode, totalCount, clampedPage, clampedPageSize, totalPages, pageSlice);
+    }
+
     internal static string ValidateRoomCodeOrThrow(string? roomCode)
     {
         string normalized = GameGroupNames.NormalizeRoomCode(roomCode);
@@ -724,5 +807,34 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
             null,
             null,
             roster);
+    }
+
+    public Task<RoomPlayersPageDto> GetRoomPlayersPageAsync(
+        string roomCode,
+        int page = 1,
+        int pageSize = 12,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        string normalized = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(roomCode);
+        if (!_rooms.TryGetValue(normalized, out RoomEntry? room))
+        {
+            throw new InvalidOperationException($"Room '{normalized}' was not found.");
+        }
+
+        lock (room)
+        {
+            IReadOnlyList<PlayerSummaryDto> ordered = room.Players.Values
+                .OrderByDescending(p => p.TotalScore)
+                .ThenBy(p => p.DisplayName, StringComparer.OrdinalIgnoreCase)
+                .Select(p => new PlayerSummaryDto(p.PublicPlayerId, p.DisplayName, p.TotalScore, null, p.UserId.HasValue))
+                .ToArray();
+
+            return Task.FromResult(PostgresRoomDirectoryService.BuildPageFromSortedRoster(
+                room.RoomCode,
+                ordered,
+                page,
+                pageSize));
+        }
     }
 }

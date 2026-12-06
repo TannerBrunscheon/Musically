@@ -372,6 +372,42 @@ public sealed class RoomEngineService : IDisposable
         }
     }
 
+    public async Task<RoomPlayersPageDto> GetRoomPlayersPageAsync(
+        string roomCode,
+        int page = 1,
+        int pageSize = 12,
+        CancellationToken cancellationToken = default)
+    {
+        string normalizedCode = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(roomCode);
+        if (_rooms.TryGetValue(normalizedCode, out RoomRuntimeState? state))
+        {
+            await state.SyncLock.WaitAsync(cancellationToken);
+            try
+            {
+                if (state.PlayersBySessionId.Count > 0)
+                {
+                    IReadOnlyList<PlayerSummaryDto> ordered = state.PlayersBySessionId.Values
+                        .OrderByDescending(p => p.TotalScore)
+                        .ThenBy(p => p.DisplayName, StringComparer.OrdinalIgnoreCase)
+                        .Select(p => p.ToSummaryDto())
+                        .ToArray();
+
+                    return PostgresRoomDirectoryService.BuildPageFromSortedRoster(
+                        state.RoomCode,
+                        ordered,
+                        page,
+                        pageSize);
+                }
+            }
+            finally
+            {
+                state.SyncLock.Release();
+            }
+        }
+
+        return await _roomDirectory.GetRoomPlayersPageAsync(normalizedCode, page, pageSize, cancellationToken);
+    }
+
     public async Task LinkClaimedPlayerSessionAsync(
         string normalizedPlayerSessionId,
         Guid userId,

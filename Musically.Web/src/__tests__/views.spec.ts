@@ -5,6 +5,7 @@ import { renderToString } from 'vue/server-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '@/App.vue';
 import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
+import PaginatedLobbyRoster from '@/components/PaginatedLobbyRoster.vue';
 import RevealBoard from '@/components/RevealBoard.vue';
 import { routes } from '@/router';
 import { gameHubClient } from '@/services/gameHubClient';
@@ -496,5 +497,90 @@ describe('HostView Spotify OAuth & playlist picker', () => {
 
     expect(html).toContain('Unable to link Spotify account. Please try again.');
     expect(html).not.toContain('Please click evil link');
+  });
+});
+
+describe('Card 014 paginated lobby roster and clean reveal-only playing screen', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    vi.stubGlobal('localStorage', new MemoryStorage());
+    vi.stubGlobal('sessionStorage', new MemoryStorage());
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('renders PaginatedLobbyRoster with total count, global offset ranks, and page controls', async () => {
+    const page2Players: PlayerSummaryDto[] = Array.from({ length: 12 }, (_, idx) => ({
+      playerId: `p-${idx + 13}`,
+      displayName: `Player ${idx + 13}`,
+      totalScore: 0,
+      lastRoundPoints: null,
+      isRegistered: idx % 2 === 0,
+    }));
+
+    const app = createSSRApp({
+      render: () =>
+        h(PaginatedLobbyRoster, {
+          players: page2Players,
+          totalCount: 25,
+          page: 2,
+          totalPages: 3,
+          pageSize: 12,
+        }),
+    });
+
+    const html = await renderToString(app);
+    expect(html).toContain('Joined Players');
+    expect(html).toContain('25');
+    expect(html).toContain('2 / 3');
+    expect(html).toContain('13');
+    expect(html).toContain('Player 13');
+    expect(html).toContain('Player 24');
+    expect(html).toContain('Previous players page');
+    expect(html).toContain('Next players page');
+  });
+
+  it('keeps HostView active playing screen dedicated to reveal boards without Top Standings or Live Solve Feed', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const activeAuth = useAuthStore();
+    activeAuth.initialized = true;
+    activeAuth.user = {
+      userId: '11111111-1111-4111-8111-111111111111',
+      displayName: 'DJ Host',
+      avatarUrl: null,
+      isAdmin: false,
+    };
+
+    const r = createTestRouter('/host');
+    await r.isReady();
+
+    const hostApp = createSSRApp({ render: () => h(HostView) });
+    hostApp.use(pinia);
+    hostApp.use(r);
+    hostApp.mixin({
+      created(this: { $: ComponentInternalInstance }) {
+        if (this.$.type === HostView) {
+          const exposed = this.$.exposed as unknown as {
+            roomCode: { value: string | null };
+            status: { value: number };
+            currentTitleMask: { value: string };
+            currentArtistMask: { value: string };
+          };
+          exposed.roomCode.value = 'DEMO';
+          exposed.status.value = 2; // RoomStatus.Playing
+          exposed.currentTitleMask.value = '____ ____';
+          exposed.currentArtistMask.value = '______';
+        }
+      },
+    });
+
+    const html = await renderToString(hostApp);
+    expect(html).toContain('Live Player Reveal Board');
+    expect(html).not.toContain('Top Standings');
+    expect(html).not.toContain('Live Solve Feed');
   });
 });

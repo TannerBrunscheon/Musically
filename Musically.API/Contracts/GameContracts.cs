@@ -47,6 +47,14 @@ public sealed record PlayerSummaryDto(
 
 public sealed record CreateRoomResultDto(string RoomCode, string HostToken);
 
+public sealed record RoomPlayersPageDto(
+    string RoomCode,
+    int TotalCount,
+    int Page,
+    int PageSize,
+    int TotalPages,
+    IReadOnlyList<PlayerSummaryDto> Players);
+
 public sealed record RoomSyncSnapshotDto(
     string RoomCode,
     RoomStatus Status,

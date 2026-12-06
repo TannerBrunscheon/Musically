@@ -1899,6 +1899,32 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
         await restartedEngine.SyncPlaybackTimeAsync(roomCode, hostUserId, creds.HostToken, roundId, 11000);
     }
 
+    [Fact]
+    public async Task GetRoomPlayersPageAsync_ReturnsAllInMemoryPlayersPaginatedWithoutCap()
+    {
+        (RoomEngineService engine, _, _, _, _) = CreateEngine();
+        CreateRoomResultDto room = await engine.CreateRoomAsync(Guid.NewGuid(), "Host", 5, "conn-host");
+
+        for (int i = 1; i <= 20; i++)
+        {
+            await engine.JoinRoomAsPlayerAsync(
+                room.RoomCode,
+                Guid.NewGuid().ToString("D").ToLowerInvariant(),
+                null,
+                $"RoomPlayer_{i:D2}",
+                $"conn-p-{i}");
+        }
+
+        RoomPlayersPageDto p1 = await engine.GetRoomPlayersPageAsync(room.RoomCode, page: 1, pageSize: 12);
+        RoomPlayersPageDto p2 = await engine.GetRoomPlayersPageAsync(room.RoomCode, page: 2, pageSize: 12);
+
+        Assert.Equal(20, p1.TotalCount);
+        Assert.Equal(2, p1.TotalPages);
+        Assert.Equal(12, p1.Players.Count);
+        Assert.Equal(8, p2.Players.Count);
+        Assert.Equal(20, p1.Players.Concat(p2.Players).Select(p => p.PlayerId).Distinct().Count());
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition, TimeSpan timeout)
     {
         DateTime deadline = DateTime.UtcNow.Add(timeout);

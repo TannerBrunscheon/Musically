@@ -10,6 +10,7 @@ import type {
   CreateRoomResultDto,
   MusicProviderType,
   PlayerSummaryDto,
+  RoomPlayersPageDto,
   RoomSyncSnapshotDto,
 } from '@/types/game';
 import { DEFAULT_SUMMARY_DURATION_MS, DEFAULT_TOTAL_ROUNDS } from '@/utils/maskUtils';
@@ -242,6 +243,20 @@ export class GameHubClient {
   async recoverHostToken(roomCode: string): Promise<CreateRoomResultDto> {
     await this.ensureConnected();
     return this.requireConnection().invoke<CreateRoomResultDto>('RecoverHostToken', roomCode);
+  }
+
+  async getRoomPlayersPage(
+    roomCode: string,
+    page = 1,
+    pageSize = 12,
+  ): Promise<RoomPlayersPageDto> {
+    await this.ensureConnected();
+    return this.requireConnection().invoke<RoomPlayersPageDto>(
+      'GetRoomPlayersPage',
+      roomCode,
+      page,
+      pageSize,
+    );
   }
 
   async joinRoomAsPlayer(

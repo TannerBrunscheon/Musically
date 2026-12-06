@@ -8,6 +8,7 @@ import {
   type IHostAudioPlayer,
 } from '@/audio/HostAudioPlayer';
 import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
+import PaginatedLobbyRoster from '@/components/PaginatedLobbyRoster.vue';
 import RevealBoard from '@/components/RevealBoard.vue';
 import { gameHubClient } from '@/services/gameHubClient';
 import { normalizeLocalReturnUrl, useAuthStore } from '@/stores/useAuthStore';
@@ -15,7 +16,6 @@ import {
   type HostAudioStatus,
   type MusicProviderInfo,
   type MusicProviderType,
-  type PlayerSolvedNotificationPayload,
   type PlayerSummaryDto,
   RoomStatus,
   type RoomSyncSnapshotDto,
@@ -43,15 +43,11 @@ import {
   setHostToken,
 } from '@/utils/sessionStorage';
 
-interface SolveFeedEntry extends PlayerSolvedNotificationPayload {
-  id: string;
-  roundNumber: number;
-}
-
 const SYNC_INTERVAL_MS = 2000;
 const UI_TICK_MS = 250;
 const SUMMARY_FADE_OUT_MS = 700;
 const GAME_END_FADE_OUT_MS = 600;
+const LOBBY_PAGE_SIZE = 12;
 
 const route = useRoute();
 const router = useRouter();
@@ -87,7 +83,9 @@ const elapsedMs = ref(0);
 const durationMs = ref(DEFAULT_ROUND_DURATION_MS);
 const activePlayerCount = ref(0);
 const topPlayers = ref<PlayerSummaryDto[]>([]);
-const solveFeed = ref<SolveFeedEntry[]>([]);
+const lobbyPlayersPage = ref<PlayerSummaryDto[]>([]);
+const lobbyPage = ref(1);
+const lobbyTotalPages = ref(1);
 const roundSummary = ref<RoundSummaryInfo | null>(null);
 const finalStandings = ref<PlayerSummaryDto[]>([]);
 
@@ -405,15 +403,41 @@ function applySnapshot(snapshot: RoomSyncSnapshotDto): void {
   }
 }
 
+async function loadLobbyPlayersPage(requestedPage = lobbyPage.value): Promise<void> {
+  if (!roomCode.value) {
+    return;
+  }
+
+  try {
+    const pageResult = await gameHubClient.getRoomPlayersPage(
+      roomCode.value,
+      requestedPage,
+      LOBBY_PAGE_SIZE,
+    );
+    lobbyPlayersPage.value = pageResult.players;
+    lobbyPage.value = pageResult.page;
+    lobbyTotalPages.value = pageResult.totalPages;
+    activePlayerCount.value = Math.max(activePlayerCount.value, pageResult.totalCount);
+  } catch {
+    // Fall back to snapshot roster while reconnecting.
+  }
+}
+
 function registerHubListeners(): void {
   unsubscribers.push(
     gameHubClient.setHandlers({
       FullStateSync: (snapshot) => {
         applySnapshot(snapshot);
+        if (snapshot.status === RoomStatus.Lobby) {
+          void loadLobbyPlayersPage(lobbyPage.value);
+        }
       },
       RoomRosterUpdated: (count, players) => {
         activePlayerCount.value = count;
         topPlayers.value = players;
+        if (status.value === RoomStatus.Lobby) {
+          void loadLobbyPlayersPage(lobbyPage.value);
+        }
       },
       LoadTrack: (roundId, providerType, uri, offsetMs, trackDurationMs) => {
         stopSyncInterval();
@@ -452,7 +476,6 @@ function registerHubListeners(): void {
         elapsedMs.value = 0;
         durationMs.value = roundDurationMs || DEFAULT_ROUND_DURATION_MS;
         roundSummary.value = null;
-        solveFeed.value = [];
         needsAudioResume.value = false;
 
         startUiTimer();
@@ -464,22 +487,6 @@ function registerHubListeners(): void {
           currentTitleMask.value = updated.titleMask;
           currentArtistMask.value = updated.artistMask;
         }
-      },
-      PlayerSolvedNotification: (playerId, displayName, target, pointsAwarded, totalScore, solveTimeMs, fullySolved) => {
-        solveFeed.value = [
-          {
-            id: `${playerId}-${target}-${Date.now()}-${solveFeed.value.length}`,
-            playerId,
-            displayName,
-            target,
-            pointsAwarded,
-            totalScore,
-            solveTimeMs,
-            fullySolved,
-            roundNumber: roundNumber.value,
-          },
-          ...solveFeed.value.slice(0, 29),
-        ];
       },
       RoundPaused: (roundId, pausedElapsedMs) => {
         if (!currentRoundId.value || roundId === currentRoundId.value) {
@@ -589,8 +596,10 @@ async function handleCreateRoom(): Promise<void> {
     totalRounds.value = clampedRounds;
     playbackProvider.value = providerTypeInput.value;
     topPlayers.value = [];
+    lobbyPlayersPage.value = [];
+    lobbyPage.value = 1;
+    lobbyTotalPages.value = 1;
     activePlayerCount.value = 0;
-    solveFeed.value = [];
     roundSummary.value = null;
     finalStandings.value = [];
 
@@ -819,8 +828,10 @@ function handlePlayAgain(): void {
   currentArtistMask.value = '';
   elapsedMs.value = 0;
   topPlayers.value = [];
+  lobbyPlayersPage.value = [];
+  lobbyPage.value = 1;
+  lobbyTotalPages.value = 1;
   activePlayerCount.value = 0;
-  solveFeed.value = [];
   roundSummary.value = null;
   finalStandings.value = [];
   qrCodeDataUrl.value = null;
@@ -1040,6 +1051,14 @@ defineExpose({
   spotifyConnected,
   spotifyPlaylists,
   selectedSpotifyPlaylistId,
+  roomCode,
+  status,
+  currentTitleMask,
+  currentArtistMask,
+  lobbyPlayersPage,
+  lobbyPage,
+  lobbyTotalPages,
+  loadLobbyPlayersPage,
   probeMusicProviders,
   fetchSpotifyPlaylists,
   handleCreateRoom,
@@ -1512,130 +1531,99 @@ defineExpose({
 
         <div class="col-12 col-lg-7">
           <section class="ms-card p-4 h-100">
-            <LeaderboardPanel
-              :players="topPlayers"
-              title="Joined Players"
+            <PaginatedLobbyRoster
+              :players="lobbyPlayersPage.length > 0 ? lobbyPlayersPage : topPlayers"
+              :total-count="activePlayerCount"
+              :page="lobbyPage"
+              :total-pages="lobbyTotalPages"
+              :page-size="LOBBY_PAGE_SIZE"
               empty-text="Waiting for players to scan the QR code or enter the room code..."
+              @update:page="loadLobbyPlayersPage"
             />
           </section>
         </div>
       </div>
 
-      <!-- BUFFERING / PLAYING / PAUSED -->
+      <!-- BUFFERING / PLAYING / PAUSED (Reveal-Only Screen) -->
       <div
         v-else-if="
           status === RoomStatus.Buffering ||
           status === RoomStatus.Playing ||
           status === RoomStatus.Paused
         "
-        class="row g-3"
+        class="mx-auto w-100"
+        style="max-width: 60rem"
       >
-        <div class="col-12 col-lg-7 d-flex flex-column gap-3">
-          <section class="ms-card p-4">
-            <div class="d-flex justify-content-between align-items-center mb-2">
-              <span class="small text-uppercase text-secondary fw-semibold">
-                <i class="bi bi-eye me-1"></i>Live Player Reveal Board
-              </span>
-              <span class="fw-bold font-monospace">
-                {{ formatDurationMs(timeRemainingMs) }} left
-              </span>
-            </div>
+        <section class="ms-card p-4">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="small text-uppercase text-secondary fw-semibold">
+              <i class="bi bi-eye me-1"></i>Live Player Reveal Board
+            </span>
+            <span class="fw-bold font-monospace">
+              {{ formatDurationMs(timeRemainingMs) }} left
+            </span>
+          </div>
 
-            <div class="progress bg-dark mb-3" style="height: 0.5rem">
-              <div
-                class="progress-bar"
-                :class="status === RoomStatus.Paused ? 'bg-warning' : 'bg-info'"
-                role="progressbar"
-                :style="{ width: `${progressPercent}%` }"
-                :aria-valuenow="progressPercent"
-                aria-valuemin="0"
-                aria-valuemax="100"
-              ></div>
-            </div>
-
+          <div class="progress bg-dark mb-3" style="height: 0.5rem">
             <div
-              v-if="status === RoomStatus.Buffering"
-              class="text-center py-4 text-secondary"
-            >
-              <div class="spinner-border text-warning mb-2" role="status"></div>
-              <div>Buffering track on host speakers...</div>
-            </div>
+              class="progress-bar"
+              :class="status === RoomStatus.Paused ? 'bg-warning' : 'bg-info'"
+              role="progressbar"
+              :style="{ width: `${progressPercent}%` }"
+              :aria-valuenow="progressPercent"
+              aria-valuemin="0"
+              aria-valuemax="100"
+            ></div>
+          </div>
 
-            <template v-else>
-              <div v-if="status === RoomStatus.Paused" class="alert alert-warning py-2 small mb-3">
-                <i class="bi bi-pause-circle-fill me-1"></i>
-                Round paused — guesses are locked until host audio resumes.
+          <div
+            v-if="status === RoomStatus.Buffering"
+            class="text-center py-4 text-secondary"
+          >
+            <div class="spinner-border text-warning mb-2" role="status"></div>
+            <div>Buffering track on host speakers...</div>
+          </div>
+
+          <template v-else>
+            <div v-if="status === RoomStatus.Paused" class="alert alert-warning py-2 small mb-3">
+              <i class="bi bi-pause-circle-fill me-1"></i>
+              Round paused — guesses are locked until host audio resumes.
+            </div>
+            <div class="d-flex flex-column gap-3">
+              <div>
+                <div class="small text-uppercase text-secondary fw-semibold mb-1">
+                  <i class="bi bi-music-note me-1"></i>Song Title
+                </div>
+                <RevealBoard
+                  :mask="currentTitleMask"
+                  label="Song title reveal board"
+                  :is-paused="status === RoomStatus.Paused"
+                  compact
+                />
               </div>
-              <div class="d-flex flex-column gap-3">
-                <div>
-                  <div class="small text-uppercase text-secondary fw-semibold mb-1">
-                    <i class="bi bi-music-note me-1"></i>Song Title
-                  </div>
-                  <RevealBoard
-                    :mask="currentTitleMask"
-                    label="Song title reveal board"
-                    :is-paused="status === RoomStatus.Paused"
-                    compact
-                  />
+              <div>
+                <div class="small text-uppercase text-secondary fw-semibold mb-1">
+                  <i class="bi bi-person-fill me-1"></i>Artist
                 </div>
-                <div>
-                  <div class="small text-uppercase text-secondary fw-semibold mb-1">
-                    <i class="bi bi-person-fill me-1"></i>Artist
-                  </div>
-                  <RevealBoard
-                    :mask="currentArtistMask"
-                    label="Artist reveal board"
-                    :is-paused="status === RoomStatus.Paused"
-                    compact
-                  />
-                </div>
-              </div>
-            </template>
-
-            <div class="d-flex justify-content-between align-items-center mt-3 small text-secondary">
-              <span>
-                <i class="bi bi-speaker me-1"></i>Audio: {{ audioStatus }}
-              </span>
-              <span>
-                <i class="bi bi-broadcast me-1"></i>2s Sync Heartbeat Active
-              </span>
-            </div>
-          </section>
-
-          <section class="ms-card p-4">
-            <h2 class="h6 text-uppercase text-secondary fw-semibold mb-3">
-              <i class="bi bi-lightning-fill text-warning me-2"></i>Live Solve Feed
-            </h2>
-            <div v-if="solveFeed.length === 0" class="text-secondary small">
-              No solves yet this round...
-            </div>
-            <div v-else class="d-flex flex-column gap-2" style="max-height: 16rem; overflow-y: auto">
-              <div
-                v-for="item in solveFeed"
-                :key="item.id"
-                class="ms-subcard px-3 py-2 d-flex justify-content-between align-items-center"
-              >
-                <div>
-                  <span class="badge me-2" :class="item.target === 'artist' ? 'text-bg-info' : 'text-bg-warning text-dark'">
-                    {{ item.target === 'artist' ? 'Artist' : 'Title' }}
-                  </span>
-                  <span class="fw-semibold">{{ item.displayName }}</span>
-                  <span v-if="item.fullySolved" class="badge text-bg-success ms-2">Both!</span>
-                  <span class="text-secondary small ms-2">
-                    in {{ (item.solveTimeMs / 1000).toFixed(1) }}s
-                  </span>
-                </div>
-                <span class="badge text-bg-success">+{{ item.pointsAwarded }} pts</span>
+                <RevealBoard
+                  :mask="currentArtistMask"
+                  label="Artist reveal board"
+                  :is-paused="status === RoomStatus.Paused"
+                  compact
+                />
               </div>
             </div>
-          </section>
-        </div>
+          </template>
 
-        <div class="col-12 col-lg-5">
-          <section class="ms-card p-4 h-100">
-            <LeaderboardPanel :players="topPlayers" title="Top Standings" />
-          </section>
-        </div>
+          <div class="d-flex justify-content-between align-items-center mt-3 small text-secondary">
+            <span>
+              <i class="bi bi-speaker me-1"></i>Audio: {{ audioStatus }}
+            </span>
+            <span>
+              <i class="bi bi-broadcast me-1"></i>2s Sync Heartbeat Active
+            </span>
+          </div>
+        </section>
       </div>
 
       <!-- ROUND SUMMARY -->
