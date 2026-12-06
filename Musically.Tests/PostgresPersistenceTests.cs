@@ -592,6 +592,68 @@ public sealed class PostgresPersistenceTests(PostgresDatabaseFixture fixture)
         Assert.Equal("CustomVinyl018", reloadedHost!.DisplayName);
     }
 
+    [Fact]
+    public async Task PostgresRoomDirectory_PaginatesFullPlayerRosterBeyondTop15Cap()
+    {
+        if (fixture.DataSource is null)
+        {
+            return;
+        }
+
+        UserSyncService userSync = new(fixture.DataSource, Options.Create(new AuthOptions()));
+        UserRecord host = await userSync.UpsertUserFromPrincipalAsync(
+            BuildOidcPrincipal("card014-host", "c14host@musically.test", "Card14 Host"),
+            CancellationToken.None);
+
+        PostgresRoomDirectoryService directory = new(fixture.DataSource);
+        CreateRoomResultDto room = await directory.CreateRoomAsync(host.UserId, host.DisplayName, 5, "replica-c14", CancellationToken.None);
+
+        for (int i = 1; i <= 22; i++)
+        {
+            await directory.JoinRoomAsPlayerAsync(
+                room.RoomCode,
+                Guid.NewGuid().ToString("D").ToLowerInvariant(),
+                null,
+                $"LobbyGuest_{i:D2}",
+                CancellationToken.None);
+        }
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            directory.GetRoomPlayersPageAsync(room.RoomCode, Guid.NewGuid(), page: 1, pageSize: 10, CancellationToken.None));
+
+        RoomPlayersPageDto page1 = await directory.GetRoomPlayersPageAsync(room.RoomCode, host.UserId, page: 1, pageSize: 10, CancellationToken.None);
+        RoomPlayersPageDto page2 = await directory.GetRoomPlayersPageAsync(room.RoomCode, host.UserId, page: 2, pageSize: 10, CancellationToken.None);
+        RoomPlayersPageDto page3 = await directory.GetRoomPlayersPageAsync(room.RoomCode, host.UserId, page: 99, pageSize: 10, CancellationToken.None);
+
+        Assert.Equal(22, page1.TotalCount);
+        Assert.Equal(3, page1.TotalPages);
+        Assert.Equal(1, page1.Page);
+        Assert.Equal(10, page1.Players.Count);
+
+        Assert.Equal(2, page2.Page);
+        Assert.Equal(10, page2.Players.Count);
+
+        Assert.Equal(3, page3.Page);
+        Assert.Equal(2, page3.Players.Count);
+
+        HashSet<string> allNames = page1.Players.Concat(page2.Players).Concat(page3.Players)
+            .Select(p => p.DisplayName)
+            .ToHashSet(StringComparer.Ordinal);
+        Assert.Equal(22, allNames.Count);
+
+        // Disconnected players are excluded from lobby pages and shrink TotalPages cleanly
+        await using NpgsqlConnection conn = await fixture.DataSource.OpenConnectionAsync();
+        await conn.ExecuteAsync(
+            "UPDATE room_players SET is_connected = false WHERE room_code = @RoomCode AND display_name IN ('LobbyGuest_21', 'LobbyGuest_22');",
+            new { room.RoomCode });
+
+        RoomPlayersPageDto shrunk = await directory.GetRoomPlayersPageAsync(room.RoomCode, host.UserId, page: 3, pageSize: 10, CancellationToken.None);
+        Assert.Equal(20, shrunk.TotalCount);
+        Assert.Equal(2, shrunk.TotalPages);
+        Assert.Equal(2, shrunk.Page);
+        Assert.Equal(10, shrunk.Players.Count);
+    }
+
     private static ClaimsPrincipal BuildOidcPrincipal(string subject, string email, string name) =>
         new(new ClaimsIdentity(
         [

@@ -31,6 +31,15 @@ export interface CreateRoomResultDto {
   hostToken: string;
 }
 
+export interface RoomPlayersPageDto {
+  roomCode: string;
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  players: PlayerSummaryDto[];
+}
+
 export interface RoomSyncSnapshotDto {
   roomCode: string;
   status: RoomStatus;

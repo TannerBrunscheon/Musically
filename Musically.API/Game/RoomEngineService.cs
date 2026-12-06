@@ -381,6 +381,51 @@ public sealed class RoomEngineService : IDisposable
         }
     }
 
+    public async Task<RoomPlayersPageDto> GetRoomPlayersPageAsync(
+        string roomCode,
+        Guid callerUserId,
+        int page = 1,
+        int pageSize = 10,
+        CancellationToken cancellationToken = default)
+    {
+        string normalizedCode = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(roomCode);
+        if (_rooms.TryGetValue(normalizedCode, out RoomRuntimeState? state))
+        {
+            await state.SyncLock.WaitAsync(cancellationToken);
+            try
+            {
+                if (state.HostUserId != Guid.Empty)
+                {
+                    if (state.HostUserId != callerUserId)
+                    {
+                        throw new InvalidOperationException("Room not found or caller is not the room host.");
+                    }
+
+                    IReadOnlyList<PlayerSummaryDto> ordered = state.PlayersBySessionId.Values
+                        .Where(p => p.IsConnected)
+                        .OrderByDescending(p => p.TotalScore)
+                        .ThenBy(p => p.DisplayName, StringComparer.OrdinalIgnoreCase)
+                        .ThenBy(p => p.LastSeenUtc)
+                        .ThenBy(p => p.PublicPlayerId)
+                        .Select(p => p.ToSummaryDto())
+                        .ToArray();
+
+                    return PostgresRoomDirectoryService.BuildPageFromSortedRoster(
+                        state.RoomCode,
+                        ordered,
+                        page,
+                        pageSize);
+                }
+            }
+            finally
+            {
+                state.SyncLock.Release();
+            }
+        }
+
+        return await _roomDirectory.GetRoomPlayersPageAsync(normalizedCode, callerUserId, page, pageSize, cancellationToken);
+    }
+
     public async Task LinkClaimedPlayerSessionAsync(
         string normalizedPlayerSessionId,
         Guid userId,

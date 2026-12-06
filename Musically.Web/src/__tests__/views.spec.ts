@@ -5,6 +5,7 @@ import { renderToString } from 'vue/server-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '@/App.vue';
 import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
+import PaginatedLobbyRoster from '@/components/PaginatedLobbyRoster.vue';
 import RevealBoard from '@/components/RevealBoard.vue';
 import { routes } from '@/router';
 import { gameHubClient } from '@/services/gameHubClient';
@@ -585,5 +586,188 @@ describe('Card 018 guest usernames and claim flow', () => {
     const fallback = await fetchSuggestedGuestUsername('ab12');
     expect(fallback.length).toBeGreaterThanOrEqual(4);
     expect(fallback.length).toBeLessThanOrEqual(40);
+  });
+});
+
+describe('Card 014 paginated lobby roster and clean reveal-only playing screen', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    vi.stubGlobal('localStorage', new MemoryStorage());
+    vi.stubGlobal('sessionStorage', new MemoryStorage());
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('renders PaginatedLobbyRoster with total count, global offset ranks, and page controls', async () => {
+    const page2Players: PlayerSummaryDto[] = Array.from({ length: 10 }, (_, idx) => ({
+      playerId: `p-${idx + 11}`,
+      displayName: `Player ${idx + 11}`,
+      totalScore: 0,
+      lastRoundPoints: null,
+      isRegistered: idx % 2 === 0,
+    }));
+
+    const app = createSSRApp({
+      render: () =>
+        h(PaginatedLobbyRoster, {
+          players: page2Players,
+          totalCount: 25,
+          page: 2,
+          totalPages: 3,
+          pageSize: 10,
+        }),
+    });
+
+    const html = await renderToString(app);
+    expect(html).toContain('Joined Players');
+    expect(html).toContain('25');
+    expect(html).toContain('2 / 3');
+    expect(html).toContain('#11');
+    expect(html).toContain('Player 11');
+    expect(html).toContain('Player 20');
+    expect(html).toContain('Previous players page');
+    expect(html).toContain('Next players page');
+  });
+
+  it('prevents stale out-of-order getRoomPlayersPage responses from overwriting newer page selection in HostView', async () => {
+    let resolvePage1!: (value: {
+      roomCode: string;
+      totalCount: number;
+      page: number;
+      pageSize: number;
+      totalPages: number;
+      players: PlayerSummaryDto[];
+    }) => void;
+
+    const getRoomPlayersPageSpy = vi
+      .spyOn(gameHubClient, 'getRoomPlayersPage')
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolvePage1 = resolve;
+          }),
+      )
+      .mockResolvedValueOnce({
+        roomCode: 'DEMO',
+        totalCount: 20,
+        page: 2,
+        pageSize: 12,
+        totalPages: 2,
+        players: [
+          {
+            playerId: 'p-13',
+            displayName: 'Page2Player',
+            totalScore: 0,
+            lastRoundPoints: null,
+            isRegistered: false,
+          },
+        ],
+      });
+
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const activeAuth = useAuthStore();
+    activeAuth.initialized = true;
+    activeAuth.user = {
+      userId: '11111111-1111-4111-8111-111111111111',
+      displayName: 'DJ Host',
+      avatarUrl: null,
+      isAdmin: false,
+    };
+
+    const r = createTestRouter('/host');
+    await r.isReady();
+
+    let exposed!: {
+      roomCode: { value: string | null };
+      status: { value: number };
+      lobbyPlayersPage: { value: PlayerSummaryDto[] };
+      lobbyPage: { value: number };
+      loadLobbyPlayersPage: (requestedPage?: number) => Promise<void>;
+    };
+
+    const hostApp = createSSRApp({ render: () => h(HostView) });
+    hostApp.use(pinia);
+    hostApp.use(r);
+    hostApp.mixin({
+      created(this: { $: ComponentInternalInstance }) {
+        if (this.$.type === HostView) {
+          exposed = this.$.exposed as unknown as typeof exposed;
+          exposed.roomCode.value = 'DEMO';
+          exposed.status.value = 0; // RoomStatus.Lobby
+        }
+      },
+    });
+    await renderToString(hostApp);
+
+    const p1Promise = exposed.loadLobbyPlayersPage(1);
+    const p2Promise = exposed.loadLobbyPlayersPage(2);
+    await p2Promise;
+
+    resolvePage1({
+      roomCode: 'DEMO',
+      totalCount: 20,
+      page: 1,
+      pageSize: 12,
+      totalPages: 2,
+      players: [
+        {
+          playerId: 'p-1',
+          displayName: 'StalePage1Player',
+          totalScore: 0,
+          lastRoundPoints: null,
+          isRegistered: false,
+        },
+      ],
+    });
+    await p1Promise;
+
+    expect(getRoomPlayersPageSpy).toHaveBeenCalledTimes(2);
+    expect(exposed.lobbyPage.value).toBe(2);
+    expect(exposed.lobbyPlayersPage.value[0]?.displayName).toBe('Page2Player');
+  });
+
+  it('keeps HostView active playing screen dedicated to reveal boards without Top Standings or Live Solve Feed', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const activeAuth = useAuthStore();
+    activeAuth.initialized = true;
+    activeAuth.user = {
+      userId: '11111111-1111-4111-8111-111111111111',
+      displayName: 'DJ Host',
+      avatarUrl: null,
+      isAdmin: false,
+    };
+
+    const r = createTestRouter('/host');
+    await r.isReady();
+
+    const hostApp = createSSRApp({ render: () => h(HostView) });
+    hostApp.use(pinia);
+    hostApp.use(r);
+    hostApp.mixin({
+      created(this: { $: ComponentInternalInstance }) {
+        if (this.$.type === HostView) {
+          const exposed = this.$.exposed as unknown as {
+            roomCode: { value: string | null };
+            status: { value: number };
+            currentTitleMask: { value: string };
+            currentArtistMask: { value: string };
+          };
+          exposed.roomCode.value = 'DEMO';
+          exposed.status.value = 2; // RoomStatus.Playing
+          exposed.currentTitleMask.value = '____ ____';
+          exposed.currentArtistMask.value = '______';
+        }
+      },
+    });
+
+    const html = await renderToString(hostApp);
+    expect(html).toContain('Live Player Reveal Board');
+    expect(html).not.toContain('Top Standings');
+    expect(html).not.toContain('Live Solve Feed');
   });
 });

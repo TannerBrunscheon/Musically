@@ -128,6 +128,25 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
     }
 
     [Authorize]
+    public async Task<RoomPlayersPageDto> GetRoomPlayersPage(string roomCode, int page = 1, int pageSize = 10)
+    {
+        Guid hostUserId = RequireUserId();
+        try
+        {
+            return await roomEngine.GetRoomPlayersPageAsync(
+                roomCode,
+                hostUserId,
+                page,
+                pageSize,
+                Context.ConnectionAborted);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw new HubException(ex.Message);
+        }
+    }
+
+    [Authorize]
     public async Task StartNextRound(string roomCode, string hostToken)
     {
         Guid hostUserId = RequireUserId();
