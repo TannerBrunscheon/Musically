@@ -1,0 +1,285 @@
+import { createPinia, setActivePinia } from 'pinia';
+import { createSSRApp, h } from 'vue';
+import { createMemoryHistory, createRouter } from 'vue-router';
+import { renderToString } from 'vue/server-renderer';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import App from '@/App.vue';
+import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
+import RevealBoard from '@/components/RevealBoard.vue';
+import { routes } from '@/router';
+import { useAuthStore } from '@/stores/useAuthStore';
+import type { PlayerSummaryDto } from '@/types/game';
+import HomeView from '@/views/HomeView.vue';
+import HostView from '@/views/HostView.vue';
+import PlayerView from '@/views/PlayerView.vue';
+import ProfileView from '@/views/ProfileView.vue';
+
+class MemoryStorage implements Storage {
+  private readonly store = new Map<string, string>();
+  get length(): number {
+    return this.store.size;
+  }
+  clear(): void {
+    this.store.clear();
+  }
+  getItem(key: string): string | null {
+    return this.store.get(key) ?? null;
+  }
+  key(index: number): string | null {
+    return Array.from(this.store.keys())[index] ?? null;
+  }
+  removeItem(key: string): void {
+    this.store.delete(key);
+  }
+  setItem(key: string, value: string): void {
+    this.store.set(key, value);
+  }
+}
+
+function createTestRouter(initialPath = '/') {
+  const testRouter = createRouter({
+    history: createMemoryHistory(),
+    routes,
+  });
+  void testRouter.push(initialPath);
+  return testRouter;
+}
+
+describe('Router configuration', () => {
+  it('resolves home, host, play (with optional roomCode), and profile routes', async () => {
+    const r = createTestRouter('/');
+    await r.isReady();
+    expect(r.currentRoute.value.name).toBe('home');
+
+    await r.push('/host/AB12');
+    expect(r.currentRoute.value.name).toBe('host');
+    expect(r.currentRoute.value.params.roomCode).toBe('AB12');
+
+    await r.push('/play/XYZ9');
+    expect(r.currentRoute.value.name).toBe('play');
+    expect(r.currentRoute.value.params.roomCode).toBe('XYZ9');
+
+    await r.push('/profile');
+    expect(r.currentRoute.value.name).toBe('profile');
+
+    await r.push('/non-existent-route');
+    expect(r.currentRoute.value.name).toBe('home');
+  });
+});
+
+describe('RevealBoard.vue', () => {
+  it('renders masked words, revealed characters, punctuation, paused, and solved states', async () => {
+    const app = createSSRApp({
+      render: () =>
+        h(RevealBoard, {
+          mask: 'B___ & __!',
+          isPaused: true,
+          solved: true,
+        }),
+    });
+
+    const html = await renderToString(app);
+    expect(html).toContain('reveal-board--paused');
+    expect(html).toContain('reveal-board--solved');
+    expect(html).toContain('reveal-tile--revealed');
+    expect(html).toContain('reveal-tile--hidden');
+    expect(html).toContain('reveal-tile--punct');
+    expect(html).toContain('&amp;');
+    expect(html).toContain('!');
+    expect((html.match(/class="reveal-word"/g) ?? []).length).toBe(3);
+  });
+
+  it('shows placeholder text when mask is empty', async () => {
+    const app = createSSRApp({
+      render: () => h(RevealBoard, { mask: '' }),
+    });
+    const html = await renderToString(app);
+    expect(html).toContain('Preparing song board...');
+  });
+});
+
+describe('LeaderboardPanel.vue', () => {
+  it('renders Top-3 podium, caps entries to Top 15, shows last round points, and highlights current player', async () => {
+    const players: PlayerSummaryDto[] = Array.from({ length: 18 }, (_, i) => ({
+      playerId: `player-${i + 1}`,
+      displayName: `Player ${i + 1}`,
+      totalScore: 2000 - i * 50,
+      lastRoundPoints: i === 0 ? 920 : i === 2 ? 700 : null,
+      isRegistered: i % 2 === 0,
+    }));
+
+    const app = createSSRApp({
+      render: () =>
+        h(LeaderboardPanel, {
+          players,
+          title: 'Final Standings',
+          showPodium: true,
+          showLastRoundPoints: true,
+          highlightDisplayName: 'Player 3',
+        }),
+    });
+
+    const html = await renderToString(app);
+    expect(html).toContain('1st Place');
+    expect(html).toContain('2nd Place');
+    expect(html).toContain('3rd Place');
+    expect(html).toContain('+920');
+    expect(html).toContain('+700');
+    expect(html).toContain('ms-leaderboard-row--highlight');
+    expect(html).toContain('Player 15');
+    expect(html).not.toContain('Player 16');
+  });
+});
+
+describe('Views SSR rendering & auth gates', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    vi.stubGlobal('localStorage', new MemoryStorage());
+    vi.stubGlobal('sessionStorage', new MemoryStorage());
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ status: 'ok', service: 'api', database: 'up', timestampUtc: '' }), {
+          status: 200,
+        }),
+      ),
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('renders App navbar with Guest Mode and authenticated user badge', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const authStore = useAuthStore();
+    authStore.initialized = true;
+    authStore.user = null;
+
+    const r = createTestRouter('/');
+    await r.isReady();
+
+    const guestApp = createSSRApp({ render: () => h(App) });
+    guestApp.use(pinia);
+    guestApp.use(r);
+    const guestHtml = await renderToString(guestApp);
+    expect(guestHtml).toContain('Guest Mode');
+    expect(guestHtml).toContain('Sign In');
+
+    authStore.user = {
+      userId: '11111111-1111-4111-8111-111111111111',
+      displayName: 'Host Star',
+      avatarUrl: null,
+      isAdmin: true,
+    };
+    const userApp = createSSRApp({ render: () => h(App) });
+    userApp.use(pinia);
+    userApp.use(r);
+    const userHtml = await renderToString(userApp);
+    expect(userHtml).toContain('Host Star');
+    expect(userHtml).toContain('Admin');
+    expect(userHtml).toContain('Sign Out');
+  });
+
+  it('renders HomeView with quick join form and CTAs', async () => {
+    const pinia = createPinia();
+    const r = createTestRouter('/');
+    await r.isReady();
+
+    const app = createSSRApp({ render: () => h(HomeView) });
+    app.use(pinia);
+    app.use(r);
+
+    const html = await renderToString(app);
+    expect(html).toContain('Quick Join a Room');
+    expect(html).toContain('Host a Room');
+    expect(html).toContain('Player Profile &amp; Stats');
+  });
+
+  it('gates HostView behind Logto sign-in when unauthenticated and shows Create Room when signed in', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const authStore = useAuthStore();
+    authStore.initialized = true;
+    authStore.user = null;
+
+    const r = createTestRouter('/host');
+    await r.isReady();
+
+    const unauthApp = createSSRApp({ render: () => h(HostView) });
+    unauthApp.use(pinia);
+    unauthApp.use(r);
+    const unauthHtml = await renderToString(unauthApp);
+    expect(unauthHtml).toContain('Sign In to Host a Room');
+
+    authStore.user = {
+      userId: '11111111-1111-4111-8111-111111111111',
+      displayName: 'DJ Host',
+      avatarUrl: null,
+      isAdmin: false,
+    };
+    const authApp = createSSRApp({ render: () => h(HostView) });
+    authApp.use(pinia);
+    authApp.use(r);
+    const authHtml = await renderToString(authApp);
+    expect(authHtml).toContain('Create a Game Room');
+    expect(authHtml).toContain('Rejoin Existing Room');
+  });
+
+  it('pre-fills PlayerView room code from route param for guest-first join', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const r = createTestRouter('/play/SONG');
+    await r.isReady();
+
+    const app = createSSRApp({ render: () => h(PlayerView) });
+    app.use(pinia);
+    app.use(r);
+
+    const html = await renderToString(app);
+    expect(html).toContain('Join a Game');
+    expect(html).toContain('SONG');
+    expect(html).toContain('Sign in to Save Stats');
+  });
+
+  it('renders ProfileView sign-in gate when signed out and stats/claim controls when signed in', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const authStore = useAuthStore();
+    authStore.initialized = true;
+    authStore.user = null;
+
+    const r = createTestRouter('/profile');
+    await r.isReady();
+
+    const unauthApp = createSSRApp({ render: () => h(ProfileView) });
+    unauthApp.use(pinia);
+    unauthApp.use(r);
+    const unauthHtml = await renderToString(unauthApp);
+    expect(unauthHtml).toContain('Sign In to View Your Profile');
+
+    authStore.user = {
+      userId: '11111111-1111-4111-8111-111111111111',
+      displayName: 'Trivia Ace',
+      avatarUrl: null,
+      isAdmin: false,
+    };
+    authStore.stats = {
+      gamesPlayed: 5,
+      roundsSolved: 24,
+      totalPoints: 19250,
+      averageSolveTimeMs: 6400,
+    };
+
+    const authApp = createSSRApp({ render: () => h(ProfileView) });
+    authApp.use(pinia);
+    authApp.use(r);
+    const authHtml = await renderToString(authApp);
+    expect(authHtml).toContain('Lifetime Stats');
+    expect(authHtml).toContain('Claim Guest Game History');
+    expect(authHtml).toContain('6.4s');
+    expect(authHtml).toContain('19,250');
+  });
+});

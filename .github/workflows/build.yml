@@ -127,5 +127,7 @@ jobs:
         run: npm ci
       - name: Lint
         run: npx oxlint . -D correctness --ignore-path .gitignore
+      - name: Test
+        run: npm run test
       - name: Type-check & Build
         run: npm run build

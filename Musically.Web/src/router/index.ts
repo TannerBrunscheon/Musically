@@ -1,15 +1,47 @@
-import { createRouter, createWebHistory } from 'vue-router';
+import {
+  createMemoryHistory,
+  createRouter,
+  createWebHistory,
+  type RouteRecordRaw,
+} from 'vue-router';
 import HomeView from '@/views/HomeView.vue';
+import HostView from '@/views/HostView.vue';
+import PlayerView from '@/views/PlayerView.vue';
+import ProfileView from '@/views/ProfileView.vue';
+
+export const routes: RouteRecordRaw[] = [
+  {
+    path: '/',
+    name: 'home',
+    component: HomeView,
+  },
+  {
+    path: '/host/:roomCode?',
+    name: 'host',
+    component: HostView,
+  },
+  {
+    path: '/play/:roomCode?',
+    name: 'play',
+    component: PlayerView,
+  },
+  {
+    path: '/profile',
+    name: 'profile',
+    component: ProfileView,
+  },
+  {
+    path: '/:pathMatch(.*)*',
+    redirect: '/',
+  },
+];
 
 const router = createRouter({
-  history: createWebHistory(import.meta.env.BASE_URL),
-  routes: [
-    {
-      path: '/',
-      name: 'home',
-      component: HomeView,
-    },
-  ],
+  history:
+    typeof window !== 'undefined'
+      ? createWebHistory(import.meta.env.BASE_URL)
+      : createMemoryHistory(import.meta.env.BASE_URL),
+  routes,
 });
 
 export default router;

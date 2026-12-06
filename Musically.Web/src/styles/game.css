@@ -1,0 +1,227 @@
+:root {
+  --ms-bg: #0c0e17;
+  --ms-bg-elevated: #141827;
+  --ms-surface: #1b2136;
+  --ms-surface-soft: rgba(255, 255, 255, 0.04);
+  --ms-border: rgba(255, 255, 255, 0.1);
+  --ms-accent: #f59e0b;
+  --ms-accent-glow: rgba(245, 158, 11, 0.25);
+  --ms-primary: #6366f1;
+  --ms-success: #10b981;
+  --ms-danger: #ef4444;
+  --ms-gold: #fbbf24;
+  --ms-silver: #cbd5e1;
+  --ms-bronze: #d97706;
+}
+
+body {
+  background-color: var(--ms-bg);
+  color: #f8fafc;
+  font-family:
+    'Inter',
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+}
+
+.ms-app-shell {
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at 12% 10%, rgba(99, 102, 241, 0.16), transparent 36%),
+    radial-gradient(circle at 88% 12%, rgba(245, 158, 11, 0.12), transparent 34%),
+    var(--ms-bg);
+}
+
+.ms-navbar {
+  background-color: rgba(12, 14, 23, 0.88);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--ms-border);
+}
+
+.ms-card {
+  background-color: var(--ms-bg-elevated);
+  border: 1px solid var(--ms-border);
+  border-radius: 1rem;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.35);
+}
+
+.ms-subcard {
+  background-color: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  border-radius: 0.75rem;
+}
+
+.ms-room-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  letter-spacing: 0.18em;
+  font-weight: 800;
+}
+
+.ms-qr-frame {
+  background-color: #ffffff;
+  border-radius: 0.75rem;
+  padding: 0.6rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* RevealBoard */
+.reveal-board {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.75rem 1.15rem;
+  padding: 1.25rem 0.75rem;
+  border-radius: 0.9rem;
+  background: linear-gradient(145deg, rgba(27, 33, 54, 0.9), rgba(15, 19, 32, 0.95));
+  border: 1px solid var(--ms-border);
+}
+
+.reveal-board--compact {
+  padding: 0.85rem 0.6rem;
+  gap: 0.5rem 0.75rem;
+}
+
+.reveal-board--paused {
+  opacity: 0.7;
+  filter: grayscale(0.25);
+}
+
+.reveal-board--solved {
+  border-color: rgba(16, 185, 129, 0.55);
+  box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.25), 0 8px 24px rgba(16, 185, 129, 0.12);
+}
+
+.reveal-word {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.28rem;
+}
+
+.reveal-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.1rem;
+  height: 2.65rem;
+  border-radius: 0.45rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 1.2rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  user-select: none;
+  transition:
+    transform 160ms ease,
+    background-color 180ms ease,
+    border-color 180ms ease;
+}
+
+.reveal-board--compact .reveal-tile {
+  width: 1.65rem;
+  height: 2.1rem;
+  font-size: 0.95rem;
+}
+
+@media (max-width: 576px) {
+  .reveal-tile {
+    width: 1.75rem;
+    height: 2.3rem;
+    font-size: 1.02rem;
+  }
+}
+
+.reveal-tile--hidden {
+  background-color: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: transparent;
+}
+
+.reveal-tile--revealed {
+  background-color: rgba(99, 102, 241, 0.22);
+  border: 1px solid rgba(129, 140, 248, 0.65);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.reveal-tile--punct {
+  width: auto;
+  min-width: 1.1rem;
+  padding: 0 0.15rem;
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--ms-accent);
+}
+
+/* Podium & Leaderboard */
+.ms-podium-card {
+  border-radius: 0.85rem;
+  padding: 0.9rem 0.75rem;
+  background-color: var(--ms-surface);
+  border: 1px solid var(--ms-border);
+  text-align: center;
+}
+
+.ms-podium-card--1 {
+  border-color: rgba(251, 191, 36, 0.6);
+  background: linear-gradient(180deg, rgba(251, 191, 36, 0.16), rgba(27, 33, 54, 0.95));
+}
+
+.ms-podium-card--2 {
+  border-color: rgba(203, 213, 225, 0.45);
+  background: linear-gradient(180deg, rgba(203, 213, 225, 0.12), rgba(27, 33, 54, 0.95));
+}
+
+.ms-podium-card--3 {
+  border-color: rgba(217, 119, 6, 0.5);
+  background: linear-gradient(180deg, rgba(217, 119, 6, 0.13), rgba(27, 33, 54, 0.95));
+}
+
+.ms-leaderboard-row {
+  background-color: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 0.6rem;
+}
+
+.ms-leaderboard-row--highlight {
+  background-color: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.5);
+}
+
+/* Cooldown & progress bars */
+.ms-cooldown-track {
+  height: 0.38rem;
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.ms-cooldown-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #ef4444, #f59e0b);
+  transition: width 50ms linear;
+}
+
+.ms-album-art {
+  width: 88px;
+  height: 88px;
+  border-radius: 0.75rem;
+  object-fit: cover;
+  border: 1px solid var(--ms-border);
+}
+
+.ms-album-placeholder {
+  width: 88px;
+  height: 88px;
+  border-radius: 0.75rem;
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.3), rgba(245, 158, 11, 0.25));
+  border: 1px solid var(--ms-border);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
