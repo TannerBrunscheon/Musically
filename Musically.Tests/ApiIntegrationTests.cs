@@ -286,13 +286,40 @@ public sealed class ApiIntegrationTests
         Assert.Equal(1, activeCount);
         Assert.Single(roster);
 
-        // Anonymous caller cannot call JoinRoomAsHost or RecoverHostToken either
+        // Anonymous caller cannot call JoinRoomAsHost, RecoverHostToken, or GetRoomPlayersPage either
         await Assert.ThrowsAsync<HubException>(() =>
             guestConnection.InvokeAsync("JoinRoomAsHost", room.RoomCode, room.HostToken));
         await Assert.ThrowsAsync<HubException>(() =>
             guestConnection.InvokeAsync<CreateRoomResultDto>("RecoverHostToken", room.RoomCode));
+        await Assert.ThrowsAsync<HubException>(() =>
+            guestConnection.InvokeAsync<RoomPlayersPageDto>("GetRoomPlayersPage", room.RoomCode, 1, 12));
 
-        // Authenticated host can JoinRoomAsHost and RecoverHostToken (rotating token)
+        // Authenticated non-host caller MUST NOT inspect another host's room roster
+        hostContext.IsAuthenticated = true;
+        hostContext.UserId = Guid.NewGuid();
+        await using HubConnection otherUserConnection = new HubConnectionBuilder()
+            .WithUrl(new Uri(factory.Server.BaseAddress, "/hubs/game"), options =>
+            {
+                options.Transports = HttpTransportType.WebSockets;
+                options.SkipNegotiation = true;
+                options.HttpMessageHandlerFactory = _ => factory.Server.CreateHandler();
+                options.WebSocketFactory = async (wsContext, ct) =>
+                {
+                    Microsoft.AspNetCore.TestHost.WebSocketClient wsClient = factory.Server.CreateWebSocketClient();
+                    wsClient.ConfigureRequest = req => req.Headers.Origin = "https://musically.test";
+                    return await wsClient.ConnectAsync(wsContext.Uri, ct);
+                };
+            })
+            .Build();
+        await otherUserConnection.StartAsync();
+        await Assert.ThrowsAsync<HubException>(() =>
+            otherUserConnection.InvokeAsync<RoomPlayersPageDto>("GetRoomPlayersPage", room.RoomCode, 1, 12));
+
+        // Authenticated host can JoinRoomAsHost, RecoverHostToken, and paginate their room roster
+        RoomPlayersPageDto hostPage = await hostConnection.InvokeAsync<RoomPlayersPageDto>("GetRoomPlayersPage", room.RoomCode, 1, 12);
+        Assert.Equal(1, hostPage.TotalCount);
+        Assert.Single(hostPage.Players);
+
         await hostConnection.InvokeAsync("JoinRoomAsHost", room.RoomCode, room.HostToken);
         CreateRoomResultDto recovered = await hostConnection.InvokeAsync<CreateRoomResultDto>("RecoverHostToken", room.RoomCode);
         Assert.Equal(room.RoomCode, recovered.RoomCode);
