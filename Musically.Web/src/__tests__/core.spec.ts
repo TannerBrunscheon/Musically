@@ -3,8 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HubConnection } from '@microsoft/signalr';
 import { HubConnectionState } from '@microsoft/signalr';
 import {
+  defaultStartSpotifyPlayback,
   Html5AudioPlayer,
   SILENT_WAV_DATA_URI,
+  SpotifyPlaybackApiError,
   SpotifyWebPlaybackPlayer,
   isSpotifyDrmSupported,
   type SpotifySdkConstructor,
@@ -603,6 +605,129 @@ describe('HostAudioPlayer', () => {
     });
     expect(onPlaying).toHaveBeenCalledTimes(1);
     expect(spotifyPlayer.getCurrentElapsedMs()).toBeGreaterThanOrEqual(4250);
+
+    spotifyPlayer.dispose();
+  });
+
+  it('defaultStartSpotifyPlayback transfers device and retries when Spotify returns 404 Device not found', async () => {
+    const calls: Array<{ url: string; method: string }> = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const method = init?.method ?? 'GET';
+      calls.push({ url, method });
+
+      if (url.includes('/me/player/play')) {
+        const playAttempt = calls.filter((c) => c.url.includes('/me/player/play')).length;
+        if (playAttempt === 1) {
+          return new Response(
+            JSON.stringify({ error: { status: 404, message: 'Device not found' } }),
+            { status: 404 },
+          );
+        }
+        return new Response(null, { status: 204 });
+      }
+
+      if (url === 'https://api.spotify.com/v1/me/player') {
+        expect(JSON.parse(String(init?.body))).toEqual({
+          device_ids: ['dev-lag-1'],
+          play: false,
+        });
+        return new Response(null, { status: 204 });
+      }
+
+      return new Response(null, { status: 500 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await defaultStartSpotifyPlayback(
+      'dev-lag-1',
+      'tok-1',
+      'spotify:track:lag',
+      0,
+      async () => undefined,
+      [1, 1],
+    );
+
+    expect(calls).toEqual([
+      { url: 'https://api.spotify.com/v1/me/player/play?device_id=dev-lag-1', method: 'PUT' },
+      { url: 'https://api.spotify.com/v1/me/player', method: 'PUT' },
+      { url: 'https://api.spotify.com/v1/me/player/play?device_id=dev-lag-1', method: 'PUT' },
+    ]);
+  });
+
+  it('SpotifyWebPlaybackPlayer reconnects stale device_id on 404 and forces fresh device on resume unlock', async () => {
+    vi.stubGlobal('navigator', {
+      requestMediaKeySystemAccess: vi.fn().mockResolvedValue({}),
+    });
+
+    const issuedDevices = ['dev-stale-1', 'dev-stale-2', 'dev-fresh-3'];
+    const createdPlayers: Array<{
+      deviceId: string;
+      disconnect: ReturnType<typeof vi.fn>;
+      activateElement: ReturnType<typeof vi.fn>;
+    }> = [];
+
+    const FakeConstructor = vi.fn(function FakeSpotifyPlayer() {
+      const assignedDevice = issuedDevices.shift() ?? 'dev-extra';
+      const disconnect = vi.fn();
+      const activateElement = vi.fn().mockResolvedValue(undefined);
+      createdPlayers.push({ deviceId: assignedDevice, disconnect, activateElement });
+
+      const sdkPlayer: SpotifySdkPlayer = {
+        connect: vi.fn().mockResolvedValue(true),
+        disconnect,
+        activateElement,
+        pause: vi.fn().mockResolvedValue(undefined),
+        resume: vi.fn().mockResolvedValue(undefined),
+        seek: vi.fn().mockResolvedValue(undefined),
+        setVolume: vi.fn().mockResolvedValue(undefined),
+        addListener: vi.fn((event: string, cb: (...args: unknown[]) => void) => {
+          if (event === 'ready') {
+            cb({ device_id: assignedDevice });
+          }
+        }),
+      };
+      return sdkPlayer;
+    }) as unknown as SpotifySdkConstructor;
+
+    const startRemotePlayback = vi.fn(async (deviceId: string) => {
+      if (deviceId !== 'dev-fresh-3') {
+        throw new SpotifyPlaybackApiError(
+          404,
+          'Spotify playback transfer failed with status 404: Device not found',
+        );
+      }
+    });
+
+    const spotifyPlayer = new SpotifyWebPlaybackPlayer({
+      fetchToken: async () => 'spotify-token',
+      getSdkConstructor: async () => FakeConstructor,
+      startRemotePlayback,
+    });
+
+    // Initial unlock creates dev-stale-1 and activates its audio element.
+    await spotifyPlayer.unlockFromGesture();
+    expect(createdPlayers).toHaveLength(1);
+    expect(createdPlayers[0]!.activateElement).toHaveBeenCalledTimes(1);
+
+    // LoadTrack fails with 404 on dev-stale-1, automatically reconnects to dev-stale-2, still 404 -> throws.
+    await expect(
+      spotifyPlayer.loadAndPlay('spotify:track:abc', 0, { onPlaying: vi.fn() }),
+    ).rejects.toThrow('Device not found');
+    expect(createdPlayers[0]!.disconnect).toHaveBeenCalledTimes(1);
+    expect(createdPlayers).toHaveLength(2);
+    expect(startRemotePlayback).toHaveBeenNthCalledWith(1, 'dev-stale-1', 'spotify-token', 'spotify:track:abc', 0);
+    expect(startRemotePlayback).toHaveBeenNthCalledWith(2, 'dev-stale-2', 'spotify-token', 'spotify:track:abc', 0);
+
+    // Clicking Resume triggers unlockFromGesture(), which now forces a fresh SDK reconnect (dev-fresh-3)
+    // instead of reusing dev-stale-2, and loadAndPlay succeeds cleanly.
+    await spotifyPlayer.unlockFromGesture();
+    expect(createdPlayers[1]!.disconnect).toHaveBeenCalledTimes(1);
+    expect(createdPlayers).toHaveLength(3);
+    expect(createdPlayers[2]!.activateElement).toHaveBeenCalledTimes(1);
+
+    await spotifyPlayer.loadAndPlay('spotify:track:abc', 0, { onPlaying: vi.fn() });
+    expect(startRemotePlayback).toHaveBeenNthCalledWith(3, 'dev-fresh-3', 'spotify-token', 'spotify:track:abc', 0);
 
     spotifyPlayer.dispose();
   });
