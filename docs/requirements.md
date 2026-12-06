@@ -20,9 +20,9 @@
 
 | Actor | Identity / Persistence | Primary Responsibilities |
 | :--- | :--- | :--- |
-| **Host** | Self-hosted **Logto** account via `.NET 10` OIDC BFF (`HttpOnly` cookie `musically.auth` + `users` record) + server-issued per-room `hostToken` (`sessionStorage`, SHA-256 hashed in DB) | Signs in via Logto to create rooms, starts rounds, drives HTML5 `<audio>` playback, emits playback heartbeats, views rich room telemetry (live guess feed, player count, scores). |
+| **Host** | Self-hosted **Logto** account via `.NET 11` OIDC BFF (`HttpOnly` cookie `musically.auth` + `users` record) + server-issued per-room `hostToken` (`sessionStorage`, SHA-256 hashed in DB) | Signs in via Logto to create rooms, starts rounds, drives HTML5 `<audio>` playback, emits playback heartbeats, views rich room telemetry (live guess feed, player count, scores). |
 | **Player (Guest)** | Client-generated secret `playerSessionId` (`localStorage`, CSPRNG UUIDv4) + chosen `displayName` + server-assigned public `playerId` | Joins a room immediately via `roomCode` without signing in, views masked song title, submits text guesses within cooldown rules, reconnects seamlessly across refreshes. |
-| **Player (Registered Profile)** | Self-hosted **Logto** account via `.NET 10` OIDC BFF (`HttpOnly` cookie + `users` record) linked to `playerSessionId` + public `playerId` | Plays with a persistent profile (`display_name`, `avatar_url`), accumulates lifetime stats (games played, rounds solved, average solve speed, total points), and can claim an active or recent guest `playerSessionId`. |
+| **Player (Registered Profile)** | Self-hosted **Logto** account via `.NET 11` OIDC BFF (`HttpOnly` cookie + `users` record) linked to `playerSessionId` + public `playerId` | Plays with a persistent profile (`display_name`, `avatar_url`), accumulates lifetime stats (games played, rounds solved, average solve speed, total points), and can claim an active or recent guest `playerSessionId`. |
 | **Admin / Catalog Manager** | Self-hosted **Logto** account with `is_admin = true` in `users` | Manages active track catalog (`tracks` table) and MP3 storage assets (local static files in PoC, Cloudflare R2 / S3 in production). |
 
 ---
@@ -97,7 +97,7 @@ Before generating masks or matching answers, the server iteratively strips trail
 
 | ID | Requirement | Target / Constraint |
 | :--- | :--- | :--- |
-| **NFR-1** | **Concurrency & Scale** | Support at least **20 concurrent active rooms** with **50–100 players per room** (`1,000–2,000` concurrent WebSocket connections) on a single `.NET 10` API instance in v1. |
+| **NFR-1** | **Concurrency & Scale** | Support at least **20 concurrent active rooms** with **50–100 players per room** (`1,000–2,000` concurrent WebSocket connections) on a single `.NET 11` API instance in v1. |
 | **NFR-2** | **Guess Latency & Stability** | Sub-100ms p95 guess evaluation under burst load (e.g., 100 players guessing within 2 seconds in a room) with zero UI freezes or thread-pool starvation. |
 | **NFR-3** | **Hot-Path Isolation** | Zero synchronous database I/O during active round ticks or `SubmitGuess`. |
 | **NFR-4** | **SignalR Payload Ceiling** | Per-tick (`RevealCharacters`) and per-guess group broadcasts **must remain under 1 KB**; capped Top-15 `RoundEnded` and `RoomRosterUpdated` broadcasts stay **under 4 KB** (safely below PostgreSQL `NOTIFY`'s 8,000-byte limit). |
@@ -114,7 +114,7 @@ Please review these items before we start Milestone 1 (`Card 002`):
 | # | Decision Topic | Spec Gap / Tradeoff | Recommended Default |
 | :--- | :--- | :--- | :--- |
 | **1** | **Frontend Stack** | Spec defines SignalR JS client behavior but leaves UI framework open. | **Vue 3 + TypeScript + Vite + Pinia + Bootstrap 5 + Caddy 2** (consistent with `TeeTimeTally` and already scaffolded in `Musically.Web/`). |
-| **2** | **Host & Player Authentication** | **RESOLVED:** Use **shared self-hosted Logto SSO (`Identity` Railway project / `TannerBrunscheon/Identity`) via `.NET 10` OIDC BFF (`HttpOnly` Cookie)** with **guest-first Player play + optional Profile Sign-In** (including guest session claiming), while **Host room control and Admin track management require Logto sign-in**. | Resolved |
+| **2** | **Host & Player Authentication** | **RESOLVED:** Use **shared self-hosted Logto SSO (`Identity` Railway project / `TannerBrunscheon/Identity`) via `.NET 11` OIDC BFF (`HttpOnly` Cookie)** with **guest-first Player play + optional Profile Sign-In** (including guest session claiming), while **Host room control and Admin track management require Logto sign-in**. | Resolved |
 | **3** | **Heartbeat vs. Disconnect Pause Timing** | **RESOLVED:** Spec §5.1 (5s heartbeat) conflicted with §9 (3s pause timeout). | Host sends `SyncPlaybackTime` every **2,000 ms**; server pauses after **> 6,000 ms** without heartbeat OR a **3,000 ms** grace timer after Host `OnDisconnectedAsync`. |
 | **4** | **Game Length & Track Selection** | Spec includes `roundNumber` and `totalRounds` in `RoundStarted`, but does not specify how tracks are chosen or how many rounds a room plays. | Default to **10 rounds per room** (configurable `5–20` via `CreateRoom(hostName, totalRounds)`), randomly selecting non-repeating active tracks per room. |
 | **5** | **Music Catalog & Media Delivery** | **RESOLVED:** Ship built-in royalty-free demo seeds (`local` via `/media/*`) plus native **Spotify Premium** (`spotify` via Web Playback SDK & Host playlist picker) behind pluggable `IMusicProvider` / `IHostAudioPlayer` adapters so future providers (`apple_music`, `itunes`, `deezer`, `r2`) drop in cleanly. | Resolved |

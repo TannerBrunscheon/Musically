@@ -14,6 +14,38 @@ public sealed record UpdateProfileRequest(string? DisplayName);
 
 public sealed record ClaimGuestRequest(string? PlayerSessionId);
 
+public sealed record MissingUserClaim;
+
+public sealed record ProfileStoreUnavailable;
+
+public sealed record ProfileNotFound;
+
+public sealed record ProfileValidationError(string ErrorCode, string Message);
+
+public union ProfileLookupOutcome(
+    UserRecord,
+    MissingUserClaim,
+    ProfileStoreUnavailable,
+    ProfileNotFound);
+
+public union ProfileUpdateOutcome(
+    UserRecord,
+    MissingUserClaim,
+    ProfileValidationError,
+    ProfileStoreUnavailable,
+    ProfileNotFound);
+
+public union PlayerStatsOutcome(
+    PlayerStatsRecord,
+    MissingUserClaim,
+    ProfileStoreUnavailable);
+
+public union GuestClaimOutcome(
+    ClaimGuestResult,
+    MissingUserClaim,
+    ProfileValidationError,
+    ProfileStoreUnavailable);
+
 /// <summary>
 /// Authenticated user profile, lifetime stats, and guest-history claiming endpoints.
 /// </summary>
@@ -25,53 +57,102 @@ public sealed class ProfileController(
     IUserSyncService? userSync = null) : ControllerBase
 {
     [HttpGet("me")]
-    public async Task<IActionResult> GetMeAsync(CancellationToken cancellationToken)
-    {
-        if (!TryGetUserId(out Guid userId))
+    public async Task<IActionResult> GetMeAsync(CancellationToken cancellationToken) =>
+        await ExecuteGetMeAsync(cancellationToken) switch
         {
-            return Unauthorized();
-        }
-
-        if (userSync is null)
-        {
-            return DatabaseUnavailable();
-        }
-
-        UserRecord? profile = await userSync.GetUserByIdAsync(userId, cancellationToken);
-        return profile is null
-            ? NotFound(new { error = "profile_not_found" })
-            : ToProfileResult(profile);
-    }
+            MissingUserClaim => Unauthorized(),
+            ProfileStoreUnavailable => DatabaseUnavailable(),
+            ProfileNotFound => NotFound(new { error = "profile_not_found" }),
+            UserRecord profile => ToProfileResult(profile)
+        };
 
     [HttpPatch("me")]
     public async Task<IActionResult> UpdateMeAsync(
         [FromBody] UpdateProfileRequest request,
+        CancellationToken cancellationToken) =>
+        await ExecuteUpdateMeAsync(request, cancellationToken) switch
+        {
+            MissingUserClaim => Unauthorized(),
+            ProfileValidationError err => ValidationFailure(err),
+            ProfileStoreUnavailable => DatabaseUnavailable(),
+            ProfileNotFound => NotFound(new { error = "profile_not_found" }),
+            UserRecord updated => ToProfileResult(updated)
+        };
+
+    [HttpGet("me/stats")]
+    public async Task<IActionResult> GetMyStatsAsync(CancellationToken cancellationToken) =>
+        await ExecuteGetStatsAsync(cancellationToken) switch
+        {
+            MissingUserClaim => Unauthorized(),
+            ProfileStoreUnavailable => DatabaseUnavailable(),
+            PlayerStatsRecord stats => Ok(new
+            {
+                stats.GamesPlayed,
+                stats.RoundsSolved,
+                stats.TotalPoints,
+                stats.AverageSolveTimeMs
+            })
+        };
+
+    [EnableRateLimiting("claim-guest")]
+    [HttpPost("claim-guest")]
+    public async Task<IActionResult> ClaimGuestAsync(
+        [FromBody] ClaimGuestRequest request,
+        CancellationToken cancellationToken) =>
+        await ExecuteClaimGuestAsync(request, cancellationToken) switch
+        {
+            MissingUserClaim => Unauthorized(),
+            ProfileValidationError err => ValidationFailure(err),
+            ProfileStoreUnavailable => DatabaseUnavailable(),
+            ClaimGuestResult result => Ok(new
+            {
+                result.ClaimedRooms,
+                result.ClaimedRoundResults
+            })
+        };
+
+    private async Task<ProfileLookupOutcome> ExecuteGetMeAsync(CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out Guid userId))
+        {
+            return new MissingUserClaim();
+        }
+
+        if (userSync is null)
+        {
+            return new ProfileStoreUnavailable();
+        }
+
+        UserRecord? profile = await userSync.GetUserByIdAsync(userId, cancellationToken);
+        return profile is null ? new ProfileNotFound() : profile;
+    }
+
+    private async Task<ProfileUpdateOutcome> ExecuteUpdateMeAsync(
+        UpdateProfileRequest request,
         CancellationToken cancellationToken)
     {
         if (!TryGetUserId(out Guid userId))
         {
-            return Unauthorized();
+            return new MissingUserClaim();
         }
 
         string trimmedDisplayName = request.DisplayName?.Trim() ?? string.Empty;
         if (trimmedDisplayName.Length is < 1 or > 40)
         {
-            return BadRequest(new
-            {
-                error = "invalid_display_name",
-                message = "Display name must be between 1 and 40 characters."
-            });
+            return new ProfileValidationError(
+                "invalid_display_name",
+                "Display name must be between 1 and 40 characters.");
         }
 
         if (userSync is null)
         {
-            return DatabaseUnavailable();
+            return new ProfileStoreUnavailable();
         }
 
         UserRecord? updated = await userSync.UpdateDisplayNameAsync(userId, trimmedDisplayName, cancellationToken);
         if (updated is null)
         {
-            return NotFound(new { error = "profile_not_found" });
+            return new ProfileNotFound();
         }
 
         AuthenticateResult cookieAuth = await HttpContext.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
@@ -84,56 +165,44 @@ public sealed class ProfileController(
                 cookieAuth.Properties);
         }
 
-        return ToProfileResult(updated);
+        return updated;
     }
 
-    [HttpGet("me/stats")]
-    public async Task<IActionResult> GetMyStatsAsync(CancellationToken cancellationToken)
+    private async Task<PlayerStatsOutcome> ExecuteGetStatsAsync(CancellationToken cancellationToken)
     {
         if (!TryGetUserId(out Guid userId))
         {
-            return Unauthorized();
+            return new MissingUserClaim();
         }
 
         if (userSync is null)
         {
-            return DatabaseUnavailable();
+            return new ProfileStoreUnavailable();
         }
 
-        PlayerStatsRecord stats = await userSync.GetPlayerStatsAsync(userId, cancellationToken);
-        return Ok(new
-        {
-            stats.GamesPlayed,
-            stats.RoundsSolved,
-            stats.TotalPoints,
-            stats.AverageSolveTimeMs
-        });
+        return await userSync.GetPlayerStatsAsync(userId, cancellationToken);
     }
 
-    [EnableRateLimiting("claim-guest")]
-    [HttpPost("claim-guest")]
-    public async Task<IActionResult> ClaimGuestAsync(
-        [FromBody] ClaimGuestRequest request,
+    private async Task<GuestClaimOutcome> ExecuteClaimGuestAsync(
+        ClaimGuestRequest request,
         CancellationToken cancellationToken)
     {
         if (!TryGetUserId(out Guid userId))
         {
-            return Unauthorized();
+            return new MissingUserClaim();
         }
 
         string trimmedSessionId = request.PlayerSessionId?.Trim() ?? string.Empty;
         if (!SecurityGuards.IsValidUuidV4(trimmedSessionId))
         {
-            return BadRequest(new
-            {
-                error = "invalid_player_session_id",
-                message = "playerSessionId must be a valid canonical UUIDv4."
-            });
+            return new ProfileValidationError(
+                "invalid_player_session_id",
+                "playerSessionId must be a valid canonical UUIDv4.");
         }
 
         if (userSync is null)
         {
-            return DatabaseUnavailable();
+            return new ProfileStoreUnavailable();
         }
 
         string normalizedSessionId = trimmedSessionId.ToLowerInvariant();
@@ -147,15 +216,14 @@ public sealed class ProfileController(
             userId,
             cancellationToken);
 
-        return Ok(new
-        {
-            result.ClaimedRooms,
-            result.ClaimedRoundResults
-        });
+        return result;
     }
 
     private bool TryGetUserId(out Guid userId) =>
         Guid.TryParse(User.FindFirstValue(MusicallyClaimTypes.UserId), out userId);
+
+    private BadRequestObjectResult ValidationFailure(ProfileValidationError error) =>
+        BadRequest(new { error = error.ErrorCode, message = error.Message });
 
     private ObjectResult DatabaseUnavailable() =>
         StatusCode(

@@ -16,26 +16,16 @@ public sealed class HealthController(
     [HttpGet("/api/health")]
     public async Task<IActionResult> GetAsync(CancellationToken cancellationToken)
     {
-        if (db is null)
-        {
-            HealthStatusResponse unconfiguredPayload = HealthStatusBuilder.Build(false, false, DateTimeOffset.UtcNow);
-            return environment.IsDevelopment()
-                ? Ok(unconfiguredPayload)
-                : StatusCode(StatusCodes.Status503ServiceUnavailable, unconfiguredPayload);
-        }
+        HealthCheckOutcome outcome = await HealthStatusBuilder.EvaluateAsync(
+            db,
+            environment.IsDevelopment(),
+            cancellationToken);
 
-        try
+        return outcome switch
         {
-            await using NpgsqlConnection connection = await db.OpenConnectionAsync(cancellationToken);
-            await using NpgsqlCommand command = new("SELECT 1;", connection);
-            _ = await command.ExecuteScalarAsync(cancellationToken);
-            return Ok(HealthStatusBuilder.Build(true, true, DateTimeOffset.UtcNow));
-        }
-        catch
-        {
-            return StatusCode(
-                StatusCodes.Status503ServiceUnavailable,
-                HealthStatusBuilder.Build(true, false, DateTimeOffset.UtcNow));
-        }
+            HealthyHealthProbe healthy => Ok(healthy.Payload),
+            UnconfiguredDevelopmentHealthProbe dev => Ok(dev.Payload),
+            UnhealthyHealthProbe unhealthy => StatusCode(StatusCodes.Status503ServiceUnavailable, unhealthy.Payload)
+        };
     }
 }

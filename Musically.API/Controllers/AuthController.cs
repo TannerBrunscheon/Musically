@@ -10,6 +10,24 @@ using Musically.API.Security;
 
 namespace Musically.API.Controllers;
 
+public sealed record InvalidReturnUrl;
+
+public sealed record AuthNotConfigured;
+
+public sealed record OidcChallengeRedirect(string RedirectUri);
+
+public union LoginResolution(InvalidReturnUrl, AuthNotConfigured, OidcChallengeRedirect);
+
+public sealed record AnonymousAuthSession;
+
+public sealed record AuthenticatedAuthSession(
+    Guid? UserId,
+    string DisplayName,
+    string? AvatarUrl,
+    bool IsAdmin);
+
+public union AuthSessionOutcome(AnonymousAuthSession, AuthenticatedAuthSession);
+
 /// <summary>
 /// BFF OIDC authentication lifecycle and session inspection endpoints.
 /// </summary>
@@ -18,32 +36,25 @@ namespace Musically.API.Controllers;
 public sealed class AuthController(IOptions<LogtoOptions> logtoOptions) : ControllerBase
 {
     [HttpGet("login")]
-    public IActionResult Login([FromQuery] string? returnUrl)
-    {
-        string target = string.IsNullOrEmpty(returnUrl) ? "/" : returnUrl;
-        if (!SecurityGuards.IsLocalReturnUrl(target))
+    public IActionResult Login([FromQuery] string? returnUrl) =>
+        ResolveLogin(returnUrl, logtoOptions.Value.IsConfigured) switch
         {
-            return BadRequest(new
+            InvalidReturnUrl => BadRequest(new
             {
                 error = "invalid_return_url",
                 message = "returnUrl must be a local root-relative path."
-            });
-        }
-
-        if (!logtoOptions.Value.IsConfigured)
-        {
-            return StatusCode(
+            }),
+            AuthNotConfigured => StatusCode(
                 StatusCodes.Status503ServiceUnavailable,
                 new
                 {
                     error = "auth_not_configured",
                     message = "Logto OIDC authentication is not configured on this server."
-                });
-        }
-
-        AuthenticationProperties properties = new() { RedirectUri = target };
-        return Challenge(properties, OpenIdConnectDefaults.AuthenticationScheme);
-    }
+                }),
+            OidcChallengeRedirect challenge => Challenge(
+                new AuthenticationProperties { RedirectUri = challenge.RedirectUri },
+                OpenIdConnectDefaults.AuthenticationScheme)
+        };
 
     [Authorize]
     [HttpPost("logout")]
@@ -69,29 +80,51 @@ public sealed class AuthController(IOptions<LogtoOptions> logtoOptions) : Contro
     public IActionResult SignoutCallback() => Redirect("/");
 
     [HttpGet("me")]
-    public IActionResult Me()
-    {
-        if (User.Identity?.IsAuthenticated != true)
+    public IActionResult Me() =>
+        ResolveSession(User) switch
         {
-            return Ok(new { authenticated = false });
+            AnonymousAuthSession => Ok(new { authenticated = false }),
+            AuthenticatedAuthSession session => Ok(new
+            {
+                authenticated = true,
+                userId = session.UserId,
+                displayName = session.DisplayName,
+                avatarUrl = session.AvatarUrl,
+                isAdmin = session.IsAdmin
+            })
+        };
+
+    public static LoginResolution ResolveLogin(string? returnUrl, bool isAuthConfigured)
+    {
+        string target = string.IsNullOrEmpty(returnUrl) ? "/" : returnUrl;
+        if (!SecurityGuards.IsLocalReturnUrl(target))
+        {
+            return new InvalidReturnUrl();
         }
 
-        string? rawUserId = User.FindFirstValue(MusicallyClaimTypes.UserId);
+        return isAuthConfigured
+            ? new OidcChallengeRedirect(target)
+            : new AuthNotConfigured();
+    }
+
+    public static AuthSessionOutcome ResolveSession(ClaimsPrincipal user)
+    {
+        if (user.Identity?.IsAuthenticated != true)
+        {
+            return new AnonymousAuthSession();
+        }
+
+        string? rawUserId = user.FindFirstValue(MusicallyClaimTypes.UserId);
         Guid? userId = Guid.TryParse(rawUserId, out Guid parsedId) ? parsedId : null;
         bool isAdmin = string.Equals(
-            User.FindFirstValue(MusicallyClaimTypes.IsAdmin),
+            user.FindFirstValue(MusicallyClaimTypes.IsAdmin),
             "true",
             StringComparison.OrdinalIgnoreCase);
 
-        return Ok(new
-        {
-            authenticated = true,
+        return new AuthenticatedAuthSession(
             userId,
-            displayName = User.FindFirstValue(MusicallyClaimTypes.DisplayName)
-                ?? User.Identity?.Name
-                ?? "Player",
-            avatarUrl = User.FindFirstValue(MusicallyClaimTypes.AvatarUrl),
-            isAdmin
-        });
+            user.FindFirstValue(MusicallyClaimTypes.DisplayName) ?? user.Identity?.Name ?? "Player",
+            user.FindFirstValue(MusicallyClaimTypes.AvatarUrl),
+            isAdmin);
     }
 }

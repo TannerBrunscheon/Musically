@@ -1,3 +1,6 @@
+using System.Security.Claims;
+using Musically.API.Auth;
+using Musically.API.Controllers;
 using Musically.API.Health;
 
 namespace Musically.Tests;
@@ -37,5 +40,43 @@ public sealed class HealthStatusBuilderTests
 
 		Assert.Equal("degraded", result.Status);
 		Assert.Equal("unreachable", result.Database);
+	}
+
+	[Fact]
+	public async Task EvaluateAsync_WhenDatabaseUnconfigured_ReturnsUnionByEnvironment()
+	{
+		HealthCheckOutcome devOutcome = await HealthStatusBuilder.EvaluateAsync(null, isDevelopment: true, CancellationToken.None);
+		HealthCheckOutcome prodOutcome = await HealthStatusBuilder.EvaluateAsync(null, isDevelopment: false, CancellationToken.None);
+
+		UnconfiguredDevelopmentHealthProbe dev = Assert.IsType<UnconfiguredDevelopmentHealthProbe>(devOutcome.Value);
+		Assert.Equal("unconfigured", dev.Payload.Database);
+
+		UnhealthyHealthProbe prod = Assert.IsType<UnhealthyHealthProbe>(prodOutcome.Value);
+		Assert.Equal("unconfigured", prod.Payload.Database);
+	}
+
+	[Fact]
+	public void AuthController_ResolveLoginAndSession_ReturnsExpectedUnionCases()
+	{
+		Assert.IsType<InvalidReturnUrl>(AuthController.ResolveLogin("https://evil.example", isAuthConfigured: true).Value);
+		Assert.IsType<AuthNotConfigured>(AuthController.ResolveLogin("/host", isAuthConfigured: false).Value);
+		OidcChallengeRedirect challenge = Assert.IsType<OidcChallengeRedirect>(AuthController.ResolveLogin("/host", isAuthConfigured: true).Value);
+		Assert.Equal("/host", challenge.RedirectUri);
+
+		Assert.IsType<AnonymousAuthSession>(AuthController.ResolveSession(new ClaimsPrincipal(new ClaimsIdentity())).Value);
+
+		Guid userId = Guid.NewGuid();
+		ClaimsPrincipal authed = new(new ClaimsIdentity(
+		[
+			new Claim(MusicallyClaimTypes.UserId, userId.ToString()),
+			new Claim(MusicallyClaimTypes.DisplayName, "DJ Tanner"),
+			new Claim(MusicallyClaimTypes.IsAdmin, "true")
+		],
+			authenticationType: "Cookies"));
+
+		AuthenticatedAuthSession session = Assert.IsType<AuthenticatedAuthSession>(AuthController.ResolveSession(authed).Value);
+		Assert.Equal(userId, session.UserId);
+		Assert.Equal("DJ Tanner", session.DisplayName);
+		Assert.True(session.IsAdmin);
 	}
 }

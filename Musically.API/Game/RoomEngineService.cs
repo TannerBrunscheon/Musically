@@ -774,112 +774,130 @@ public sealed class RoomEngineService : IDisposable
                 ? _hubContext.Clients.Client(connectionId)
                 : throw new ArgumentException("Either caller or connectionId must be provided."));
 
-        string? rejectedReason = null;
-        int rejectedCooldownMs = 0;
-
-        bool accepted = false;
-        int pointsAwarded = 0;
-        int totalScore = 0;
-        int rankInRound = 0;
-        Guid publicPlayerId = Guid.Empty;
-        string displayName = string.Empty;
-        int solveTimeMs = 0;
-
+        GuessOutcome outcome;
         await state.SyncLock.WaitAsync(cancellationToken);
         try
         {
-            RoomRoundConfig? round = state.CurrentRound;
-            if (round is null || round.RoundId != roundId)
-            {
-                rejectedReason = "RoundMismatch";
-            }
-            else if (state.Status == RoomStatus.Paused)
-            {
-                rejectedReason = "RoomPaused";
-            }
-            else if (state.Status != RoomStatus.Playing)
-            {
-                rejectedReason = "RoundNotPlaying";
-            }
-            else if (!state.PlayersBySessionId.TryGetValue(normalizedSid, out RoomPlayerState? player))
-            {
-                rejectedReason = "PlayerNotInRoom";
-            }
-            else if (state.SolvedPlayers.ContainsKey(normalizedSid))
-            {
-                rejectedReason = "AlreadySolved";
-            }
-            else
-            {
-                DateTimeOffset now = _timeProvider.GetUtcNow();
-                int remainingCooldown = state.GetRemainingWrongGuessCooldownMs(normalizedSid, now);
-                if (remainingCooldown > 0)
-                {
-                    rejectedReason = "Cooldown";
-                    rejectedCooldownMs = remainingCooldown;
-                }
-                else if (!GuessMatcher.IsMatch(guessText, round.CleanTitle))
-                {
-                    state.RecordWrongGuessAttempt(normalizedSid, now);
-                    rejectedReason = "WrongGuess";
-                    rejectedCooldownMs = RoomRuntimeState.WrongGuessCooldownMs;
-                }
-                else
-                {
-                    solveTimeMs = state.ComputeEffectiveElapsedMs(now);
-                    pointsAwarded = ScoreCalculator.CalculatePoints(solveTimeMs, round.DurationMs);
-                    player.TotalScore += pointsAwarded;
-                    player.LastRoundPoints = pointsAwarded;
-                    player.LastSeenUtc = now;
-
-                    totalScore = player.TotalScore;
-                    rankInRound = state.SolvedPlayers.Count + 1;
-                    publicPlayerId = player.PublicPlayerId;
-                    displayName = player.DisplayName;
-
-                    RoundSolveRecord solveRecord = new(
-                        normalizedSid,
-                        publicPlayerId,
-                        player.UserId,
-                        displayName,
-                        solveTimeMs,
-                        pointsAwarded,
-                        totalScore,
-                        rankInRound,
-                        now);
-
-                    state.SolvedPlayers[normalizedSid] = solveRecord;
-                    accepted = true;
-
-                    _ = _solveEventSink.TryEnqueue(new RoundSolveEvent(
-                        roundId,
-                        state.RoomCode,
-                        state.CurrentRoundNumber,
-                        normalizedSid,
-                        player.UserId,
-                        displayName,
-                        solveTimeMs,
-                        pointsAwarded,
-                        totalScore,
-                        now));
-                }
-            }
+            outcome = EvaluateGuessUnderLock(state, normalizedSid, roundId, guessText);
         }
         finally
         {
             state.SyncLock.Release();
         }
 
-        if (!accepted)
+        await (outcome switch
         {
-            await targetCaller.GuessRejected(roundId, rejectedReason ?? "Rejected", rejectedCooldownMs);
-            return;
+            GuessRejectedOutcome rejected => targetCaller.GuessRejected(
+                roundId,
+                rejected.Reason,
+                rejected.CooldownRemainingMs),
+            GuessAcceptedOutcome accepted => DispatchAcceptedGuessAsync(state.RoomCode, roundId, targetCaller, accepted)
+        });
+    }
+
+    private GuessOutcome EvaluateGuessUnderLock(
+        RoomRuntimeState state,
+        string normalizedSid,
+        Guid roundId,
+        string guessText)
+    {
+        RoomRoundConfig? round = state.CurrentRound;
+        if (round is null || round.RoundId != roundId)
+        {
+            return new GuessRejectedOutcome("RoundMismatch");
         }
 
-        await targetCaller.GuessAccepted(roundId, pointsAwarded, totalScore, rankInRound);
+        if (state.Status == RoomStatus.Paused)
+        {
+            return new GuessRejectedOutcome("RoomPaused");
+        }
+
+        if (state.Status != RoomStatus.Playing)
+        {
+            return new GuessRejectedOutcome("RoundNotPlaying");
+        }
+
+        if (!state.PlayersBySessionId.TryGetValue(normalizedSid, out RoomPlayerState? player))
+        {
+            return new GuessRejectedOutcome("PlayerNotInRoom");
+        }
+
+        if (state.SolvedPlayers.ContainsKey(normalizedSid))
+        {
+            return new GuessRejectedOutcome("AlreadySolved");
+        }
+
+        DateTimeOffset now = _timeProvider.GetUtcNow();
+        int remainingCooldown = state.GetRemainingWrongGuessCooldownMs(normalizedSid, now);
+        if (remainingCooldown > 0)
+        {
+            return new GuessRejectedOutcome("Cooldown", remainingCooldown);
+        }
+
+        if (!GuessMatcher.IsMatch(guessText, round.CleanTitle))
+        {
+            state.RecordWrongGuessAttempt(normalizedSid, now);
+            return new GuessRejectedOutcome("WrongGuess", RoomRuntimeState.WrongGuessCooldownMs);
+        }
+
+        int solveTimeMs = state.ComputeEffectiveElapsedMs(now);
+        int pointsAwarded = ScoreCalculator.CalculatePoints(solveTimeMs, round.DurationMs);
+        player.TotalScore += pointsAwarded;
+        player.LastRoundPoints = pointsAwarded;
+        player.LastSeenUtc = now;
+
+        int totalScore = player.TotalScore;
+        int rankInRound = state.SolvedPlayers.Count + 1;
+        Guid publicPlayerId = player.PublicPlayerId;
+        string displayName = player.DisplayName;
+
+        state.SolvedPlayers[normalizedSid] = new RoundSolveRecord(
+            normalizedSid,
+            publicPlayerId,
+            player.UserId,
+            displayName,
+            solveTimeMs,
+            pointsAwarded,
+            totalScore,
+            rankInRound,
+            now);
+
+        _ = _solveEventSink.TryEnqueue(new RoundSolveEvent(
+            roundId,
+            state.RoomCode,
+            state.CurrentRoundNumber,
+            normalizedSid,
+            player.UserId,
+            displayName,
+            solveTimeMs,
+            pointsAwarded,
+            totalScore,
+            now));
+
+        return new GuessAcceptedOutcome(
+            pointsAwarded,
+            totalScore,
+            rankInRound,
+            publicPlayerId,
+            displayName,
+            solveTimeMs);
+    }
+
+    private async Task DispatchAcceptedGuessAsync(
+        string roomCode,
+        Guid roundId,
+        IGameClient targetCaller,
+        GuessAcceptedOutcome accepted)
+    {
+        await targetCaller.GuessAccepted(roundId, accepted.PointsAwarded, accepted.TotalScore, accepted.RankInRound);
         await _hubContext.Clients
-            .Group(GameGroupNames.HostGroup(state.RoomCode))
-            .PlayerSolvedNotification(publicPlayerId, displayName, pointsAwarded, totalScore, solveTimeMs);
+            .Group(GameGroupNames.HostGroup(roomCode))
+            .PlayerSolvedNotification(
+                accepted.PublicPlayerId,
+                accepted.DisplayName,
+                accepted.PointsAwarded,
+                accepted.TotalScore,
+                accepted.SolveTimeMs);
     }
 
     public async Task HandleDisconnectAsync(string connectionId, CancellationToken cancellationToken = default)
@@ -1014,53 +1032,42 @@ public sealed class RoomEngineService : IDisposable
     private async Task ProcessSummaryTickSafeAsync(RoomRuntimeState state, CancellationToken cancellationToken)
     {
         DateTimeOffset now = _timeProvider.GetUtcNow();
-        bool shouldFinishGame = false;
-        Guid hostUserId = Guid.Empty;
+        SummaryTickOutcome outcome;
 
         await state.SyncLock.WaitAsync(cancellationToken);
         try
         {
-            if (state.Status != RoomStatus.RoundSummary ||
-                !state.AutoAdvanceEnabled ||
-                state.IsStartingRound ||
-                state.IsAutoAdvancing ||
-                !state.RoundSummaryEnteredAtUtc.HasValue)
-            {
-                return;
-            }
-
-            if ((now - state.RoundSummaryEnteredAtUtc.Value).TotalMilliseconds < state.SummaryDurationMs)
-            {
-                return;
-            }
-
-            shouldFinishGame = state.CurrentRoundNumber >= state.TotalRounds;
-            if (!shouldFinishGame && state.HostConnectionIds.Count == 0)
-            {
-                state.RoundSummaryEnteredAtUtc = now;
-                _logger.LogDebug("Deferring auto-advance for room {RoomCode} while no host connection is active.", state.RoomCode);
-                return;
-            }
-
-            state.IsAutoAdvancing = true;
-            hostUserId = state.HostUserId;
+            outcome = EvaluateSummaryTickUnderLock(state, now);
         }
         finally
         {
             state.SyncLock.Release();
         }
 
+        if (outcome is DeferSummaryAction)
+        {
+            return;
+        }
+
         bool resetOnErrorOrAbort = false;
         try
         {
-            if (shouldFinishGame)
+            await (outcome switch
             {
-                await FinishGameCoreAsync(state.RoomCode, hostUserId, hostToken: null, allowAutoAdvance: true, cancellationToken);
-            }
-            else
-            {
-                await StartNextRoundCoreAsync(state.RoomCode, hostUserId, hostToken: null, allowAutoAdvance: true, cancellationToken);
-            }
+                DeferSummaryAction => Task.CompletedTask,
+                FinishGameSummaryAction finish => FinishGameCoreAsync(
+                    state.RoomCode,
+                    finish.HostUserId,
+                    hostToken: null,
+                    allowAutoAdvance: true,
+                    cancellationToken),
+                AdvanceRoundSummaryAction advance => StartNextRoundCoreAsync(
+                    state.RoomCode,
+                    advance.HostUserId,
+                    hostToken: null,
+                    allowAutoAdvance: true,
+                    cancellationToken)
+            });
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -1092,6 +1099,36 @@ public sealed class RoomEngineService : IDisposable
                 }
             }
         }
+    }
+
+    private SummaryTickOutcome EvaluateSummaryTickUnderLock(RoomRuntimeState state, DateTimeOffset now)
+    {
+        if (state.Status != RoomStatus.RoundSummary ||
+            !state.AutoAdvanceEnabled ||
+            state.IsStartingRound ||
+            state.IsAutoAdvancing ||
+            !state.RoundSummaryEnteredAtUtc.HasValue)
+        {
+            return new DeferSummaryAction();
+        }
+
+        if ((now - state.RoundSummaryEnteredAtUtc.Value).TotalMilliseconds < state.SummaryDurationMs)
+        {
+            return new DeferSummaryAction();
+        }
+
+        bool shouldFinishGame = state.CurrentRoundNumber >= state.TotalRounds;
+        if (!shouldFinishGame && state.HostConnectionIds.Count == 0)
+        {
+            state.RoundSummaryEnteredAtUtc = now;
+            _logger.LogDebug("Deferring auto-advance for room {RoomCode} while no host connection is active.", state.RoomCode);
+            return new DeferSummaryAction();
+        }
+
+        state.IsAutoAdvancing = true;
+        return shouldFinishGame
+            ? new FinishGameSummaryAction(state.HostUserId)
+            : new AdvanceRoundSummaryAction(state.HostUserId);
     }
 
     /// <summary>
@@ -1134,124 +1171,130 @@ public sealed class RoomEngineService : IDisposable
 
     private async Task ProcessRoomTickAsync(RoomRuntimeState state, CancellationToken cancellationToken)
     {
-        bool shouldPause = false;
-        int pausedElapsedMs = 0;
-        int lastKnownOffset = 0;
-
-        bool shouldEndRound = false;
-        Guid roundId = Guid.Empty;
-        string endTitle = string.Empty;
-        string endArtist = string.Empty;
-        string? endAlbumArtUrl = null;
-        IReadOnlyList<PlayerSummaryDto> endLeaderboard = Array.Empty<PlayerSummaryDto>();
-
-        List<CharRevealDto>? pendingReveals = null;
         DateTimeOffset now = _timeProvider.GetUtcNow();
+        RoomTickOutcome outcome;
 
         await state.SyncLock.WaitAsync(cancellationToken);
         try
         {
-            RoomRoundConfig? round = state.CurrentRound;
-            if (state.Status != RoomStatus.Playing || round is null || !state.StartedAtUtc.HasValue)
-            {
-                return;
-            }
-
-            roundId = round.RoundId;
-            lastKnownOffset = state.LastKnownAudioOffsetMs;
-
-            bool allActiveSolved = state.HaveAllActivePlayersSolved();
-            int elapsedMs = state.ComputeEffectiveElapsedMs(now);
-
-            if (!state.RoundEndDispatched && allActiveSolved)
-            {
-                state.RoundEndDispatched = true;
-                state.Status = RoomStatus.RoundSummary;
-                state.PausedAtUtc = null;
-                state.RoundSummaryEnteredAtUtc = now;
-                state.IsAutoAdvancing = false;
-
-                shouldEndRound = true;
-                endTitle = round.CleanTitle;
-                endArtist = round.ArtistName;
-                endAlbumArtUrl = round.AlbumArtUrl;
-                endLeaderboard = state.BuildTopLeaderboard(GameGroupNames.MaxLeaderboardEntries);
-            }
-            else
-            {
-                bool hostDisconnectExpired = state.HostDisconnectedAtUtc.HasValue &&
-                    (now - state.HostDisconnectedAtUtc.Value).TotalMilliseconds >= RoomRuntimeState.HostDisconnectGraceMs;
-
-                DateTimeOffset heartbeatRef = state.LastHostHeartbeatUtc ?? state.StartedAtUtc.Value;
-                bool heartbeatExpired = (now - heartbeatRef).TotalMilliseconds > RoomRuntimeState.HostHeartbeatTimeoutMs;
-
-                if (hostDisconnectExpired || heartbeatExpired)
-                {
-                    state.Status = RoomStatus.Paused;
-                    state.PausedAtUtc = now;
-                    pausedElapsedMs = elapsedMs;
-                    shouldPause = true;
-                }
-                else if (!state.RoundEndDispatched && elapsedMs >= round.DurationMs)
-                {
-                    state.RoundEndDispatched = true;
-                    state.Status = RoomStatus.RoundSummary;
-                    state.PausedAtUtc = null;
-                    state.RoundSummaryEnteredAtUtc = now;
-                    state.IsAutoAdvancing = false;
-
-                    shouldEndRound = true;
-                    endTitle = round.CleanTitle;
-                    endArtist = round.ArtistName;
-                    endAlbumArtUrl = round.AlbumArtUrl;
-                    endLeaderboard = state.BuildTopLeaderboard(GameGroupNames.MaxLeaderboardEntries);
-                }
-                else
-                {
-                    IReadOnlyList<RevealStep> steps = round.Schedule.Steps;
-                    for (int i = 0; i < steps.Count; i++)
-                    {
-                        RevealStep step = steps[i];
-                        if (step.AtMs > elapsedMs)
-                        {
-                            break;
-                        }
-
-                        if (state.TryApplyReveal(step.Index, step.Char))
-                        {
-                            pendingReveals ??= [];
-                            pendingReveals.Add(new CharRevealDto(step.Index, step.Char));
-                        }
-                    }
-                }
-            }
+            outcome = EvaluateRoomTickUnderLock(state, now);
         }
         finally
         {
             state.SyncLock.Release();
         }
 
-        if (shouldPause)
+        await (outcome switch
         {
-            await _stateStore.MarkRoundPausedAsync(state.RoomCode, roundId, now, lastKnownOffset, cancellationToken);
-            await _hubContext.Clients
-                .Groups(GameGroupNames.HostGroup(state.RoomCode), GameGroupNames.PlayersGroup(state.RoomCode))
-                .RoundPaused(roundId, pausedElapsedMs);
-            return;
+            NoTickAction => Task.CompletedTask,
+            PauseRoundTickAction pause => DispatchPauseTickAsync(state.RoomCode, now, pause, cancellationToken),
+            RevealCharactersTickAction reveal => BroadcastRevealChunksAsync(state.RoomCode, reveal.RoundId, reveal.Reveals),
+            EndRoundTickAction end => DispatchEndRoundTickAsync(state.RoomCode, now, end, cancellationToken)
+        });
+    }
+
+    private static RoomTickOutcome EvaluateRoomTickUnderLock(RoomRuntimeState state, DateTimeOffset now)
+    {
+        RoomRoundConfig? round = state.CurrentRound;
+        if (state.Status != RoomStatus.Playing || round is null || !state.StartedAtUtc.HasValue)
+        {
+            return new NoTickAction();
         }
 
-        if (pendingReveals is { Count: > 0 })
+        int elapsedMs = state.ComputeEffectiveElapsedMs(now);
+
+        if (!state.RoundEndDispatched && state.HaveAllActivePlayersSolved())
         {
-            await BroadcastRevealChunksAsync(state.RoomCode, roundId, pendingReveals);
+            return TransitionToRoundSummaryUnderLock(state, round, now);
         }
 
-        if (shouldEndRound)
+        bool hostDisconnectExpired = state.HostDisconnectedAtUtc.HasValue &&
+            (now - state.HostDisconnectedAtUtc.Value).TotalMilliseconds >= RoomRuntimeState.HostDisconnectGraceMs;
+
+        DateTimeOffset heartbeatRef = state.LastHostHeartbeatUtc ?? state.StartedAtUtc.Value;
+        bool heartbeatExpired = (now - heartbeatRef).TotalMilliseconds > RoomRuntimeState.HostHeartbeatTimeoutMs;
+
+        if (hostDisconnectExpired || heartbeatExpired)
         {
-            await _stateStore.CompleteRoundAsync(state.RoomCode, roundId, now, cancellationToken);
-            await _hubContext.Clients
-                .Groups(GameGroupNames.HostGroup(state.RoomCode), GameGroupNames.PlayersGroup(state.RoomCode))
-                .RoundEnded(roundId, endTitle, endArtist, endAlbumArtUrl, endLeaderboard);
+            state.Status = RoomStatus.Paused;
+            state.PausedAtUtc = now;
+            return new PauseRoundTickAction(round.RoundId, elapsedMs, state.LastKnownAudioOffsetMs);
         }
+
+        if (!state.RoundEndDispatched && elapsedMs >= round.DurationMs)
+        {
+            return TransitionToRoundSummaryUnderLock(state, round, now);
+        }
+
+        List<CharRevealDto>? pendingReveals = null;
+        IReadOnlyList<RevealStep> steps = round.Schedule.Steps;
+        for (int i = 0; i < steps.Count; i++)
+        {
+            RevealStep step = steps[i];
+            if (step.AtMs > elapsedMs)
+            {
+                break;
+            }
+
+            if (state.TryApplyReveal(step.Index, step.Char))
+            {
+                pendingReveals ??= [];
+                pendingReveals.Add(new CharRevealDto(step.Index, step.Char));
+            }
+        }
+
+        return pendingReveals is { Count: > 0 }
+            ? new RevealCharactersTickAction(round.RoundId, pendingReveals)
+            : new NoTickAction();
+    }
+
+    private static EndRoundTickAction TransitionToRoundSummaryUnderLock(
+        RoomRuntimeState state,
+        RoomRoundConfig round,
+        DateTimeOffset now)
+    {
+        state.RoundEndDispatched = true;
+        state.Status = RoomStatus.RoundSummary;
+        state.PausedAtUtc = null;
+        state.RoundSummaryEnteredAtUtc = now;
+        state.IsAutoAdvancing = false;
+
+        return new EndRoundTickAction(
+            round.RoundId,
+            round.CleanTitle,
+            round.ArtistName,
+            round.AlbumArtUrl,
+            state.BuildTopLeaderboard(GameGroupNames.MaxLeaderboardEntries));
+    }
+
+    private async Task DispatchPauseTickAsync(
+        string roomCode,
+        DateTimeOffset now,
+        PauseRoundTickAction pause,
+        CancellationToken cancellationToken)
+    {
+        await _stateStore.MarkRoundPausedAsync(
+            roomCode,
+            pause.RoundId,
+            now,
+            pause.LastKnownOffsetMs,
+            cancellationToken);
+
+        await _hubContext.Clients
+            .Groups(GameGroupNames.HostGroup(roomCode), GameGroupNames.PlayersGroup(roomCode))
+            .RoundPaused(pause.RoundId, pause.ElapsedMs);
+    }
+
+    private async Task DispatchEndRoundTickAsync(
+        string roomCode,
+        DateTimeOffset now,
+        EndRoundTickAction end,
+        CancellationToken cancellationToken)
+    {
+        await _stateStore.CompleteRoundAsync(roomCode, end.RoundId, now, cancellationToken);
+        await _hubContext.Clients
+            .Groups(GameGroupNames.HostGroup(roomCode), GameGroupNames.PlayersGroup(roomCode))
+            .RoundEnded(end.RoundId, end.CleanTitle, end.ArtistName, end.AlbumArtUrl, end.Leaderboard);
     }
 
     private async Task ReconstructRecoveredRoomAsync(
