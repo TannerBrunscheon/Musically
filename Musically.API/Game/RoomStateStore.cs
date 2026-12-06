@@ -72,7 +72,8 @@ public sealed record RecoveredRoomRecord(
 	IReadOnlyList<RecoveredRoomPlayer> Players,
 	IReadOnlyList<RecoveredRoundSolve> CurrentRoundSolves,
 	string ProviderType = "local",
-	string? ExternalPlaylistId = null);
+	string? ExternalPlaylistId = null,
+	IReadOnlyList<Guid>? PlaylistTrackIds = null);
 
 /// <summary>
 /// Persistence store for round lifecycle transitions, track selection, player connection state,
@@ -184,28 +185,34 @@ public interface IRoomStateStore
 /// </summary>
 public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomStateStore
 {
-	private sealed record RoomLockRow(
-		string RoomCode,
-		Guid HostUserId,
-		string HostTokenHash,
-		string Status,
-		int CurrentRoundNumber,
-		int TotalRounds,
-		string ProviderType,
-		string? ExternalPlaylistId);
+	private sealed class RoomLockRow
+	{
+		public string RoomCode { get; init; } = string.Empty;
+		public Guid HostUserId { get; init; }
+		public string HostTokenHash { get; init; } = string.Empty;
+		public string Status { get; init; } = string.Empty;
+		public int CurrentRoundNumber { get; init; }
+		public int TotalRounds { get; init; }
+		public string ProviderType { get; init; } = "local";
+		public string? ExternalPlaylistId { get; init; }
+		public Guid[]? PlaylistTrackIds { get; init; }
+	}
 
-	private sealed record ClaimedRoomRow(
-		string RoomCode,
-		Guid HostUserId,
-		string HostName,
-		string HostTokenHash,
-		string Status,
-		int CurrentRoundNumber,
-		int TotalRounds,
-		string OwnerInstanceId,
-		DateTime HeartbeatUtc,
-		string ProviderType,
-		string? ExternalPlaylistId);
+	private sealed class ClaimedRoomRow
+	{
+		public string RoomCode { get; init; } = string.Empty;
+		public Guid HostUserId { get; init; }
+		public string HostName { get; init; } = string.Empty;
+		public string HostTokenHash { get; init; } = string.Empty;
+		public string Status { get; init; } = string.Empty;
+		public int CurrentRoundNumber { get; init; }
+		public int TotalRounds { get; init; }
+		public string OwnerInstanceId { get; init; } = string.Empty;
+		public DateTime HeartbeatUtc { get; init; }
+		public string ProviderType { get; init; } = "local";
+		public string? ExternalPlaylistId { get; init; }
+		public Guid[]? PlaylistTrackIds { get; init; }
+	}
 
 	private sealed record RecoveredRoundDbRow(
 		Guid RoundId,
@@ -382,7 +389,8 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 			    current_round_number AS CurrentRoundNumber,
 			    total_rounds AS TotalRounds,
 			    provider_type AS ProviderType,
-			    external_playlist_id AS ExternalPlaylistId
+			    external_playlist_id AS ExternalPlaylistId,
+			    playlist_track_ids AS PlaylistTrackIds
 			FROM rooms
 			WHERE room_code = @RoomCode
 			FOR UPDATE;
@@ -413,13 +421,13 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 			throw new InvalidOperationException($"Round number {roundNumber} is outside room total rounds (1..{room.TotalRounds}).");
 		}
 
-		string effectiveProvider = !string.IsNullOrWhiteSpace(providerType)
-			? providerType.Trim().ToLowerInvariant()
-			: (string.IsNullOrWhiteSpace(room.ProviderType) ? "local" : room.ProviderType.Trim().ToLowerInvariant());
+		string effectiveProvider = !string.IsNullOrWhiteSpace(room.ProviderType)
+			? room.ProviderType.Trim().ToLowerInvariant()
+			: (!string.IsNullOrWhiteSpace(providerType) ? providerType.Trim().ToLowerInvariant() : "local");
 
 		Guid[]? allowedArray = allowedTrackIds is { Count: > 0 }
 			? allowedTrackIds.Distinct().ToArray()
-			: null;
+			: (room.PlaylistTrackIds is { Length: > 0 } ? room.PlaylistTrackIds : null);
 
 		SelectedTrack? track = allowedArray is { Length: > 0 }
 			? await connection.QuerySingleOrDefaultAsync<SelectedTrack>(
@@ -821,7 +829,8 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 			        owner_instance_id AS OwnerInstanceId,
 			        heartbeat_utc AS HeartbeatUtc,
 			        provider_type AS ProviderType,
-			        external_playlist_id AS ExternalPlaylistId
+			        external_playlist_id AS ExternalPlaylistId,
+			        playlist_track_ids AS PlaylistTrackIds
 			)
 			SELECT
 			    RoomCode,
@@ -834,7 +843,8 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 			    OwnerInstanceId,
 			    HeartbeatUtc,
 			    ProviderType,
-			    ExternalPlaylistId
+			    ExternalPlaylistId,
+			    PlaylistTrackIds
 			FROM claimed
 			ORDER BY RoomCode ASC;
 			""";
@@ -1005,7 +1015,8 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 				players,
 				solves,
 				string.IsNullOrWhiteSpace(room.ProviderType) ? "local" : room.ProviderType,
-				room.ExternalPlaylistId));
+				room.ExternalPlaylistId,
+				room.PlaylistTrackIds is { Length: > 0 } ? room.PlaylistTrackIds : null));
 		}
 
 		return recovered;
@@ -1191,6 +1202,22 @@ public sealed class InMemoryRoomStateStore : IRoomStateStore
 			_tracks.RemoveAt(index);
 			return true;
 		}
+	}
+
+	internal bool IsTrackReferencedByAnyRoom(Guid trackId)
+	{
+		foreach (RoomStateEntry room in _rooms.Values)
+		{
+			lock (room)
+			{
+				if (room.UsedTrackIds.Contains(trackId))
+				{
+					return true;
+				}
+			}
+		}
+
+		return false;
 	}
 
 	internal CatalogTrackRecord UpsertExternalCatalogTrack(
@@ -1579,9 +1606,10 @@ public sealed class InMemoryRoomStateStore : IRoomStateStore
 			return playlistTracks[RandomNumberGenerator.GetInt32(playlistTracks.Count)];
 		}
 
-		string effectiveProvider = !string.IsNullOrWhiteSpace(providerTypeOverride)
-			? providerTypeOverride.Trim().ToLowerInvariant()
-			: (room?.ProviderType ?? "local");
+		string effectiveProvider = !string.IsNullOrWhiteSpace(room?.ProviderType) &&
+			(!string.Equals(room.ProviderType, "local", StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(providerTypeOverride))
+			? room.ProviderType.Trim().ToLowerInvariant()
+			: (!string.IsNullOrWhiteSpace(providerTypeOverride) ? providerTypeOverride.Trim().ToLowerInvariant() : "local");
 
 		HashSet<Guid>? allowedSet = allowedTrackIds is { Count: > 0 }
 			? [.. allowedTrackIds]

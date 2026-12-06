@@ -6,11 +6,17 @@ using Npgsql;
 
 namespace Musically.API.Hubs;
 
+public sealed record RoomMusicSourceMetadata(
+    string ProviderType,
+    string? ExternalPlaylistId,
+    IReadOnlyList<Guid>? PlaylistTrackIds);
+
 public sealed record PlayerJoinResult(
     RoomSyncSnapshotDto Snapshot,
     int ActivePlayerCount,
     IReadOnlyList<PlayerSummaryDto> TopPlayers,
-    Guid CallerPublicPlayerId);
+    Guid CallerPublicPlayerId,
+    RoomMusicSourceMetadata? MusicSource = null);
 
 public interface IRoomDirectoryService
 {
@@ -31,16 +37,54 @@ public interface IRoomDirectoryService
         CancellationToken cancellationToken = default) =>
         CreateRoomAsync(hostUserId, hostName, totalRounds, ownerInstanceId, cancellationToken);
 
+    Task<CreateRoomResultDto> CreateRoomAsync(
+        Guid hostUserId,
+        string hostName,
+        int totalRounds,
+        string ownerInstanceId,
+        string providerType,
+        string? externalPlaylistId,
+        IReadOnlyList<Guid>? playlistTrackIds,
+        CancellationToken cancellationToken = default) =>
+        CreateRoomAsync(
+            hostUserId,
+            hostName,
+            totalRounds,
+            ownerInstanceId,
+            providerType,
+            externalPlaylistId,
+            cancellationToken);
+
     Task<RoomSyncSnapshotDto> JoinRoomAsHostAsync(
         string roomCode,
         string hostToken,
         Guid callerUserId,
         CancellationToken cancellationToken = default);
 
+    async Task<(RoomSyncSnapshotDto Snapshot, RoomMusicSourceMetadata MusicSource)> JoinRoomAsHostWithMetadataAsync(
+        string roomCode,
+        string hostToken,
+        Guid callerUserId,
+        CancellationToken cancellationToken = default)
+    {
+        RoomSyncSnapshotDto snapshot = await JoinRoomAsHostAsync(roomCode, hostToken, callerUserId, cancellationToken);
+        return (snapshot, new RoomMusicSourceMetadata("local", null, null));
+    }
+
     Task<(CreateRoomResultDto Credentials, RoomSyncSnapshotDto Snapshot)> RecoverHostTokenAsync(
         string roomCode,
         Guid callerUserId,
         CancellationToken cancellationToken = default);
+
+    async Task<(CreateRoomResultDto Credentials, RoomSyncSnapshotDto Snapshot, RoomMusicSourceMetadata MusicSource)> RecoverHostTokenWithMetadataAsync(
+        string roomCode,
+        Guid callerUserId,
+        CancellationToken cancellationToken = default)
+    {
+        (CreateRoomResultDto credentials, RoomSyncSnapshotDto snapshot) =
+            await RecoverHostTokenAsync(roomCode, callerUserId, cancellationToken);
+        return (credentials, snapshot, new RoomMusicSourceMetadata("local", null, null));
+    }
 
     Task<PlayerJoinResult> JoinRoomAsPlayerAsync(
         string roomCode,
@@ -56,13 +100,18 @@ public interface IRoomDirectoryService
 /// </summary>
 public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : IRoomDirectoryService
 {
-    private sealed record RoomDbRow(
-        string RoomCode,
-        Guid HostUserId,
-        string HostTokenHash,
-        string Status,
-        int CurrentRoundNumber,
-        int TotalRounds);
+    private sealed class RoomDbRow
+    {
+        public string RoomCode { get; init; } = string.Empty;
+        public Guid HostUserId { get; init; }
+        public string HostTokenHash { get; init; } = string.Empty;
+        public string Status { get; init; } = string.Empty;
+        public int CurrentRoundNumber { get; init; }
+        public int TotalRounds { get; init; }
+        public string ProviderType { get; init; } = "local";
+        public string? ExternalPlaylistId { get; init; }
+        public Guid[]? PlaylistTrackIds { get; init; }
+    }
 
     private sealed record UpsertedPlayerRow(Guid PublicPlayerId, int TotalScore);
 
@@ -85,6 +134,25 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
             ownerInstanceId,
             providerType: "local",
             externalPlaylistId: null,
+            playlistTrackIds: null,
+            cancellationToken);
+
+    public Task<CreateRoomResultDto> CreateRoomAsync(
+        Guid hostUserId,
+        string hostName,
+        int totalRounds,
+        string ownerInstanceId,
+        string providerType,
+        string? externalPlaylistId,
+        CancellationToken cancellationToken = default) =>
+        CreateRoomAsync(
+            hostUserId,
+            hostName,
+            totalRounds,
+            ownerInstanceId,
+            providerType,
+            externalPlaylistId,
+            playlistTrackIds: null,
             cancellationToken);
 
     public async Task<CreateRoomResultDto> CreateRoomAsync(
@@ -94,6 +162,7 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
         string ownerInstanceId,
         string providerType,
         string? externalPlaylistId,
+        IReadOnlyList<Guid>? playlistTrackIds,
         CancellationToken cancellationToken = default)
     {
         string sanitizedHostName = NormalizeDisplayName(hostName, "Host");
@@ -104,6 +173,9 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
         string? normalizedPlaylistId = string.IsNullOrWhiteSpace(externalPlaylistId)
             ? null
             : externalPlaylistId.Trim();
+        Guid[]? playlistArray = playlistTrackIds is { Count: > 0 }
+            ? playlistTrackIds.Distinct().ToArray()
+            : null;
         string hostToken = SecurityGuards.GenerateHostToken();
         string hostTokenHash = SecurityGuards.HashHostToken(hostToken);
 
@@ -111,11 +183,11 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
             INSERT INTO rooms (
                 room_code, host_user_id, host_name, host_token_hash, status,
                 current_round_number, total_rounds, owner_instance_id, heartbeat_utc,
-                provider_type, external_playlist_id
+                provider_type, external_playlist_id, playlist_track_ids
             ) VALUES (
                 @RoomCode, @HostUserId, @HostName, @HostTokenHash, @Status,
                 0, @TotalRounds, @OwnerInstanceId, now(),
-                @ProviderType, @ExternalPlaylistId
+                @ProviderType, @ExternalPlaylistId, @PlaylistTrackIds
             )
             ON CONFLICT (room_code) DO NOTHING
             RETURNING room_code;
@@ -139,7 +211,8 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
                         TotalRounds = clampedRounds,
                         OwnerInstanceId = ownerInstanceId,
                         ProviderType = normalizedProvider,
-                        ExternalPlaylistId = normalizedPlaylistId
+                        ExternalPlaylistId = normalizedPlaylistId,
+                        PlaylistTrackIds = playlistArray
                     },
                     cancellationToken: cancellationToken));
 
@@ -156,6 +229,13 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
         string roomCode,
         string hostToken,
         Guid callerUserId,
+        CancellationToken cancellationToken = default) =>
+        (await JoinRoomAsHostWithMetadataAsync(roomCode, hostToken, callerUserId, cancellationToken)).Snapshot;
+
+    public async Task<(RoomSyncSnapshotDto Snapshot, RoomMusicSourceMetadata MusicSource)> JoinRoomAsHostWithMetadataAsync(
+        string roomCode,
+        string hostToken,
+        Guid callerUserId,
         CancellationToken cancellationToken = default)
     {
         string normalizedCode = ValidateRoomCodeOrThrow(roomCode);
@@ -169,10 +249,20 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
         }
 
         (IReadOnlyList<PlayerSummaryDto> topPlayers, _) = await LoadRosterAsync(connection, normalizedCode, cancellationToken);
-        return BuildSnapshot(room, callerTotalScore: 0, topPlayers);
+        return (BuildSnapshot(room, callerTotalScore: 0, topPlayers), ToMusicSource(room));
     }
 
     public async Task<(CreateRoomResultDto Credentials, RoomSyncSnapshotDto Snapshot)> RecoverHostTokenAsync(
+        string roomCode,
+        Guid callerUserId,
+        CancellationToken cancellationToken = default)
+    {
+        (CreateRoomResultDto credentials, RoomSyncSnapshotDto snapshot, _) =
+            await RecoverHostTokenWithMetadataAsync(roomCode, callerUserId, cancellationToken);
+        return (credentials, snapshot);
+    }
+
+    public async Task<(CreateRoomResultDto Credentials, RoomSyncSnapshotDto Snapshot, RoomMusicSourceMetadata MusicSource)> RecoverHostTokenWithMetadataAsync(
         string roomCode,
         Guid callerUserId,
         CancellationToken cancellationToken = default)
@@ -193,7 +283,10 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
                 host_token_hash AS HostTokenHash,
                 status AS Status,
                 current_round_number AS CurrentRoundNumber,
-                total_rounds AS TotalRounds;
+                total_rounds AS TotalRounds,
+                provider_type AS ProviderType,
+                external_playlist_id AS ExternalPlaylistId,
+                playlist_track_ids AS PlaylistTrackIds;
             """;
 
         await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
@@ -209,7 +302,7 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
         }
 
         (IReadOnlyList<PlayerSummaryDto> topPlayers, _) = await LoadRosterAsync(connection, normalizedCode, cancellationToken);
-        return (new CreateRoomResultDto(room.RoomCode, newHostToken), BuildSnapshot(room, callerTotalScore: 0, topPlayers));
+        return (new CreateRoomResultDto(room.RoomCode, newHostToken), BuildSnapshot(room, callerTotalScore: 0, topPlayers), ToMusicSource(room));
     }
 
     internal static string ValidatePlayerSessionIdOrThrow(string? playerSessionId)
@@ -265,8 +358,14 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
             await LoadRosterAsync(connection, normalizedCode, cancellationToken);
 
         RoomSyncSnapshotDto snapshot = BuildSnapshot(room, upserted.TotalScore, topPlayers);
-        return new PlayerJoinResult(snapshot, activeCount, topPlayers, upserted.PublicPlayerId);
+        return new PlayerJoinResult(snapshot, activeCount, topPlayers, upserted.PublicPlayerId, ToMusicSource(room));
     }
+
+    private static RoomMusicSourceMetadata ToMusicSource(RoomDbRow room) =>
+        new(
+            string.IsNullOrWhiteSpace(room.ProviderType) ? "local" : room.ProviderType.Trim().ToLowerInvariant(),
+            room.ExternalPlaylistId,
+            room.PlaylistTrackIds is { Length: > 0 } ? room.PlaylistTrackIds : null);
 
     private static async Task<RoomDbRow> LoadRoomOrThrowAsync(
         NpgsqlConnection connection,
@@ -280,7 +379,10 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
                 host_token_hash AS HostTokenHash,
                 status AS Status,
                 current_round_number AS CurrentRoundNumber,
-                total_rounds AS TotalRounds
+                total_rounds AS TotalRounds,
+                provider_type AS ProviderType,
+                external_playlist_id AS ExternalPlaylistId,
+                playlist_track_ids AS PlaylistTrackIds
             FROM rooms
             WHERE room_code = @RoomCode;
             """;
@@ -390,6 +492,7 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
         public required int TotalRounds { get; init; }
         public string ProviderType { get; init; } = "local";
         public string? ExternalPlaylistId { get; init; }
+        public IReadOnlyList<Guid>? PlaylistTrackIds { get; init; }
         public ConcurrentDictionary<string, PlayerEntry> Players { get; } = new(StringComparer.Ordinal);
     }
 
@@ -416,6 +519,7 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
             ownerInstanceId,
             providerType: "local",
             externalPlaylistId: null,
+            playlistTrackIds: null,
             cancellationToken);
 
     public Task<CreateRoomResultDto> CreateRoomAsync(
@@ -425,6 +529,25 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
         string ownerInstanceId,
         string providerType,
         string? externalPlaylistId,
+        CancellationToken cancellationToken = default) =>
+        CreateRoomAsync(
+            hostUserId,
+            hostName,
+            totalRounds,
+            ownerInstanceId,
+            providerType,
+            externalPlaylistId,
+            playlistTrackIds: null,
+            cancellationToken);
+
+    public Task<CreateRoomResultDto> CreateRoomAsync(
+        Guid hostUserId,
+        string hostName,
+        int totalRounds,
+        string ownerInstanceId,
+        string providerType,
+        string? externalPlaylistId,
+        IReadOnlyList<Guid>? playlistTrackIds,
         CancellationToken cancellationToken = default)
     {
         _ = hostName;
@@ -438,6 +561,9 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
         string? normalizedPlaylistId = string.IsNullOrWhiteSpace(externalPlaylistId)
             ? null
             : externalPlaylistId.Trim();
+        IReadOnlyList<Guid>? distinctTrackIds = playlistTrackIds is { Count: > 0 }
+            ? playlistTrackIds.Distinct().ToArray()
+            : null;
         string hostToken = SecurityGuards.GenerateHostToken();
         string hash = SecurityGuards.HashHostToken(hostToken);
 
@@ -451,7 +577,8 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
                 HostTokenHash = hash,
                 TotalRounds = clamped,
                 ProviderType = normalizedProvider,
-                ExternalPlaylistId = normalizedPlaylistId
+                ExternalPlaylistId = normalizedPlaylistId,
+                PlaylistTrackIds = distinctTrackIds
             };
 
             if (_rooms.TryAdd(code, entry))
@@ -469,15 +596,20 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
         Guid callerUserId,
         CancellationToken cancellationToken = default)
     {
-        string normalized = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(roomCode);
-        if (!_rooms.TryGetValue(normalized, out RoomEntry? room) ||
-            room.HostUserId != callerUserId ||
-            !SecurityGuards.VerifyHostToken(hostToken, room.HostTokenHash))
-        {
-            throw new InvalidOperationException("Invalid host credentials for this room.");
-        }
-
+        RoomEntry room = RequireAuthorizedHostRoom(roomCode, hostToken, callerUserId);
+        _ = cancellationToken;
         return Task.FromResult(BuildSnapshot(room, 0));
+    }
+
+    public Task<(RoomSyncSnapshotDto Snapshot, RoomMusicSourceMetadata MusicSource)> JoinRoomAsHostWithMetadataAsync(
+        string roomCode,
+        string hostToken,
+        Guid callerUserId,
+        CancellationToken cancellationToken = default)
+    {
+        RoomEntry room = RequireAuthorizedHostRoom(roomCode, hostToken, callerUserId);
+        _ = cancellationToken;
+        return Task.FromResult((BuildSnapshot(room, 0), ToMusicSource(room)));
     }
 
     public Task<(CreateRoomResultDto Credentials, RoomSyncSnapshotDto Snapshot)> RecoverHostTokenAsync(
@@ -485,6 +617,23 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
         Guid callerUserId,
         CancellationToken cancellationToken = default)
     {
+        (CreateRoomResultDto credentials, RoomSyncSnapshotDto snapshot, _) =
+            RecoverHostTokenWithMetadataCore(roomCode, callerUserId, cancellationToken);
+        return Task.FromResult((credentials, snapshot));
+    }
+
+    public Task<(CreateRoomResultDto Credentials, RoomSyncSnapshotDto Snapshot, RoomMusicSourceMetadata MusicSource)> RecoverHostTokenWithMetadataAsync(
+        string roomCode,
+        Guid callerUserId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(RecoverHostTokenWithMetadataCore(roomCode, callerUserId, cancellationToken));
+
+    private (CreateRoomResultDto Credentials, RoomSyncSnapshotDto Snapshot, RoomMusicSourceMetadata MusicSource) RecoverHostTokenWithMetadataCore(
+        string roomCode,
+        Guid callerUserId,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
         string normalized = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(roomCode);
         if (!_rooms.TryGetValue(normalized, out RoomEntry? room) || room.HostUserId != callerUserId)
         {
@@ -493,8 +642,24 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
 
         string newToken = SecurityGuards.GenerateHostToken();
         room.HostTokenHash = SecurityGuards.HashHostToken(newToken);
-        return Task.FromResult((new CreateRoomResultDto(room.RoomCode, newToken), BuildSnapshot(room, 0)));
+        return (new CreateRoomResultDto(room.RoomCode, newToken), BuildSnapshot(room, 0), ToMusicSource(room));
     }
+
+    private RoomEntry RequireAuthorizedHostRoom(string roomCode, string hostToken, Guid callerUserId)
+    {
+        string normalized = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(roomCode);
+        if (!_rooms.TryGetValue(normalized, out RoomEntry? room) ||
+            room.HostUserId != callerUserId ||
+            !SecurityGuards.VerifyHostToken(hostToken, room.HostTokenHash))
+        {
+            throw new InvalidOperationException("Invalid host credentials for this room.");
+        }
+
+        return room;
+    }
+
+    private static RoomMusicSourceMetadata ToMusicSource(RoomEntry room) =>
+        new(room.ProviderType, room.ExternalPlaylistId, room.PlaylistTrackIds);
 
     public Task<PlayerJoinResult> JoinRoomAsPlayerAsync(
         string roomCode,
@@ -527,7 +692,7 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
                 new PlayerSummaryDto(p.PublicPlayerId, p.DisplayName, p.TotalScore, null, p.UserId.HasValue)));
 
         RoomSyncSnapshotDto snapshot = BuildSnapshot(room, player.TotalScore, topPlayers);
-        return Task.FromResult(new PlayerJoinResult(snapshot, room.Players.Count, topPlayers, player.PublicPlayerId));
+        return Task.FromResult(new PlayerJoinResult(snapshot, room.Players.Count, topPlayers, player.PublicPlayerId, ToMusicSource(room)));
     }
 
     private static RoomSyncSnapshotDto BuildSnapshot(

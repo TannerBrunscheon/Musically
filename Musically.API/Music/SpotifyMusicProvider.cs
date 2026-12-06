@@ -232,10 +232,11 @@ public sealed class SpotifyMusicProvider : IMusicProvider
             return new SpotifyConnectNotConfigured("Spotify OAuth integration is not configured on this server.");
         }
 
+        string nonce = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
         SpotifyOAuthStatePayload payload = new(
             userId,
             targetReturnUrl,
-            Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16)),
+            nonce,
             _timeProvider.GetUtcNow().AddMinutes(10));
 
         string protectedState = _oauthStateProtector.Protect(JsonSerializer.Serialize(payload, JsonOptions));
@@ -248,8 +249,24 @@ public sealed class SpotifyMusicProvider : IMusicProvider
             $"&scope={Uri.EscapeDataString(opts.EffectiveScopes)}" +
             $"&state={Uri.EscapeDataString(protectedState)}";
 
-        return new SpotifyConnectRedirect(authorizeUrl);
+        return new SpotifyConnectRedirect(authorizeUrl, nonce);
     }
+
+    public Task<SpotifyCallbackOutcome> CompleteCallbackAsync(
+        Guid currentUserId,
+        string? code,
+        string? state,
+        string? error,
+        string callbackUri,
+        CancellationToken cancellationToken = default) =>
+        CompleteCallbackAsync(
+            currentUserId,
+            code,
+            state,
+            error,
+            callbackUri,
+            expectedNonce: null,
+            cancellationToken);
 
     public async Task<SpotifyCallbackOutcome> CompleteCallbackAsync(
         Guid currentUserId,
@@ -257,6 +274,7 @@ public sealed class SpotifyMusicProvider : IMusicProvider
         string? state,
         string? error,
         string callbackUri,
+        string? expectedNonce,
         CancellationToken cancellationToken = default)
     {
         SpotifyOptions opts = _options.Value;
@@ -287,6 +305,15 @@ public sealed class SpotifyMusicProvider : IMusicProvider
             !SecurityGuards.IsLocalReturnUrl(payload.ReturnUrl))
         {
             return new SpotifyCallbackInvalidState("OAuth state is expired or does not match the signed-in user.");
+        }
+
+        if (string.IsNullOrWhiteSpace(expectedNonce) ||
+            string.IsNullOrWhiteSpace(payload.Nonce) ||
+            !CryptographicOperations.FixedTimeEquals(
+                Encoding.UTF8.GetBytes(payload.Nonce),
+                Encoding.UTF8.GetBytes(expectedNonce.Trim())))
+        {
+            return new SpotifyCallbackInvalidState("OAuth state correlation cookie is missing or invalid.");
         }
 
         if (!string.IsNullOrWhiteSpace(error))

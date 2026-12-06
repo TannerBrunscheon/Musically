@@ -836,22 +836,28 @@ function getSingleQueryParam(value: unknown): string | null {
 }
 
 function formatSpotifyErrorMessage(code: string): string {
-  const trimmed = code.trim();
-  switch (trimmed) {
+  switch (code.trim()) {
     case 'access_denied':
       return 'Spotify authorization was cancelled. Connect Spotify Premium to host with Spotify.';
     case 'invalid_state':
     case 'expired_state':
     case 'state_mismatch':
+    case 'invalid_oauth_state':
       return 'Spotify sign-in session expired. Please try connecting Spotify again.';
     case 'not_configured':
+    case 'auth_not_configured':
+    case 'spotify_not_configured':
       return 'Spotify OAuth is not configured on this server yet.';
+    case 'spotify_not_premium':
+      return 'Spotify Premium is required to host games with Spotify Web Playback.';
     case 'token_exchange_failed':
+    case 'token_response_invalid':
+    case 'profile_lookup_failed':
+    case 'profile_response_invalid':
+    case 'oauth_failed':
       return 'Unable to complete Spotify sign-in. Please try again.';
     default:
-      return trimmed.includes(' ')
-        ? trimmed
-        : `Spotify connection failed (${trimmed}). Please try again.`;
+      return 'Unable to link Spotify account. Please try again.';
   }
 }
 

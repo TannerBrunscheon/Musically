@@ -52,8 +52,17 @@ public sealed class MusicController(
                     error = "spotify_not_configured",
                     message = notConfigured.Message
                 }),
-            SpotifyConnectRedirect redirect => Redirect(redirect.AuthorizationUrl)
+            SpotifyConnectRedirect redirect => RedirectWithStateCookie(redirect)
         };
+    }
+
+    private RedirectResult RedirectWithStateCookie(SpotifyConnectRedirect redirect)
+    {
+        Response.Cookies.Append(
+            AuthConstants.SpotifyStateCookieName,
+            redirect.Nonce,
+            BuildStateCookieOptions(includeExpiry: true));
+        return Redirect(redirect.AuthorizationUrl);
     }
 
     [Authorize]
@@ -69,6 +78,9 @@ public sealed class MusicController(
             return Unauthorized();
         }
 
+        Request.Cookies.TryGetValue(AuthConstants.SpotifyStateCookieName, out string? expectedNonce);
+        Response.Cookies.Delete(AuthConstants.SpotifyStateCookieName, BuildStateCookieOptions(includeExpiry: false));
+
         string callbackUri = spotifyOptions.Value.ResolveCallbackUri(Request, environment.IsDevelopment());
         SpotifyCallbackOutcome outcome = await spotifyProvider.CompleteCallbackAsync(
             userId,
@@ -76,6 +88,7 @@ public sealed class MusicController(
             state,
             error,
             callbackUri,
+            expectedNonce,
             cancellationToken);
 
         return outcome switch
@@ -190,6 +203,25 @@ public sealed class MusicController(
 
     private bool TryGetUserId(out Guid userId) =>
         Guid.TryParse(User.FindFirstValue(MusicallyClaimTypes.UserId), out userId);
+
+    private CookieOptions BuildStateCookieOptions(bool includeExpiry)
+    {
+        CookieOptions options = new()
+        {
+            HttpOnly = true,
+            SameSite = SameSiteMode.Lax,
+            Secure = !environment.IsDevelopment() || Request.IsHttps,
+            Path = "/api/music/spotify/callback",
+            IsEssential = true
+        };
+
+        if (includeExpiry)
+        {
+            options.MaxAge = TimeSpan.FromMinutes(10);
+        }
+
+        return options;
+    }
 
     private static string AppendQueryParam(string localReturnUrl, string key, string value)
     {

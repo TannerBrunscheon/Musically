@@ -529,20 +529,41 @@ public sealed class MusicProvidersAndControllersTests(MusicProvidersDatabaseFixt
             "auth-code-1",
             rawState,
             error: null,
-            callbackUri);
+            callbackUri,
+            redirect.Nonce);
         Assert.IsType<SpotifyCallbackInvalidState>(wrongUserOutcome.Value);
 
-        // 4. Expired state rejected
+        // 4. Missing or mismatched correlation nonce rejected
+        SpotifyCallbackOutcome missingNonceOutcome = await provider.CompleteCallbackAsync(
+            userId,
+            "auth-code-1",
+            rawState,
+            error: null,
+            callbackUri,
+            expectedNonce: null);
+        Assert.IsType<SpotifyCallbackInvalidState>(missingNonceOutcome.Value);
+
+        SpotifyCallbackOutcome wrongNonceOutcome = await provider.CompleteCallbackAsync(
+            userId,
+            "auth-code-1",
+            rawState,
+            error: null,
+            callbackUri,
+            expectedNonce: "wrong-nonce");
+        Assert.IsType<SpotifyCallbackInvalidState>(wrongNonceOutcome.Value);
+
+        // 5. Expired state rejected
         time.Advance(TimeSpan.FromMinutes(11));
         SpotifyCallbackOutcome expiredOutcome = await provider.CompleteCallbackAsync(
             userId,
             "auth-code-1",
             rawState,
             error: null,
-            callbackUri);
+            callbackUri,
+            redirect.Nonce);
         Assert.IsType<SpotifyCallbackInvalidState>(expiredOutcome.Value);
 
-        // 5. Fresh state succeeds, encrypts refresh token, and allows token refresh + rotation
+        // 6. Fresh state + matching nonce succeeds, encrypts refresh token, and allows token refresh + rotation
         SpotifyConnectRedirect freshRedirect = Assert.IsType<SpotifyConnectRedirect>(
             provider.BeginConnect(userId, "/host", callbackUri).Value);
         string freshState = QueryHelpers.ParseQuery(new Uri(freshRedirect.AuthorizationUrl).Query)["state"].ToString();
@@ -551,7 +572,8 @@ public sealed class MusicProvidersAndControllersTests(MusicProvidersDatabaseFixt
             "auth-code-2",
             freshState,
             error: null,
-            callbackUri);
+            callbackUri,
+            freshRedirect.Nonce);
         SpotifyCallbackSuccess callbackSuccess = Assert.IsType<SpotifyCallbackSuccess>(successOutcome.Value);
         Assert.Equal("/host", callbackSuccess.ReturnUrl);
 
@@ -630,15 +652,32 @@ public sealed class MusicProvidersAndControllersTests(MusicProvidersDatabaseFixt
         Assert.Equal("http://127.0.0.1:8080/api/music/spotify/callback", query["redirect_uri"].ToString());
         string state = query["state"].ToString();
 
-        // 4. Tampered state returns 400
-        HttpResponseMessage tamperedResp = await client.GetAsync("/api/music/spotify/callback?code=abc&state=tampered");
-        Assert.Equal(HttpStatusCode.BadRequest, tamperedResp.StatusCode);
+        // 4. Missing correlation cookie or tampered state returns 400 invalid_oauth_state
+        using (HttpClient noCookieClient = factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false,
+            BaseAddress = new Uri("http://localhost:8080")
+        }))
+        {
+            HttpResponseMessage missingCookieResp = await noCookieClient.GetAsync(
+                $"/api/music/spotify/callback?code=valid-code&state={Uri.EscapeDataString(state)}");
+            Assert.Equal(HttpStatusCode.BadRequest, missingCookieResp.StatusCode);
 
-        // 5. Valid callback exchanges code and redirects to /host?spotifyConnected=1
+            HttpResponseMessage tamperedResp = await noCookieClient.GetAsync(
+                "/api/music/spotify/callback?code=abc&state=tampered");
+            Assert.Equal(HttpStatusCode.BadRequest, tamperedResp.StatusCode);
+        }
+
+        // 5. Valid callback with matching correlation cookie exchanges code and redirects to /host?spotifyConnected=1
         HttpResponseMessage callbackResp = await client.GetAsync(
             $"/api/music/spotify/callback?code=valid-code&state={Uri.EscapeDataString(state)}");
         Assert.Equal(HttpStatusCode.Redirect, callbackResp.StatusCode);
         Assert.Equal("/host?spotifyConnected=1", callbackResp.Headers.Location?.ToString());
+
+        // 5b. Replaying the same callback state after cookie clearance returns 400 invalid_oauth_state
+        HttpResponseMessage replayResp = await client.GetAsync(
+            $"/api/music/spotify/callback?code=valid-code&state={Uri.EscapeDataString(state)}");
+        Assert.Equal(HttpStatusCode.BadRequest, replayResp.StatusCode);
 
         // 6. Providers now reports spotify connected=true
         List<MusicProviderDescriptor>? linkedProviders =
@@ -916,7 +955,7 @@ public sealed class MusicProvidersAndControllersTests(MusicProvidersDatabaseFixt
             spotifyProvider.BeginConnect(host.UserId, "/host", callbackUri).Value);
         string state = QueryHelpers.ParseQuery(new Uri(connectRedirect.AuthorizationUrl).Query)["state"].ToString();
         SpotifyCallbackSuccess callbackSuccess = Assert.IsType<SpotifyCallbackSuccess>(
-            (await spotifyProvider.CompleteCallbackAsync(host.UserId, "pg-code", state, null, callbackUri)).Value);
+            (await spotifyProvider.CompleteCallbackAsync(host.UserId, "pg-code", state, null, callbackUri, connectRedirect.Nonce)).Value);
         Assert.Equal("/host", callbackSuccess.ReturnUrl);
 
         await using (NpgsqlConnection conn = await dbFixture.DataSource.OpenConnectionAsync())
@@ -947,6 +986,20 @@ public sealed class MusicProvidersAndControllersTests(MusicProvidersDatabaseFixt
         Assert.Equal(2, spotifyTracks.Count);
         Assert.All(spotifyTracks, t => Assert.Null(t.AudioUrl));
 
+        // Insert a decoy Spotify track from an unrelated playlist to prove playlist_track_ids scoping across recovery
+        CatalogTrackRecord decoyOtherPlaylistTrack = Assert.IsType<CatalogTrackRecord>(
+            (await catalogService.CreateTrackAsync(new CreateTrackInput(
+                "spotify",
+                "spotify:track:decoy_other_playlist",
+                "Decoy Other Playlist Track",
+                "Decoy Other Playlist Track",
+                "Other Band",
+                null,
+                null,
+                0,
+                30000,
+                true))).Value);
+
         // 4. Create Spotify room via RoomEngineService -> rooms.provider_type='spotify' & StartNextRound draws ONLY spotify tracks
         PostgresRoomDirectoryService directory = new(dbFixture.DataSource);
         PostgresRoomStateStore stateStore = new(dbFixture.DataSource);
@@ -971,22 +1024,99 @@ public sealed class MusicProvidersAndControllersTests(MusicProvidersDatabaseFixt
             providerType: "spotify",
             externalPlaylistId: "pl_trivia_90s");
 
+        Guid[] expectedPlaylistIds = firstImport.Tracks.Select(t => t.TrackId).OrderBy(id => id).ToArray();
+
         await using (NpgsqlConnection conn = await dbFixture.DataSource.OpenConnectionAsync())
         {
             RoomProviderDbRow roomRow =
                 await conn.QuerySingleAsync<RoomProviderDbRow>(
-                    "SELECT provider_type AS ProviderType, external_playlist_id AS ExternalPlaylistId FROM rooms WHERE room_code = @RoomCode;",
+                    """
+                    SELECT
+                        provider_type AS ProviderType,
+                        external_playlist_id AS ExternalPlaylistId,
+                        playlist_track_ids AS PlaylistTrackIds
+                    FROM rooms
+                    WHERE room_code = @RoomCode;
+                    """,
                     new { spRoom.RoomCode });
             Assert.Equal("spotify", roomRow.ProviderType);
             Assert.Equal("pl_trivia_90s", roomRow.ExternalPlaylistId);
+            Assert.NotNull(roomRow.PlaylistTrackIds);
+            Assert.Equal(expectedPlaylistIds, roomRow.PlaylistTrackIds.OrderBy(id => id).ToArray());
         }
 
-        await engine.StartNextRoundAsync(spRoom.RoomCode, host.UserId, spRoom.HostToken);
-        Assert.True(engine.TryGetRoom(spRoom.RoomCode, out RoomRuntimeState? runtimeState));
+        // 4b. Cold Lobby rehydration via RecoverHostTokenAsync preserves ProviderType, ExternalPlaylistId, and PlaylistTrackIds
+        ConcurrentQueue<string> coldLoadedProviders = new();
+        using (RoomEngineService coldEngine = new(
+            directory,
+            stateStore,
+            new NoOpSolveEventSink(),
+            new RecordingHubContext(coldLoadedProviders),
+            null,
+            TimeProvider.System,
+            "pg-cold-node",
+            registry))
+        {
+            // Simulate cold player join before host recovery too
+            string coldPlayerSid = Guid.NewGuid().ToString("D");
+            PlayerJoinResult coldPlayerJoin = await coldEngine.JoinRoomAsPlayerAsync(
+                spRoom.RoomCode,
+                coldPlayerSid,
+                null,
+                "Cold Player",
+                "conn-cold-player");
+            Assert.Null(coldPlayerJoin.Snapshot.HostPlaybackProvider);
+            Assert.Null(coldPlayerJoin.Snapshot.HostPlaybackUri);
+
+            (CreateRoomResultDto recoveredCreds, _) = await coldEngine.RecoverHostTokenAsync(
+                spRoom.RoomCode,
+                host.UserId,
+                "conn-cold-host");
+            spRoom = recoveredCreds;
+
+            Assert.True(coldEngine.TryGetRoom(spRoom.RoomCode, out RoomRuntimeState? coldState));
+            Assert.NotNull(coldState);
+            Assert.Equal("spotify", coldState.ProviderType);
+            Assert.Equal("pl_trivia_90s", coldState.ExternalPlaylistId);
+            Assert.NotNull(coldState.PlaylistTrackIds);
+            Assert.Equal(expectedPlaylistIds, coldState.PlaylistTrackIds.OrderBy(id => id).ToArray());
+
+            await coldEngine.StartNextRoundAsync(spRoom.RoomCode, host.UserId, spRoom.HostToken);
+            Assert.NotNull(coldState.CurrentRound);
+            Assert.Equal("spotify", coldState.CurrentRound.ProviderType);
+            Assert.Contains(coldState.CurrentRound.TrackId, expectedPlaylistIds);
+            Assert.NotEqual(decoyOtherPlaylistTrack.TrackId, coldState.CurrentRound.TrackId);
+            Assert.Equal("spotify", Assert.Single(coldLoadedProviders));
+        }
+
+        // 4c. Crash recovery via ClaimAbandonedActiveRoomsAsync preserves ProviderType, ExternalPlaylistId, and PlaylistTrackIds
+        await using (NpgsqlConnection conn = await dbFixture.DataSource.OpenConnectionAsync())
+        {
+            await conn.ExecuteAsync(
+                "UPDATE rooms SET heartbeat_utc = @Stale WHERE room_code = @RoomCode;",
+                new { Stale = DateTime.UtcNow.AddSeconds(-15), spRoom.RoomCode });
+        }
+
+        ConcurrentQueue<string> crashLoadedProviders = new();
+        using RoomEngineService crashRecoveryEngine = new(
+            directory,
+            stateStore,
+            new NoOpSolveEventSink(),
+            new RecordingHubContext(crashLoadedProviders),
+            null,
+            TimeProvider.System,
+            "pg-crash-recovery-node",
+            registry);
+
+        await crashRecoveryEngine.ProcessHeartbeatAndRecoveryAsync();
+        Assert.True(crashRecoveryEngine.TryGetRoom(spRoom.RoomCode, out RoomRuntimeState? runtimeState));
         Assert.NotNull(runtimeState?.CurrentRound);
+        Assert.Equal("spotify", runtimeState.ProviderType);
+        Assert.Equal("pl_trivia_90s", runtimeState.ExternalPlaylistId);
+        Assert.NotNull(runtimeState.PlaylistTrackIds);
+        Assert.Equal(expectedPlaylistIds, runtimeState.PlaylistTrackIds.OrderBy(id => id).ToArray());
         Assert.Equal("spotify", runtimeState.CurrentRound.ProviderType);
         Assert.StartsWith("spotify:track:", runtimeState.CurrentRound.PlaybackUri, StringComparison.Ordinal);
-        Assert.Equal("spotify", Assert.Single(loadedProviders));
 
         // 5. PostgresTrackCatalogService CRUD & FK 409 conflict guard
         CatalogTrackRecord createdTrack = Assert.IsType<CatalogTrackRecord>(
@@ -1013,7 +1143,12 @@ public sealed class MusicProvidersAndControllersTests(MusicProvidersDatabaseFixt
         Assert.IsType<TrackConflict>((await catalogService.DeleteTrackAsync(runtimeState.CurrentRound.TrackId)).Value);
     }
 
-    private sealed record RoomProviderDbRow(string ProviderType, string? ExternalPlaylistId);
+    private sealed class RoomProviderDbRow
+    {
+        public string ProviderType { get; init; } = string.Empty;
+        public string? ExternalPlaylistId { get; init; }
+        public Guid[]? PlaylistTrackIds { get; init; }
+    }
 
     private sealed class RecordingHubContext(ConcurrentQueue<string> loadedProviders)
         : Microsoft.AspNetCore.SignalR.IHubContext<GameHub, IGameClient>

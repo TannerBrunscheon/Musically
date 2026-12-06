@@ -477,4 +477,24 @@ describe('HostView Spotify OAuth & playlist picker', () => {
     expect(exposed.spotifyPlaylists.value).toEqual([]);
     expect(exposed.selectedSpotifyPlaylistId.value).toBe('');
   });
+
+  it('maps unknown ?spotifyError values to a static fallback banner without rendering arbitrary text', async () => {
+    const providers: MusicProviderInfo[] = [
+      { providerType: 'spotify', displayName: 'Spotify Premium', configured: true, connected: false },
+    ];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url === '/api/music/providers') {
+          return new Response(JSON.stringify(providers), { status: 200 });
+        }
+        return new Response(JSON.stringify({}), { status: 404 });
+      }),
+    );
+
+    const { html } = await renderHostViewForTest('/host?spotifyError=Please%20click%20evil%20link');
+
+    expect(html).toContain('Unable to link Spotify account. Please try again.');
+    expect(html).not.toContain('Please click evil link');
+  });
 });

@@ -132,6 +132,31 @@ internal static class TrackCatalogHelpers
         return null;
     }
 
+    public static TrackValidationError? ValidateUpdate(UpdateTrackInput input)
+    {
+        if (input.StartOffsetMs.HasValue && input.StartOffsetMs.Value < 0)
+        {
+            return new TrackValidationError("invalid_start_offset", "startOffsetMs must be non-negative.");
+        }
+
+        if (input.DurationMs.HasValue && input.DurationMs.Value <= 0)
+        {
+            return new TrackValidationError("invalid_duration", "durationMs must be positive.");
+        }
+
+        if (input.RawTitle is not null && string.IsNullOrWhiteSpace(input.RawTitle))
+        {
+            return new TrackValidationError("invalid_title", "rawTitle cannot be empty.");
+        }
+
+        if (input.ArtistName is not null && string.IsNullOrWhiteSpace(input.ArtistName))
+        {
+            return new TrackValidationError("invalid_artist", "artistName cannot be empty.");
+        }
+
+        return null;
+    }
+
     public static ResolvedMusicTrack ToResolvedMusicTrack(CatalogTrackRecord track)
     {
         string playbackUri = !string.IsNullOrWhiteSpace(track.AudioUrl)
@@ -342,24 +367,10 @@ public sealed class PostgresTrackCatalogService(NpgsqlDataSource dataSource) : I
     {
         ArgumentNullException.ThrowIfNull(input);
 
-        if (input.StartOffsetMs.HasValue && input.StartOffsetMs.Value < 0)
+        TrackValidationError? validationError = TrackCatalogHelpers.ValidateUpdate(input);
+        if (validationError is not null)
         {
-            return new TrackValidationError("invalid_start_offset", "startOffsetMs must be non-negative.");
-        }
-
-        if (input.DurationMs.HasValue && input.DurationMs.Value <= 0)
-        {
-            return new TrackValidationError("invalid_duration", "durationMs must be positive.");
-        }
-
-        if (input.RawTitle is not null && string.IsNullOrWhiteSpace(input.RawTitle))
-        {
-            return new TrackValidationError("invalid_title", "rawTitle cannot be empty.");
-        }
-
-        if (input.ArtistName is not null && string.IsNullOrWhiteSpace(input.ArtistName))
-        {
-            return new TrackValidationError("invalid_artist", "artistName cannot be empty.");
+            return validationError;
         }
 
         CatalogTrackRecord? existing = await GetTrackByIdAsync(trackId, cancellationToken);
@@ -650,28 +661,10 @@ public sealed class InMemoryTrackCatalogService(InMemoryRoomStateStore? stateSto
         cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(input);
 
-        if (input.StartOffsetMs.HasValue && input.StartOffsetMs.Value < 0)
+        TrackValidationError? validationError = TrackCatalogHelpers.ValidateUpdate(input);
+        if (validationError is not null)
         {
-            return Task.FromResult<UpdateTrackOutcome>(
-                new TrackValidationError("invalid_start_offset", "startOffsetMs must be non-negative."));
-        }
-
-        if (input.DurationMs.HasValue && input.DurationMs.Value <= 0)
-        {
-            return Task.FromResult<UpdateTrackOutcome>(
-                new TrackValidationError("invalid_duration", "durationMs must be positive."));
-        }
-
-        if (input.RawTitle is not null && string.IsNullOrWhiteSpace(input.RawTitle))
-        {
-            return Task.FromResult<UpdateTrackOutcome>(
-                new TrackValidationError("invalid_title", "rawTitle cannot be empty."));
-        }
-
-        if (input.ArtistName is not null && string.IsNullOrWhiteSpace(input.ArtistName))
-        {
-            return Task.FromResult<UpdateTrackOutcome>(
-                new TrackValidationError("invalid_artist", "artistName cannot be empty."));
+            return Task.FromResult<UpdateTrackOutcome>(validationError);
         }
 
         CatalogTrackRecord? updated = _store.UpdateCatalogTrack(trackId, existing =>
@@ -708,6 +701,12 @@ public sealed class InMemoryTrackCatalogService(InMemoryRoomStateStore? stateSto
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        if (_store.IsTrackReferencedByAnyRoom(trackId))
+        {
+            return Task.FromResult<DeleteTrackOutcome>(
+                new TrackConflict("Track is referenced by existing game rounds; deactivate it with isActive=false instead."));
+        }
+
         bool removed = _store.RemoveCatalogTrack(trackId);
         return Task.FromResult<DeleteTrackOutcome>(removed ? new DeletedTrackResult(trackId) : new TrackNotFound(trackId));
     }

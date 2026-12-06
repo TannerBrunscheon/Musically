@@ -141,6 +141,7 @@ public sealed class RoomEngineService : IDisposable
             _ownerInstanceId,
             normalizedProvider,
             normalizedPlaylistId,
+            playlistTrackIds,
             cancellationToken);
 
         int clampedRounds = GameGroupNames.ClampTotalRounds(totalRounds);
@@ -214,20 +215,22 @@ public sealed class RoomEngineService : IDisposable
         string connectionId,
         CancellationToken cancellationToken = default)
     {
-        RoomSyncSnapshotDto dbSnapshot = await _roomDirectory.JoinRoomAsHostAsync(
-            roomCode,
-            hostToken,
-            callerUserId,
-            cancellationToken);
+        (RoomSyncSnapshotDto dbSnapshot, RoomMusicSourceMetadata musicSource) =
+            await _roomDirectory.JoinRoomAsHostWithMetadataAsync(
+                roomCode,
+                hostToken,
+                callerUserId,
+                cancellationToken);
 
         string hostTokenHash = SecurityGuards.HashHostToken(hostToken);
-        RoomRuntimeState state = GetOrCreateRoomFromSnapshot(dbSnapshot, callerUserId, hostTokenHash);
+        RoomRuntimeState state = GetOrCreateRoomFromSnapshot(dbSnapshot, callerUserId, hostTokenHash, musicSource);
 
         await UnbindIfChangedAsync(connectionId, dbSnapshot.RoomCode, isHost: true, playerSessionId: null, cancellationToken);
 
         await state.SyncLock.WaitAsync(cancellationToken);
         try
         {
+            ApplyMusicSourceIfMissingUnderLock(state, musicSource);
             return BindJoinedHostUnderLock(state, callerUserId, hostTokenHash, connectionId, dbSnapshot.TopPlayers);
         }
         finally
@@ -242,8 +245,8 @@ public sealed class RoomEngineService : IDisposable
         string connectionId,
         CancellationToken cancellationToken = default)
     {
-        (CreateRoomResultDto credentials, RoomSyncSnapshotDto dbSnapshot) =
-            await _roomDirectory.RecoverHostTokenAsync(roomCode, callerUserId, cancellationToken);
+        (CreateRoomResultDto credentials, RoomSyncSnapshotDto dbSnapshot, RoomMusicSourceMetadata musicSource) =
+            await _roomDirectory.RecoverHostTokenWithMetadataAsync(roomCode, callerUserId, cancellationToken);
 
         string newHash = SecurityGuards.HashHostToken(credentials.HostToken);
         if (_stateStore is InMemoryRoomStateStore inMemoryStore)
@@ -251,13 +254,14 @@ public sealed class RoomEngineService : IDisposable
             inMemoryStore.UpdateHostTokenHash(credentials.RoomCode, newHash);
         }
 
-        RoomRuntimeState state = GetOrCreateRoomFromSnapshot(dbSnapshot, callerUserId, newHash);
+        RoomRuntimeState state = GetOrCreateRoomFromSnapshot(dbSnapshot, callerUserId, newHash, musicSource);
 
         await UnbindIfChangedAsync(connectionId, credentials.RoomCode, isHost: true, playerSessionId: null, cancellationToken);
 
         await state.SyncLock.WaitAsync(cancellationToken);
         try
         {
+            ApplyMusicSourceIfMissingUnderLock(state, musicSource);
             RoomSyncSnapshotDto snapshot = BindJoinedHostUnderLock(state, callerUserId, newHash, connectionId, dbSnapshot.TopPlayers);
             return (credentials, snapshot);
         }
@@ -313,13 +317,15 @@ public sealed class RoomEngineService : IDisposable
         RoomRuntimeState state = GetOrCreateRoomFromSnapshot(
             directoryResult.Snapshot,
             hostUserId: Guid.Empty,
-            hostTokenHash: string.Empty);
+            hostTokenHash: string.Empty,
+            directoryResult.MusicSource);
 
         await UnbindIfChangedAsync(connectionId, normalizedCode, isHost: false, normalizedSid, cancellationToken);
 
         await state.SyncLock.WaitAsync(cancellationToken);
         try
         {
+            ApplyMusicSourceIfMissingUnderLock(state, directoryResult.MusicSource);
             DateTimeOffset now = _timeProvider.GetUtcNow();
             if (!state.PlayersBySessionId.TryGetValue(normalizedSid, out RoomPlayerState? player))
             {
@@ -1396,6 +1402,7 @@ public sealed class RoomEngineService : IDisposable
         {
             ProviderType = recovered.ProviderType,
             ExternalPlaylistId = recovered.ExternalPlaylistId,
+            PlaylistTrackIds = recovered.PlaylistTrackIds,
             Status = recovered.Status,
             CurrentRoundNumber = recovered.CurrentRoundNumber
         };
@@ -1538,7 +1545,8 @@ public sealed class RoomEngineService : IDisposable
     private RoomRuntimeState GetOrCreateRoomFromSnapshot(
         RoomSyncSnapshotDto snapshot,
         Guid hostUserId,
-        string hostTokenHash) =>
+        string hostTokenHash,
+        RoomMusicSourceMetadata? musicSource = null) =>
         _rooms.GetOrAdd(
             snapshot.RoomCode,
             code => new RoomRuntimeState(
@@ -1548,9 +1556,31 @@ public sealed class RoomEngineService : IDisposable
                 hostTokenHash,
                 snapshot.TotalRounds)
             {
+                ProviderType = string.IsNullOrWhiteSpace(musicSource?.ProviderType) ? "local" : musicSource.ProviderType,
+                ExternalPlaylistId = musicSource?.ExternalPlaylistId,
+                PlaylistTrackIds = musicSource?.PlaylistTrackIds,
                 Status = snapshot.Status,
                 CurrentRoundNumber = snapshot.RoundNumber
             });
+
+    private static void ApplyMusicSourceIfMissingUnderLock(
+        RoomRuntimeState state,
+        RoomMusicSourceMetadata? musicSource)
+    {
+        if (musicSource is null)
+        {
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(musicSource.ProviderType) &&
+            string.Equals(state.ProviderType, "local", StringComparison.OrdinalIgnoreCase))
+        {
+            state.ProviderType = musicSource.ProviderType;
+        }
+
+        state.ExternalPlaylistId ??= musicSource.ExternalPlaylistId;
+        state.PlaylistTrackIds ??= musicSource.PlaylistTrackIds;
+    }
 
     private RoomRuntimeState RequireRoom(string roomCode)
     {
