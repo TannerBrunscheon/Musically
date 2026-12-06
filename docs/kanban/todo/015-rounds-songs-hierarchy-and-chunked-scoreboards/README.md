@@ -25,7 +25,7 @@ Split Musically's single-level round model into a proper **Game -> Rounds -> Son
 2. **Full Bottom-Up Chunked Scoreboard Reveal (`ChunkedLeaderboardReveal.vue` on Stage vs Immediate on Player):**
    - Return the **full sorted scoreboard** for the summary screens (no 15-player cap) via SignalR / snapshot payload (respecting chunked/compact DTO serialization so even 100+ players stay lightweight).
    - **Host Stage / Leaderboard Screen (No Autoloop):** Animate the standings reveal from **last place up** (~`1.5s` pacing per step, holding auto-advance until reveal completes):
-     - Divide ranks `#6..#N` from the bottom into **groups of 5** (e.g., for 23 players: `#23–#19`, `#18–#14`, `#13–#9`, `#8–#6`), revealing one chunk at a time upward.
+     - Divide ranks `#6..#N` from the bottom into **groups of 5** aligned from `#6` downward so the **first (bottom-most) chunk** takes any remainder (< 5) rather than the `#6` chunk (e.g., for 23 players: `#23–#21`, `#20–#16`, `#15–#11`, `#10–#6`), revealing one chunk at a time upward.
      - Reveal the **final top 5 one by one** (`#5` -> `#4` -> `#3` -> `#2` -> `#1`), then **hold on the completed standings without autolooping** back around.
      - Provide Host Admin pacing / `"Reveal All"` skip control cleanly, and keep the finished song's audio playing cleanly in the background through the summary scoreboard reveal until the next song starts.
    - **Player Phones (`PlayerView.vue`):** Display updated Song / Round / Game placement & points **immediately** (no chunked animation delay on players' phones).
