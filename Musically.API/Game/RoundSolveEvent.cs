@@ -1,3 +1,4 @@
+using Musically.API.Contracts;
 using Musically.API.Hubs;
 
 namespace Musically.API.Game;
@@ -15,16 +16,18 @@ public sealed record RoundSolveEvent(
 	int SolveTimeMs,
 	int PointsAwarded,
 	int AuthoritativeTotalScore,
-	DateTimeOffset SolvedAtUtc)
+	DateTimeOffset SolvedAtUtc,
+	string SolveTarget = RevealTargetWire.Title)
 {
 	/// <summary>
-	/// Returns a copy with normalized uppercase room code and lowercase UUIDv4 player session ID.
+	/// Returns a copy with normalized uppercase room code, lowercase UUIDv4 player session ID, and canonical solve target.
 	/// </summary>
 	public RoundSolveEvent Normalized() =>
 		this with
 		{
 			RoomCode = GameGroupNames.NormalizeRoomCode(RoomCode),
 			PlayerSessionId = PlayerSessionId.Trim().ToLowerInvariant(),
-			DisplayName = string.IsNullOrWhiteSpace(DisplayName) ? "Player" : DisplayName.Trim()
+			DisplayName = string.IsNullOrWhiteSpace(DisplayName) ? "Player" : DisplayName.Trim(),
+			SolveTarget = RevealTargetWire.FromWire(SolveTarget).ToWire()
 		};
 }

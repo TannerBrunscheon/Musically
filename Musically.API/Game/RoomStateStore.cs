@@ -56,7 +56,8 @@ public sealed record RecoveredRoundSolve(
 	Guid? UserId,
 	int PointsAwarded,
 	int SolveTimeMs,
-	DateTimeOffset CreatedAtUtc);
+	DateTimeOffset CreatedAtUtc,
+	string SolveTarget = RevealTargetWire.Title);
 
 public sealed record RecoveredRoomRecord(
 	string RoomCode,
@@ -251,7 +252,8 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 		Guid? UserId,
 		int PointsAwarded,
 		int SolveTimeMs,
-		DateTime CreatedAtUtc);
+		DateTime CreatedAtUtc,
+		string SolveTarget);
 
 	private const string SelectNextTrackSql = """
 		SELECT
@@ -933,7 +935,8 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 				    user_id AS UserId,
 				    points_awarded AS PointsAwarded,
 				    solve_time_ms AS SolveTimeMs,
-				    created_at_utc AS CreatedAtUtc
+				    created_at_utc AS CreatedAtUtc,
+				    solve_target AS SolveTarget
 				FROM round_results
 				WHERE round_id = ANY(@RoundIds)
 				ORDER BY created_at_utc ASC;
@@ -986,7 +989,8 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 						s.UserId,
 						s.PointsAwarded,
 						s.SolveTimeMs,
-						ToUtcOffset(s.CreatedAtUtc)))
+						ToUtcOffset(s.CreatedAtUtc),
+						s.SolveTarget))
 					.ToArray();
 			}
 
@@ -1278,15 +1282,25 @@ public sealed class InMemoryRoomStateStore : IRoomStateStore
 		{
 			foreach (CatalogTrackRecord demo in demoTracks)
 			{
-				bool exists = _tracks.Any(t =>
+				int existingIdx = _tracks.FindIndex(t =>
 					t.TrackId == demo.TrackId ||
 					(!string.IsNullOrWhiteSpace(demo.ExternalTrackId) &&
 					 string.Equals(t.ProviderType, demo.ProviderType, StringComparison.OrdinalIgnoreCase) &&
 					 string.Equals(t.ExternalTrackId, demo.ExternalTrackId, StringComparison.Ordinal)));
 
-				if (!exists)
+				if (existingIdx < 0)
 				{
 					_tracks.Add(demo);
+				}
+				else if (_tracks[existingIdx].TrackId == demo.TrackId &&
+				         (_tracks[existingIdx].StartOffsetMs != demo.StartOffsetMs ||
+				          _tracks[existingIdx].DurationMs != demo.DurationMs))
+				{
+					_tracks[existingIdx] = _tracks[existingIdx] with
+					{
+						StartOffsetMs = demo.StartOffsetMs,
+						DurationMs = demo.DurationMs
+					};
 				}
 			}
 		}

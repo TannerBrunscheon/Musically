@@ -48,22 +48,22 @@ This verifies:
 ### Phase C — Live Round Playback, Progressive Reveals & Guessing
 1. On the Host screen, click **Enable Audio / Start** (user gesture unlocks Web Audio / `<audio>`).
 2. Click **Start Round 1**.
-   * [ ] Host status briefly shows `Buffering Audio`, loads `/media/00000000-0000-4000-8000-00000000000x`, and begins playing audio through Host speakers.
-   * [ ] Both Host & Player transition to `Playing`, displaying the initial masked board (`_ _ _ ...` with spaces, `'`, `.`, `&`, `$` revealed immediately).
-   * [ ] **0–4 s:** Zero new letters appear (pure listening window).
-   * [ ] **4–24 s:** Single letters reveal progressively (~1.2–1.8s cadence).
+   * [ ] Host status briefly shows `Buffering Audio`, loads `/media/00000000-0000-4000-8000-00000000000x` from `startOffsetMs = 0` (`60s` countdown), and begins playing audio through Host speakers.
+   * [ ] Both Host & Player transition to `Playing`, displaying both **Song Title** and **Artist** reveal boards (`_ _ _ ...` with spaces, `'`, `.`, `&`, `$` revealed immediately).
+   * [ ] **0–8 s:** Zero new letters appear (pure listening window).
+   * [ ] **8–48 s:** Single letters reveal progressively from the combined Title + Artist bag (~half in Title, half in Artist, mixed randomly).
 3. On the Player browser, submit an **incorrect guess** (e.g. `wrong answer`).
    * [ ] Shows rejection feedback and `1,000 ms` visual cooldown countdown before next submission.
-4. Once `1,000 ms` elapses, submit the **correct song title** (try lowercase, extra/missing spaces, or omitting leading `"The "`):
-   * *Demo Pack Answers:*
-     * `Midnight Skyline`
-     * `Golden Hour Drive`
-     * `Electric Harbor`
-     * `Paper Lanterns`
-     * `Starlight Boulevard`
-   * [ ] Player immediately sees `GuessAccepted` (`+points`, cumulative total score, round rank).
-   * [ ] Host sees the solve appear in the live solve feed (`PlayerSolvedNotification`).
-   * [ ] Because the only active player solved (or when timer finishes), the round ends cleanly!
+4. Once `1,000 ms` elapses, submit either the **Artist** OR the **Song Title** first (try lowercase, extra/missing spaces, or omitting leading `"The "`):
+   * *Demo Pack Answers (`Title` — `Artist`):*
+     * `Midnight Skyline` — `Sample Quartet`
+     * `Golden Hour Drive` — `The Neon Pines`
+     * `Electric Harbor` — `harborline`
+     * `Paper Lanterns` — `glass & cedar`
+     * `Starlight Boulevard` — `Echo Valley`
+   * [ ] Player immediately sees `GuessAccepted` (`+points` for that part), that board turns solved, and the guess box stays open with a prompt for the remaining unsolved part.
+   * [ ] Host sees each solve (`Title` / `Artist`) appear in the live solve feed (`PlayerSolvedNotification`).
+   * [ ] Submitting the remaining part completes both and ends the round early when all active players have solved both!
 
 ### Phase D — Round Summary, Audio Fade-to-Buffer & Auto-Advance
 1. Observe **Round Summary (`RoundSummary`)** after Round 1 ends:

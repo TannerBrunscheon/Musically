@@ -44,11 +44,11 @@ public interface IGameClient
 {
     // Host-only commands
     Task LoadTrack(Guid roundId, string providerType, string playbackUri, int startOffsetMs, int durationMs);
-    Task PlayerSolvedNotification(Guid playerId, string displayName, int pointsAwarded, int totalScore, int solveTimeMs);
+    Task PlayerSolvedNotification(Guid playerId, string displayName, string target, int pointsAwarded, int totalScore, int solveTimeMs, bool fullySolved);
     Task RoomRosterUpdated(int activePlayerCount, IReadOnlyList<PlayerSummaryDto> topPlayers); // Capped to Top 15
 
     // Shared Host + Player delta events
-    Task RoundStarted(Guid roundId, int roundNumber, int totalRounds, string initialMask, int durationMs);
+    Task RoundStarted(Guid roundId, int roundNumber, int totalRounds, string initialTitleMask, string initialArtistMask, int durationMs);
     Task RevealCharacters(Guid roundId, IReadOnlyList<CharRevealDto> reveals);
     Task RoundPaused(Guid roundId, int elapsedMs);
     Task RoundResumed(Guid roundId, int elapsedMs);
@@ -56,7 +56,7 @@ public interface IGameClient
     Task GameEnded(int totalRounds, IReadOnlyList<PlayerSummaryDto> finalLeaderboard); // Capped to Top 15
 
     // Caller-specific responses
-    Task GuessAccepted(Guid roundId, int pointsAwarded, int totalScore, int rankInRound);
+    Task GuessAccepted(Guid roundId, string target, int pointsAwarded, int totalScore, int rankInRound, bool fullySolved);
     Task GuessRejected(Guid roundId, string reason, int cooldownMs);
     Task FullStateSync(RoomSyncSnapshotDto snapshot);
 }
@@ -75,7 +75,13 @@ public enum RoomStatus
     Finished = 5
 }
 
-public sealed record CharRevealDto(int Index, char Char);
+public enum RevealTarget
+{
+    Title = 0,
+    Artist = 1
+}
+
+public sealed record CharRevealDto(int Index, char Char, RevealTarget Target = RevealTarget.Title);
 
 public sealed record PlayerSummaryDto(Guid PlayerId, string DisplayName, int TotalScore, int? LastRoundPoints, bool IsRegistered);
 
@@ -87,10 +93,12 @@ public sealed record RoomSyncSnapshotDto(
     int RoundNumber,
     int TotalRounds,
     Guid? CurrentRoundId,
-    string? CurrentMask,
+    string? CurrentTitleMask,
+    string? CurrentArtistMask,
     int ElapsedMs,
     int DurationMs,
-    bool HasSolvedCurrentRound,
+    bool HasSolvedTitle,
+    bool HasSolvedArtist,
     int CallerTotalScore,
     string? HostPlaybackProvider,
     string? HostPlaybackUri,

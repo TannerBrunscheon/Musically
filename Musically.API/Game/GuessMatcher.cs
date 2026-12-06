@@ -1,15 +1,19 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Musically.API.Game;
 
 /// <summary>
-/// Pure guess normalizer and Damerau-Levenshtein fuzzy matcher for song title guesses.
+/// Pure guess normalizer and Damerau-Levenshtein fuzzy matcher for song title and artist guesses.
 /// </summary>
-public static class GuessMatcher
+public static partial class GuessMatcher
 {
+    [GeneratedRegex(@"\s*(?:,|feat\.|ft\.|featuring)\s+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ArtistCollaborationSplitRegex();
+
     /// <summary>
-    /// Normalizes a guess or target title: lowercases, strips FormD diacritic non-spacing marks,
+    /// Normalizes a guess or target title/artist: lowercases, strips FormD diacritic non-spacing marks,
     /// removes specified punctuation (', ., !, ?, -, &amp;, ,, :, $), collapses whitespace, and trims.
     /// </summary>
     public static string Normalize(string? input)
@@ -64,6 +68,25 @@ public static class GuessMatcher
     /// </summary>
     public static bool IsMatch(string? guess, string? cleanTitle)
     {
+        if (IsSingleMatch(guess, cleanTitle))
+        {
+            return true;
+        }
+
+        // Allow players to type "and" in place of "&" (e.g. "glass and cedar" for "glass & cedar").
+        if (guess is not null && cleanTitle is not null &&
+            (guess.Contains('&') || cleanTitle.Contains('&')))
+        {
+            string expandedGuess = guess.Replace("&", " and ", StringComparison.Ordinal);
+            string expandedTarget = cleanTitle.Replace("&", " and ", StringComparison.Ordinal);
+            return IsSingleMatch(expandedGuess, expandedTarget);
+        }
+
+        return false;
+    }
+
+    private static bool IsSingleMatch(string? guess, string? cleanTitle)
+    {
         string normGuess = Normalize(guess);
         string normTarget = Normalize(cleanTitle);
 
@@ -83,6 +106,40 @@ public static class GuessMatcher
         {
             string normTargetWithoutThe = normTarget[4..];
             if (MatchesCandidate(normGuess, compactGuess, normTargetWithoutThe))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Evaluates whether <paramref name="guess"/> matches the full <paramref name="artistName"/>
+    /// or any individually credited featured/comma-separated artist (while keeping "&amp;" band names intact).
+    /// </summary>
+    public static bool IsArtistMatch(string? guess, string? artistName)
+    {
+        if (string.IsNullOrWhiteSpace(guess) || string.IsNullOrWhiteSpace(artistName))
+        {
+            return false;
+        }
+
+        if (IsMatch(guess, artistName))
+        {
+            return true;
+        }
+
+        string[] segments = ArtistCollaborationSplitRegex().Split(artistName);
+        if (segments.Length <= 1)
+        {
+            return false;
+        }
+
+        foreach (string segment in segments)
+        {
+            string trimmed = segment.Trim();
+            if (trimmed.Length > 0 && IsMatch(guess, trimmed))
             {
                 return true;
             }

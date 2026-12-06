@@ -3,12 +3,14 @@ using Musically.API.Contracts;
 namespace Musically.API.Game;
 
 public sealed record GuessAcceptedOutcome(
+    RevealTarget Target,
     int PointsAwarded,
     int TotalScore,
     int RankInRound,
     Guid PublicPlayerId,
     string DisplayName,
-    int SolveTimeMs);
+    int SolveTimeMs,
+    bool FullySolved);
 
 public sealed record GuessRejectedOutcome(string Reason, int CooldownRemainingMs = 0);
 

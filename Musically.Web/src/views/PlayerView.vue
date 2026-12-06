@@ -13,7 +13,7 @@ import {
   type RoomSyncSnapshotDto,
   type RoundSummaryInfo,
 } from '@/types/game';
-import { applyRevealsToMask, formatDurationMs } from '@/utils/maskUtils';
+import { applyRevealsToDualMasks, DEFAULT_ROUND_DURATION_MS, formatDurationMs } from '@/utils/maskUtils';
 import {
   getOrCreatePlayerSessionId,
   HttpError,
@@ -49,10 +49,13 @@ const status = ref<RoomStatus>(RoomStatus.Lobby);
 const roundNumber = ref(0);
 const totalRounds = ref(10);
 const currentRoundId = ref<string | null>(null);
-const currentMask = ref('');
+const currentTitleMask = ref('');
+const currentArtistMask = ref('');
 const elapsedMs = ref(0);
-const durationMs = ref(30000);
-const hasSolvedCurrentRound = ref(false);
+const durationMs = ref(DEFAULT_ROUND_DURATION_MS);
+const hasSolvedTitle = ref(false);
+const hasSolvedArtist = ref(false);
+const hasSolvedCurrentRound = computed(() => hasSolvedTitle.value && hasSolvedArtist.value);
 const callerTotalScore = ref(0);
 const topPlayers = ref<PlayerSummaryDto[]>([]);
 const roundSummary = ref<RoundSummaryInfo | null>(null);
@@ -105,6 +108,33 @@ const canSubmitGuess = computed(
     Boolean(currentRoundId.value) &&
     guessInput.value.trim().length > 0,
 );
+
+const guessPlaceholder = computed(() => {
+  if (hasSolvedTitle.value && !hasSolvedArtist.value) {
+    return 'Song solved! Now guess the artist...';
+  }
+  if (!hasSolvedTitle.value && hasSolvedArtist.value) {
+    return 'Artist solved! Now guess the song title...';
+  }
+  return 'Guess song title or artist...';
+});
+
+const rejectedMessage = computed(() => {
+  const reason = rejectedFeedback.value?.reason;
+  if (!reason) {
+    return '';
+  }
+  if (reason === 'AlreadySolvedTitle') {
+    return 'You already solved the song title — now guess the artist!';
+  }
+  if (reason === 'AlreadySolvedArtist') {
+    return 'You already solved the artist — now guess the song title!';
+  }
+  if (reason === 'WrongGuess') {
+    return 'Not quite — try again after cooldown.';
+  }
+  return reason;
+});
 
 const finalRank = computed(() => {
   const list = finalStandings.value.length > 0 ? finalStandings.value : topPlayers.value;
@@ -204,14 +234,16 @@ function applySnapshot(snapshot: RoomSyncSnapshotDto): void {
   roundNumber.value = snapshot.roundNumber;
   totalRounds.value = snapshot.totalRounds;
   currentRoundId.value = snapshot.currentRoundId;
-  currentMask.value = snapshot.currentMask ?? '';
+  currentTitleMask.value = snapshot.currentTitleMask ?? snapshot.currentMask ?? '';
+  currentArtistMask.value = snapshot.currentArtistMask ?? '';
   elapsedMs.value = snapshot.elapsedMs;
-  durationMs.value = snapshot.durationMs || 30000;
-  hasSolvedCurrentRound.value = snapshot.hasSolvedCurrentRound;
+  durationMs.value = snapshot.durationMs || DEFAULT_ROUND_DURATION_MS;
+  hasSolvedTitle.value = snapshot.hasSolvedTitle ?? snapshot.hasSolvedCurrentRound;
+  hasSolvedArtist.value = snapshot.hasSolvedArtist ?? snapshot.hasSolvedCurrentRound;
   callerTotalScore.value = snapshot.callerTotalScore;
   topPlayers.value = snapshot.topPlayers;
 
-  if (snapshot.hasSolvedCurrentRound && snapshot.currentRoundId) {
+  if ((hasSolvedTitle.value || hasSolvedArtist.value) && snapshot.currentRoundId) {
     solvedRoundIds.add(snapshot.currentRoundId);
     roundsSolvedCount.value = solvedRoundIds.size;
   }
@@ -233,15 +265,17 @@ function registerHubListeners(): void {
       FullStateSync: (snapshot) => {
         applySnapshot(snapshot);
       },
-      RoundStarted: (roundId, roundNum, total, initialMask, roundDurationMs) => {
+      RoundStarted: (roundId, roundNum, total, initialTitleMask, initialArtistMask, roundDurationMs) => {
         status.value = RoomStatus.Playing;
         currentRoundId.value = roundId;
         roundNumber.value = roundNum;
         totalRounds.value = total;
-        currentMask.value = initialMask;
+        currentTitleMask.value = initialTitleMask;
+        currentArtistMask.value = initialArtistMask;
         elapsedMs.value = 0;
-        durationMs.value = roundDurationMs || 30000;
-        hasSolvedCurrentRound.value = false;
+        durationMs.value = roundDurationMs || DEFAULT_ROUND_DURATION_MS;
+        hasSolvedTitle.value = false;
+        hasSolvedArtist.value = false;
         personalOutcome.value = null;
         rejectedFeedback.value = null;
         roundSummary.value = null;
@@ -251,7 +285,9 @@ function registerHubListeners(): void {
       },
       RevealCharacters: (roundId, reveals) => {
         if (roundId === currentRoundId.value) {
-          currentMask.value = applyRevealsToMask(currentMask.value, reveals);
+          const updated = applyRevealsToDualMasks(currentTitleMask.value, currentArtistMask.value, reveals);
+          currentTitleMask.value = updated.titleMask;
+          currentArtistMask.value = updated.artistMask;
         }
       },
       RoundPaused: (roundId, pausedElapsedMs) => {
@@ -269,13 +305,33 @@ function registerHubListeners(): void {
           startUiTimer();
         }
       },
-      GuessAccepted: (roundId, pointsAwarded, totalScore, rankInRound) => {
+      GuessAccepted: (roundId, target, pointsAwarded, totalScore, rankInRound, fullySolved) => {
         if (currentRoundId.value && roundId !== currentRoundId.value) {
           return;
         }
-        hasSolvedCurrentRound.value = true;
+        const normalizedTarget = target.toLowerCase();
+        if (normalizedTarget === 'artist') {
+          hasSolvedArtist.value = true;
+        } else {
+          hasSolvedTitle.value = true;
+        }
+
+        const prev = personalOutcome.value?.roundId === roundId ? personalOutcome.value : null;
+        const titleSolve =
+          normalizedTarget === 'title' ? { pointsAwarded, rankInRound } : (prev?.titleSolve ?? null);
+        const artistSolve =
+          normalizedTarget === 'artist' ? { pointsAwarded, rankInRound } : (prev?.artistSolve ?? null);
+
         callerTotalScore.value = totalScore;
-        personalOutcome.value = { roundId, pointsAwarded, totalScore, rankInRound };
+        personalOutcome.value = {
+          roundId,
+          titleSolve,
+          artistSolve,
+          pointsAwarded: (prev?.pointsAwarded ?? 0) + pointsAwarded,
+          totalScore,
+          rankInRound,
+          fullySolved,
+        };
         rejectedFeedback.value = null;
         guessInput.value = '';
         stopCooldownTimer();
@@ -432,12 +488,14 @@ function handleLeaveRoom(): void {
   clearSavedActiveRoom();
   joinedRoomCode.value = null;
   currentRoundId.value = null;
-  currentMask.value = '';
+  currentTitleMask.value = '';
+  currentArtistMask.value = '';
   roundSummary.value = null;
   finalStandings.value = [];
   personalOutcome.value = null;
   rejectedFeedback.value = null;
-  hasSolvedCurrentRound.value = false;
+  hasSolvedTitle.value = false;
+  hasSolvedArtist.value = false;
   callerTotalScore.value = 0;
   roundsSolvedCount.value = 0;
   solvedRoundIds.clear();
@@ -633,7 +691,7 @@ onUnmounted(() => {
         <section class="ms-card p-3 p-md-4 d-flex flex-column gap-3">
           <div class="d-flex justify-content-between align-items-center">
             <span class="small text-uppercase text-secondary fw-semibold">
-              Guess the Song Title
+              Guess Song Title &amp; Artist (Any Order)
             </span>
             <span class="fw-bold font-monospace">
               {{ formatDurationMs(timeRemainingMs) }}
@@ -652,23 +710,59 @@ onUnmounted(() => {
             ></div>
           </div>
 
-          <RevealBoard
-            :mask="currentMask"
-            :is-paused="status === RoomStatus.Paused"
-            :solved="hasSolvedCurrentRound"
-          />
+          <div class="d-flex flex-column gap-3">
+            <div>
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <span class="small text-uppercase text-secondary fw-semibold">
+                  <i class="bi bi-music-note me-1"></i>Song Title
+                </span>
+                <span v-if="hasSolvedTitle" class="badge text-bg-success">
+                  <i class="bi bi-check-lg me-1"></i>Solved
+                  <template v-if="personalOutcome?.titleSolve">
+                    +{{ personalOutcome.titleSolve.pointsAwarded }} pts (#{{ personalOutcome.titleSolve.rankInRound }})
+                  </template>
+                </span>
+              </div>
+              <RevealBoard
+                :mask="currentTitleMask"
+                label="Song title reveal board"
+                :is-paused="status === RoomStatus.Paused"
+                :solved="hasSolvedTitle"
+              />
+            </div>
 
-          <!-- Celebratory Solve Outcome -->
+            <div>
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <span class="small text-uppercase text-secondary fw-semibold">
+                  <i class="bi bi-person-fill me-1"></i>Artist
+                </span>
+                <span v-if="hasSolvedArtist" class="badge text-bg-success">
+                  <i class="bi bi-check-lg me-1"></i>Solved
+                  <template v-if="personalOutcome?.artistSolve">
+                    +{{ personalOutcome.artistSolve.pointsAwarded }} pts (#{{ personalOutcome.artistSolve.rankInRound }})
+                  </template>
+                </span>
+              </div>
+              <RevealBoard
+                :mask="currentArtistMask"
+                label="Artist reveal board"
+                :is-paused="status === RoomStatus.Paused"
+                :solved="hasSolvedArtist"
+              />
+            </div>
+          </div>
+
+          <!-- Celebratory Solve Outcome (once BOTH Title & Artist are solved) -->
           <div
             v-if="hasSolvedCurrentRound"
             class="alert alert-success mb-0 d-flex justify-content-between align-items-center flex-wrap gap-2"
           >
             <div>
               <div class="fw-bold fs-5">
-                <i class="bi bi-check-circle-fill me-2"></i>Nailed it!
+                <i class="bi bi-check-circle-fill me-2"></i>Nailed both Title &amp; Artist!
               </div>
               <div v-if="personalOutcome" class="small">
-                Ranked <strong>#{{ personalOutcome.rankInRound }}</strong> this round
+                Round points earned: <strong>+{{ personalOutcome.pointsAwarded }} pts</strong>
               </div>
             </div>
             <div v-if="personalOutcome" class="text-end">
@@ -686,7 +780,7 @@ onUnmounted(() => {
                 autocomplete="off"
                 autocorrect="off"
                 spellcheck="false"
-                placeholder="Type song title..."
+                :placeholder="guessPlaceholder"
                 class="form-control bg-dark text-light border-secondary"
                 :disabled="status !== RoomStatus.Playing"
               />
@@ -710,7 +804,7 @@ onUnmounted(() => {
             </div>
 
             <div v-if="rejectedFeedback" class="text-danger small fw-semibold">
-              <i class="bi bi-x-circle me-1"></i>{{ rejectedFeedback.reason }}
+              <i class="bi bi-x-circle me-1"></i>{{ rejectedMessage }}
             </div>
           </form>
         </section>
@@ -739,9 +833,27 @@ onUnmounted(() => {
           class="ms-subcard p-3 d-flex justify-content-between align-items-center flex-wrap gap-2"
         >
           <template v-if="personalOutcome">
-            <div>
-              <span class="badge text-bg-success me-2">Solved</span>
-              <span class="fw-semibold">Rank #{{ personalOutcome.rankInRound }}</span>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+              <span
+                class="badge"
+                :class="personalOutcome.fullySolved ? 'text-bg-success' : 'text-bg-info'"
+              >
+                {{
+                  personalOutcome.fullySolved
+                    ? 'Solved Title & Artist'
+                    : personalOutcome.titleSolve
+                      ? 'Solved Title'
+                      : 'Solved Artist'
+                }}
+              </span>
+              <span class="fw-semibold">
+                <template v-if="personalOutcome.titleSolve && personalOutcome.artistSolve">
+                  Title #{{ personalOutcome.titleSolve.rankInRound }} &middot; Artist #{{
+                    personalOutcome.artistSolve.rankInRound
+                  }}
+                </template>
+                <template v-else>Rank #{{ personalOutcome.rankInRound }}</template>
+              </span>
             </div>
             <div class="fw-bold text-success">+{{ personalOutcome.pointsAwarded }} pts</div>
           </template>

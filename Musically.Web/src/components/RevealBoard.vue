@@ -5,11 +5,13 @@ import { splitMaskWords } from '@/utils/maskUtils';
 const props = withDefaults(
   defineProps<{
     mask: string;
+    label?: string;
     isPaused?: boolean;
     solved?: boolean;
     compact?: boolean;
   }>(),
   {
+    label: 'Song title reveal board',
     isPaused: false,
     solved: false,
     compact: false,
@@ -42,7 +44,7 @@ function tileClass(char: string): string {
       'reveal-board--solved': solved,
     }"
     role="region"
-    aria-label="Song title reveal board"
+    :aria-label="label"
   >
     <template v-if="words.length > 0">
       <div v-for="(word, wordIdx) in words" :key="`${wordIdx}-${word.length}`" class="reveal-word">

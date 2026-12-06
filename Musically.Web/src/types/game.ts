@@ -7,9 +7,15 @@ export enum RoomStatus {
   Finished = 5,
 }
 
+export enum RevealTarget {
+  Title = 0,
+  Artist = 1,
+}
+
 export interface CharRevealDto {
   index: number;
   char: string;
+  target?: RevealTarget | 'Title' | 'Artist' | 'title' | 'artist';
 }
 
 export interface PlayerSummaryDto {
@@ -31,9 +37,13 @@ export interface RoomSyncSnapshotDto {
   roundNumber: number;
   totalRounds: number;
   currentRoundId: string | null;
-  currentMask: string | null;
+  currentTitleMask: string | null;
+  currentArtistMask: string | null;
+  currentMask?: string | null;
   elapsedMs: number;
   durationMs: number;
+  hasSolvedTitle: boolean;
+  hasSolvedArtist: boolean;
   hasSolvedCurrentRound: boolean;
   callerTotalScore: number;
   hostPlaybackProvider: string | null;
@@ -107,9 +117,11 @@ export interface SpotifyPlaylistSummary {
 export interface PlayerSolvedNotificationPayload {
   playerId: string;
   displayName: string;
+  target: 'title' | 'artist' | string;
   pointsAwarded: number;
   totalScore: number;
   solveTimeMs: number;
+  fullySolved: boolean;
 }
 
 export interface RoundSummaryInfo {
@@ -120,11 +132,19 @@ export interface RoundSummaryInfo {
   leaderboard: PlayerSummaryDto[];
 }
 
+export interface PartSolveInfo {
+  pointsAwarded: number;
+  rankInRound: number;
+}
+
 export interface PlayerSolveOutcome {
   roundId: string;
+  titleSolve: PartSolveInfo | null;
+  artistSolve: PartSolveInfo | null;
   pointsAwarded: number;
   totalScore: number;
   rankInRound: number;
+  fullySolved: boolean;
 }
 
 export interface GuessRejectedFeedback {

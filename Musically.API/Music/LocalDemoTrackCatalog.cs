@@ -20,7 +20,7 @@ public static class LocalDemoTrackCatalog
             null,
             "/media/00000000-0000-4000-8000-000000000001",
             0,
-            30000,
+            60000,
             true,
             DateTimeOffset.UnixEpoch),
         new(
@@ -33,7 +33,7 @@ public static class LocalDemoTrackCatalog
             null,
             "/media/00000000-0000-4000-8000-000000000002",
             0,
-            30000,
+            60000,
             true,
             DateTimeOffset.UnixEpoch),
         new(
@@ -46,7 +46,7 @@ public static class LocalDemoTrackCatalog
             null,
             "/media/00000000-0000-4000-8000-000000000003",
             0,
-            30000,
+            60000,
             true,
             DateTimeOffset.UnixEpoch),
         new(
@@ -59,7 +59,7 @@ public static class LocalDemoTrackCatalog
             null,
             "/media/00000000-0000-4000-8000-000000000004",
             0,
-            30000,
+            60000,
             true,
             DateTimeOffset.UnixEpoch),
         new(
@@ -72,7 +72,7 @@ public static class LocalDemoTrackCatalog
             null,
             "/media/00000000-0000-4000-8000-000000000005",
             0,
-            30000,
+            60000,
             true,
             DateTimeOffset.UnixEpoch)
     ];

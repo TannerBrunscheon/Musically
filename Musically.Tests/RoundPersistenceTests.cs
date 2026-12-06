@@ -60,6 +60,8 @@ public sealed class RoundPersistenceDatabaseFixture : IAsyncLifetime
 			Path.Combine(repoRoot, "Musically.Database", "migrations", "V2__core_game_tables.sql"));
 		string v3Sql = await File.ReadAllTextAsync(
 			Path.Combine(repoRoot, "Musically.Database", "migrations", "V3__room_music_source.sql"));
+		string v4Sql = await File.ReadAllTextAsync(
+			Path.Combine(repoRoot, "Musically.Database", "migrations", "V4__sixty_second_rounds_and_dual_solve.sql"));
 
 		await using NpgsqlConnection schemaConn = await DataSource.OpenConnectionAsync();
 		await using (NpgsqlCommand v2Cmd = new(v2Sql, schemaConn))
@@ -70,6 +72,11 @@ public sealed class RoundPersistenceDatabaseFixture : IAsyncLifetime
 		await using (NpgsqlCommand v3Cmd = new(v3Sql, schemaConn))
 		{
 			await v3Cmd.ExecuteNonQueryAsync();
+		}
+
+		await using (NpgsqlCommand v4Cmd = new(v4Sql, schemaConn))
+		{
+			await v4Cmd.ExecuteNonQueryAsync();
 		}
 	}
 
@@ -727,6 +734,53 @@ public sealed class RoundPersistenceTests(RoundPersistenceDatabaseFixture fixtur
 			ownerInstanceId);
 
 		return (hostUserId, created.RoomCode, created.HostToken);
+	}
+
+	[Fact]
+	public async Task RoundPersistence_AllowsSeparateTitleAndArtistRowsForSamePlayerAndRound()
+	{
+		if (fixture.DataSource is null)
+		{
+			return;
+		}
+
+		(Guid hostUserId, string roomCode, string hostToken) = await CreateHostAndRoomAsync("Dual Host");
+		Guid trackId = await InsertTrackAsync("Dual Song", "Dual Song", "Dual Artist", "/media/dual", isActive: true);
+		PostgresRoomStateStore stateStore = new(fixture.DataSource);
+		StartedRoundRecord started = await stateStore.StartRoundAsync(roomCode, hostUserId, hostToken, 1, "_");
+
+		PostgresRoomDirectoryService directory = new(fixture.DataSource);
+		string sid = Guid.NewGuid().ToString("D");
+		await directory.JoinRoomAsPlayerAsync(roomCode, sid, null, "Dual Player", CancellationToken.None);
+
+		RoundPersistenceHostedService service = new(
+			fixture.DataSource,
+			NullLogger<RoundPersistenceHostedService>.Instance,
+			TimeSpan.FromMilliseconds(100),
+			50);
+		await service.StartAsync(CancellationToken.None);
+
+		DateTimeOffset now = DateTimeOffset.UtcNow;
+		await service.EnqueueAsync(new RoundSolveEvent(started.RoundId, roomCode, 1, sid, null, "Dual Player", 4000, 460, 460, now, "artist"));
+		await service.EnqueueAsync(new RoundSolveEvent(started.RoundId, roomCode, 1, sid, null, "Dual Player", 7000, 440, 900, now.AddSeconds(3), "title"));
+		// Duplicate title solve should be ignored cleanly without losing the artist row
+		await service.EnqueueAsync(new RoundSolveEvent(started.RoundId, roomCode, 1, sid, null, "Dual Player", 9000, 100, 900, now.AddSeconds(5), "title"));
+
+		await service.DrainPendingAsync();
+
+		await using NpgsqlConnection conn = await fixture.DataSource.OpenConnectionAsync();
+		int rowCount = await conn.ExecuteScalarAsync<int>(
+			"SELECT COUNT(*)::int FROM round_results WHERE round_id = @RoundId AND player_session_id = @Sid;",
+			new { started.RoundId, Sid = sid });
+		int totalAwarded = await conn.ExecuteScalarAsync<int>(
+			"SELECT COALESCE(SUM(points_awarded), 0)::int FROM round_results WHERE round_id = @RoundId AND player_session_id = @Sid;",
+			new { started.RoundId, Sid = sid });
+
+		Assert.Equal(2, rowCount);
+		Assert.Equal(900, totalAwarded);
+		_ = trackId;
+
+		await service.StopAsync(CancellationToken.None);
 	}
 
 	private async Task<Guid> InsertTrackAsync(

@@ -123,11 +123,11 @@ sequenceDiagram
     participant P as Players Group
 
     H->>Hub: StartNextRound(roomCode, hostToken)
-    Hub-->>H: LoadTrack(roundId, audioUrl, 30000)
-    Note over H: HTML5 audio buffers & starts playing
+    Hub-->>H: LoadTrack(roundId, audioUrl, 60000)
+    Note over H: HTML5 audio buffers & starts playing at 0 ms
     H->>Hub: ConfirmPlaybackStarted(roomCode, hostToken, roundId)
-    Hub->>H: RoundStarted(roundId, roundNo, total, initialMask, 30000)
-    Hub->>P: RoundStarted(roundId, roundNo, total, initialMask, 30000)
+    Hub->>H: RoundStarted(roundId, roundNo, total, initialTitleMask, initialArtistMask, 60000)
+    Hub->>P: RoundStarted(roundId, roundNo, total, initialTitleMask, initialArtistMask, 60000)
     loop Every 250ms (while Playing)
         Tick->>H: RevealCharacters(roundId, deltas)
         Tick->>P: RevealCharacters(roundId, deltas)
@@ -138,9 +138,9 @@ sequenceDiagram
     end
     Note over Hub,P: If Host disconnects >3s or heartbeat >6s -> RoundPaused; Host ResumePlayback -> RoundResumed
     P->>Hub: SubmitGuess(roomCode, playerSessionId, roundId, guess)
-    Hub-->>P: GuessAccepted(...) / GuessRejected(...)
-    Hub-->>H: PlayerSolvedNotification(...)
-    Note over Tick: At durationMs or all active solved
+    Hub-->>P: GuessAccepted(target, ...) / GuessRejected(...)
+    Hub-->>H: PlayerSolvedNotification(target, ...)
+    Note over Tick: At durationMs or all active solved both Title & Artist
     Tick->>H: RoundEnded(roundId, title, artist, top15Leaderboard)
     Tick->>P: RoundEnded(roundId, title, artist, top15Leaderboard)
 ```
@@ -152,16 +152,18 @@ sequenceDiagram
 All gameplay rules live in pure C# services with zero I/O so they are deterministically tested in `Musically.Tests`:
 
 1. **Title Sanitizer:** Iteratively strips trailing parenthetical/bracketed tags and hyphenated suffixes matching `\b(remaster(?:ed|ing|s)?|radio edit|version|live|deluxe|bonus)\b` (case-insensitive, word-bounded) while preserving featured artist credits (`feat.`, `ft.`, `featuring`).
-2. **Weighted Reveal Scheduler:**
-   * `0 ms`: Reveals all non-alphanumeric characters (spaces, punctuation, `'`, `&`, `.`, `$`).
-   * `0 – 4,000 ms`: Zero letters or digits revealed.
-   * `4,000 – 24,000 ms`: Reveals ~75% of alphanumeric positions evenly spaced (`~1.2–1.8s` cadence scaled to length, guarding 1–2 char titles), prioritizing low-frequency consonants/digits (`Q, Z, X, J, K, V, W, Y, 0–9`) before common letters (`E, T, A, O, I, N, S`). Tracks `RevealedIndices` so backward drift adjustments never re-emit duplicate deltas.
-   * `24,000 – 28,000 ms`: Rapidly reveals all remaining characters before round end.
-3. **Guess Normalizer & Damerau-Levenshtein Matcher:**
-   * Normalize: lowercase, strip diacritics (`FormD`), strip punctuation (`'`, `.`, `!`, `?`, `-`, `&`, `,`, `:`, `$`), collapse whitespace; evaluate against both space-collapsed and space-stripped forms of `target` and `targetWithoutLeadingThe` (no penalty for missing/extra spaces).
+2. **Unified Title + Artist Reveal Scheduler (`BuildCombined`):**
+   * `0 ms`: Reveals all non-alphanumeric characters (spaces, punctuation, `'`, `&`, `.`, `$`) across both Title and Artist masks.
+   * `0 – 8,000 ms` (`4/30` of `durationMs`): Zero letters or digits revealed.
+   * `8,000 – 48,000 ms` (`24/30` of `durationMs`): Pools Title and Artist characters into **one shared frequency-tiered shuffled bag** (mixing reveals between both boards), prioritizing low-frequency consonants/digits (`Q, Z, X, J, K, V, W, Y, 0–9`) before common letters (`E, T, A, O, I, N, S`). Tracks `RevealedIndices` / `RevealedArtistIndices` so backward drift adjustments never re-emit duplicate deltas.
+   * `48,000 – 56,000 ms` (`28/30` of `durationMs`): Rapidly reveals all remaining characters across both boards before round end.
+3. **Dual-Target Guess Normalizer & Damerau-Levenshtein Matcher:**
+   * Normalize: lowercase, strip diacritics (`FormD`), strip punctuation (`'`, `.`, `!`, `?`, `-`, `&`, `,`, `:`, `$`), collapse whitespace; evaluate against both space-collapsed and space-stripped forms of `target` and `targetWithoutLeadingThe` (and comma/featured-split credited artists on Artist checks).
+   * Separate solves in any order (`Title` first or `Artist` first); each guess tries matching unsolved targets without auto-solving both.
    * Thresholds: length `<= 4` -> distance `0`; length `5–9` -> distance `<= 1`; length `>= 10` -> distance `<= 2`.
 4. **Decay Scorer:** Clamp `effectiveElapsedMs` to `[0, durationMs]`:
-   $$\text{Points} = \max\left(150, \left\lfloor 1000 - \left(\frac{\text{clampedElapsedMs}}{\text{durationMs}} \times 850\right) \right\rfloor\right)$$
+   $$\text{PartPoints} = \max\left(75, \left\lfloor 500 - \left(\frac{\text{clampedElapsedMs}}{\text{durationMs}} \times 425\right) \right\rfloor\right)$$
+   (`1,000` points maximum / `150` minimum when solving both Title and Artist).
 
 ---
 

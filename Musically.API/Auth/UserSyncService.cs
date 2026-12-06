@@ -258,7 +258,7 @@ public sealed class UserSyncService(
                 rr.AverageSolveTimeMs
             FROM (
                 SELECT
-                    COUNT(*)::int AS RoundsSolved,
+                    COUNT(DISTINCT round_id)::int AS RoundsSolved,
                     COALESCE(SUM(points_awarded), 0)::bigint AS TotalPoints,
                     COALESCE(ROUND(AVG(solve_time_ms)), 0)::int AS AverageSolveTimeMs
                 FROM round_results

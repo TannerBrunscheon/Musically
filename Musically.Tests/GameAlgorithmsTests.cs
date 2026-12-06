@@ -1,3 +1,4 @@
+using Musically.API.Contracts;
 using Musically.API.Game;
 
 namespace Musically.Tests;
@@ -275,5 +276,44 @@ public sealed class GameAlgorithmsTests
         int points = ScoreCalculator.CalculatePoints(elapsedMs, durationMs);
 
         Assert.Equal(expected, points);
+    }
+
+    [Theory]
+    [InlineData(0, 60000, 500)]
+    [InlineData(30000, 60000, 287)]
+    [InlineData(60000, 60000, 75)]
+    [InlineData(75000, 60000, 75)]
+    public void ScoreCalculator_CalculatePartPoints_AwardsHalfPoolPerPartOver60s(int elapsedMs, int durationMs, int expected)
+    {
+        Assert.Equal(expected, ScoreCalculator.CalculatePartPoints(elapsedMs, durationMs));
+    }
+
+    [Fact]
+    public void RevealScheduleBuilder_BuildCombined_InterleavesTitleAndArtistOver60sFromOneBag()
+    {
+        CombinedRevealSchedule schedule = RevealScheduleBuilder.BuildCombined(
+            "Starlight Boulevard",
+            "Echo Valley",
+            durationMs: 60000,
+            rng: new Random(42));
+
+        Assert.Equal("_________ _________", schedule.InitialTitleMask);
+        Assert.Equal("____ ______", schedule.InitialArtistMask);
+        Assert.Empty(schedule.GetRevealedAtOrBefore(7999));
+
+        Assert.Contains(schedule.Steps, s => s.Target == RevealTarget.Title);
+        Assert.Contains(schedule.Steps, s => s.Target == RevealTarget.Artist);
+        Assert.Equal("Starlight Boulevard", schedule.BuildTitleMaskAt(56000));
+        Assert.Equal("Echo Valley", schedule.BuildArtistMaskAt(56000));
+    }
+
+    [Fact]
+    public void GuessMatcher_IsArtistMatch_MatchesFullOrCreditedCollaboratorsButNotAmpersandFragments()
+    {
+        Assert.True(GuessMatcher.IsArtistMatch("daft punk", "Daft Punk, Pharrell Williams"));
+        Assert.True(GuessMatcher.IsArtistMatch("Pharrell Williams", "Daft Punk, Pharrell Williams"));
+        Assert.True(GuessMatcher.IsArtistMatch("glass and cedar", "glass & cedar"));
+        Assert.True(GuessMatcher.IsArtistMatch("glass & cedar", "glass & cedar"));
+        Assert.False(GuessMatcher.IsArtistMatch("glass", "glass & cedar"));
     }
 }

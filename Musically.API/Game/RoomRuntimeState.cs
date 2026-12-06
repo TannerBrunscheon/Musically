@@ -18,8 +18,9 @@ public sealed record RoomRoundConfig(
     int StartOffsetMs,
     int DurationMs,
     int RevealSeed,
-    string InitialMask,
-    RevealSchedule Schedule);
+    string InitialTitleMask,
+    string InitialArtistMask,
+    CombinedRevealSchedule Schedule);
 
 /// <summary>
 /// Per-player mutable state within a room, keyed in memory by secret lowercase playerSessionId
@@ -75,7 +76,8 @@ public sealed class RoomRuntimeState : IDisposable
         Math.Clamp(summaryDurationMs, MinSummaryDurationMs, MaxSummaryDurationMs);
 
     private readonly char[] _emptyMask = [];
-    private char[] _currentMaskChars = [];
+    private char[] _currentTitleMaskChars = [];
+    private char[] _currentArtistMaskChars = [];
 
     public RoomRuntimeState(
         string roomCode,
@@ -128,19 +130,29 @@ public sealed class RoomRuntimeState : IDisposable
     public DateTimeOffset? RoundSummaryEnteredAtUtc { get; set; }
     public bool IsAutoAdvancing { get; set; }
 
-    // Reveal tracking (RevealedIndices dedupes backward drift so characters never un-reveal or re-emit)
+    // Reveal tracking (dedupes backward drift so characters never un-reveal or re-emit)
     public HashSet<int> RevealedIndices { get; } = [];
+    public HashSet<int> RevealedArtistIndices { get; } = [];
 
-    // Player & solve tracking
+    // Player & solve tracking (Title and Artist are solved independently in any order)
     public Dictionary<string, RoomPlayerState> PlayersBySessionId { get; } = new(StringComparer.Ordinal);
-    public Dictionary<string, RoundSolveRecord> SolvedPlayers { get; } = new(StringComparer.Ordinal);
+    public Dictionary<string, RoundSolveRecord> SolvedTitlePlayers { get; } = new(StringComparer.Ordinal);
+    public Dictionary<string, RoundSolveRecord> SolvedArtistPlayers { get; } = new(StringComparer.Ordinal);
+    public Dictionary<string, RoundSolveRecord> SolvedPlayers => SolvedTitlePlayers;
     public Dictionary<string, DateTimeOffset> WrongGuessLastAttemptUtc { get; } = new(StringComparer.Ordinal);
     public HashSet<string> HostConnectionIds { get; } = new(StringComparer.Ordinal);
 
-    public string? GetCurrentMask() =>
+    public string? GetCurrentMask() => GetCurrentTitleMask();
+
+    public string? GetCurrentTitleMask() =>
         CurrentRound is null
             ? null
-            : new string(_currentMaskChars.Length > 0 ? _currentMaskChars : _emptyMask);
+            : new string(_currentTitleMaskChars.Length > 0 ? _currentTitleMaskChars : _emptyMask);
+
+    public string? GetCurrentArtistMask() =>
+        CurrentRound is null
+            ? null
+            : new string(_currentArtistMaskChars.Length > 0 ? _currentArtistMaskChars : _emptyMask);
 
     public void InitializeRoundState(RoomRoundConfig roundConfig, RoomStatus initialStatus)
     {
@@ -159,8 +171,11 @@ public sealed class RoomRuntimeState : IDisposable
         IsAutoAdvancing = false;
 
         RevealedIndices.Clear();
-        _currentMaskChars = roundConfig.InitialMask.ToCharArray();
-        SolvedPlayers.Clear();
+        RevealedArtistIndices.Clear();
+        _currentTitleMaskChars = roundConfig.InitialTitleMask.ToCharArray();
+        _currentArtistMaskChars = roundConfig.InitialArtistMask.ToCharArray();
+        SolvedTitlePlayers.Clear();
+        SolvedArtistPlayers.Clear();
         WrongGuessLastAttemptUtc.Clear();
 
         foreach (RoomPlayerState player in PlayersBySessionId.Values)
@@ -169,19 +184,30 @@ public sealed class RoomRuntimeState : IDisposable
         }
     }
 
-    public bool TryApplyReveal(int index, char revealedChar)
+    public bool TryApplyReveal(int index, char revealedChar) =>
+        TryApplyReveal(RevealTarget.Title, index, revealedChar);
+
+    public bool TryApplyReveal(RevealTarget target, int index, char revealedChar)
     {
-        if (CurrentRound is null ||
-            index < 0 ||
-            index >= _currentMaskChars.Length ||
-            !RevealedIndices.Add(index))
+        if (CurrentRound is null)
         {
             return false;
         }
 
-        _currentMaskChars[index] = revealedChar;
+        char[] maskChars = target == RevealTarget.Artist ? _currentArtistMaskChars : _currentTitleMaskChars;
+        HashSet<int> revealed = target == RevealTarget.Artist ? RevealedArtistIndices : RevealedIndices;
+        if (index < 0 || index >= maskChars.Length || !revealed.Add(index))
+        {
+            return false;
+        }
+
+        maskChars[index] = revealedChar;
         return true;
     }
+
+    public bool HasPlayerSolvedBoth(string normalizedPlayerSessionId) =>
+        SolvedTitlePlayers.ContainsKey(normalizedPlayerSessionId) &&
+        SolvedArtistPlayers.ContainsKey(normalizedPlayerSessionId);
 
     public int ComputeEffectiveElapsedMs(DateTimeOffset nowUtc)
     {
@@ -271,7 +297,7 @@ public sealed class RoomRuntimeState : IDisposable
             }
 
             activeCount++;
-            if (!SolvedPlayers.ContainsKey(player.PlayerSessionId))
+            if (!HasPlayerSolvedBoth(player.PlayerSessionId))
             {
                 return false;
             }
@@ -303,11 +329,13 @@ public sealed class RoomRuntimeState : IDisposable
             elapsedMs = round.DurationMs;
         }
 
-        bool hasSolvedCurrentRound = false;
+        bool hasSolvedTitle = false;
+        bool hasSolvedArtist = false;
         int callerTotalScore = 0;
         if (!string.IsNullOrEmpty(callerPlayerSessionId))
         {
-            hasSolvedCurrentRound = SolvedPlayers.ContainsKey(callerPlayerSessionId);
+            hasSolvedTitle = SolvedTitlePlayers.ContainsKey(callerPlayerSessionId);
+            hasSolvedArtist = SolvedArtistPlayers.ContainsKey(callerPlayerSessionId);
             if (PlayersBySessionId.TryGetValue(callerPlayerSessionId, out RoomPlayerState? callerState))
             {
                 callerTotalScore = callerState.TotalScore;
@@ -324,10 +352,12 @@ public sealed class RoomRuntimeState : IDisposable
             CurrentRoundNumber,
             TotalRounds,
             round?.RoundId,
-            GetCurrentMask(),
+            GetCurrentTitleMask(),
+            GetCurrentArtistMask(),
             elapsedMs,
             round?.DurationMs ?? 0,
-            hasSolvedCurrentRound,
+            hasSolvedTitle,
+            hasSolvedArtist,
             callerTotalScore,
             includeHostPlayback ? round?.ProviderType : null,
             includeHostPlayback ? round?.PlaybackUri : null,

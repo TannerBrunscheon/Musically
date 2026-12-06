@@ -1,15 +1,16 @@
-import type { CharRevealDto } from '@/types/game';
+import { RevealTarget, type CharRevealDto } from '@/types/game';
 
 export const MIN_TOTAL_ROUNDS = 5;
 export const MAX_TOTAL_ROUNDS = 20;
 export const DEFAULT_TOTAL_ROUNDS = 10;
 
+export const DEFAULT_ROUND_DURATION_MS = 60000;
 export const MIN_SUMMARY_DURATION_MS = 3000;
 export const MAX_SUMMARY_DURATION_MS = 30000;
 export const DEFAULT_SUMMARY_DURATION_MS = 10000;
 
 /**
- * Applies incremental `CharRevealDto` deltas to a UTF-16 masked song title string.
+ * Applies incremental `CharRevealDto` deltas to a UTF-16 masked string.
  * Out-of-bounds indices are ignored safely.
  */
 export function applyRevealsToMask(mask: string, reveals: readonly CharRevealDto[]): string {
@@ -25,6 +26,38 @@ export function applyRevealsToMask(mask: string, reveals: readonly CharRevealDto
   }
 
   return chars.join('');
+}
+
+/**
+ * Splits a mixed `RevealCharacters` delta batch by target (title vs artist) and applies each to its mask.
+ */
+export function applyRevealsToDualMasks(
+  titleMask: string,
+  artistMask: string,
+  reveals: readonly CharRevealDto[],
+): { titleMask: string; artistMask: string } {
+  if (reveals.length === 0) {
+    return { titleMask, artistMask };
+  }
+
+  const titleReveals: CharRevealDto[] = [];
+  const artistReveals: CharRevealDto[] = [];
+  for (const reveal of reveals) {
+    if (
+      reveal.target === RevealTarget.Artist ||
+      reveal.target === 'Artist' ||
+      reveal.target === 'artist'
+    ) {
+      artistReveals.push(reveal);
+    } else {
+      titleReveals.push(reveal);
+    }
+  }
+
+  return {
+    titleMask: titleReveals.length > 0 ? applyRevealsToMask(titleMask, titleReveals) : titleMask,
+    artistMask: artistReveals.length > 0 ? applyRevealsToMask(artistMask, artistReveals) : artistMask,
+  };
 }
 
 /**

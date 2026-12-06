@@ -74,6 +74,8 @@ public sealed class MusicProvidersDatabaseFixture : IAsyncLifetime
             Path.Combine(repoRoot, "Musically.Database", "migrations", "V2__core_game_tables.sql"));
         string v3Sql = await File.ReadAllTextAsync(
             Path.Combine(repoRoot, "Musically.Database", "migrations", "V3__room_music_source.sql"));
+        string v4Sql = await File.ReadAllTextAsync(
+            Path.Combine(repoRoot, "Musically.Database", "migrations", "V4__sixty_second_rounds_and_dual_solve.sql"));
 
         await using NpgsqlConnection schemaConn = await DataSource.OpenConnectionAsync();
         await using (NpgsqlCommand v2Cmd = new(v2Sql, schemaConn))
@@ -84,6 +86,11 @@ public sealed class MusicProvidersDatabaseFixture : IAsyncLifetime
         await using (NpgsqlCommand v3Cmd = new(v3Sql, schemaConn))
         {
             await v3Cmd.ExecuteNonQueryAsync();
+        }
+
+        await using (NpgsqlCommand v4Cmd = new(v4Sql, schemaConn))
+        {
+            await v4Cmd.ExecuteNonQueryAsync();
         }
     }
 
@@ -484,11 +491,11 @@ public sealed class MusicProvidersAndControllersTests(MusicProvidersDatabaseFixt
     [Fact]
     public void SpotifyMusicProvider_ComputeClipWindow_ProducesSafeNonNegativeOffsets()
     {
-        Assert.Equal((0, 30000), SpotifyMusicProvider.ComputeClipWindow(0));
+        Assert.Equal((0, 60000), SpotifyMusicProvider.ComputeClipWindow(0));
         Assert.Equal((0, 22000), SpotifyMusicProvider.ComputeClipWindow(22000));
-        Assert.Equal((0, 30000), SpotifyMusicProvider.ComputeClipWindow(30000));
-        Assert.Equal((10000, 30000), SpotifyMusicProvider.ComputeClipWindow(40000));
-        Assert.Equal((54000, 30000), SpotifyMusicProvider.ComputeClipWindow(180000));
+        Assert.Equal((0, 60000), SpotifyMusicProvider.ComputeClipWindow(60000));
+        Assert.Equal((0, 40000), SpotifyMusicProvider.ComputeClipWindow(40000));
+        Assert.Equal((0, 60000), SpotifyMusicProvider.ComputeClipWindow(180000));
     }
 
     [Fact]
@@ -611,8 +618,8 @@ public sealed class MusicProvidersAndControllersTests(MusicProvidersDatabaseFixt
         Assert.Equal("Oliver's Army", oliver.CleanTitle);
         Assert.Null(oliver.AudioUrl);
         Assert.Equal("spotify:track:track001", oliver.PlaybackUri);
-        Assert.True(oliver.StartOffsetMs > 0);
-        Assert.Equal(30000, oliver.DurationMs);
+        Assert.Equal(0, oliver.StartOffsetMs);
+        Assert.Equal(60000, oliver.DurationMs);
 
         ResolvedMusicTrack midnight = playlistSuccess.Tracks.Single(t => t.ExternalTrackId == "spotify:track:track002");
         Assert.Equal("Midnight Skyline", midnight.CleanTitle);
@@ -1189,15 +1196,34 @@ public sealed class MusicProvidersAndControllersTests(MusicProvidersDatabaseFixt
                 return Task.CompletedTask;
             }
 
-            public Task PlayerSolvedNotification(Guid playerId, string displayName, int pointsAwarded, int totalScore, int solveTimeMs) => Task.CompletedTask;
+            public Task PlayerSolvedNotification(
+                Guid playerId,
+                string displayName,
+                string target,
+                int pointsAwarded,
+                int totalScore,
+                int solveTimeMs,
+                bool fullySolved) => Task.CompletedTask;
             public Task RoomRosterUpdated(int activePlayerCount, IReadOnlyList<PlayerSummaryDto> topPlayers) => Task.CompletedTask;
-            public Task RoundStarted(Guid roundId, int roundNumber, int totalRounds, string initialMask, int durationMs) => Task.CompletedTask;
+            public Task RoundStarted(
+                Guid roundId,
+                int roundNumber,
+                int totalRounds,
+                string initialTitleMask,
+                string initialArtistMask,
+                int durationMs) => Task.CompletedTask;
             public Task RevealCharacters(Guid roundId, IReadOnlyList<CharRevealDto> reveals) => Task.CompletedTask;
             public Task RoundPaused(Guid roundId, int elapsedMs) => Task.CompletedTask;
             public Task RoundResumed(Guid roundId, int elapsedMs) => Task.CompletedTask;
             public Task RoundEnded(Guid roundId, string title, string artist, string? albumArtUrl, IReadOnlyList<PlayerSummaryDto> leaderboard) => Task.CompletedTask;
             public Task GameEnded(int totalRounds, IReadOnlyList<PlayerSummaryDto> finalLeaderboard) => Task.CompletedTask;
-            public Task GuessAccepted(Guid roundId, int pointsAwarded, int totalScore, int rankInRound) => Task.CompletedTask;
+            public Task GuessAccepted(
+                Guid roundId,
+                string target,
+                int pointsAwarded,
+                int totalScore,
+                int rankInRound,
+                bool fullySolved) => Task.CompletedTask;
             public Task GuessRejected(Guid roundId, string reason, int cooldownMs) => Task.CompletedTask;
             public Task FullStateSync(RoomSyncSnapshotDto snapshot) => Task.CompletedTask;
         }

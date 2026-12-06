@@ -20,9 +20,11 @@ INSERT INTO tracks (
     duration_ms,
     is_active
 ) VALUES
-    ('00000000-0000-4000-8000-000000000001', 'local', 'demo-01', 'Midnight Skyline (Radio Edit)', 'Midnight Skyline', 'Sample Quartet', NULL, '/media/00000000-0000-4000-8000-000000000001', 0, 30000, true),
-    ('00000000-0000-4000-8000-000000000002', 'local', 'demo-02', 'Golden Hour Drive', 'Golden Hour Drive', 'The Neon Pines', NULL, '/media/00000000-0000-4000-8000-000000000002', 0, 30000, true),
-    ('00000000-0000-4000-8000-000000000003', 'local', 'demo-03', 'Electric Harbor - Live', 'Electric Harbor', 'harborline', NULL, '/media/00000000-0000-4000-8000-000000000003', 0, 30000, true),
-    ('00000000-0000-4000-8000-000000000004', 'local', 'demo-04', 'Paper Lanterns', 'Paper Lanterns', 'glass & cedar', NULL, '/media/00000000-0000-4000-8000-000000000004', 0, 30000, true),
-    ('00000000-0000-4000-8000-000000000005', 'local', 'demo-05', 'Starlight Boulevard (2024 Remaster)', 'Starlight Boulevard', 'Echo Valley', NULL, '/media/00000000-0000-4000-8000-000000000005', 0, 30000, true)
-ON CONFLICT DO NOTHING;
+    ('00000000-0000-4000-8000-000000000001', 'local', 'demo-01', 'Midnight Skyline (Radio Edit)', 'Midnight Skyline', 'Sample Quartet', NULL, '/media/00000000-0000-4000-8000-000000000001', 0, 60000, true),
+    ('00000000-0000-4000-8000-000000000002', 'local', 'demo-02', 'Golden Hour Drive', 'Golden Hour Drive', 'The Neon Pines', NULL, '/media/00000000-0000-4000-8000-000000000002', 0, 60000, true),
+    ('00000000-0000-4000-8000-000000000003', 'local', 'demo-03', 'Electric Harbor - Live', 'Electric Harbor', 'harborline', NULL, '/media/00000000-0000-4000-8000-000000000003', 0, 60000, true),
+    ('00000000-0000-4000-8000-000000000004', 'local', 'demo-04', 'Paper Lanterns', 'Paper Lanterns', 'glass & cedar', NULL, '/media/00000000-0000-4000-8000-000000000004', 0, 60000, true),
+    ('00000000-0000-4000-8000-000000000005', 'local', 'demo-05', 'Starlight Boulevard (2024 Remaster)', 'Starlight Boulevard', 'Echo Valley', NULL, '/media/00000000-0000-4000-8000-000000000005', 0, 60000, true)
+ON CONFLICT (track_id) DO UPDATE
+SET start_offset_ms = EXCLUDED.start_offset_ms,
+    duration_ms = EXCLUDED.duration_ms;

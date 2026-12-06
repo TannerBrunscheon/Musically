@@ -23,9 +23,10 @@ import {
   type SpotifyPlaylistSummary,
 } from '@/types/game';
 import {
-  applyRevealsToMask,
+  applyRevealsToDualMasks,
   clampSummaryDurationMs,
   clampTotalRounds,
+  DEFAULT_ROUND_DURATION_MS,
   DEFAULT_SUMMARY_DURATION_MS,
   DEFAULT_TOTAL_ROUNDS,
   formatDurationMs,
@@ -80,9 +81,10 @@ const status = ref<RoomStatus>(RoomStatus.Lobby);
 const roundNumber = ref(0);
 const totalRounds = ref(DEFAULT_TOTAL_ROUNDS);
 const currentRoundId = ref<string | null>(null);
-const currentMask = ref('');
+const currentTitleMask = ref('');
+const currentArtistMask = ref('');
 const elapsedMs = ref(0);
-const durationMs = ref(30000);
+const durationMs = ref(DEFAULT_ROUND_DURATION_MS);
 const activePlayerCount = ref(0);
 const topPlayers = ref<PlayerSummaryDto[]>([]);
 const solveFeed = ref<SolveFeedEntry[]>([]);
@@ -355,9 +357,10 @@ function applySnapshot(snapshot: RoomSyncSnapshotDto): void {
   roundNumber.value = snapshot.roundNumber;
   totalRounds.value = snapshot.totalRounds;
   currentRoundId.value = snapshot.currentRoundId;
-  currentMask.value = snapshot.currentMask ?? '';
+  currentTitleMask.value = snapshot.currentTitleMask ?? snapshot.currentMask ?? '';
+  currentArtistMask.value = snapshot.currentArtistMask ?? '';
   elapsedMs.value = snapshot.elapsedMs;
-  durationMs.value = snapshot.durationMs || 30000;
+  durationMs.value = snapshot.durationMs || DEFAULT_ROUND_DURATION_MS;
   topPlayers.value = snapshot.topPlayers;
   activePlayerCount.value = Math.max(activePlayerCount.value, snapshot.topPlayers.length);
 
@@ -422,7 +425,7 @@ function registerHubListeners(): void {
         playbackProvider.value = providerType;
         playbackUri.value = uri;
         startOffsetMs.value = offsetMs;
-        durationMs.value = trackDurationMs || 30000;
+        durationMs.value = trackDurationMs || DEFAULT_ROUND_DURATION_MS;
         hostLastKnownAudioOffsetMs.value = 0;
         roundSummary.value = null;
         confirmedRoundId = null;
@@ -439,14 +442,15 @@ function registerHubListeners(): void {
             handleAudioError(err instanceof Error ? err : new Error('Audio playback requires user click.'));
           });
       },
-      RoundStarted: (roundId, roundNum, total, initialMask, roundDurationMs) => {
+      RoundStarted: (roundId, roundNum, total, initialTitleMask, initialArtistMask, roundDurationMs) => {
         status.value = RoomStatus.Playing;
         currentRoundId.value = roundId;
         roundNumber.value = roundNum;
         totalRounds.value = total;
-        currentMask.value = initialMask;
+        currentTitleMask.value = initialTitleMask;
+        currentArtistMask.value = initialArtistMask;
         elapsedMs.value = 0;
-        durationMs.value = roundDurationMs || 30000;
+        durationMs.value = roundDurationMs || DEFAULT_ROUND_DURATION_MS;
         roundSummary.value = null;
         solveFeed.value = [];
         needsAudioResume.value = false;
@@ -456,18 +460,22 @@ function registerHubListeners(): void {
       },
       RevealCharacters: (roundId, reveals) => {
         if (roundId === currentRoundId.value) {
-          currentMask.value = applyRevealsToMask(currentMask.value, reveals);
+          const updated = applyRevealsToDualMasks(currentTitleMask.value, currentArtistMask.value, reveals);
+          currentTitleMask.value = updated.titleMask;
+          currentArtistMask.value = updated.artistMask;
         }
       },
-      PlayerSolvedNotification: (playerId, displayName, pointsAwarded, totalScore, solveTimeMs) => {
+      PlayerSolvedNotification: (playerId, displayName, target, pointsAwarded, totalScore, solveTimeMs, fullySolved) => {
         solveFeed.value = [
           {
-            id: `${playerId}-${Date.now()}-${solveFeed.value.length}`,
+            id: `${playerId}-${target}-${Date.now()}-${solveFeed.value.length}`,
             playerId,
             displayName,
+            target,
             pointsAwarded,
             totalScore,
             solveTimeMs,
+            fullySolved,
             roundNumber: roundNumber.value,
           },
           ...solveFeed.value.slice(0, 29),
@@ -807,7 +815,8 @@ function handlePlayAgain(): void {
   status.value = RoomStatus.Lobby;
   roundNumber.value = 0;
   currentRoundId.value = null;
-  currentMask.value = '';
+  currentTitleMask.value = '';
+  currentArtistMask.value = '';
   elapsedMs.value = 0;
   topPlayers.value = [];
   activePlayerCount.value = 0;
@@ -1557,11 +1566,30 @@ defineExpose({
                 <i class="bi bi-pause-circle-fill me-1"></i>
                 Round paused — guesses are locked until host audio resumes.
               </div>
-              <RevealBoard
-                :mask="currentMask"
-                :is-paused="status === RoomStatus.Paused"
-                compact
-              />
+              <div class="d-flex flex-column gap-3">
+                <div>
+                  <div class="small text-uppercase text-secondary fw-semibold mb-1">
+                    <i class="bi bi-music-note me-1"></i>Song Title
+                  </div>
+                  <RevealBoard
+                    :mask="currentTitleMask"
+                    label="Song title reveal board"
+                    :is-paused="status === RoomStatus.Paused"
+                    compact
+                  />
+                </div>
+                <div>
+                  <div class="small text-uppercase text-secondary fw-semibold mb-1">
+                    <i class="bi bi-person-fill me-1"></i>Artist
+                  </div>
+                  <RevealBoard
+                    :mask="currentArtistMask"
+                    label="Artist reveal board"
+                    :is-paused="status === RoomStatus.Paused"
+                    compact
+                  />
+                </div>
+              </div>
             </template>
 
             <div class="d-flex justify-content-between align-items-center mt-3 small text-secondary">
@@ -1588,9 +1616,13 @@ defineExpose({
                 class="ms-subcard px-3 py-2 d-flex justify-content-between align-items-center"
               >
                 <div>
+                  <span class="badge me-2" :class="item.target === 'artist' ? 'text-bg-info' : 'text-bg-warning text-dark'">
+                    {{ item.target === 'artist' ? 'Artist' : 'Title' }}
+                  </span>
                   <span class="fw-semibold">{{ item.displayName }}</span>
+                  <span v-if="item.fullySolved" class="badge text-bg-success ms-2">Both!</span>
                   <span class="text-secondary small ms-2">
-                    solved in {{ (item.solveTimeMs / 1000).toFixed(1) }}s
+                    in {{ (item.solveTimeMs / 1000).toFixed(1) }}s
                   </span>
                 </div>
                 <span class="badge text-bg-success">+{{ item.pointsAwarded }} pts</span>
