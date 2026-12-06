@@ -6,7 +6,8 @@ public enum LoadTestMode
     FullGame,
     PublicBurst,
     JoinExistingRooms,
-    RampSweep
+    RampSweep,
+    DemoGame
 }
 
 public sealed record RampStepSpec(int Rooms, int PlayersPerRoom)
@@ -41,6 +42,10 @@ public sealed record LoadTestOptions
     public string? CrashContainerName { get; init; }
     public string? JsonOutputPath { get; init; }
     public string? MarkdownOutputPath { get; init; }
+    public int DemoBotCount { get; init; } = 15;
+    public int DemoLobbyWaitSeconds { get; init; } = 90;
+    public int DemoRoundSummaryPauseMs { get; init; } = 8000;
+    public bool DemoNoWait { get; init; }
 
     public string Origin => new Uri(TargetUrl).GetLeftPart(UriPartial.Authority);
 
@@ -95,7 +100,9 @@ public sealed record LoadTestOptions
             Environment.GetEnvironmentVariable("MUSICALLY_DB_CONNECTION")
             ?? Environment.GetEnvironmentVariable("DBConnectionString"));
 
-        IReadOnlyList<string> roomCodes = ParseRoomCodes(GetString(map, "room-codes", Environment.GetEnvironmentVariable("ROOM_CODES")));
+        string? rawRoomCodes = GetString(map, "room-codes", Environment.GetEnvironmentVariable("ROOM_CODES"));
+        string? rawSingleRoomCode = GetString(map, "room-code", Environment.GetEnvironmentVariable("ROOM_CODE"));
+        IReadOnlyList<string> roomCodes = ParseRoomCodes(string.Join(',', new[] { rawRoomCodes, rawSingleRoomCode }.Where(s => !string.IsNullOrWhiteSpace(s))));
         IReadOnlyList<RampStepSpec> rampSteps = ParseRampSteps(GetString(map, "ramp-steps", Environment.GetEnvironmentVariable("RAMP_STEPS")));
 
         LoadTestMode mode = ParseMode(GetString(map, "mode", Environment.GetEnvironmentVariable("LOADTEST_MODE")));
@@ -104,13 +111,15 @@ public sealed record LoadTestOptions
             mode = LoadTestMode.RampSweep;
         }
 
+        int defaultRounds = mode == LoadTestMode.DemoGame ? 5 : 2;
+
         return new LoadTestOptions
         {
             TargetUrl = target,
             Mode = mode,
             Rooms = Math.Clamp(GetInt(map, "rooms", 20), 1, 100),
             PlayersPerRoom = Math.Clamp(GetInt(map, "players-per-room", 50), 1, 500),
-            Rounds = Math.Clamp(GetInt(map, "rounds", 2), 1, 10),
+            Rounds = Math.Clamp(GetInt(map, "rounds", defaultRounds), 1, 20),
             GuessBurstWindowMs = Math.Clamp(GetInt(map, "burst-window-ms", 2000), 0, 20000),
             WrongGuessPercent = Math.Clamp(GetInt(map, "wrong-guess-pct", 60), 0, 100),
             ReconnectStormPercent = Math.Clamp(GetInt(map, "reconnect-pct", 10), 0, 100),
@@ -129,7 +138,11 @@ public sealed record LoadTestOptions
             RampSteps = rampSteps,
             CrashContainerName = GetString(map, "crash-container", Environment.GetEnvironmentVariable("CRASH_CONTAINER")),
             JsonOutputPath = GetString(map, "json-out", Environment.GetEnvironmentVariable("LOADTEST_JSON_OUT")),
-            MarkdownOutputPath = GetString(map, "md-out", Environment.GetEnvironmentVariable("LOADTEST_MD_OUT"))
+            MarkdownOutputPath = GetString(map, "md-out", Environment.GetEnvironmentVariable("LOADTEST_MD_OUT")),
+            DemoBotCount = Math.Clamp(GetInt(map, "bots", 15), 1, 50),
+            DemoLobbyWaitSeconds = Math.Clamp(GetInt(map, "lobby-wait-seconds", 90), 0, 600),
+            DemoRoundSummaryPauseMs = Math.Clamp(GetInt(map, "summary-ms", 8000), 1000, 30000),
+            DemoNoWait = GetBool(map, "no-wait", false)
         };
     }
 
@@ -140,6 +153,7 @@ public sealed record LoadTestOptions
             "public-burst" or "public" => LoadTestMode.PublicBurst,
             "join-existing-rooms" or "join" => LoadTestMode.JoinExistingRooms,
             "ramp-sweep" or "ramp" => LoadTestMode.RampSweep,
+            "demo-game" or "demo" => LoadTestMode.DemoGame,
             _ => LoadTestMode.Auto
         };
 

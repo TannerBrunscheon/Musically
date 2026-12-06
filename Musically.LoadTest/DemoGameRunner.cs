@@ -1,0 +1,743 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using Microsoft.AspNetCore.Http.Connections;
+using Microsoft.AspNetCore.SignalR.Client;
+using Musically.API.Auth;
+using Musically.API.Contracts;
+
+namespace Musically.LoadTest;
+
+public enum DemoBotTier
+{
+    Fast,
+    Balanced,
+    Casual
+}
+
+public sealed record DemoGuessStep(TimeSpan Delay, string GuessText, bool IsProbe);
+
+public sealed record DemoBotProfile(
+    int Index,
+    string DisplayName,
+    DemoBotTier Tier,
+    bool ArtistFirst,
+    bool SolvesBoth);
+
+public static class DemoBotScheduleBuilder
+{
+    private static readonly string[] BotNames =
+    [
+        "AriaBeats",
+        "VinylVince",
+        "SynthSam",
+        "EchoElena",
+        "BassDropBen",
+        "IndieIvy",
+        "RiffRiley",
+        "GrooveGus",
+        "TempoTess",
+        "HiHatHank",
+        "ReverbRuby",
+        "LoFiLeo",
+        "ChordChloe",
+        "BeatriceMix",
+        "TrebleToby",
+        "DJ_Dante",
+        "FunkFiona",
+        "SnareSora",
+        "ChorusCam",
+        "FadeInFaye"
+    ];
+
+    private static readonly string[] ProbeGuesses =
+    [
+        "midnight echoes",
+        "neon skyline",
+        "golden hour",
+        "silver static",
+        "velvet radio",
+        "sunday drive",
+        "paper moon",
+        "electric tide"
+    ];
+
+    /// <summary>
+    /// Builds deterministic bot personas distributed across Fast, Balanced, and Casual skill tiers.
+    /// </summary>
+    public static IReadOnlyList<DemoBotProfile> BuildProfiles(int botCount)
+    {
+        int count = Math.Clamp(botCount, 1, 50);
+        List<DemoBotProfile> profiles = new(count);
+
+        for (int i = 0; i < count; i++)
+        {
+            string name = i < BotNames.Length ? BotNames[i] : $"Player_{i + 1:D2}";
+            DemoBotTier tier = (i % 4) switch
+            {
+                0 => DemoBotTier.Fast,
+                3 => DemoBotTier.Casual,
+                _ => DemoBotTier.Balanced
+            };
+
+            // Keep some casual bots on single-target solves so 60s rounds don't end prematurely.
+            bool solvesBoth = tier != DemoBotTier.Casual || (i % 8 != 7);
+            bool artistFirst = (i % 2) == 0;
+
+            profiles.Add(new DemoBotProfile(i, name, tier, artistFirst, solvesBoth));
+        }
+
+        return profiles;
+    }
+
+    /// <summary>
+    /// Builds a staggered guess schedule for one bot across a round so leaderboard rank updates feel organic.
+    /// </summary>
+    public static IReadOnlyList<DemoGuessStep> BuildRoundSchedule(
+        DemoBotProfile profile,
+        ResolvedDemoAnswer? knownAnswer,
+        int roundNumber,
+        int roundDurationMs = 60000,
+        int alreadyElapsedMs = 0)
+    {
+        int safeCeilingMs = Math.Max(6500, roundDurationMs - 2500);
+        Random rng = new(HashCode.Combine(roundNumber, profile.Index, 4242));
+        List<DemoGuessStep> steps = [];
+
+        if (knownAnswer is null)
+        {
+            // Non-demo playlists (e.g. Spotify) stay unspoiled: bots send 1-2 harmless probes for crowd feel.
+            int probeCount = profile.Tier == DemoBotTier.Casual ? 1 : 2;
+            int minOffset = Math.Max(4500, alreadyElapsedMs + 2000);
+            for (int p = 0; p < probeCount && minOffset < safeCeilingMs; p++)
+            {
+                int delayMs = rng.Next(minOffset, Math.Min(safeCeilingMs, minOffset + 14000));
+                string probe = ProbeGuesses[(profile.Index + roundNumber + p) % ProbeGuesses.Length];
+                steps.Add(new DemoGuessStep(TimeSpan.FromMilliseconds(delayMs), probe, IsProbe: true));
+                minOffset = delayMs + 5000;
+            }
+
+            return steps;
+        }
+
+        (int minFirstMs, int maxFirstMs, int minGapMs, int maxGapMs, int probeChancePct) = profile.Tier switch
+        {
+            DemoBotTier.Fast => (7500, 13500, 5500, 10500, 20),
+            DemoBotTier.Balanced => (14000, 28000, 8000, 16000, 55),
+            _ => (34000, 47000, 7000, 12000, 50)
+        };
+
+        int firstFloor = Math.Max(minFirstMs, alreadyElapsedMs + 2500);
+        if (firstFloor >= safeCeilingMs)
+        {
+            return steps;
+        }
+
+        int firstDelayMs = rng.Next(firstFloor, Math.Max(firstFloor + 1, Math.Min(maxFirstMs, safeCeilingMs)));
+
+        if (rng.Next(100) < probeChancePct)
+        {
+            int probeMin = Math.Max(4500, alreadyElapsedMs + 1500);
+            int probeMax = Math.Max(probeMin + 1, firstDelayMs - 2500);
+            if (probeMax > probeMin)
+            {
+                int probeDelayMs = rng.Next(probeMin, probeMax);
+                string probe = ProbeGuesses[(profile.Index + roundNumber) % ProbeGuesses.Length];
+                steps.Add(new DemoGuessStep(TimeSpan.FromMilliseconds(probeDelayMs), probe, IsProbe: true));
+            }
+        }
+
+        bool artistFirstThisRound = ((roundNumber + (profile.ArtistFirst ? 0 : 1)) % 2) == 0;
+        string firstAnswer = artistFirstThisRound ? knownAnswer.ArtistName : knownAnswer.CleanTitle;
+        string secondAnswer = artistFirstThisRound ? knownAnswer.CleanTitle : knownAnswer.ArtistName;
+
+        steps.Add(new DemoGuessStep(TimeSpan.FromMilliseconds(firstDelayMs), firstAnswer, IsProbe: false));
+
+        if (profile.SolvesBoth)
+        {
+            int gapMs = rng.Next(minGapMs, maxGapMs + 1);
+            int secondDelayMs = Math.Min(safeCeilingMs, firstDelayMs + gapMs);
+            if (secondDelayMs >= firstDelayMs + 2500)
+            {
+                steps.Add(new DemoGuessStep(TimeSpan.FromMilliseconds(secondDelayMs), secondAnswer, IsProbe: false));
+            }
+        }
+
+        steps.Sort(static (a, b) => a.Delay.CompareTo(b.Delay));
+        return steps;
+    }
+}
+
+internal sealed class DemoBotClient : IAsyncDisposable
+{
+    private readonly string _roomCode;
+    private readonly DemoBotProfile _profile;
+    private readonly bool _logActivity;
+    private HubConnection? _connection;
+
+    public string PlayerSessionId { get; } = Guid.NewGuid().ToString("D").ToLowerInvariant();
+    public string DisplayName => _profile.DisplayName;
+    public DemoBotProfile Profile => _profile;
+
+    public event Action<RoomSyncSnapshotDto>? OnFullStateSync;
+    public event Action<Guid, int, string, string, int>? OnRoundStarted;
+    public event Action<Guid, string, string, IReadOnlyList<PlayerSummaryDto>>? OnRoundEnded;
+    public event Action<int, IReadOnlyList<PlayerSummaryDto>>? OnGameEnded;
+
+    public DemoBotClient(string roomCode, DemoBotProfile profile, bool logActivity)
+    {
+        _roomCode = roomCode;
+        _profile = profile;
+        _logActivity = logActivity;
+    }
+
+    public async Task ConnectAndJoinAsync(string hubUrl, string origin, int timeoutMs, CancellationToken cancellationToken)
+    {
+        using CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        cts.CancelAfter(timeoutMs);
+
+        HubConnection conn = DemoGameRunner.BuildHubConnection(hubUrl, origin, hostCookie: null);
+        TaskCompletionSource<bool> syncedTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        conn.On<RoomSyncSnapshotDto>("FullStateSync", snap =>
+        {
+            syncedTcs.TrySetResult(true);
+            OnFullStateSync?.Invoke(snap);
+        });
+        conn.On<Guid, int, int, string, string, int>("RoundStarted", (roundId, roundNum, _, titleMask, artistMask, durationMs) =>
+            OnRoundStarted?.Invoke(roundId, roundNum, titleMask, artistMask, durationMs));
+        conn.On<Guid, string, string, string?, IReadOnlyList<PlayerSummaryDto>>("RoundEnded", (roundId, title, artist, _, leaderboard) =>
+            OnRoundEnded?.Invoke(roundId, title, artist, leaderboard));
+        conn.On<int, IReadOnlyList<PlayerSummaryDto>>("GameEnded", (totalRounds, finalLeaderboard) =>
+            OnGameEnded?.Invoke(totalRounds, finalLeaderboard));
+        conn.On<Guid, string, int, int, int, bool>("GuessAccepted", (_, target, points, total, rank, _) =>
+        {
+            if (_logActivity)
+            {
+                Console.WriteLine($"  [+] {_profile.DisplayName,-14} solved {target,-6} (+{points,3} pts, total={total,4}, rank=#{rank})");
+            }
+        });
+
+        await conn.StartAsync(cts.Token);
+        await conn.InvokeAsync("JoinRoomAsPlayer", _roomCode, PlayerSessionId, _profile.DisplayName, cts.Token);
+        await syncedTcs.Task.WaitAsync(cts.Token);
+        _connection = conn;
+    }
+
+    public async Task ExecuteRoundScheduleAsync(
+        Guid roundId,
+        IReadOnlyList<DemoGuessStep> schedule,
+        CancellationToken roundCancellationToken)
+    {
+        if (_connection is null || schedule.Count == 0)
+        {
+            return;
+        }
+
+        TimeSpan elapsed = TimeSpan.Zero;
+        foreach (DemoGuessStep step in schedule)
+        {
+            TimeSpan wait = step.Delay - elapsed;
+            if (wait > TimeSpan.Zero)
+            {
+                try
+                {
+                    await Task.Delay(wait, roundCancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    return;
+                }
+            }
+
+            elapsed = step.Delay;
+            if (roundCancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            try
+            {
+                await _connection.InvokeAsync(
+                    "SubmitGuess",
+                    _roomCode,
+                    PlayerSessionId,
+                    roundId,
+                    step.GuessText,
+                    roundCancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                if (_logActivity)
+                {
+                    Console.WriteLine($"  [!] {_profile.DisplayName} guess error: {ex.Message}");
+                }
+            }
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_connection is not null)
+        {
+            try
+            {
+                await _connection.DisposeAsync();
+            }
+            catch
+            {
+                // Ignore connection teardown races.
+            }
+        }
+    }
+}
+
+public static class DemoGameRunner
+{
+    public static async Task<int> RunAsync(LoadTestOptions options, CancellationToken cancellationToken)
+    {
+        string hubUrl = $"{options.TargetUrl}/hubs/game";
+        IReadOnlyList<DemoBotProfile> profiles = DemoBotScheduleBuilder.BuildProfiles(options.DemoBotCount);
+
+        if (options.RoomCodes.Count > 0)
+        {
+            return await RunCrowdOnlyAsync(options, hubUrl, profiles, cancellationToken);
+        }
+
+        return await RunAutomatedHostGameAsync(options, hubUrl, profiles, cancellationToken);
+    }
+
+    internal static HubConnection BuildHubConnection(string hubUrl, string origin, string? hostCookie) =>
+        new HubConnectionBuilder()
+            .WithUrl(hubUrl, http =>
+            {
+                http.Transports = HttpTransportType.WebSockets;
+                http.SkipNegotiation = true;
+                http.Headers["Origin"] = origin;
+                if (!string.IsNullOrWhiteSpace(hostCookie))
+                {
+                    http.Headers["Cookie"] = $"{AuthConstants.CookieName}={hostCookie}";
+                }
+            })
+            .Build();
+
+    private static async Task<int> RunAutomatedHostGameAsync(
+        LoadTestOptions options,
+        string hubUrl,
+        IReadOnlyList<DemoBotProfile> profiles,
+        CancellationToken cancellationToken)
+    {
+        string hostCookie;
+        try
+        {
+            hostCookie = await CookieAuthHelper.ResolveOrMintHostCookieAsync(options, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"Error: {ex.Message}");
+            Console.Error.WriteLine("Tip: For zero-cookie remote crowd bots, create a room at /host and pass --room-code <CODE>.");
+            Console.Error.WriteLine("     For remote automated hosting, pass MUSICALLY_AUTH_COOKIE=<cookie> or --host-cookie <cookie>.");
+            return 1;
+        }
+
+        await using HubConnection hostConn = BuildHubConnection(hubUrl, options.Origin, hostCookie);
+
+        object syncLock = new();
+        TaskCompletionSource<bool>? humanJoinedTcs = null;
+        TaskCompletionSource<(Guid RoundId, string PlaybackUri, int DurationMs)>? loadTrackTcs = null;
+        TaskCompletionSource<(Guid RoundId, int RoundNumber, int TotalRounds, string TitleMask, string ArtistMask, int DurationMs)>? roundStartedTcs = null;
+        TaskCompletionSource<(Guid RoundId, string Title, string Artist, IReadOnlyList<PlayerSummaryDto> Leaderboard)>? roundEndedTcs = null;
+        TaskCompletionSource<(int TotalRounds, IReadOnlyList<PlayerSummaryDto> FinalLeaderboard)>? gameEndedTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        int baselineRosterCount = profiles.Count;
+        bool lobbyWatchArmed = false;
+
+        hostConn.On<int, IReadOnlyList<PlayerSummaryDto>>("RoomRosterUpdated", (activeCount, _) =>
+        {
+            lock (syncLock)
+            {
+                if (lobbyWatchArmed && activeCount > baselineRosterCount)
+                {
+                    humanJoinedTcs?.TrySetResult(true);
+                }
+            }
+        });
+
+        hostConn.On<Guid, string, string, int, int>("LoadTrack", (roundId, _, playbackUri, _, durationMs) =>
+        {
+            lock (syncLock)
+            {
+                loadTrackTcs?.TrySetResult((roundId, playbackUri, durationMs));
+            }
+        });
+
+        hostConn.On<Guid, int, int, string, string, int>("RoundStarted", (roundId, roundNum, totalRounds, titleMask, artistMask, durationMs) =>
+        {
+            lock (syncLock)
+            {
+                roundStartedTcs?.TrySetResult((roundId, roundNum, totalRounds, titleMask, artistMask, durationMs));
+            }
+        });
+
+        hostConn.On<Guid, string, string, string?, IReadOnlyList<PlayerSummaryDto>>("RoundEnded", (roundId, title, artist, _, leaderboard) =>
+        {
+            lock (syncLock)
+            {
+                roundEndedTcs?.TrySetResult((roundId, title, artist, leaderboard));
+            }
+        });
+
+        hostConn.On<int, IReadOnlyList<PlayerSummaryDto>>("GameEnded", (totalRounds, finalLeaderboard) =>
+        {
+            gameEndedTcs.TrySetResult((totalRounds, finalLeaderboard));
+        });
+
+        using (CancellationTokenSource connectCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+        {
+            connectCts.CancelAfter(options.ConnectTimeoutMs);
+            await hostConn.StartAsync(connectCts.Token);
+        }
+
+        int serverTotalRounds = Math.Clamp(options.Rounds, 5, 20);
+        CreateRoomResultDto room = await hostConn.InvokeAsync<CreateRoomResultDto>(
+            "CreateRoom",
+            "AutoHost",
+            serverTotalRounds,
+            "local",
+            null,
+            cancellationToken);
+
+        List<DemoBotClient> bots = new(profiles.Count);
+        try
+        {
+            foreach (DemoBotProfile profile in profiles)
+            {
+                DemoBotClient bot = new(room.RoomCode, profile, logActivity: true);
+                await bot.ConnectAndJoinAsync(hubUrl, options.Origin, options.OperationTimeoutMs, cancellationToken);
+                bots.Add(bot);
+            }
+
+            // Let initial bot RoomRosterUpdated broadcasts settle before arming human-join detection.
+            await Task.Delay(300, cancellationToken);
+            TaskCompletionSource<bool> waitHumanTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            lock (syncLock)
+            {
+                baselineRosterCount = bots.Count;
+                humanJoinedTcs = waitHumanTcs;
+                lobbyWatchArmed = true;
+            }
+
+            PrintBanner(options.TargetUrl, room.RoomCode, bots.Count, options.Rounds, isCrowdOnly: false);
+
+            if (!options.DemoNoWait && options.DemoLobbyWaitSeconds > 0)
+            {
+                await WaitForHumanJoinOrStartAsync(waitHumanTcs, options.DemoLobbyWaitSeconds, cancellationToken);
+                await Task.Delay(1200, cancellationToken);
+            }
+
+            int roundsToPlay = Math.Clamp(options.Rounds, 1, serverTotalRounds);
+            for (int r = 1; r <= roundsToPlay && !cancellationToken.IsCancellationRequested; r++)
+            {
+                TaskCompletionSource<(Guid RoundId, string PlaybackUri, int DurationMs)> ltTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                TaskCompletionSource<(Guid RoundId, int RoundNumber, int TotalRounds, string TitleMask, string ArtistMask, int DurationMs)> rsTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                TaskCompletionSource<(Guid RoundId, string Title, string Artist, IReadOnlyList<PlayerSummaryDto> Leaderboard)> reTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+                lock (syncLock)
+                {
+                    loadTrackTcs = ltTcs;
+                    roundStartedTcs = rsTcs;
+                    roundEndedTcs = reTcs;
+                }
+
+                await hostConn.InvokeAsync("StartNextRound", room.RoomCode, room.HostToken, cancellationToken);
+                (Guid roundId, string playbackUri, int _) = await ltTcs.Task.WaitAsync(TimeSpan.FromMilliseconds(options.OperationTimeoutMs), cancellationToken);
+
+                await hostConn.InvokeAsync("ConfirmPlaybackStarted", room.RoomCode, room.HostToken, roundId, cancellationToken);
+                (Guid _, int roundNum, int _, string titleMask, string artistMask, int durationMs) =
+                    await rsTcs.Task.WaitAsync(TimeSpan.FromMilliseconds(options.OperationTimeoutMs), cancellationToken);
+
+                ResolvedDemoAnswer? knownAnswer = DemoTrackMaskResolver.TryResolveFromPlaybackUri(playbackUri)
+                    ?? DemoTrackMaskResolver.TryResolveFromMasks(titleMask, artistMask);
+                Console.WriteLine($"\n=== Round {roundNum}/{roundsToPlay} Started ({durationMs / 1000}s) ===");
+                Console.WriteLine($"  Title Mask : {titleMask}");
+                Console.WriteLine($"  Artist Mask: {artistMask}");
+
+                using CancellationTokenSource roundCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                Task heartbeatTask = RunHostHeartbeatAsync(hostConn, room.RoomCode, room.HostToken, roundId, roundCts.Token);
+                Task[] botTasks = bots
+                    .Select(b => b.ExecuteRoundScheduleAsync(
+                        roundId,
+                        DemoBotScheduleBuilder.BuildRoundSchedule(b.Profile, knownAnswer, roundNum, durationMs),
+                        roundCts.Token))
+                    .ToArray();
+
+                (Guid _, string cleanTitle, string artistName, IReadOnlyList<PlayerSummaryDto> leaderboard) =
+                    await reTcs.Task.WaitAsync(TimeSpan.FromMilliseconds(durationMs + 15000), cancellationToken);
+
+                await roundCts.CancelAsync();
+                await Task.WhenAll(botTasks.Append(heartbeatTask));
+
+                Console.WriteLine($"\n=== Round {roundNum} Ended: \"{cleanTitle}\" by {artistName} ===");
+                PrintLeaderboard("Leaderboard", leaderboard);
+
+                if (!cancellationToken.IsCancellationRequested)
+                {
+                    Console.WriteLine($"  Next transition in {options.DemoRoundSummaryPauseMs / 1000.0:F1}s...");
+                    await Task.Delay(options.DemoRoundSummaryPauseMs, cancellationToken);
+                }
+            }
+
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                await hostConn.InvokeAsync("FinishGame", room.RoomCode, room.HostToken, cancellationToken);
+                (int totalPlayedRounds, IReadOnlyList<PlayerSummaryDto> finalLeaderboard) =
+                    await gameEndedTcs.Task.WaitAsync(TimeSpan.FromMilliseconds(options.OperationTimeoutMs), cancellationToken);
+
+                Console.WriteLine($"\n================ FINAL STANDINGS ({totalPlayedRounds} Rounds) ================");
+                PrintLeaderboard("Final Podium", finalLeaderboard);
+            }
+
+            return 0;
+        }
+        finally
+        {
+            foreach (DemoBotClient bot in bots)
+            {
+                await bot.DisposeAsync();
+            }
+        }
+    }
+
+    private static async Task<int> RunCrowdOnlyAsync(
+        LoadTestOptions options,
+        string hubUrl,
+        IReadOnlyList<DemoBotProfile> profiles,
+        CancellationToken cancellationToken)
+    {
+        string roomCode = options.RoomCodes[0];
+        ConcurrentDictionary<Guid, byte> seenRounds = new();
+        TaskCompletionSource<bool> gameEndedTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        List<DemoBotClient> bots = profiles.Select(p => new DemoBotClient(roomCode, p, logActivity: true)).ToList();
+        DemoBotClient leadBot = bots[0];
+
+        CancellationTokenSource? activeRoundCts = null;
+        Task? activeRoundTask = null;
+        object roundLock = new();
+
+        void StartBotsForRound(Guid roundId, int roundNumber, string titleMask, string artistMask, int durationMs, int elapsedMs)
+        {
+            if (!seenRounds.TryAdd(roundId, 0))
+            {
+                return;
+            }
+
+            ResolvedDemoAnswer? knownAnswer = DemoTrackMaskResolver.TryResolveFromMasks(titleMask, artistMask);
+            Console.WriteLine($"\n=== Round {roundNumber} Observed ({durationMs / 1000}s) [{(knownAnswer is not null ? "Demo Track" : "Custom Playlist")}] ===");
+
+            lock (roundLock)
+            {
+                activeRoundCts?.Cancel();
+                activeRoundCts?.Dispose();
+                activeRoundCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                CancellationToken token = activeRoundCts.Token;
+
+                activeRoundTask = Task.WhenAll(bots.Select(b => b.ExecuteRoundScheduleAsync(
+                    roundId,
+                    DemoBotScheduleBuilder.BuildRoundSchedule(b.Profile, knownAnswer, roundNumber, durationMs, elapsedMs),
+                    token)));
+            }
+        }
+
+        leadBot.OnFullStateSync += snap =>
+        {
+            if (snap.Status == RoomStatus.Playing &&
+                snap.CurrentRoundId is Guid roundId &&
+                !string.IsNullOrEmpty(snap.CurrentTitleMask) &&
+                !string.IsNullOrEmpty(snap.CurrentArtistMask))
+            {
+                StartBotsForRound(roundId, snap.RoundNumber, snap.CurrentTitleMask, snap.CurrentArtistMask, snap.DurationMs, snap.ElapsedMs);
+            }
+        };
+
+        leadBot.OnRoundStarted += (roundId, roundNum, titleMask, artistMask, durationMs) =>
+            StartBotsForRound(roundId, roundNum, titleMask, artistMask, durationMs, 0);
+
+        leadBot.OnRoundEnded += (_, title, artist, leaderboard) =>
+        {
+            lock (roundLock)
+            {
+                activeRoundCts?.Cancel();
+            }
+
+            Console.WriteLine($"\n=== Round Ended: \"{title}\" by {artist} ===");
+            PrintLeaderboard("Leaderboard", leaderboard);
+        };
+
+        leadBot.OnGameEnded += (totalRounds, finalLeaderboard) =>
+        {
+            lock (roundLock)
+            {
+                activeRoundCts?.Cancel();
+            }
+
+            Console.WriteLine($"\n================ FINAL STANDINGS ({totalRounds} Rounds) ================");
+            PrintLeaderboard("Final Podium", finalLeaderboard);
+            gameEndedTcs.TrySetResult(true);
+        };
+
+        try
+        {
+            // Join follower bots first so leadBot's FullStateSync can dispatch all bots immediately if a round is already live.
+            for (int i = 1; i < bots.Count; i++)
+            {
+                await bots[i].ConnectAndJoinAsync(hubUrl, options.Origin, options.OperationTimeoutMs, cancellationToken);
+            }
+
+            await leadBot.ConnectAndJoinAsync(hubUrl, options.Origin, options.OperationTimeoutMs, cancellationToken);
+
+            PrintBanner(options.TargetUrl, roomCode, bots.Count, options.Rounds, isCrowdOnly: true);
+
+            try
+            {
+                await gameEndedTcs.Task.WaitAsync(cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                // Graceful Ctrl+C exit.
+            }
+
+            if (activeRoundTask is not null)
+            {
+                try
+                {
+                    await activeRoundTask;
+                }
+                catch
+                {
+                    // Ignore cancellation cleanup.
+                }
+            }
+
+            return 0;
+        }
+        finally
+        {
+            lock (roundLock)
+            {
+                activeRoundCts?.Cancel();
+                activeRoundCts?.Dispose();
+            }
+
+            foreach (DemoBotClient bot in bots)
+            {
+                await bot.DisposeAsync();
+            }
+        }
+    }
+
+    private static async Task RunHostHeartbeatAsync(
+        HubConnection hostConn,
+        string roomCode,
+        string hostToken,
+        Guid roundId,
+        CancellationToken roundStopToken)
+    {
+        Stopwatch sw = Stopwatch.StartNew();
+        using PeriodicTimer timer = new(TimeSpan.FromSeconds(2));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(roundStopToken))
+            {
+                int elapsedMs = Math.Max(0, (int)sw.ElapsedMilliseconds);
+                await hostConn.InvokeAsync("SyncPlaybackTime", roomCode, hostToken, roundId, elapsedMs, roundStopToken);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Expected at RoundEnded.
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"  [!] Heartbeat stopped: {ex.Message}");
+        }
+    }
+
+    private static async Task WaitForHumanJoinOrStartAsync(
+        TaskCompletionSource<bool> humanJoinedTcs,
+        int waitSeconds,
+        CancellationToken cancellationToken)
+    {
+        Console.WriteLine($"Waiting up to {waitSeconds}s for you to join in your browser (or press Enter to start now)...");
+
+        Task enterTask = !Console.IsInputRedirected
+            ? Task.Run(() =>
+            {
+                try
+                {
+                    Console.ReadLine();
+                }
+                catch
+                {
+                    // Ignore non-interactive stdin close.
+                }
+            }, CancellationToken.None)
+            : Task.Delay(Timeout.Infinite, cancellationToken);
+
+        Task timeoutTask = Task.Delay(TimeSpan.FromSeconds(waitSeconds), cancellationToken);
+        Task completed = await Task.WhenAny(humanJoinedTcs.Task, enterTask, timeoutTask);
+
+        if (completed == humanJoinedTcs.Task)
+        {
+            Console.WriteLine("Human player detected in lobby! Starting Round 1...");
+        }
+        else if (completed == enterTask)
+        {
+            Console.WriteLine("Enter pressed! Starting Round 1...");
+        }
+        else
+        {
+            Console.WriteLine("Lobby wait timer reached; starting demo game with bots...");
+        }
+    }
+
+    private static void PrintBanner(string targetUrl, string roomCode, int botCount, int rounds, bool isCrowdOnly)
+    {
+        Console.WriteLine();
+        Console.WriteLine("============================================================");
+        Console.WriteLine(isCrowdOnly ? "  Musically Crowd Bots Attached!" : "  Musically Automated Demo Game Ready!");
+        Console.WriteLine($"  Room Code : {roomCode}");
+        Console.WriteLine($"  Join URL  : {targetUrl}/play/{roomCode}");
+        Console.WriteLine($"  Bot Crowd : {botCount} active players joined");
+        if (!isCrowdOnly)
+        {
+            Console.WriteLine($"  Rounds    : {rounds}");
+            Console.WriteLine("  Tip       : Want speaker audio? Host on /host and pass --room-code <CODE>");
+        }
+        else
+        {
+            Console.WriteLine("  Status    : Waiting for host to advance rounds (Ctrl+C to exit)");
+        }
+        Console.WriteLine("============================================================");
+    }
+
+    private static void PrintLeaderboard(string heading, IReadOnlyList<PlayerSummaryDto> players)
+    {
+        Console.WriteLine($"--- {heading} (Top {players.Count}) ---");
+        if (players.Count == 0)
+        {
+            Console.WriteLine("  (no players)");
+            return;
+        }
+
+        for (int i = 0; i < players.Count; i++)
+        {
+            PlayerSummaryDto p = players[i];
+            string roundGain = p.LastRoundPoints is int pts ? $"+{pts}" : "-";
+            Console.WriteLine($"  #{i + 1,2}  {p.DisplayName,-16}  {p.TotalScore,5} pts  (round: {roundGain,5})");
+        }
+    }
+}

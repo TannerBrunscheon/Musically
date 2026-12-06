@@ -31,6 +31,11 @@ using HttpClient httpClient = new(new SocketsHttpHandler
     options,
     runCts.Token);
 
+if (resolvedMode == LoadTestMode.DemoGame)
+{
+    return await DemoGameRunner.RunAsync(options, runCts.Token);
+}
+
 await HttpMediaBurstRunner.RunHttpAndMediaBurstsAsync(
     httpClient,
     options,
