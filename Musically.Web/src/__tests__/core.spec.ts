@@ -12,11 +12,13 @@ import {
 } from '@/audio/HostAudioPlayer';
 import { GameHubClient } from '@/services/gameHubClient';
 import { normalizeLocalReturnUrl, useAuthStore } from '@/stores/useAuthStore';
-import { RoomStatus } from '@/types/game';
+import { RoomStatus, RevealTarget } from '@/types/game';
 import {
+  applyRevealsToDualMasks,
   applyRevealsToMask,
   clampSummaryDurationMs,
   clampTotalRounds,
+  DEFAULT_ROUND_DURATION_MS,
   formatDurationMs,
   splitMaskWords,
 } from '@/utils/maskUtils';
@@ -443,9 +445,13 @@ describe('GameHubClient', () => {
       roundNumber: 1,
       totalRounds: 10,
       currentRoundId: 'round-1',
+      currentTitleMask: '____',
+      currentArtistMask: '______',
       currentMask: '____',
       elapsedMs: 1000,
-      durationMs: 30000,
+      durationMs: DEFAULT_ROUND_DURATION_MS,
+      hasSolvedTitle: false,
+      hasSolvedArtist: false,
       hasSolvedCurrentRound: false,
       callerTotalScore: 0,
       hostPlaybackProvider: null,
@@ -454,6 +460,14 @@ describe('GameHubClient', () => {
       hostLastKnownAudioOffsetMs: null,
       topPlayers: [],
     });
+
+    const dual = applyRevealsToDualMasks('____', '___', [
+      { index: 0, char: 'S', target: RevealTarget.Title },
+      { index: 1, char: 'o', target: RevealTarget.Artist },
+      { index: 2, char: 'T', target: 'Artist' },
+    ]);
+    expect(dual).toEqual({ titleMask: 'S___', artistMask: '_oT' });
+    expect(DEFAULT_ROUND_DURATION_MS).toBe(60000);
 
     expect(snapshotSpy).toHaveBeenCalledTimes(1);
   });

@@ -28,16 +28,19 @@ export interface GameClientEvents {
   PlayerSolvedNotification: (
     playerId: string,
     displayName: string,
+    target: string,
     pointsAwarded: number,
     totalScore: number,
     solveTimeMs: number,
+    fullySolved: boolean,
   ) => void;
   RoomRosterUpdated: (activePlayerCount: number, topPlayers: PlayerSummaryDto[]) => void;
   RoundStarted: (
     roundId: string,
     roundNumber: number,
     totalRounds: number,
-    initialMask: string,
+    initialTitleMask: string,
+    initialArtistMask: string,
     durationMs: number,
   ) => void;
   RevealCharacters: (roundId: string, reveals: CharRevealDto[]) => void;
@@ -53,9 +56,11 @@ export interface GameClientEvents {
   GameEnded: (totalRounds: number, finalLeaderboard: PlayerSummaryDto[]) => void;
   GuessAccepted: (
     roundId: string,
+    target: string,
     pointsAwarded: number,
     totalScore: number,
     rankInRound: number,
+    fullySolved: boolean,
   ) => void;
   GuessRejected: (roundId: string, reason: string, cooldownMs: number) => void;
   FullStateSync: (snapshot: RoomSyncSnapshotDto) => void;

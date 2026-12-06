@@ -695,7 +695,7 @@ public sealed class SpotifyMusicProvider : IMusicProvider
     /// </summary>
     public static (int StartOffsetMs, int DurationMs) ComputeClipWindow(
         int trackDurationMs,
-        int defaultClipDurationMs = 30000)
+        int defaultClipDurationMs = 60000)
     {
         int targetClipMs = Math.Max(1000, defaultClipDurationMs);
         if (trackDurationMs <= 0)
@@ -703,15 +703,8 @@ public sealed class SpotifyMusicProvider : IMusicProvider
             return (0, targetClipMs);
         }
 
-        if (trackDurationMs <= targetClipMs)
-        {
-            return (0, Math.Max(1000, trackDurationMs));
-        }
-
-        int maxStartOffset = trackDurationMs - targetClipMs;
-        // Aim ~30% into longer tracks to skip quiet intros while never exceeding maxStartOffset.
-        int preferredStart = Math.Min(maxStartOffset, (int)(trackDurationMs * 0.30));
-        return (Math.Max(0, preferredStart), targetClipMs);
+        // Always start playback at the beginning of the song (0 ms) for up to one minute.
+        return (0, Math.Min(targetClipMs, Math.Max(1000, trackDurationMs)));
     }
 
     public static bool TryNormalizePlaylistId(string? rawPlaylistId, out string normalizedPlaylistId)

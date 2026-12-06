@@ -42,35 +42,35 @@
    * **`SpotifyWebPlaybackPlayer` (`spotify`):** waits for `player_state_changed` where `!state.paused`, the expected track URI is loaded, and `state.position` is advancing past `startOffsetMs`.
    The Host then invokes `ConfirmPlaybackStarted(roomCode, hostToken, roundId)`.
 3. Once confirmed, the server sets `StartedAtUtc`, transitions status to `Playing`, and broadcasts `RoundStarted` to both Host and Players.
-4. During playback, the Host invokes `SyncPlaybackTime(roomCode, hostToken, roundId, audioCurrentTimeMs)` every **2,000 ms**, always reporting **round-relative elapsed time** (`roundAudioElapsedMs = currentAudioPositionMs - startOffsetMs`) so tracks starting mid-song (`startOffsetMs > 0`) map cleanly to `0..durationMs`. If `|roundAudioElapsedMs - serverElapsedMs| > 400 ms`, the server adjusts `DriftAdjustmentMs` (deduplicating already-revealed indices on backward drift).
+4. During playback, the Host invokes `SyncPlaybackTime(roomCode, hostToken, roundId, audioCurrentTimeMs)` every **2,000 ms**, always reporting **round-relative elapsed time** (`roundAudioElapsedMs = currentAudioPositionMs - startOffsetMs`) where playback starts from the beginning (`startOffsetMs = 0`). If `|roundAudioElapsedMs - serverElapsedMs| > 400 ms`, the server adjusts `DriftAdjustmentMs` (deduplicating already-revealed indices on backward drift).
 5. **Pause, Resume & Summary Audio Fade-to-Buffer:** If `> 6,000 ms` elapse without a heartbeat or after a **3-second grace window** on Host `OnDisconnectedAsync`, the server transitions status to `Paused`, records `PausedAtUtc`, and broadcasts `RoundPaused`. Guesses submitted while `Paused` are rejected (`RoomPaused`). When the Host resumes (`ResumePlayback` after an explicit click-to-resume gesture on hard refresh), the server accumulates `PausedDurationMs` without resetting `StartedAtUtc` or wiping the board, and broadcasts `RoundResumed`. On `RoundEnded`, the Host's `IHostAudioPlayer` continues playing through `RoundSummary` and performs a quick clean audio fade-out into the next track's `LoadTrack`/`Buffering` (or stops cleanly on `GameEnded`).
 
 ### FR-3: Song Title Metadata Sanitization
-Before generating masks or matching answers, the server iteratively strips trailing parenthetical/bracketed tags and hyphenated suffixes matching `\b(remaster(?:ed|ing|s)?|radio edit|version|live|deluxe|bonus)\b` *(case-insensitive, word-bounded so titles like `Oliver's Army` never match `live`)* while preserving featured artist credits (`feat.`, `ft.`, `featuring`). Players guess the sanitized song title; the unedited `DisplayTitle` and `DisplayArtist` are revealed at `RoundEnded`.
+Before generating masks or matching answers, the server iteratively strips trailing parenthetical/bracketed tags and hyphenated suffixes matching `\b(remaster(?:ed|ing|s)?|radio edit|version|live|deluxe|bonus)\b` *(case-insensitive, word-bounded so titles like `Oliver's Army` never match `live`)* while preserving featured artist credits (`feat.`, `ft.`, `featuring`). Players guess both the sanitized song title and the artist; the unedited `DisplayTitle` and `DisplayArtist` are revealed at `RoundEnded`.
 
-### FR-4: Progressive Character Reveal Schedule
-1. **0 ms (Immediate):** Non-alphanumeric characters (spaces, apostrophes, ampersands, punctuation) are revealed in the initial mask immediately.
-2. **0 ms – 4,000 ms (Pure Audio Window):** Zero letters or digits revealed.
-3. **4,000 ms – 24,000 ms (Weighted Reveal Window):** Reveal 1 character roughly every `1.2–1.8 seconds`, scaled dynamically to title length (guarding against 1–2 char titles) so ~75% of alphanumeric characters are revealed by `24,000 ms`. Prioritize low-frequency consonants/digits (`Q, Z, X, J, K, V, W, Y, 0–9`) before high-frequency letters (`E, T, A, O, I, N, S`).
-4. **24,000 ms – 28,000 ms (Rapid Completion Window):** Rapidly reveal remaining hidden characters so the board is complete before the round ends.
+### FR-4: Progressive Character Reveal Schedule (Unified Title + Artist Bag)
+1. **0 ms (Immediate):** Non-alphanumeric characters (spaces, apostrophes, ampersands, punctuation) are revealed in both the initial **Title** and **Artist** masks immediately.
+2. **0 ms – 8,000 ms (Pure Audio Window, proportional `4/30` of `durationMs`):** Zero letters or digits revealed.
+3. **8,000 ms – 48,000 ms (Weighted Reveal Window, proportional `24/30` of `durationMs`):** Pool Title and Artist alphanumeric positions into **one shared frequency-tiered shuffled bag** (interleaving Title and Artist character reveals), prioritizing low-frequency consonants/digits (`Q, Z, X, J, K, V, W, Y, 0–9`) before high-frequency letters (`E, T, A, O, I, N, S`), revealing ~75% of combined characters evenly across the window.
+4. **48,000 ms – 56,000 ms (Rapid Completion Window, proportional `28/30` of `durationMs`):** Rapidly reveal remaining hidden characters across both boards before the 1-minute round ends.
 
-### FR-5: Guess Validation, Cooldown & Fuzzy Matching
-1. **Single Solve Per Round & Pause Guard:** Once a player solves a round—or while a round is `Paused`—guesses are rejected.
-2. **Brute-Force Cooldown:** Enforce a `1,000 ms` per-player cooldown between incorrect guesses; return `GuessRejected(roundId, reason, cooldownMs)` to the caller only.
-3. **Normalization:** Lowercase input, strip diacritics (`FormD`), strip punctuation (`'`, `.`, `!`, `?`, `-`, `&`, `,`, `:`, `$`), and collapse whitespace. Compare against both the space-collapsed and space-stripped forms of `target` and `targetWithoutLeadingThe` so typing `"the ..."` or omitting/adding spaces is never penalized.
+### FR-5: Independent Dual-Target Guessing (Title & Artist, Any Order), Cooldown & Fuzzy Matching
+1. **Separate Solves in Any Order:** Players must guess **both** the Song Title and the Artist separately to finish a round (`AnyOrder`). Each submitted guess is checked against unsolved Title and/or Artist targets (never auto-solving both from a single guess). Repeating an already-solved target returns an informational rejection (`AlreadySolvedTitle` / `AlreadySolvedArtist`) with zero cooldown penalty.
+2. **Brute-Force Cooldown:** Enforce a `1,000 ms` per-player cooldown between incorrect guesses (neither Title nor Artist matches); return `GuessRejected(roundId, reason, cooldownMs)` to the caller only. While `Paused`, guesses are rejected (`RoomPaused`).
+3. **Normalization:** Lowercase input, strip diacritics (`FormD`), strip punctuation (`'`, `.`, `!`, `?`, `-`, `&`, `,`, `:`, `$`), and collapse whitespace. Compare against both the space-collapsed and space-stripped forms of `target` and `targetWithoutLeadingThe` (and for `Artist`, also individually credited featured/comma-separated artists).
 4. **Damerau-Levenshtein Acceptance Thresholds:**
    * Normalized target length `<= 4` characters: **exact match** (`distance == 0`)
    * Normalized target length `5–9` characters: `distance <= 1`
    * Normalized target length `>= 10` characters: `distance <= 2`
 
 ### FR-6: Server-Side Authoritative Decay Scoring
-1. Default round duration: `30,000 ms` (`durationMs`, configurable per track/round).
-2. Score pool: `1,000` points maximum, `150` points minimum for a valid solve before time expires, with `effectiveElapsedMs` clamped to `[0, durationMs]`:
-   $$\text{Points} = \max\left(150, \left\lfloor 1000 - \left(\frac{\text{clampedElapsedMs}}{\text{durationMs}} \times 850\right) \right\rfloor\right)$$
-3. Successful guesses return `GuessAccepted(roundId, pointsAwarded, totalScore, rankInRound)` to the caller and `PlayerSolvedNotification` to the Host.
+1. Default round duration: `60,000 ms` (1 minute, configurable per track/round) starting from `startOffsetMs = 0`.
+2. Score pool: `500` points maximum, `75` points minimum per part (`Title` and `Artist`, for `1,000` points maximum / `150` minimum combined per round), with `effectiveElapsedMs` clamped to `[0, durationMs]`:
+   $$\text{PartPoints} = \max\left(75, \left\lfloor 500 - \left(\frac{\text{clampedElapsedMs}}{\text{durationMs}} \times 425\right) \right\rfloor\right)$$
+3. Successful part guesses return `GuessAccepted(roundId, target, pointsAwarded, totalScore, rankInRound, fullySolved)` to the caller and `PlayerSolvedNotification` to the Host.
 
 ### FR-7: Round Completion, Round Summary & Final Game Summary Screens
-1. A round completes when `effectiveElapsedMs >= roundDurationMs` **OR** `ActivePlayers.Count > 0 && ActivePlayers.All(p => SolvedPlayerIds.Contains(p))` (so 0-player rooms or disconnected solvers never end an active round prematurely).
+1. A round completes when `effectiveElapsedMs >= roundDurationMs` **OR** `ActivePlayers.Count > 0 && ActivePlayers.All(p => SolvedTitlePlayers.Contains(p) && SolvedArtistPlayers.Contains(p))` (so 0-player rooms, disconnected solvers, or players who have only solved one of the two parts never end an active round prematurely).
 2. **Between-Round Summary Screen (`RoundSummary`):** On round completion, `RoundEnded(roundId, title, artist, albumArtUrl, leaderboard)` (capped to Top 15) is broadcast to Host and Players, and round results are persisted asynchronously to PostgreSQL. Both views display the unedited `DisplayTitle`, `DisplayArtist`, and optional `AlbumArtUrl`; Players see their personal round outcome (solved/unsolved, `+points`, solve time, round rank) plus the Top 15 cumulative leaderboard (`+LastRoundPoints` + `TotalScore`), and the Host sees manual pacing controls (**Next Round** or **Finish Game**) plus an optional toggleable auto-advance timer (`SetAutoAdvance`, manual by default, `3,000–30,000 ms` summary window).
 3. **Final Game Summary Screen (`Finished`):** When the Host triggers `FinishGame` (or the final round ends and Host advances), `GameEnded(totalRounds, finalLeaderboard)` is broadcast. Both views display a Top-3 podium + Final Top 15 standings; Players see a personal game recap (final rank, total score, rounds solved, average solve time) and Guest players see a **"Sign In & Claim These Stats"** CTA (`POST /api/profile/claim-guest`), while the Host sees a **"Play Again"** control.
 

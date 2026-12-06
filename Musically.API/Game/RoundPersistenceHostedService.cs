@@ -350,6 +350,7 @@ public sealed class RoundPersistenceHostedService : BackgroundService, ISolveEve
 			    round_number,
 			    track_id,
 			    player_session_id,
+			    solve_target,
 			    user_id,
 			    points_awarded,
 			    solve_time_ms,
@@ -361,6 +362,7 @@ public sealed class RoundPersistenceHostedService : BackgroundService, ISolveEve
 			    @RoundNumber,
 			    r.track_id,
 			    @PlayerSessionId,
+			    @SolveTarget,
 			    COALESCE(
 			        @UserId,
 			        (SELECT rp.user_id
@@ -373,7 +375,7 @@ public sealed class RoundPersistenceHostedService : BackgroundService, ISolveEve
 			    @SolvedAtUtc
 			FROM rounds r
 			WHERE r.round_id = @RoundId
-			ON CONFLICT (round_id, player_session_id) DO NOTHING;
+			ON CONFLICT (round_id, player_session_id, solve_target) DO NOTHING;
 			""";
 
 		await using NpgsqlConnection connection = await _dataSource.OpenConnectionAsync(cancellationToken);
@@ -398,6 +400,7 @@ public sealed class RoundPersistenceHostedService : BackgroundService, ISolveEve
 			resultCmd.Parameters.AddWithValue("RoomCode", NpgsqlDbType.Varchar, evt.RoomCode);
 			resultCmd.Parameters.AddWithValue("RoundNumber", NpgsqlDbType.Integer, evt.RoundNumber);
 			resultCmd.Parameters.AddWithValue("PlayerSessionId", NpgsqlDbType.Text, evt.PlayerSessionId);
+			resultCmd.Parameters.AddWithValue("SolveTarget", NpgsqlDbType.Text, evt.SolveTarget);
 			resultCmd.Parameters.AddWithValue("UserId", NpgsqlDbType.Uuid, (object?)evt.UserId ?? DBNull.Value);
 			resultCmd.Parameters.AddWithValue("PointsAwarded", NpgsqlDbType.Integer, evt.PointsAwarded);
 			resultCmd.Parameters.AddWithValue("SolveTimeMs", NpgsqlDbType.Integer, evt.SolveTimeMs);

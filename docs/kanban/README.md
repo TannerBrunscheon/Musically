@@ -33,6 +33,7 @@ Every Pull Request **must** include a card movement in `docs/kanban/`:
 | `009` | [Live Smoke Suite & Logto PAR Auth Fix](in-progress/009-live-smoke-and-test-walkthrough/README.md) | Disable `.NET` OIDC PAR (`PushedAuthorizationBehavior.Disable`) for Logto compatibility, add automated `scripts/smoke-test.mjs`, and document full QA walkthrough |
 | `010` | [Automated Compose & Post-Deploy Smoke + README Badges](in-progress/010-ci-compose-and-post-deploy-smoke/README.md) | Expose `commitSha` on `/api/health`, run `compose-smoke` on PRs, auto-run post-deploy smoke on `develop` merges, and add live status badges to `README.md` |
 | `011` | [Browser Audio Unlock & MPEG-1 MP3 Compatibility](in-progress/011-html5-audio-firefox-compat/README.md) | Replace 0-sample silent WAV unlock probe with 44.1 kHz 10 ms PCM WAV and encode bundled demo MP3s at standard 44.1 kHz MPEG-1 Layer III |
+| `012` | [60s Rounds, Start-From-Beginning & Dual Title/Artist Bag](in-progress/012-60s-rounds-and-dual-title-artist-guess/README.md) | Play from `0 ms` for `60,000 ms` rounds, re-encode 62s demo MP3s, pool Title + Artist letters into one reveal bag, and require separate Title + Artist guesses in any order (`V4` schema) |
 
 ### Todo (Proposed)
 | # | Card | Summary |

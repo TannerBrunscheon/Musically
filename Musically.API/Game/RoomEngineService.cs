@@ -558,8 +558,9 @@ public sealed class RoomEngineService : IDisposable
             ? TitleSanitizer.Sanitize(resolvedTrack.RawTitle)
             : resolvedTrack.CleanTitle;
 
-        RevealSchedule schedule = RevealScheduleBuilder.Build(
+        CombinedRevealSchedule schedule = RevealScheduleBuilder.BuildCombined(
             cleanTitle,
+            resolvedTrack.ArtistName,
             resolvedTrack.DurationMs,
             new Random(started.RevealSeed));
 
@@ -576,7 +577,8 @@ public sealed class RoomEngineService : IDisposable
             resolvedTrack.StartOffsetMs,
             resolvedTrack.DurationMs,
             started.RevealSeed,
-            schedule.InitialMask,
+            schedule.InitialTitleMask,
+            schedule.InitialArtistMask,
             schedule);
 
         state ??= _rooms.GetOrAdd(
@@ -631,7 +633,8 @@ public sealed class RoomEngineService : IDisposable
 
         int roundNumber;
         int totalRounds;
-        string initialMask;
+        string initialTitleMask;
+        string initialArtistMask;
         int durationMs;
 
         await state.SyncLock.WaitAsync(cancellationToken);
@@ -655,7 +658,8 @@ public sealed class RoomEngineService : IDisposable
 
             roundNumber = state.CurrentRoundNumber;
             totalRounds = state.TotalRounds;
-            initialMask = state.CurrentRound.InitialMask;
+            initialTitleMask = state.CurrentRound.InitialTitleMask;
+            initialArtistMask = state.CurrentRound.InitialArtistMask;
             durationMs = state.CurrentRound.DurationMs;
         }
         finally
@@ -667,7 +671,7 @@ public sealed class RoomEngineService : IDisposable
 
         await _hubContext.Clients
             .Groups(GameGroupNames.HostGroup(state.RoomCode), GameGroupNames.PlayersGroup(state.RoomCode))
-            .RoundStarted(roundId, roundNumber, totalRounds, initialMask, durationMs);
+            .RoundStarted(roundId, roundNumber, totalRounds, initialTitleMask, initialArtistMask, durationMs);
     }
 
     public async Task SyncPlaybackTimeAsync(
@@ -909,7 +913,7 @@ public sealed class RoomEngineService : IDisposable
             return new GuessRejectedOutcome("PlayerNotInRoom");
         }
 
-        if (state.SolvedPlayers.ContainsKey(normalizedSid))
+        if (state.HasPlayerSolvedBoth(normalizedSid))
         {
             return new GuessRejectedOutcome("AlreadySolved");
         }
@@ -921,24 +925,52 @@ public sealed class RoomEngineService : IDisposable
             return new GuessRejectedOutcome("Cooldown", remainingCooldown);
         }
 
-        if (!GuessMatcher.IsMatch(guessText, round.CleanTitle))
+        bool solvedTitle = state.SolvedTitlePlayers.ContainsKey(normalizedSid);
+        bool solvedArtist = state.SolvedArtistPlayers.ContainsKey(normalizedSid);
+        bool matchesTitle = GuessMatcher.IsMatch(guessText, round.CleanTitle);
+        bool matchesArtist = GuessMatcher.IsArtistMatch(guessText, round.ArtistName);
+
+        RevealTarget matchedTarget;
+        if (!solvedTitle && matchesTitle)
+        {
+            matchedTarget = RevealTarget.Title;
+        }
+        else if (!solvedArtist && matchesArtist)
+        {
+            matchedTarget = RevealTarget.Artist;
+        }
+        else if (solvedTitle && matchesTitle)
+        {
+            return new GuessRejectedOutcome("AlreadySolvedTitle");
+        }
+        else if (solvedArtist && matchesArtist)
+        {
+            return new GuessRejectedOutcome("AlreadySolvedArtist");
+        }
+        else
         {
             state.RecordWrongGuessAttempt(normalizedSid, now);
             return new GuessRejectedOutcome("WrongGuess", RoomRuntimeState.WrongGuessCooldownMs);
         }
 
         int solveTimeMs = state.ComputeEffectiveElapsedMs(now);
-        int pointsAwarded = ScoreCalculator.CalculatePoints(solveTimeMs, round.DurationMs);
+        int pointsAwarded = ScoreCalculator.CalculatePartPoints(solveTimeMs, round.DurationMs);
         player.TotalScore += pointsAwarded;
-        player.LastRoundPoints = pointsAwarded;
+        player.LastRoundPoints = (player.LastRoundPoints ?? 0) + pointsAwarded;
         player.LastSeenUtc = now;
 
+        Dictionary<string, RoundSolveRecord> targetSolves = matchedTarget == RevealTarget.Artist
+            ? state.SolvedArtistPlayers
+            : state.SolvedTitlePlayers;
+
         int totalScore = player.TotalScore;
-        int rankInRound = state.SolvedPlayers.Count + 1;
+        int rankInRound = targetSolves.Count + 1;
         Guid publicPlayerId = player.PublicPlayerId;
         string displayName = player.DisplayName;
+        bool fullySolved = matchedTarget == RevealTarget.Title ? solvedArtist : solvedTitle;
+        string wireTarget = matchedTarget.ToWire();
 
-        state.SolvedPlayers[normalizedSid] = new RoundSolveRecord(
+        targetSolves[normalizedSid] = new RoundSolveRecord(
             normalizedSid,
             publicPlayerId,
             player.UserId,
@@ -959,15 +991,18 @@ public sealed class RoomEngineService : IDisposable
             solveTimeMs,
             pointsAwarded,
             totalScore,
-            now));
+            now,
+            wireTarget));
 
         return new GuessAcceptedOutcome(
+            matchedTarget,
             pointsAwarded,
             totalScore,
             rankInRound,
             publicPlayerId,
             displayName,
-            solveTimeMs);
+            solveTimeMs,
+            fullySolved);
     }
 
     private async Task DispatchAcceptedGuessAsync(
@@ -976,15 +1011,24 @@ public sealed class RoomEngineService : IDisposable
         IGameClient targetCaller,
         GuessAcceptedOutcome accepted)
     {
-        await targetCaller.GuessAccepted(roundId, accepted.PointsAwarded, accepted.TotalScore, accepted.RankInRound);
+        string targetWire = accepted.Target.ToWire();
+        await targetCaller.GuessAccepted(
+            roundId,
+            targetWire,
+            accepted.PointsAwarded,
+            accepted.TotalScore,
+            accepted.RankInRound,
+            accepted.FullySolved);
         await _hubContext.Clients
             .Group(GameGroupNames.HostGroup(roomCode))
             .PlayerSolvedNotification(
                 accepted.PublicPlayerId,
                 accepted.DisplayName,
+                targetWire,
                 accepted.PointsAwarded,
                 accepted.TotalScore,
-                accepted.SolveTimeMs);
+                accepted.SolveTimeMs,
+                accepted.FullySolved);
     }
 
     public async Task HandleDisconnectAsync(string connectionId, CancellationToken cancellationToken = default)
@@ -1323,10 +1367,10 @@ public sealed class RoomEngineService : IDisposable
                 break;
             }
 
-            if (state.TryApplyReveal(step.Index, step.Char))
+            if (state.TryApplyReveal(step.Target, step.Index, step.Char))
             {
                 pendingReveals ??= [];
-                pendingReveals.Add(new CharRevealDto(step.Index, step.Char));
+                pendingReveals.Add(new CharRevealDto(step.Index, step.Char, step.Target));
             }
         }
 
@@ -1433,8 +1477,9 @@ public sealed class RoomEngineService : IDisposable
                 ? TitleSanitizer.Sanitize(round.Track.RawTitle)
                 : round.Track.CleanTitle;
 
-            RevealSchedule schedule = RevealScheduleBuilder.Build(
+            CombinedRevealSchedule schedule = RevealScheduleBuilder.BuildCombined(
                 cleanTitle,
+                round.Track.ArtistName,
                 round.Track.DurationMs,
                 new Random(round.RevealSeed));
 
@@ -1451,7 +1496,8 @@ public sealed class RoomEngineService : IDisposable
                 round.Track.StartOffsetMs,
                 round.Track.DurationMs,
                 round.RevealSeed,
-                schedule.InitialMask,
+                schedule.InitialTitleMask,
+                schedule.InitialArtistMask,
                 schedule);
 
             state.InitializeRoundState(roundConfig, recovered.Status);
@@ -1467,20 +1513,26 @@ public sealed class RoomEngineService : IDisposable
                 state.HostDisconnectedAtUtc = now;
             }
 
-            int rank = 0;
+            int titleRank = 0;
+            int artistRank = 0;
             foreach (RecoveredRoundSolve solve in recovered.CurrentRoundSolves)
             {
-                rank++;
+                RevealTarget solveTarget = RevealTargetWire.FromWire(solve.SolveTarget);
+                int rank = solveTarget == RevealTarget.Artist ? ++artistRank : ++titleRank;
+                Dictionary<string, RoundSolveRecord> targetSolves = solveTarget == RevealTarget.Artist
+                    ? state.SolvedArtistPlayers
+                    : state.SolvedTitlePlayers;
+
                 state.PlayersBySessionId.TryGetValue(solve.PlayerSessionId, out RoomPlayerState? player);
                 Guid publicPlayerId = player?.PublicPlayerId ?? Guid.NewGuid();
                 string displayName = player?.DisplayName ?? "Player";
                 int totalScore = player?.TotalScore ?? solve.PointsAwarded;
                 if (player is not null)
                 {
-                    player.LastRoundPoints = solve.PointsAwarded;
+                    player.LastRoundPoints = (player.LastRoundPoints ?? 0) + solve.PointsAwarded;
                 }
 
-                state.SolvedPlayers[solve.PlayerSessionId] = new RoundSolveRecord(
+                targetSolves[solve.PlayerSessionId] = new RoundSolveRecord(
                     solve.PlayerSessionId,
                     publicPlayerId,
                     solve.UserId,
@@ -1496,10 +1548,10 @@ public sealed class RoomEngineService : IDisposable
             IReadOnlyList<RevealStep> dueSteps = schedule.GetRevealedAtOrBefore(elapsedMs);
             foreach (RevealStep step in dueSteps)
             {
-                if (state.TryApplyReveal(step.Index, step.Char))
+                if (state.TryApplyReveal(step.Target, step.Index, step.Char))
                 {
                     catchUpReveals ??= [];
-                    catchUpReveals.Add(new CharRevealDto(step.Index, step.Char));
+                    catchUpReveals.Add(new CharRevealDto(step.Index, step.Char, step.Target));
                 }
             }
         }

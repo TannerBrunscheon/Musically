@@ -14,7 +14,7 @@ public sealed record CreateTrackInput(
     string? AlbumArtUrl,
     string? AudioUrl,
     int StartOffsetMs = 0,
-    int DurationMs = 30000,
+    int DurationMs = 60000,
     bool IsActive = true);
 
 public sealed record UpdateTrackInput(
@@ -562,7 +562,11 @@ public sealed class PostgresTrackCatalogService(NpgsqlDataSource dataSource) : I
                 @DurationMs,
                 @IsActive
             )
-            ON CONFLICT DO NOTHING;
+            ON CONFLICT (track_id) DO UPDATE
+            SET start_offset_ms = EXCLUDED.start_offset_ms,
+                duration_ms = EXCLUDED.duration_ms
+            WHERE tracks.provider_type = 'local'
+              AND (tracks.start_offset_ms <> EXCLUDED.start_offset_ms OR tracks.duration_ms <> EXCLUDED.duration_ms);
             """;
 
         await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
