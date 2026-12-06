@@ -19,15 +19,15 @@ Make the base host route a private **Host Admin Console webpage** and provide an
        - **During Active Play:** Displays the **Letter Reveal Game Board** (Song Title + Artist masks and countdown timer, with no standings or solve feed).
        - **Between Songs / Rounds / End of Game:** Displays track answer reveal + album art + **Dual Bottom-Up Chunked Scoreboards** (`Card 015`).
 
-2. **Upcoming Song Queue Viewer, Search, Swap & Drag Reorder:**
-   - **Host-Only Upcoming Queue & Full Playlist Access (`Musically.API`):**
-     - Track `QueuedTracks` and `AvailablePlaylistTracks` in `RoomRuntimeState` and persist queue state in `RoomStateStore` for crash/refresh recovery (supporting both Demo Pack and full paginated Spotify playlist tracks).
+2. **Upcoming Song Queue Viewer, Per-Round Playlists, Search, Swap & Drag Reorder:**
+   - **Host-Only Upcoming Queue & Per-Round Playlist Access (`Musically.API`):**
+     - Track `QueuedTracks` and `AvailablePlaylistTracks` **per Round** (since each Round can use a different playlist!) in `RoomRuntimeState` and persist queue & playlist bindings in `RoomStateStore` for crash/refresh recovery (supporting both Demo Pack and full paginated Spotify playlist tracks).
      - Never broadcast upcoming tracks to `PlayersGroup` or the unauthenticated Stage leaderboard payload.
    - **Queue Editing (`GameHub` host-authorized methods + `HostAdminView.vue`):**
-     - View all upcoming queued songs labeled by Round/Song slot.
-     - **Click-and-Drag Reorder:** Smooth click-and-drag reordering across unlocked upcoming songs (with accessible up/down fallback buttons) synced authoritatively via `ReorderUpcomingQueue`.
-     - **Swap Track:** Pick any upcoming slot and replace it with a different song from the selected playlist (`ReplaceQueuedTrack`).
-     - **Search & Add from Playlist:** Live search by title or artist across the room's selected playlist to add/insert tracks into the upcoming lineup (`AddTrackToQueue`).
+     - View all upcoming queued songs grouped by **Round** (showing each Round's assigned playlist name, with support to change an unstarted Round's playlist cleanly).
+     - **Click-and-Drag Reorder:** Smooth click-and-drag reordering across unlocked upcoming songs (within or across unstarted rounds, plus accessible up/down fallback buttons) synced authoritatively via `ReorderUpcomingQueue`.
+     - **Swap Track:** Pick any upcoming slot and replace it with a different song from that round's playlist (`ReplaceQueuedTrack`).
+     - **Search & Add from Playlist:** Live search by title or artist across that round's selected playlist (or any connected playlist) to add/insert tracks into the upcoming lineup (`AddTrackToQueue`).
      - Lock already-played and currently-playing slots so playback never desyncs.
 
 3. **Full Player Roster, Score Adjustment & Kick Moderation:**

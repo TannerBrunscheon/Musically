@@ -8,12 +8,12 @@ Split Musically's single-level round model into a proper **Game -> Rounds -> Son
 
 ## Scope
 
-1. **Three-Tier Game Hierarchy (`Game -> Rounds -> Songs`):**
+1. **Three-Tier Game Hierarchy (`Game -> Rounds -> Songs`) & Per-Round Playlists:**
    - **Domain & Persistence (`Musically.API` + `Musically.Database`):**
      - Replace the 1-tier `TotalRounds` (`1 round == 1 song`) model with:
-       - **Game:** Configured `TotalRounds` (e.g., 2–5 rounds per game) and `SongsPerRound` (e.g., 3–10 songs per round), selecting `TotalRounds * SongsPerRound` tracks total.
-       - **Round:** A grouping of `SongsPerRound` songs; accumulates each player's **Round Score** (`sum(song points in current round)`).
-       - **Song:** Individual 60s playback/guess challenge with its own **Song Score** and `round_solves` persistence (`V5__rounds_and_songs_hierarchy.sql` adding `song_number` / `song_scores` / `round_scores` cleanly alongside existing `rounds` / `round_solves`).
+       - **Game:** Configured `TotalRounds` (e.g., 2–5 rounds per game) and `SongsPerRound` (e.g., 3–10 songs per round).
+       - **Round (Independent Playlist per Round):** Each Round can bind to its **own music source / playlist** (`providerType`, `externalPlaylistId`, optional round title/playlist display name — e.g. Round 1: *90s Hits*, Round 2: *Disney Favorites*, Round 3: *Demo Pack*) rather than sharing one single playlist for the entire game. A Round groups `SongsPerRound` songs drawn from its assigned playlist and accumulates each player's **Round Score** (`sum(song points in current round)`).
+       - **Song:** Individual 60s playback/guess challenge within a Round with its own **Song Score** and `round_solves` persistence (`V5__rounds_and_songs_hierarchy.sql` storing per-round music source/playlist config plus `song_number` / `song_scores` / `round_scores` cleanly alongside existing `rounds` / `round_solves`).
      - Extend `RoomStatus` & hub contracts (`GameContracts.cs`, `RoomEngineService.cs`, `RoomRuntimeState.cs`) so state transitions distinguish:
        - **Song Completed (more songs remain in current round)** -> enters `SongSummary`.
        - **Round Completed (last song of a round ended, more rounds remain in game)** -> enters `RoundSummary`.
@@ -40,7 +40,7 @@ Split Musically's single-level round model into a proper **Game -> Rounds -> Son
    - Update `Musically.Web` (`HostView.vue`, `PlayerView.vue`, `HostSetup`) and `Musically.LoadTest` (`SignalRSwarmRunner` + `DemoGameRunner`) to match the updated contracts cleanly.
 
 ## Acceptance Criteria
-- [ ] Host setup lets the host configure both **Rounds per Game** and **Songs per Round**, and playback advances Song -> Round -> Game cleanly.
+- [ ] Host setup lets the host configure **Rounds per Game**, **Songs per Round**, and assign a **different playlist per Round** (Demo Pack or distinct Spotify playlists), and playback advances Song -> Round -> Game cleanly.
 - [ ] Ending a non-final song shows both **Song Scoreboard (Song Winner)** and **Current Round Standings** (full list revealed bottom-up in chunks of 5, top 5 one-by-one).
 - [ ] Ending a non-final round shows both **Round Scoreboard (Round Winner)** and **Overall Game Standings** (chunked bottom-up + top 5 one-by-one).
 - [ ] Ending the final round shows both **Final Round Scoreboard** and **Final Game Winner Standings** (chunked bottom-up + top 5 one-by-one).
