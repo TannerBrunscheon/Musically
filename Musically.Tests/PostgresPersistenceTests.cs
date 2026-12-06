@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Xml.Linq;
+using Dapper;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.DependencyInjection;
@@ -317,4 +318,182 @@ public sealed class PostgresPersistenceTests(PostgresDatabaseFixture fixture)
             p.PlayerId == Guid.Parse(guestSessionId) || p.PlayerId == Guid.Parse(registeredSessionId));
         Assert.Equal(guestJoin.TopPlayers[0].PlayerId, regJoin.TopPlayers[1].PlayerId);
     }
+
+    [Fact]
+    public async Task UserSyncService_GetPlayerStatsAsync_AggregatesIndependentlyWithoutCartesianMultiplication()
+    {
+        if (fixture.DataSource is null)
+        {
+            return;
+        }
+
+        IOptions<AuthOptions> options = Options.Create(new AuthOptions());
+        UserSyncService userSync = new(fixture.DataSource, options);
+
+        UserRecord host = await userSync.UpsertUserFromPrincipalAsync(
+            BuildOidcPrincipal("stats-host-sub", "stats-host@musically.test", "Stats Host"),
+            CancellationToken.None);
+        UserRecord player = await userSync.UpsertUserFromPrincipalAsync(
+            BuildOidcPrincipal("stats-player-sub", "stats-player@musically.test", "Stats Player"),
+            CancellationToken.None);
+
+        PlayerStatsRecord emptyStats = await userSync.GetPlayerStatsAsync(player.UserId, CancellationToken.None);
+        Assert.Equal(0, emptyStats.GamesPlayed);
+        Assert.Equal(0, emptyStats.RoundsSolved);
+        Assert.Equal(0L, emptyStats.TotalPoints);
+        Assert.Equal(0, emptyStats.AverageSolveTimeMs);
+
+        PostgresRoomDirectoryService directory = new(fixture.DataSource);
+        CreateRoomResultDto room1 = await directory.CreateRoomAsync(host.UserId, "Stats Host", 5, "replica-stats", CancellationToken.None);
+        CreateRoomResultDto room2 = await directory.CreateRoomAsync(host.UserId, "Stats Host", 5, "replica-stats", CancellationToken.None);
+
+        string playerSid1 = Guid.NewGuid().ToString("D").ToLowerInvariant();
+        string playerSid2 = Guid.NewGuid().ToString("D").ToLowerInvariant();
+        string otherSid = Guid.NewGuid().ToString("D").ToLowerInvariant();
+
+        await directory.JoinRoomAsPlayerAsync(room1.RoomCode, playerSid1, player.UserId, "Stats Player", CancellationToken.None);
+        await directory.JoinRoomAsPlayerAsync(room2.RoomCode, playerSid2, player.UserId, "Stats Player", CancellationToken.None);
+        await directory.JoinRoomAsPlayerAsync(room1.RoomCode, otherSid, host.UserId, "Host As Player", CancellationToken.None);
+
+        await using NpgsqlConnection conn = await fixture.DataSource.OpenConnectionAsync();
+        Guid trackId = await conn.ExecuteScalarAsync<Guid>(
+            "INSERT INTO tracks (raw_title, clean_title, artist_name) VALUES ('Song A', 'Song A', 'Artist A') RETURNING track_id;");
+
+        Guid round1Id = await conn.ExecuteScalarAsync<Guid>(
+            "INSERT INTO rounds (room_code, round_number, track_id, reveal_seed) VALUES (@RoomCode, 1, @TrackId, 11) RETURNING round_id;",
+            new { room1.RoomCode, TrackId = trackId });
+        Guid round2Id = await conn.ExecuteScalarAsync<Guid>(
+            "INSERT INTO rounds (room_code, round_number, track_id, reveal_seed) VALUES (@RoomCode, 2, @TrackId, 22) RETURNING round_id;",
+            new { room1.RoomCode, TrackId = trackId });
+        Guid round3Id = await conn.ExecuteScalarAsync<Guid>(
+            "INSERT INTO rounds (room_code, round_number, track_id, reveal_seed) VALUES (@RoomCode, 1, @TrackId, 33) RETURNING round_id;",
+            new { room2.RoomCode, TrackId = trackId });
+
+        const string insertResultSql = """
+            INSERT INTO round_results (
+                round_id, room_code, round_number, track_id, player_session_id, user_id, points_awarded, solve_time_ms
+            ) VALUES (
+                @RoundId, @RoomCode, @RoundNumber, @TrackId, @SessionId, @UserId, @Points, @SolveTimeMs
+            );
+            """;
+
+        await conn.ExecuteAsync(insertResultSql, new { RoundId = round1Id, room1.RoomCode, RoundNumber = 1, TrackId = trackId, SessionId = playerSid1, player.UserId, Points = 900, SolveTimeMs = 1200 });
+        await conn.ExecuteAsync(insertResultSql, new { RoundId = round2Id, room1.RoomCode, RoundNumber = 2, TrackId = trackId, SessionId = playerSid1, player.UserId, Points = 800, SolveTimeMs = 2400 });
+        await conn.ExecuteAsync(insertResultSql, new { RoundId = round3Id, room2.RoomCode, RoundNumber = 1, TrackId = trackId, SessionId = playerSid2, player.UserId, Points = 700, SolveTimeMs = 3000 });
+        // Decoy row for another user must not be counted
+        await conn.ExecuteAsync(insertResultSql, new { RoundId = round1Id, room1.RoomCode, RoundNumber = 1, TrackId = trackId, SessionId = otherSid, host.UserId, Points = 999, SolveTimeMs = 500 });
+
+        PlayerStatsRecord stats = await userSync.GetPlayerStatsAsync(player.UserId, CancellationToken.None);
+        Assert.Equal(2, stats.GamesPlayed);
+        Assert.Equal(3, stats.RoundsSolved);
+        Assert.Equal(2400L, stats.TotalPoints);
+        Assert.Equal(2200, stats.AverageSolveTimeMs);
+    }
+
+    [Fact]
+    public async Task UserSyncService_UpdateDisplayNameAndClaimGuestHistory_ProtectsAlreadyClaimedRows()
+    {
+        if (fixture.DataSource is null)
+        {
+            return;
+        }
+
+        IOptions<AuthOptions> options = Options.Create(new AuthOptions());
+        UserSyncService userSync = new(fixture.DataSource, options);
+
+        UserRecord userA = await userSync.UpsertUserFromPrincipalAsync(
+            BuildOidcPrincipal("claim-user-a", "usera@musically.test", "User A"),
+            CancellationToken.None);
+        UserRecord userB = await userSync.UpsertUserFromPrincipalAsync(
+            BuildOidcPrincipal("claim-user-b", "userb@musically.test", "User B"),
+            CancellationToken.None);
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            userSync.UpdateDisplayNameAsync(userA.UserId, "   ", CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            userSync.UpdateDisplayNameAsync(userA.UserId, new string('x', 41), CancellationToken.None));
+
+        UserRecord? updated = await userSync.UpdateDisplayNameAsync(userA.UserId, "  DJ Tanner  ", CancellationToken.None);
+        Assert.NotNull(updated);
+        Assert.Equal("DJ Tanner", updated.DisplayName);
+
+        UserRecord? missing = await userSync.UpdateDisplayNameAsync(Guid.NewGuid(), "Nobody", CancellationToken.None);
+        Assert.Null(missing);
+
+        PostgresRoomDirectoryService directory = new(fixture.DataSource);
+        CreateRoomResultDto room1 = await directory.CreateRoomAsync(userA.UserId, "DJ Tanner", 5, "replica-claim", CancellationToken.None);
+        CreateRoomResultDto room2 = await directory.CreateRoomAsync(userA.UserId, "DJ Tanner", 5, "replica-claim", CancellationToken.None);
+
+        string guestSidUpper = Guid.NewGuid().ToString("D").ToUpperInvariant();
+        string guestSidLower = guestSidUpper.ToLowerInvariant();
+        string otherUsersSid = Guid.NewGuid().ToString("D").ToLowerInvariant();
+
+        await directory.JoinRoomAsPlayerAsync(room1.RoomCode, guestSidUpper, null, "Guest One", CancellationToken.None);
+        await directory.JoinRoomAsPlayerAsync(room2.RoomCode, guestSidUpper, null, "Guest One", CancellationToken.None);
+        await directory.JoinRoomAsPlayerAsync(room1.RoomCode, otherUsersSid, userB.UserId, "User B Guest", CancellationToken.None);
+
+        await using NpgsqlConnection conn = await fixture.DataSource.OpenConnectionAsync();
+        Guid trackId = await conn.ExecuteScalarAsync<Guid>(
+            "INSERT INTO tracks (raw_title, clean_title, artist_name) VALUES ('Song B', 'Song B', 'Artist B') RETURNING track_id;");
+
+        Guid round1Id = await conn.ExecuteScalarAsync<Guid>(
+            "INSERT INTO rounds (room_code, round_number, track_id, reveal_seed) VALUES (@RoomCode, 1, @TrackId, 101) RETURNING round_id;",
+            new { room1.RoomCode, TrackId = trackId });
+        Guid round2Id = await conn.ExecuteScalarAsync<Guid>(
+            "INSERT INTO rounds (room_code, round_number, track_id, reveal_seed) VALUES (@RoomCode, 2, @TrackId, 102) RETURNING round_id;",
+            new { room1.RoomCode, TrackId = trackId });
+        Guid round3Id = await conn.ExecuteScalarAsync<Guid>(
+            "INSERT INTO rounds (room_code, round_number, track_id, reveal_seed) VALUES (@RoomCode, 1, @TrackId, 103) RETURNING round_id;",
+            new { room2.RoomCode, TrackId = trackId });
+
+        const string insertResultSql = """
+            INSERT INTO round_results (
+                round_id, room_code, round_number, track_id, player_session_id, user_id, points_awarded, solve_time_ms
+            ) VALUES (
+                @RoundId, @RoomCode, @RoundNumber, @TrackId, @SessionId, @UserId, @Points, @SolveTimeMs
+            );
+            """;
+
+        await conn.ExecuteAsync(insertResultSql, new { RoundId = round1Id, room1.RoomCode, RoundNumber = 1, TrackId = trackId, SessionId = guestSidLower, UserId = (Guid?)null, Points = 850, SolveTimeMs = 1500 });
+        await conn.ExecuteAsync(insertResultSql, new { RoundId = round2Id, room1.RoomCode, RoundNumber = 2, TrackId = trackId, SessionId = guestSidLower, UserId = (Guid?)null, Points = 750, SolveTimeMs = 2500 });
+        await conn.ExecuteAsync(insertResultSql, new { RoundId = round3Id, room2.RoomCode, RoundNumber = 1, TrackId = trackId, SessionId = guestSidLower, UserId = (Guid?)null, Points = 650, SolveTimeMs = 3500 });
+        await conn.ExecuteAsync(insertResultSql, new { RoundId = round1Id, room1.RoomCode, RoundNumber = 1, TrackId = trackId, SessionId = otherUsersSid, UserId = (Guid?)userB.UserId, Points = 920, SolveTimeMs = 900 });
+
+        ClaimGuestResult claimed = await userSync.ClaimGuestHistoryAsync(userA.UserId, guestSidUpper, CancellationToken.None);
+        Assert.Equal(2, claimed.ClaimedRooms);
+        Assert.Equal(3, claimed.ClaimedRoundResults);
+
+        // Idempotent repeat and cross-user protection: userB cannot claim userA's rows, and userA cannot steal userB's rows
+        ClaimGuestResult repeatClaim = await userSync.ClaimGuestHistoryAsync(userA.UserId, guestSidLower, CancellationToken.None);
+        Assert.Equal(0, repeatClaim.ClaimedRooms);
+        Assert.Equal(0, repeatClaim.ClaimedRoundResults);
+
+        ClaimGuestResult stealAttemptByB = await userSync.ClaimGuestHistoryAsync(userB.UserId, guestSidLower, CancellationToken.None);
+        Assert.Equal(0, stealAttemptByB.ClaimedRooms);
+        Assert.Equal(0, stealAttemptByB.ClaimedRoundResults);
+
+        ClaimGuestResult stealAttemptByA = await userSync.ClaimGuestHistoryAsync(userA.UserId, otherUsersSid, CancellationToken.None);
+        Assert.Equal(0, stealAttemptByA.ClaimedRooms);
+        Assert.Equal(0, stealAttemptByA.ClaimedRoundResults);
+
+        Guid? persistedOwnerForGuest = await conn.ExecuteScalarAsync<Guid?>(
+            "SELECT user_id FROM room_players WHERE room_code = @RoomCode AND player_session_id = @Sid;",
+            new { room1.RoomCode, Sid = guestSidLower });
+        Guid? persistedOwnerForOther = await conn.ExecuteScalarAsync<Guid?>(
+            "SELECT user_id FROM room_players WHERE room_code = @RoomCode AND player_session_id = @Sid;",
+            new { room1.RoomCode, Sid = otherUsersSid });
+
+        Assert.Equal(userA.UserId, persistedOwnerForGuest);
+        Assert.Equal(userB.UserId, persistedOwnerForOther);
+    }
+
+    private static ClaimsPrincipal BuildOidcPrincipal(string subject, string email, string name) =>
+        new(new ClaimsIdentity(
+        [
+            new Claim("sub", subject),
+            new Claim("email", email),
+            new Claim("email_verified", "true"),
+            new Claim("name", name)
+        ],
+        "oidc"));
 }

@@ -5,9 +5,14 @@ using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using Musically.API.Auth;
+using Musically.API.Game;
 using Musically.API.Security;
 
 namespace Musically.API.Endpoints;
+
+public sealed record UpdateProfileRequest(string? DisplayName);
+
+public sealed record ClaimGuestRequest(string? PlayerSessionId);
 
 /// <summary>
 /// Maps BFF OIDC login/logout/session and authenticated profile HTTP endpoints.
@@ -97,7 +102,9 @@ public static class AuthAndProfileEndpoints
             });
         });
 
-        app.MapGet("/api/profile/me", async (
+        RouteGroupBuilder profileGroup = app.MapGroup("/api/profile").RequireAuthorization();
+
+        profileGroup.MapGet("/me", async (
             ClaimsPrincipal user,
             [FromServices] IUserSyncService? userSync,
             CancellationToken cancellationToken) =>
@@ -109,24 +116,146 @@ public static class AuthAndProfileEndpoints
 
             if (userSync is null)
             {
-                return Results.Json(
-                    new { error = "database_unavailable", message = "Profile storage is not configured." },
-                    statusCode: StatusCodes.Status503ServiceUnavailable);
+                return DatabaseUnavailable();
             }
 
             UserRecord? profile = await userSync.GetUserByIdAsync(userId, cancellationToken);
             return profile is null
                 ? Results.NotFound(new { error = "profile_not_found" })
-                : Results.Ok(new
+                : ToProfileResult(profile);
+        });
+
+        profileGroup.MapPatch("/me", async (
+            HttpContext httpContext,
+            ClaimsPrincipal user,
+            [FromBody] UpdateProfileRequest request,
+            [FromServices] IUserSyncService? userSync,
+            CancellationToken cancellationToken) =>
+        {
+            if (!Guid.TryParse(user.FindFirstValue(MusicallyClaimTypes.UserId), out Guid userId))
+            {
+                return Results.Unauthorized();
+            }
+
+            string trimmedDisplayName = request.DisplayName?.Trim() ?? string.Empty;
+            if (trimmedDisplayName.Length is < 1 or > 40)
+            {
+                return Results.BadRequest(new
                 {
-                    profile.UserId,
-                    profile.Email,
-                    profile.DisplayName,
-                    profile.AvatarUrl,
-                    profile.IsAdmin
+                    error = "invalid_display_name",
+                    message = "Display name must be between 1 and 40 characters."
                 });
-        }).RequireAuthorization();
+            }
+
+            if (userSync is null)
+            {
+                return DatabaseUnavailable();
+            }
+
+            UserRecord? updated = await userSync.UpdateDisplayNameAsync(userId, trimmedDisplayName, cancellationToken);
+            if (updated is null)
+            {
+                return Results.NotFound(new { error = "profile_not_found" });
+            }
+
+            AuthenticateResult cookieAuth = await httpContext.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            if (cookieAuth.Succeeded && cookieAuth.Principal is not null)
+            {
+                ClaimsPrincipal enriched = UserSyncService.EnrichPrincipal(cookieAuth.Principal, updated);
+                await httpContext.SignInAsync(
+                    CookieAuthenticationDefaults.AuthenticationScheme,
+                    enriched,
+                    cookieAuth.Properties);
+            }
+
+            return ToProfileResult(updated);
+        });
+
+        profileGroup.MapGet("/me/stats", async (
+            ClaimsPrincipal user,
+            [FromServices] IUserSyncService? userSync,
+            CancellationToken cancellationToken) =>
+        {
+            if (!Guid.TryParse(user.FindFirstValue(MusicallyClaimTypes.UserId), out Guid userId))
+            {
+                return Results.Unauthorized();
+            }
+
+            if (userSync is null)
+            {
+                return DatabaseUnavailable();
+            }
+
+            PlayerStatsRecord stats = await userSync.GetPlayerStatsAsync(userId, cancellationToken);
+            return Results.Ok(new
+            {
+                stats.GamesPlayed,
+                stats.RoundsSolved,
+                stats.TotalPoints,
+                stats.AverageSolveTimeMs
+            });
+        });
+
+        profileGroup.MapPost("/claim-guest", async (
+            ClaimsPrincipal user,
+            [FromBody] ClaimGuestRequest request,
+            [FromServices] IUserSyncService? userSync,
+            [FromServices] RoomEngineService roomEngine,
+            CancellationToken cancellationToken) =>
+        {
+            if (!Guid.TryParse(user.FindFirstValue(MusicallyClaimTypes.UserId), out Guid userId))
+            {
+                return Results.Unauthorized();
+            }
+
+            string trimmedSessionId = request.PlayerSessionId?.Trim() ?? string.Empty;
+            if (!SecurityGuards.IsValidUuidV4(trimmedSessionId))
+            {
+                return Results.BadRequest(new
+                {
+                    error = "invalid_player_session_id",
+                    message = "playerSessionId must be a valid canonical UUIDv4."
+                });
+            }
+
+            if (userSync is null)
+            {
+                return DatabaseUnavailable();
+            }
+
+            string normalizedSessionId = trimmedSessionId.ToLowerInvariant();
+            ClaimGuestResult result = await userSync.ClaimGuestHistoryAsync(
+                userId,
+                normalizedSessionId,
+                cancellationToken);
+
+            await roomEngine.LinkClaimedPlayerSessionAsync(
+                normalizedSessionId,
+                userId,
+                cancellationToken);
+
+            return Results.Ok(new
+            {
+                result.ClaimedRooms,
+                result.ClaimedRoundResults
+            });
+        }).RequireRateLimiting("claim-guest");
 
         return app;
     }
+
+    private static IResult DatabaseUnavailable() =>
+        Results.Json(
+            new { error = "database_unavailable", message = "Profile storage is not configured." },
+            statusCode: StatusCodes.Status503ServiceUnavailable);
+
+    private static IResult ToProfileResult(UserRecord profile) =>
+        Results.Ok(new
+        {
+            profile.UserId,
+            profile.Email,
+            profile.DisplayName,
+            profile.AvatarUrl,
+            profile.IsAdmin
+        });
 }

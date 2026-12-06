@@ -1,5 +1,8 @@
+using System.Security.Claims;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.SignalR;
 using Musically.API.Auth;
 using Musically.API.Endpoints;
@@ -74,6 +77,41 @@ if (dataSource is not null)
 
 builder.Services.AddMusicallyAuth(builder.Configuration, builder.Environment);
 
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        await context.HttpContext.Response.WriteAsJsonAsync(
+            new
+            {
+                error = "rate_limit_exceeded",
+                message = "Too many guest-claim attempts. Please wait a minute before trying again."
+            },
+            cancellationToken);
+    };
+
+    options.AddPolicy("claim-guest", httpContext =>
+    {
+        string? userId = httpContext.User.FindFirstValue(MusicallyClaimTypes.UserId);
+        string partitionKey = !string.IsNullOrWhiteSpace(userId)
+            ? $"user:{userId}"
+            : $"ip:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey,
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
+});
+
 builder.Services.AddCors();
 builder.Services.AddOptions<Microsoft.AspNetCore.Cors.Infrastructure.CorsOptions>()
     .Configure<IConfiguration>((options, configuration) =>
@@ -111,6 +149,7 @@ app.UseWebSocketOriginGuard(allowedOrigins);
 app.UseApiCsrfGuard(allowedOrigins);
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 static async Task<IResult> CheckHealthAsync(
     IServiceProvider services,

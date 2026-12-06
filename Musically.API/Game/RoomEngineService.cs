@@ -314,6 +314,50 @@ public sealed class RoomEngineService : IDisposable
         }
     }
 
+    public async Task LinkClaimedPlayerSessionAsync(
+        string normalizedPlayerSessionId,
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        string normalizedSid = PostgresRoomDirectoryService.ValidatePlayerSessionIdOrThrow(normalizedPlayerSessionId);
+
+        foreach (RoomRuntimeState state in _rooms.Values)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            bool updated = false;
+            int activePlayerCount = 0;
+            IReadOnlyList<PlayerSummaryDto>? topPlayers = null;
+
+            await state.SyncLock.WaitAsync(cancellationToken);
+            try
+            {
+                if (state.PlayersBySessionId.TryGetValue(normalizedSid, out RoomPlayerState? player))
+                {
+                    Guid? previousUserId = player.UserId;
+                    player.UserId ??= userId;
+                    if (!previousUserId.HasValue && player.UserId.HasValue)
+                    {
+                        updated = true;
+                        activePlayerCount = state.ActiveConnectedPlayerCount;
+                        topPlayers = state.BuildTopLeaderboard(GameGroupNames.MaxLeaderboardEntries);
+                    }
+                }
+            }
+            finally
+            {
+                state.SyncLock.Release();
+            }
+
+            if (updated)
+            {
+                await _hubContext.Clients
+                    .Group(GameGroupNames.HostGroup(state.RoomCode))
+                    .RoomRosterUpdated(activePlayerCount, topPlayers!);
+            }
+        }
+    }
+
     public Task StartNextRoundAsync(
         string roomCode,
         Guid hostUserId,

@@ -26,10 +26,29 @@ public sealed record ExtractedOidcClaims(
     string DisplayName,
     string? AvatarUrl);
 
+/// <summary>
+/// Lifetime player statistics aggregated independently across rooms and solved rounds.
+/// </summary>
+public sealed record PlayerStatsRecord(
+    int GamesPlayed,
+    int RoundsSolved,
+    long TotalPoints,
+    int AverageSolveTimeMs);
+
+/// <summary>
+/// Counts of guest rows claimed into a registered user's account.
+/// </summary>
+public sealed record ClaimGuestResult(
+    int ClaimedRooms,
+    int ClaimedRoundResults);
+
 public interface IUserSyncService
 {
     Task<UserRecord> UpsertUserFromPrincipalAsync(ClaimsPrincipal principal, CancellationToken cancellationToken = default);
     Task<UserRecord?> GetUserByIdAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<UserRecord?> UpdateDisplayNameAsync(Guid userId, string displayName, CancellationToken cancellationToken = default);
+    Task<PlayerStatsRecord> GetPlayerStatsAsync(Guid userId, CancellationToken cancellationToken = default);
+    Task<ClaimGuestResult> ClaimGuestHistoryAsync(Guid userId, string normalizedPlayerSessionId, CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -191,6 +210,113 @@ public sealed class UserSyncService(
         await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
         return await connection.QuerySingleOrDefaultAsync<UserRecord>(
             new CommandDefinition(sql, new { UserId = userId }, cancellationToken: cancellationToken));
+    }
+
+    public async Task<UserRecord?> UpdateDisplayNameAsync(
+        Guid userId,
+        string displayName,
+        CancellationToken cancellationToken = default)
+    {
+        string trimmed = displayName?.Trim() ?? string.Empty;
+        if (trimmed.Length is < 1 or > 40)
+        {
+            throw new ArgumentException("Display name must be between 1 and 40 characters.", nameof(displayName));
+        }
+
+        const string sql = """
+            UPDATE users
+            SET display_name = @DisplayName,
+                updated_at_utc = now()
+            WHERE user_id = @UserId
+            RETURNING
+                user_id AS UserId,
+                logto_subject AS LogtoSubject,
+                email AS Email,
+                display_name AS DisplayName,
+                avatar_url AS AvatarUrl,
+                is_admin AS IsAdmin;
+            """;
+
+        await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return await connection.QuerySingleOrDefaultAsync<UserRecord>(
+            new CommandDefinition(
+                sql,
+                new { UserId = userId, DisplayName = trimmed },
+                cancellationToken: cancellationToken));
+    }
+
+    public async Task<PlayerStatsRecord> GetPlayerStatsAsync(
+        Guid userId,
+        CancellationToken cancellationToken = default)
+    {
+        // Aggregate room_players and round_results in independent subqueries so there is zero Cartesian join cross-product.
+        const string sql = """
+            SELECT
+                (SELECT COUNT(*)::int FROM room_players WHERE user_id = @UserId) AS GamesPlayed,
+                rr.RoundsSolved,
+                rr.TotalPoints,
+                rr.AverageSolveTimeMs
+            FROM (
+                SELECT
+                    COUNT(*)::int AS RoundsSolved,
+                    COALESCE(SUM(points_awarded), 0)::bigint AS TotalPoints,
+                    COALESCE(ROUND(AVG(solve_time_ms)), 0)::int AS AverageSolveTimeMs
+                FROM round_results
+                WHERE user_id = @UserId
+            ) rr;
+            """;
+
+        await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return await connection.QuerySingleAsync<PlayerStatsRecord>(
+            new CommandDefinition(sql, new { UserId = userId }, cancellationToken: cancellationToken));
+    }
+
+    public async Task<ClaimGuestResult> ClaimGuestHistoryAsync(
+        Guid userId,
+        string normalizedPlayerSessionId,
+        CancellationToken cancellationToken = default)
+    {
+        string trimmed = normalizedPlayerSessionId?.Trim() ?? string.Empty;
+        if (!SecurityGuards.IsValidUuidV4(trimmed))
+        {
+            throw new ArgumentException("playerSessionId must be a valid UUIDv4.", nameof(normalizedPlayerSessionId));
+        }
+
+        string canonicalSessionId = trimmed.ToLowerInvariant();
+
+        const string claimRoomsSql = """
+            UPDATE room_players
+            SET user_id = @UserId
+            WHERE player_session_id = @PlayerSessionId
+              AND user_id IS NULL;
+            """;
+
+        const string claimRoundResultsSql = """
+            UPDATE round_results
+            SET user_id = @UserId
+            WHERE player_session_id = @PlayerSessionId
+              AND user_id IS NULL;
+            """;
+
+        await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+        int claimedRooms = await connection.ExecuteAsync(
+            new CommandDefinition(
+                claimRoomsSql,
+                new { UserId = userId, PlayerSessionId = canonicalSessionId },
+                transaction,
+                cancellationToken: cancellationToken));
+
+        int claimedRoundResults = await connection.ExecuteAsync(
+            new CommandDefinition(
+                claimRoundResultsSql,
+                new { UserId = userId, PlayerSessionId = canonicalSessionId },
+                transaction,
+                cancellationToken: cancellationToken));
+
+        await transaction.CommitAsync(cancellationToken);
+        return new ClaimGuestResult(claimedRooms, claimedRoundResults);
     }
 
     private static string FirstNonEmpty(params string?[] candidates)
