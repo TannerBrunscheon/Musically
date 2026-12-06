@@ -33,6 +33,7 @@ public sealed class PostgresDatabaseFixture : IAsyncLifetime
         string v2Sql = await File.ReadAllTextAsync(Path.Combine(repoRoot, "Musically.Database", "migrations", "V2__core_game_tables.sql"));
         string v3Sql = await File.ReadAllTextAsync(Path.Combine(repoRoot, "Musically.Database", "migrations", "V3__room_music_source.sql"));
         string v4Sql = await File.ReadAllTextAsync(Path.Combine(repoRoot, "Musically.Database", "migrations", "V4__sixty_second_rounds_and_dual_solve.sql"));
+        string v5Sql = await File.ReadAllTextAsync(Path.Combine(repoRoot, "Musically.Database", "migrations", "V5__unique_usernames.sql"));
 
         await using NpgsqlConnection conn = await DataSource.OpenConnectionAsync();
         bool alreadyMigrated = await TableExistsAsync(conn, "room_players");
@@ -62,6 +63,11 @@ public sealed class PostgresDatabaseFixture : IAsyncLifetime
         await using (NpgsqlCommand v4Cmd = new(v4Sql, conn))
         {
             await v4Cmd.ExecuteNonQueryAsync();
+        }
+
+        await using (NpgsqlCommand v5Cmd = new(v5Sql, conn))
+        {
+            await v5Cmd.ExecuteNonQueryAsync();
         }
     }
 
@@ -502,6 +508,88 @@ public sealed class PostgresPersistenceTests(PostgresDatabaseFixture fixture)
 
         Assert.Equal(userA.UserId, persistedOwnerForGuest);
         Assert.Equal(userB.UserId, persistedOwnerForOther);
+    }
+
+    [Fact]
+    public async Task Card018_EnforcesUniqueUsernamesPreservesCustomNameAndAdoptsGuestNameOnSignUp()
+    {
+        if (fixture.DataSource is null)
+        {
+            return;
+        }
+
+        UserSyncService userSync = new(fixture.DataSource, Options.Create(new AuthOptions()));
+
+        UserRecord initial = await userSync.UpsertUserFromPrincipalAsync(
+            BuildOidcPrincipal("card018-user-1", "c18a@musically.test", "BeatMaker018"),
+            CancellationToken.None);
+
+        UserRecord? renamed = await userSync.UpdateDisplayNameAsync(initial.UserId, "CustomVinyl018", CancellationToken.None);
+        Assert.NotNull(renamed);
+        Assert.Equal("CustomVinyl018", renamed.DisplayName);
+
+        // Subsequent OIDC logins must NOT overwrite custom Musically username.
+        UserRecord relogged = await userSync.UpsertUserFromPrincipalAsync(
+            BuildOidcPrincipal("card018-user-1", "c18a@musically.test", "DifferentOidcName"),
+            CancellationToken.None);
+        Assert.Equal("CustomVinyl018", relogged.DisplayName);
+
+        // New user with colliding name is safely disambiguated, and manual rename conflict throws typed exception.
+        UserRecord secondUser = await userSync.UpsertUserFromPrincipalAsync(
+            BuildOidcPrincipal("card018-user-2", "c18b@musically.test", "customvinyl018"),
+            CancellationToken.None);
+        Assert.NotEqual("CustomVinyl018", secondUser.DisplayName, StringComparer.OrdinalIgnoreCase);
+
+        await Assert.ThrowsAsync<UsernameAlreadyTakenException>(() =>
+            userSync.UpdateDisplayNameAsync(secondUser.UserId, "customvinyl018", CancellationToken.None));
+
+        // Room directory blocks both in-room duplicates (case-insensitive) and registered username squatting.
+        PostgresRoomDirectoryService directory = new(fixture.DataSource);
+        CreateRoomResultDto room = await directory.CreateRoomAsync(initial.UserId, renamed.DisplayName, 5, "replica-c18", CancellationToken.None);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            directory.JoinRoomAsPlayerAsync(room.RoomCode, Guid.NewGuid().ToString("D"), null, "customvinyl018", CancellationToken.None));
+
+        string guestSid = Guid.NewGuid().ToString("D").ToLowerInvariant();
+        string guestName = await GuestUsernameGenerator.SuggestAvailableUsernameAsync(fixture.DataSource, room.RoomCode, CancellationToken.None);
+        Assert.InRange(guestName.Length, 3, 40);
+
+        await directory.JoinRoomAsPlayerAsync(room.RoomCode, guestSid, null, guestName, CancellationToken.None);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            directory.JoinRoomAsPlayerAsync(room.RoomCode, Guid.NewGuid().ToString("D"), null, guestName.ToUpperInvariant(), CancellationToken.None));
+
+        // Fresh user signing up right after a guest game adopts the played guest username cleanly.
+        UserRecord brandNewSignUp = await userSync.UpsertUserFromPrincipalAsync(
+            BuildOidcPrincipal("card018-fresh-guest", "fresh018@musically.test", "fresh018@musically.test"),
+            CancellationToken.None);
+
+        ClaimGuestResult claimResult = await userSync.ClaimGuestHistoryAsync(
+            brandNewSignUp.UserId,
+            guestSid,
+            adoptGuestDisplayName: true,
+            CancellationToken.None);
+
+        Assert.Equal(1, claimResult.ClaimedRooms);
+        Assert.Equal(guestName, claimResult.AdoptedDisplayName);
+
+        UserRecord? reloadedSignUp = await userSync.GetUserByIdAsync(brandNewSignUp.UserId, CancellationToken.None);
+        Assert.NotNull(reloadedSignUp);
+        Assert.Equal(guestName, reloadedSignUp.DisplayName);
+
+        // Existing user who hosted or renamed previously (0 prior room_players rows) MUST NOT overwrite their username even with adoptGuestDisplayName = true.
+        string hostOnlyGuestSid = Guid.NewGuid().ToString("D").ToLowerInvariant();
+        await directory.JoinRoomAsPlayerAsync(room.RoomCode, hostOnlyGuestSid, null, "VinylFoxTemp99", CancellationToken.None);
+
+        ClaimGuestResult existingHostClaim = await userSync.ClaimGuestHistoryAsync(
+            initial.UserId,
+            hostOnlyGuestSid,
+            adoptGuestDisplayName: true,
+            CancellationToken.None);
+
+        Assert.Equal(1, existingHostClaim.ClaimedRooms);
+        Assert.Null(existingHostClaim.AdoptedDisplayName);
+        UserRecord? reloadedHost = await userSync.GetUserByIdAsync(initial.UserId, CancellationToken.None);
+        Assert.Equal("CustomVinyl018", reloadedHost!.DisplayName);
     }
 
     [Fact]

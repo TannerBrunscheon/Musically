@@ -1,6 +1,6 @@
 # Card 018: Globally Unique Usernames & Music-Themed Random Guest Names
 
-- **Status:** `todo`
+- **Status:** `in-progress` (`develop` / PR #17)
 - **Depends On:** `002`, `004`
 
 ## Goal
@@ -31,8 +31,8 @@ Ensure every player identity across rooms and lifetime accounts has a **globally
      - Carry the guest's played `DisplayName` + `PlayerSessionId` cleanly through login return state so first-time sign-ups automatically save their played guest username onto the new `users` row (while an existing registered account keeps its own username and merges the guest session stats cleanly).
 
 ## Acceptance Criteria
-- [ ] PostgreSQL enforces case-insensitive uniqueness on `users.display_name` and per-room `room_players(room_code, display_name)`.
-- [ ] Guests cannot pick a duplicate name in a room or squat on an already-registered user's username.
-- [ ] Guests joining `/play/:roomCode` get a pre-filled, fun music-themed random username with a Shuffle option (and can customize it if available).
-- [ ] Signing up after a game as a guest preserves the played username onto the new account (when registering fresh) and claims `ClaimGuestHistory` stats cleanly.
-- [ ] Backend unit/Postgres integration tests and Vue view tests pass cleanly.
+- [x] PostgreSQL enforces case-insensitive uniqueness on `users.display_name` and per-room `room_players(room_code, display_name)`.
+- [x] Guests cannot pick a duplicate name in a room or squat on an already-registered user's username.
+- [x] Guests joining `/play/:roomCode` get a pre-filled, fun music-themed random username with a Shuffle option (and can customize it if available).
+- [x] Signing up after a game as a guest preserves the played username onto the new account (when registering fresh) and claims `ClaimGuestHistory` stats cleanly.
+- [x] Backend unit/Postgres integration tests and Vue view tests pass cleanly.

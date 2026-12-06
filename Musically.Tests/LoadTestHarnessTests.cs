@@ -1,3 +1,4 @@
+using Musically.API.Auth;
 using Musically.API.Contracts;
 using Musically.LoadTest;
 
@@ -141,5 +142,11 @@ public sealed class LoadTestHarnessTests
         IReadOnlyList<DemoGuessStep> unknownPlaylistSchedule = DemoBotScheduleBuilder.BuildRoundSchedule(profiles[0], knownAnswer: null, roundNumber: 2);
         Assert.NotEmpty(unknownPlaylistSchedule);
         Assert.All(unknownPlaylistSchedule, step => Assert.True(step.IsProbe));
+
+        // Generator guarantees unique case-insensitive music-themed usernames even at 100 players/room.
+        IReadOnlyList<string> batch = GuestUsernameGenerator.GenerateUniqueRoomCandidates(100);
+        Assert.Equal(100, batch.Count);
+        Assert.Equal(100, batch.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.All(batch, n => Assert.InRange(n.Length, 3, 40));
     }
 }

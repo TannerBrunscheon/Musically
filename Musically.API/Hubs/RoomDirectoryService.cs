@@ -345,6 +345,42 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
 
         RoomDbRow room = await LoadRoomOrThrowAsync(connection, normalizedCode, cancellationToken);
 
+        const string checkOwnerSql = """
+            SELECT user_id
+            FROM users
+            WHERE lower(display_name) = lower(@DisplayName)
+            LIMIT 1;
+            """;
+
+        Guid? registeredOwnerId = await connection.ExecuteScalarAsync<Guid?>(
+            new CommandDefinition(checkOwnerSql, new { DisplayName = sanitizedName }, cancellationToken: cancellationToken));
+
+        if (registeredOwnerId is Guid ownerId && ownerId != userId)
+        {
+            throw new InvalidOperationException($"Username '{sanitizedName}' is reserved by a registered player.");
+        }
+
+        const string checkRoomDuplicateSql = """
+            SELECT EXISTS (
+                SELECT 1
+                FROM room_players
+                WHERE room_code = @RoomCode
+                  AND lower(display_name) = lower(@DisplayName)
+                  AND player_session_id <> @PlayerSessionId
+            );
+            """;
+
+        bool duplicateInRoom = await connection.ExecuteScalarAsync<bool>(
+            new CommandDefinition(
+                checkRoomDuplicateSql,
+                new { RoomCode = normalizedCode, DisplayName = sanitizedName, PlayerSessionId = normalizedSessionId },
+                cancellationToken: cancellationToken));
+
+        if (duplicateInRoom)
+        {
+            throw new InvalidOperationException($"Username '{sanitizedName}' is already taken in this room.");
+        }
+
         const string upsertPlayerSql = """
             INSERT INTO room_players (room_code, player_session_id, user_id, display_name, is_connected, last_seen_utc)
             VALUES (@RoomCode, @PlayerSessionId, @UserId, @DisplayName, true, now())
@@ -356,17 +392,25 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
             RETURNING public_player_id AS PublicPlayerId, total_score AS TotalScore;
             """;
 
-        UpsertedPlayerRow upserted = await connection.QuerySingleAsync<UpsertedPlayerRow>(
-            new CommandDefinition(
-                upsertPlayerSql,
-                new
-                {
-                    RoomCode = normalizedCode,
-                    PlayerSessionId = normalizedSessionId,
-                    UserId = userId,
-                    DisplayName = sanitizedName
-                },
-                cancellationToken: cancellationToken));
+        UpsertedPlayerRow upserted;
+        try
+        {
+            upserted = await connection.QuerySingleAsync<UpsertedPlayerRow>(
+                new CommandDefinition(
+                    upsertPlayerSql,
+                    new
+                    {
+                        RoomCode = normalizedCode,
+                        PlayerSessionId = normalizedSessionId,
+                        UserId = userId,
+                        DisplayName = sanitizedName
+                    },
+                    cancellationToken: cancellationToken));
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            throw new InvalidOperationException($"Username '{sanitizedName}' is already taken in this room.", ex);
+        }
 
         (IReadOnlyList<PlayerSummaryDto> topPlayers, int activeCount) =
             await LoadRosterAsync(connection, normalizedCode, cancellationToken);
@@ -770,22 +814,33 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
         }
 
         string sanitizedName = PostgresRoomDirectoryService.NormalizeDisplayName(displayName, "Player");
-        PlayerEntry player = room.Players.AddOrUpdate(
-            normalizedSessionId,
-            _ => new PlayerEntry { DisplayName = sanitizedName, UserId = userId },
-            (_, existing) =>
+        lock (room)
+        {
+            bool takenByOther = room.Players.Any(kv =>
+                !string.Equals(kv.Key, normalizedSessionId, StringComparison.Ordinal) &&
+                string.Equals(kv.Value.DisplayName, sanitizedName, StringComparison.OrdinalIgnoreCase));
+            if (takenByOther)
             {
-                existing.DisplayName = sanitizedName;
-                existing.UserId ??= userId;
-                return existing;
-            });
+                throw new InvalidOperationException($"Username '{sanitizedName}' is already taken in this room.");
+            }
 
-        IReadOnlyList<PlayerSummaryDto> topPlayers = GameGroupNames.CapTopPlayers(
-            room.Players.Values.Select(p =>
-                new PlayerSummaryDto(p.PublicPlayerId, p.DisplayName, p.TotalScore, null, p.UserId.HasValue)));
+            PlayerEntry player = room.Players.AddOrUpdate(
+                normalizedSessionId,
+                _ => new PlayerEntry { DisplayName = sanitizedName, UserId = userId },
+                (_, existing) =>
+                {
+                    existing.DisplayName = sanitizedName;
+                    existing.UserId ??= userId;
+                    return existing;
+                });
 
-        RoomSyncSnapshotDto snapshot = BuildSnapshot(room, player.TotalScore, topPlayers);
-        return Task.FromResult(new PlayerJoinResult(snapshot, room.Players.Count, topPlayers, player.PublicPlayerId, ToMusicSource(room)));
+            IReadOnlyList<PlayerSummaryDto> topPlayers = GameGroupNames.CapTopPlayers(
+                room.Players.Values.Select(p =>
+                    new PlayerSummaryDto(p.PublicPlayerId, p.DisplayName, p.TotalScore, null, p.UserId.HasValue)));
+
+            RoomSyncSnapshotDto snapshot = BuildSnapshot(room, player.TotalScore, topPlayers);
+            return Task.FromResult(new PlayerJoinResult(snapshot, room.Players.Count, topPlayers, player.PublicPlayerId, ToMusicSource(room)));
+        }
     }
 
     private static RoomSyncSnapshotDto BuildSnapshot(

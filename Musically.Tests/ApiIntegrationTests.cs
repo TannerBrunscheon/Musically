@@ -452,6 +452,11 @@ public sealed class ApiIntegrationTests
                 return Task.FromResult<UserRecord?>(null);
             }
 
+            if (string.Equals(displayName.Trim(), "TakenName", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new UsernameAlreadyTakenException(displayName.Trim());
+            }
+
             CurrentDisplayName = displayName.Trim();
             return Task.FromResult<UserRecord?>(
                 new UserRecord(userId, "test-subject", "host@musically.test", CurrentDisplayName, null, false));
@@ -691,5 +696,20 @@ public sealed class ApiIntegrationTests
         Assert.Equal(HttpStatusCode.TooManyRequests, throttledResp.StatusCode);
         using JsonDocument throttledJson = JsonDocument.Parse(await throttledResp.Content.ReadAsStringAsync());
         Assert.Equal("rate_limit_exceeded", throttledJson.RootElement.GetProperty("error").GetString());
+
+        // 5. Anonymous GET /api/profile/suggest-username returns a non-empty music handle; duplicate PATCH returns 409 Conflict
+        userContext.IsAuthenticated = false;
+        HttpResponseMessage suggestResp = await client.GetAsync("/api/profile/suggest-username?roomCode=" + room.RoomCode);
+        Assert.Equal(HttpStatusCode.OK, suggestResp.StatusCode);
+        using JsonDocument suggestJson = JsonDocument.Parse(await suggestResp.Content.ReadAsStringAsync());
+        string? suggested = suggestJson.RootElement.GetProperty("username").GetString();
+        Assert.False(string.IsNullOrWhiteSpace(suggested));
+
+        userContext.IsAuthenticated = true;
+        using HttpRequestMessage conflictReq = CreateCsrfJsonRequest(HttpMethod.Patch, "/api/profile/me", new { displayName = "TakenName" });
+        HttpResponseMessage conflictResp = await client.SendAsync(conflictReq);
+        Assert.Equal(HttpStatusCode.Conflict, conflictResp.StatusCode);
+        using JsonDocument conflictJson = JsonDocument.Parse(await conflictResp.Content.ReadAsStringAsync());
+        Assert.Equal("username_taken", conflictJson.RootElement.GetProperty("error").GetString());
     }
 }

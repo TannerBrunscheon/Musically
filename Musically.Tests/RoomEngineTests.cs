@@ -70,6 +70,8 @@ public sealed class RoomEngineDatabaseFixture : IAsyncLifetime
             Path.Combine(repoRoot, "Musically.Database", "migrations", "V3__room_music_source.sql"));
         string v4Sql = await File.ReadAllTextAsync(
             Path.Combine(repoRoot, "Musically.Database", "migrations", "V4__sixty_second_rounds_and_dual_solve.sql"));
+        string v5Sql = await File.ReadAllTextAsync(
+            Path.Combine(repoRoot, "Musically.Database", "migrations", "V5__unique_usernames.sql"));
 
         await using NpgsqlConnection schemaConn = await DataSource.OpenConnectionAsync();
         await using (NpgsqlCommand v2Cmd = new(v2Sql, schemaConn))
@@ -85,6 +87,11 @@ public sealed class RoomEngineDatabaseFixture : IAsyncLifetime
         await using (NpgsqlCommand v4Cmd = new(v4Sql, schemaConn))
         {
             await v4Cmd.ExecuteNonQueryAsync();
+        }
+
+        await using (NpgsqlCommand v5Cmd = new(v5Sql, schemaConn))
+        {
+            await v5Cmd.ExecuteNonQueryAsync();
         }
     }
 
@@ -1897,6 +1904,23 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
 
         // Subsequent SyncPlaybackTime with the recovered token & roundId succeeds cleanly
         await restartedEngine.SyncPlaybackTimeAsync(roomCode, hostUserId, creds.HostToken, roundId, 11000);
+    }
+
+    [Fact]
+    public async Task JoinRoomAsPlayerAsync_RejectsDuplicateUsernameCaseInsensitivelyInMemory()
+    {
+        (RoomEngineService engine, _, _, _, _) = CreateEngine();
+        CreateRoomResultDto room = await engine.CreateRoomAsync(Guid.NewGuid(), "Host", 5, "conn-host");
+
+        string sid1 = Guid.NewGuid().ToString("D").ToLowerInvariant();
+        string sid2 = Guid.NewGuid().ToString("D").ToLowerInvariant();
+
+        await engine.JoinRoomAsPlayerAsync(room.RoomCode, sid1, null, "SynthOtter", "conn-1");
+        await engine.JoinRoomAsPlayerAsync(room.RoomCode, sid1, null, "SynthOtter", "conn-1b");
+
+        InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            engine.JoinRoomAsPlayerAsync(room.RoomCode, sid2, null, "synthotter", "conn-2"));
+        Assert.Contains("already taken", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
