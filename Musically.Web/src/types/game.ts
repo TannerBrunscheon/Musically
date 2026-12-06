@@ -89,6 +89,21 @@ export interface ClaimGuestResponse {
 
 export type MusicProviderType = 'local' | 'spotify' | (string & {});
 
+export interface MusicProviderInfo {
+  providerType: MusicProviderType;
+  displayName: string;
+  configured: boolean;
+  connected: boolean;
+}
+
+export interface SpotifyPlaylistSummary {
+  id: string;
+  name: string;
+  trackCount: number;
+  imageUrl?: string | null;
+  ownerName?: string | null;
+}
+
 export interface PlayerSolvedNotificationPayload {
   playerId: string;
   displayName: string;
