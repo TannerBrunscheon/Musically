@@ -11,12 +11,12 @@ Consolidate game rules and live pacing settings into a clear **Room & Round Opti
 1. **Scoring Mode (`Absolute` vs `Relative`, Default: `Absolute`):**
    - **Room-level rule (`CreateRoom` + persisted in `RoomRuntimeState` / DB):**
      - **`Absolute` (Default):** Song points add straight into Round scores, and Round scores add straight into Overall Game scores. Adding extra songs to a Round increases that Round's total point weight naturally.
-     - **`Relative` (Normalized):** Each Round contributes an equal normalized weight toward the Overall Game score even if rounds have different `SongsPerRound` counts (e.g., when a host adds songs to one round).
+     - **`Relative` (Normalized to Round Winner):** Each Round scales against the Round's top scorer (`winner(s) = 1,000` Game pts, others `Math.Round(playerRoundScore / topRoundScore * 1000)`, clamped cleanly at `0` / `0` when all scores are `0`), giving every Round equal weight even if `SongsPerRound` differs across rounds.
    - **Locked After Game Start:** Highlighted in the Admin Console **Round Options** panel as locked/greyed out once gameplay leaves `Lobby` so mid-game scoring formulas cannot silently shift retroactively.
 
 2. **Live Editable Round & Pacing Options (Active / Not Greyed Out):**
    - **Move Auto-Advance Here:** Relocate the existing **Auto-Advance** toggle and summary duration selector cleanly into the unified **Round Options** panel (removing duplicate scattered toggles).
-   - **Per-Round Playlist & Song Count Overrides:** Allow editing **Songs per Round** (or adding/removing queued songs) and changing the **Playlist** for any Round that has not yet started; lock playlists/counts for already-completed or currently-active rounds while keeping upcoming rounds editable.
+   - **Per-Round Playlist & Song Count Overrides:** Allow editing **Songs per Round** (or adding/removing queued songs) and changing the **Playlist** for any Round that has not yet started; automatically cap a Round's song count to the playlist's available unique track count (surfacing a clear note in Round Options when a playlist is shorter than `SongsPerRound`), and lock playlists/counts for already-completed or currently-active rounds.
    - **Stage Scoreboard Pacing:** Configure bottom-up reveal chunk cadence (chunks of 5 -> top 5 one by one) or skip/reveal-all behavior for the Stage Display (`Card 015`).
 
 3. **Backend Authorization & State Sync (`Musically.API`):**

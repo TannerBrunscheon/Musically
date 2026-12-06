@@ -11,8 +11,8 @@ Make the base host route a private **Host Admin Console webpage** and provide an
 1. **Base Admin Page + Tokenized Read-Only Stage Display (`Musically.Web` — `router/index.ts`):**
    - **Base Host Admin Console (`/host/:roomCode?`):**
      - The primary host workspace opened at `/host` (create/configure room, then transition directly into the private Host Admin view for that room).
-     - **Audio Playback & Speaker Selector:** Music audio playback runs on `/host` Admin by default, with a **Speaker / Output Selector** control (supporting device audio sink selection via Web Audio / `setSinkId` where available, plus Host-vs-Stage audio routing guard so opening both screens never creates double audio).
-     - **Openable Read-Only Stage URL (`/stage/:roomCode?dt=<displayToken>`):** Generates a scoped random **Display Token** (`DisplayTokenHash` stored on room & persisted in Postgres) with one-click **"Open Stage Display"** / **"Copy Stage Link"** (plus optional link regeneration) so a logged-out TV/projector browser can open the presentation screen without host privileges.
+     - **Audio Playback & Speaker Selector:** Music audio playback runs on `/host` Admin by default, with a **Speaker / Output Selector** control (using browser `HTMLMediaElement.setSinkId` hardware device selection on supported Chromium browsers, displaying a `"Managed by OS"` note where unsupported like Safari/Firefox, plus a Host-vs-Stage audio routing option so opening both screens never creates double audio).
+     - **Openable Read-Only Stage URL (`/stage/:roomCode?dt=<displayToken>`):** Generates a scoped random **Display Token** (`DisplayTokenHash` stored on room & persisted in Postgres) with one-click **"Open Stage Display"**, **"Copy Stage Link"**, and **"Regenerate Display Link"** (rotating `DisplayTokenHash` to disconnect/revoke an old display session cleanly without ending the game) so any logged-out TV/projector browser can open the presentation screen without host privileges.
      - **Live Song Monitor & Transport Controls:** Displays the currently playing song's actual title, artist, album art, elapsed/remaining time, buffer/play/pause state, and host actions (`Pause`/`Resume`, `Skip`/`Start Next Song`, `Finish Game`).
      - **Round Options Drawer/Section (`Card 017`):** Embeds live-editable Round Options (auto-advance, upcoming round playlists/counts) alongside greyed-out locked game options (e.g. `Absolute` vs `Relative` once started).
    - **Openable Read-Only Stage / Leaderboard & Letter-Game Display (`/stage/:roomCode?dt=<displayToken>`):**
@@ -39,7 +39,7 @@ Make the base host route a private **Host Admin Console webpage** and provide an
      - Adjustments apply directly to that player's **Round Score** and automatically roll up into the **Overall Game Score** according to the room's `Absolute` vs `Relative` setting (`Card 017`).
      - Persist adjustments cleanly to PostgreSQL (so score parity & crash recovery remain exact) and immediately broadcast updated standings to all screens.
    - **Kick Player:**
-     - Let the host kick a disruptive/duplicate player (`KickPlayer(roomCode, hostToken, playerSessionId)`), evicting their connection, removing/blocking their active session from the room, and updating roster counts + leaderboards in real time.
+     - Let the host kick a disruptive/duplicate player (`KickPlayer(roomCode, hostToken, playerSessionId)`), evicting their connection, recording `playerSessionId` in a per-room `KickedPlayerSessionIds` blocklist so page refresh / auto-reconnect cannot silently rejoin (notifying `"Removed from room"`), and updating roster counts + leaderboards in real time.
 
 ## Acceptance Criteria
 - [ ] Opening `/host` / `/host/:roomCode` lands on the private Host Admin Console, with a one-click action to open the separate Stage / Leaderboard / Letter-Game webpage on a TV/projector.
