@@ -37,21 +37,12 @@ const steps = computed(() => buildBottomUpRevealSteps(props.players));
 const revealedStepCount = ref(
   props.immediate ? steps.value.length : Math.min(1, steps.value.length),
 );
-const activeIntervalMs = ref(props.stepIntervalMs);
 const hasEmittedComplete = ref(false);
 let revealTimerId: ReturnType<typeof setInterval> | null = null;
 
 const isRevealComplete = computed(
   () => steps.value.length === 0 || revealedStepCount.value >= steps.value.length,
 );
-
-const activeStepLabel = computed(() => {
-  if (steps.value.length === 0) {
-    return '';
-  }
-  const idx = Math.min(steps.value.length - 1, Math.max(0, revealedStepCount.value - 1));
-  return steps.value[idx]?.label ?? '';
-});
 
 const revealedRankSet = computed(() => {
   const rankToStep = new Map<number, number>();
@@ -96,12 +87,6 @@ function emitCompleteOnce(): void {
   }
 }
 
-function revealAll(): void {
-  clearRevealTimer();
-  revealedStepCount.value = steps.value.length;
-  emitCompleteOnce();
-}
-
 function startRevealSequence(): void {
   clearRevealTimer();
   hasEmittedComplete.value = false;
@@ -118,7 +103,7 @@ function startRevealSequence(): void {
     return;
   }
 
-  const interval = Math.max(300, activeIntervalMs.value);
+  const interval = Math.max(300, props.stepIntervalMs);
   revealTimerId = setInterval(() => {
     if (revealedStepCount.value >= steps.value.length) {
       clearRevealTimer();
@@ -132,17 +117,6 @@ function startRevealSequence(): void {
       emitCompleteOnce();
     }
   }, interval);
-}
-
-function setPacing(ms: number): void {
-  activeIntervalMs.value = ms;
-  if (!isRevealComplete.value && !props.immediate) {
-    const currentCount = revealedStepCount.value;
-    startRevealSequence();
-    if (currentCount > revealedStepCount.value) {
-      revealedStepCount.value = currentCount;
-    }
-  }
 }
 
 function isFreshEntry(rank: number): boolean {
@@ -182,7 +156,6 @@ onUnmounted(() => {
 });
 
 defineExpose({
-  revealAll,
   revealedStepCount,
   isRevealComplete,
 });
@@ -190,50 +163,11 @@ defineExpose({
 
 <template>
   <div class="d-flex flex-column gap-3">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-      <div class="d-flex align-items-center gap-2">
-        <h3 class="h6 text-uppercase text-secondary fw-semibold mb-0 ls-1">
-          <i class="bi bi-trophy me-2 text-warning"></i>{{ title }}
-        </h3>
-        <span class="badge text-bg-dark border border-secondary-subtle">
-          {{ players.length }} player{{ players.length === 1 ? '' : 's' }}
-        </span>
-      </div>
-
-      <div v-if="!immediate && players.length > 0" class="d-flex align-items-center gap-2">
-        <div v-if="!isRevealComplete" class="btn-group btn-group-sm" role="group" aria-label="Reveal speed">
-          <button
-            v-for="ms in [1000, 1500, 2000]"
-            :key="ms"
-            type="button"
-            class="btn"
-            :class="activeIntervalMs === ms ? 'btn-info text-dark fw-semibold' : 'btn-outline-secondary'"
-            @click="setPacing(ms)"
-          >
-            {{ (ms / 1000).toFixed(ms === 1500 ? 1 : 0) }}s
-          </button>
-        </div>
-
-        <button
-          v-if="!isRevealComplete"
-          type="button"
-          class="btn btn-sm btn-warning text-dark fw-semibold"
-          @click="revealAll"
-        >
-          <i class="bi bi-lightning-fill me-1"></i>Reveal All
-        </button>
-        <span v-else class="badge text-bg-success">
-          <i class="bi bi-check-lg me-1"></i>Full Board Revealed
-        </span>
-      </div>
-    </div>
-
-    <div
-      v-if="!immediate && !isRevealComplete && activeStepLabel"
-      class="small text-info d-flex align-items-center gap-2"
-    >
-      <span class="spinner-grow spinner-grow-sm" aria-hidden="true"></span>
-      <span>Revealing {{ activeStepLabel }} (step {{ revealedStepCount }} of {{ steps.length }})</span>
+    <div class="d-flex justify-content-between align-items-baseline flex-wrap gap-2">
+      <h3 class="h6 text-secondary fw-semibold mb-0">{{ title }}</h3>
+      <span class="small text-secondary font-monospace">
+        {{ players.length }} player{{ players.length === 1 ? '' : 's' }}
+      </span>
     </div>
 
     <div v-if="podiumEntries.length > 0" class="row g-2">
@@ -244,10 +178,10 @@ defineExpose({
       >
         <div class="ms-podium-card h-100" :class="`ms-podium-card--${entry.rank}`">
           <div class="small text-uppercase fw-semibold mb-1" :class="podiumIconColor(entry.rank)">
-            <i class="bi bi-trophy-fill me-1"></i>#{{ entry.rank }} Winner
+            #{{ entry.rank }} Winner
           </div>
           <div class="fw-bold text-truncate">{{ entry.player.displayName }}</div>
-          <div class="fs-5 fw-bold text-warning mt-1">
+          <div class="fs-5 fw-bold text-warning mt-1 font-monospace">
             {{ entry.player.totalScore.toLocaleString() }} <span class="fs-6 fw-normal">pts</span>
           </div>
         </div>
@@ -270,27 +204,25 @@ defineExpose({
       >
         <div class="d-flex align-items-center gap-2 min-w-0">
           <span
-            class="badge rounded-pill"
-            :class="entry.rank === 1 ? 'text-bg-warning text-dark' : entry.rank <= 3 ? 'text-bg-info text-dark' : 'text-bg-secondary'"
+            class="small font-monospace fw-bold"
+            :class="entry.rank === 1 ? 'text-warning' : 'text-secondary'"
+            style="min-width: 2rem"
           >
             #{{ entry.rank }}
           </span>
           <span class="fw-semibold text-truncate">{{ entry.player.displayName }}</span>
-          <i
-            v-if="entry.player.isRegistered"
-            class="bi bi-patch-check-fill text-info small flex-shrink-0"
-            title="Registered account"
-          ></i>
         </div>
 
-        <div class="d-flex align-items-center gap-2 flex-shrink-0">
+        <div class="d-flex align-items-center gap-3 flex-shrink-0">
           <span
             v-if="showDeltaPoints && entry.player.lastRoundPoints && entry.player.lastRoundPoints > 0"
-            class="badge text-bg-success"
+            class="small fw-semibold text-success font-monospace"
           >
             +{{ entry.player.lastRoundPoints }}
           </span>
-          <span class="fw-bold text-light">{{ entry.player.totalScore.toLocaleString() }} pts</span>
+          <span class="fw-bold text-light font-monospace">
+            {{ entry.player.totalScore.toLocaleString() }} pts
+          </span>
         </div>
       </div>
     </div>

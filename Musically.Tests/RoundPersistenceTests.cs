@@ -66,6 +66,12 @@ public sealed class RoundPersistenceDatabaseFixture : IAsyncLifetime
 			Path.Combine(repoRoot, "Musically.Database", "migrations", "V5__unique_usernames.sql"));
 		string v6Sql = await File.ReadAllTextAsync(
 			Path.Combine(repoRoot, "Musically.Database", "migrations", "V6__rounds_and_songs_hierarchy.sql"));
+		string v7Sql = await File.ReadAllTextAsync(
+			Path.Combine(repoRoot, "Musically.Database", "migrations", "V7__stage_display_token.sql"));
+		string v8Sql = await File.ReadAllTextAsync(
+			Path.Combine(repoRoot, "Musically.Database", "migrations", "V8__round_queued_tracks.sql"));
+		string v9Sql = await File.ReadAllTextAsync(
+			Path.Combine(repoRoot, "Musically.Database", "migrations", "V9__room_moderation_and_blocklist.sql"));
 
 		await using NpgsqlConnection schemaConn = await DataSource.OpenConnectionAsync();
 		await using (NpgsqlCommand v2Cmd = new(v2Sql, schemaConn))
@@ -91,6 +97,21 @@ public sealed class RoundPersistenceDatabaseFixture : IAsyncLifetime
 		await using (NpgsqlCommand v6Cmd = new(v6Sql, schemaConn))
 		{
 			await v6Cmd.ExecuteNonQueryAsync();
+		}
+
+		await using (NpgsqlCommand v7Cmd = new(v7Sql, schemaConn))
+		{
+			await v7Cmd.ExecuteNonQueryAsync();
+		}
+
+		await using (NpgsqlCommand v8Cmd = new(v8Sql, schemaConn))
+		{
+			await v8Cmd.ExecuteNonQueryAsync();
+		}
+
+		await using (NpgsqlCommand v9Cmd = new(v9Sql, schemaConn))
+		{
+			await v9Cmd.ExecuteNonQueryAsync();
 		}
 	}
 

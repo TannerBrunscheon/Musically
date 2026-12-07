@@ -72,3 +72,21 @@ export function buildBottomUpRevealSteps(players: readonly PlayerSummaryDto[]): 
 
   return [...belowTopFiveChunks, ...topFiveSteps];
 }
+
+/**
+ * Computes total milliseconds needed for the chunked bottom-up reveal animation to display rank #1
+ * (step 1 renders immediately at t = 0; each subsequent step advances after stepIntervalMs).
+ */
+export function computeScoreboardRevealDurationMs(
+  playerCount: number,
+  stepIntervalMs = DEFAULT_REVEAL_INTERVAL_MS,
+): number {
+  if (playerCount <= 1 || stepIntervalMs <= 0) {
+    return 0;
+  }
+
+  const chunksBelowTop5 = playerCount > TOP_SOLO_COUNT ? Math.ceil((playerCount - TOP_SOLO_COUNT) / REVEAL_CHUNK_SIZE) : 0;
+  const topSteps = Math.min(playerCount, TOP_SOLO_COUNT);
+  const totalSteps = chunksBelowTop5 + topSteps;
+  return Math.max(0, totalSteps - 1) * stepIntervalMs;
+}

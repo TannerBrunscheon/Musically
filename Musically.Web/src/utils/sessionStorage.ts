@@ -2,6 +2,7 @@ import type { ApiErrorResponse } from '@/types/game';
 
 export const PLAYER_SESSION_STORAGE_KEY = 'musically.playerSessionId';
 export const HOST_TOKEN_STORAGE_PREFIX = 'musically.hostToken.';
+export const DISPLAY_TOKEN_STORAGE_PREFIX = 'musically.displayToken.';
 
 const UUID_V4_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -42,6 +43,10 @@ export function normalizeRoomCode(roomCode: string): string {
 
 function getHostTokenStorageKey(roomCode: string): string {
   return `${HOST_TOKEN_STORAGE_PREFIX}${normalizeRoomCode(roomCode)}`;
+}
+
+function getDisplayTokenStorageKey(roomCode: string): string {
+  return `${DISPLAY_TOKEN_STORAGE_PREFIX}${normalizeRoomCode(roomCode)}`;
 }
 
 /**
@@ -108,6 +113,51 @@ export function clearHostToken(roomCode: string): void {
   }
 
   globalThis.sessionStorage?.removeItem(getHostTokenStorageKey(normalized));
+}
+
+export function getDisplayToken(roomCode: string): string | null {
+  const normalized = normalizeRoomCode(roomCode);
+  if (!normalized) {
+    return null;
+  }
+
+  const token = globalThis.sessionStorage?.getItem(getDisplayTokenStorageKey(normalized));
+  return token && token.length > 0 ? token : null;
+}
+
+export function setDisplayToken(roomCode: string, token: string): void {
+  const normalized = normalizeRoomCode(roomCode);
+  if (!normalized || !token.trim()) {
+    return;
+  }
+
+  globalThis.sessionStorage?.setItem(getDisplayTokenStorageKey(normalized), token);
+}
+
+export function clearDisplayToken(roomCode: string): void {
+  const normalized = normalizeRoomCode(roomCode);
+  if (!normalized) {
+    return;
+  }
+
+  globalThis.sessionStorage?.removeItem(getDisplayTokenStorageKey(normalized));
+}
+
+/**
+ * Builds the read-only Stage Display URL (`/stage/{ROOM}?dt={TOKEN}`) for a room.
+ */
+export function buildStageDisplayUrl(
+  origin: string,
+  roomCode: string,
+  displayToken: string | null | undefined,
+): string {
+  const normalized = normalizeRoomCode(roomCode);
+  if (!normalized || !displayToken?.trim()) {
+    return '';
+  }
+
+  const cleanOrigin = origin.replace(/\/+$/, '');
+  return `${cleanOrigin}/stage/${encodeURIComponent(normalized)}?dt=${encodeURIComponent(displayToken.trim())}`;
 }
 
 /**

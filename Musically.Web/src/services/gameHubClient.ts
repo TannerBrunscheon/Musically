@@ -8,9 +8,15 @@ import {
 import type {
   CharRevealDto,
   CreateRoomResultDto,
+  DisplayTokenResultDto,
+  HostActiveSongDto,
+  ModerationPlayerDto,
+  ModerationRosterPageDto,
   MusicProviderType,
+  PlaylistTrackOptionDto,
   PlayerSummaryDto,
   RoomPlayersPageDto,
+  RoomQueueDto,
   RoomScoreboardsDto,
   RoomSyncSnapshotDto,
   RoundConfigInputDto,
@@ -46,6 +52,8 @@ export interface GameClientEvents {
     fullySolved: boolean,
   ) => void;
   RoomRosterUpdated: (activePlayerCount: number, topPlayers: PlayerSummaryDto[]) => void;
+  HostSongMetadataUpdated: (song: HostActiveSongDto) => void;
+  RoomQueueUpdated: (queue: RoomQueueDto) => void;
   RoundStarted: (
     roundId: string,
     roundNumber: number,
@@ -66,6 +74,11 @@ export interface GameClientEvents {
     leaderboard: PlayerSummaryDto[],
   ) => void;
   StageSummaryUpdated: (summary: SummaryDetailsDto) => void;
+  StandingsUpdated: (
+    summary: SummaryDetailsDto | null,
+    topPlayers: PlayerSummaryDto[],
+  ) => void;
+  ScoreboardRevealCompleted: () => void;
   GameEnded: (totalRounds: number, finalLeaderboard: PlayerSummaryDto[]) => void;
   GuessAccepted: (
     roundId: string,
@@ -77,6 +90,8 @@ export interface GameClientEvents {
   ) => void;
   GuessRejected: (roundId: string, reason: string, cooldownMs: number) => void;
   FullStateSync: (snapshot: RoomSyncSnapshotDto) => void;
+  KickedFromRoom: (roomCode: string, reason: string) => void;
+  DisplayTokenRevoked: (roomCode: string) => void;
 }
 
 export type GameClientEventName = keyof GameClientEvents;
@@ -88,6 +103,8 @@ const SERVER_EVENT_NAMES: readonly GameClientEventName[] = [
   'LoadTrack',
   'PlayerSolvedNotification',
   'RoomRosterUpdated',
+  'HostSongMetadataUpdated',
+  'RoomQueueUpdated',
   'RoundStarted',
   'SongContextUpdated',
   'RevealCharacters',
@@ -95,10 +112,14 @@ const SERVER_EVENT_NAMES: readonly GameClientEventName[] = [
   'RoundResumed',
   'RoundEnded',
   'StageSummaryUpdated',
+  'StandingsUpdated',
+  'ScoreboardRevealCompleted',
   'GameEnded',
   'GuessAccepted',
   'GuessRejected',
   'FullStateSync',
+  'KickedFromRoom',
+  'DisplayTokenRevoked',
 ];
 
 export function createPinnedGameHubConnection(): HubConnection {
@@ -281,6 +302,48 @@ export class GameHubClient {
     return this.requireConnection().invoke<CreateRoomResultDto>('RecoverHostToken', roomCode);
   }
 
+  async getDisplayToken(roomCode: string, hostToken: string): Promise<DisplayTokenResultDto> {
+    await this.ensureConnected();
+    return this.requireConnection().invoke<DisplayTokenResultDto>(
+      'GetDisplayToken',
+      roomCode,
+      hostToken,
+    );
+  }
+
+  async regenerateDisplayToken(
+    roomCode: string,
+    hostToken: string,
+  ): Promise<DisplayTokenResultDto> {
+    await this.ensureConnected();
+    return this.requireConnection().invoke<DisplayTokenResultDto>(
+      'RegenerateDisplayToken',
+      roomCode,
+      hostToken,
+    );
+  }
+
+  async joinRoomAsDisplay(roomCode: string, displayToken: string): Promise<void> {
+    await this.ensureConnected();
+    await this.requireConnection().invoke('JoinRoomAsDisplay', roomCode, displayToken);
+  }
+
+  async getDisplayPlayersPage(
+    roomCode: string,
+    displayToken: string,
+    page = 1,
+    pageSize = 10,
+  ): Promise<RoomPlayersPageDto> {
+    await this.ensureConnected();
+    return this.requireConnection().invoke<RoomPlayersPageDto>(
+      'GetDisplayPlayersPage',
+      roomCode,
+      displayToken,
+      page,
+      pageSize,
+    );
+  }
+
   async getRoomPlayersPage(
     roomCode: string,
     page = 1,
@@ -324,6 +387,11 @@ export class GameHubClient {
     await this.requireConnection().invoke('CompleteScoreboardReveal', roomCode, hostToken);
   }
 
+  async notifyStageRevealCompleted(roomCode: string, displayToken: string): Promise<void> {
+    await this.ensureConnected();
+    await this.requireConnection().invoke('NotifyStageRevealCompleted', roomCode, displayToken);
+  }
+
   async getRoomScoreboards(roomCode: string): Promise<RoomScoreboardsDto> {
     await this.ensureConnected();
     return this.requireConnection().invoke<RoomScoreboardsDto>('GetRoomScoreboards', roomCode);
@@ -341,6 +409,16 @@ export class GameHubClient {
       hostToken,
       roundId,
     );
+  }
+
+  async pausePlayback(roomCode: string, hostToken: string, roundId: string): Promise<void> {
+    await this.ensureConnected();
+    await this.requireConnection().invoke('PausePlayback', roomCode, hostToken, roundId);
+  }
+
+  async skipCurrentSong(roomCode: string, hostToken: string, roundId: string): Promise<void> {
+    await this.ensureConnected();
+    await this.requireConnection().invoke('SkipCurrentSong', roomCode, hostToken, roundId);
   }
 
   async resumePlayback(
@@ -378,6 +456,193 @@ export class GameHubClient {
   async finishGame(roomCode: string, hostToken: string): Promise<void> {
     await this.ensureConnected();
     await this.requireConnection().invoke('FinishGame', roomCode, hostToken);
+  }
+
+  async getUpcomingQueue(roomCode: string, hostToken: string): Promise<RoomQueueDto> {
+    await this.ensureConnected();
+    return this.requireConnection().invoke<RoomQueueDto>('GetUpcomingQueue', roomCode, hostToken);
+  }
+
+  async searchRoundPlaylistTracks(
+    roomCode: string,
+    hostToken: string,
+    gameRoundNumber: number,
+    query: string | null = null,
+    limit = 25,
+  ): Promise<PlaylistTrackOptionDto[]> {
+    await this.ensureConnected();
+    return this.requireConnection().invoke<PlaylistTrackOptionDto[]>(
+      'SearchRoundPlaylistTracks',
+      roomCode,
+      hostToken,
+      gameRoundNumber,
+      query,
+      limit,
+    );
+  }
+
+  async reorderRoundQueue(
+    roomCode: string,
+    hostToken: string,
+    gameRoundNumber: number,
+    orderedUpcomingTrackIds: string[],
+  ): Promise<RoomQueueDto> {
+    await this.ensureConnected();
+    return this.requireConnection().invoke<RoomQueueDto>(
+      'ReorderRoundQueue',
+      roomCode,
+      hostToken,
+      gameRoundNumber,
+      orderedUpcomingTrackIds,
+    );
+  }
+
+  async replaceQueuedTrack(
+    roomCode: string,
+    hostToken: string,
+    gameRoundNumber: number,
+    songNumber: number,
+    replacementTrackId: string,
+  ): Promise<RoomQueueDto> {
+    await this.ensureConnected();
+    return this.requireConnection().invoke<RoomQueueDto>(
+      'ReplaceQueuedTrack',
+      roomCode,
+      hostToken,
+      gameRoundNumber,
+      songNumber,
+      replacementTrackId,
+    );
+  }
+
+  async addTrackToRoundQueue(
+    roomCode: string,
+    hostToken: string,
+    gameRoundNumber: number,
+    trackId: string,
+  ): Promise<RoomQueueDto> {
+    await this.ensureConnected();
+    return this.requireConnection().invoke<RoomQueueDto>(
+      'AddTrackToRoundQueue',
+      roomCode,
+      hostToken,
+      gameRoundNumber,
+      trackId,
+    );
+  }
+
+  async removeQueuedTrack(
+    roomCode: string,
+    hostToken: string,
+    gameRoundNumber: number,
+    songNumber: number,
+  ): Promise<RoomQueueDto> {
+    await this.ensureConnected();
+    return this.requireConnection().invoke<RoomQueueDto>(
+      'RemoveQueuedTrack',
+      roomCode,
+      hostToken,
+      gameRoundNumber,
+      songNumber,
+    );
+  }
+
+  async setRoundSongCount(
+    roomCode: string,
+    hostToken: string,
+    gameRoundNumber: number,
+    targetSongCount: number,
+  ): Promise<RoomQueueDto> {
+    await this.ensureConnected();
+    return this.requireConnection().invoke<RoomQueueDto>(
+      'SetRoundSongCount',
+      roomCode,
+      hostToken,
+      gameRoundNumber,
+      Math.round(targetSongCount),
+    );
+  }
+
+  async shuffleRoundQueue(
+    roomCode: string,
+    hostToken: string,
+    gameRoundNumber: number,
+  ): Promise<RoomQueueDto> {
+    await this.ensureConnected();
+    return this.requireConnection().invoke<RoomQueueDto>(
+      'ShuffleRoundQueue',
+      roomCode,
+      hostToken,
+      gameRoundNumber,
+    );
+  }
+
+  async updateRoundPlaylist(
+    roomCode: string,
+    hostToken: string,
+    gameRoundNumber: number,
+    providerType: MusicProviderType,
+    externalPlaylistId: string | null,
+    playlistName: string | null,
+  ): Promise<RoomQueueDto> {
+    await this.ensureConnected();
+    return this.requireConnection().invoke<RoomQueueDto>(
+      'UpdateRoundPlaylist',
+      roomCode,
+      hostToken,
+      gameRoundNumber,
+      providerType,
+      externalPlaylistId,
+      playlistName,
+    );
+  }
+
+  async getModerationRoster(
+    roomCode: string,
+    hostToken: string,
+    search: string | null = null,
+    page = 1,
+    pageSize = 20,
+  ): Promise<ModerationRosterPageDto> {
+    await this.ensureConnected();
+    return this.requireConnection().invoke<ModerationRosterPageDto>(
+      'GetModerationRoster',
+      roomCode,
+      hostToken,
+      search,
+      page,
+      pageSize,
+    );
+  }
+
+  async adjustPlayerScore(
+    roomCode: string,
+    hostToken: string,
+    playerId: string,
+    gameRoundNumber: number,
+    deltaPoints: number,
+    reason: string | null = null,
+  ): Promise<ModerationPlayerDto> {
+    await this.ensureConnected();
+    return this.requireConnection().invoke<ModerationPlayerDto>(
+      'AdjustPlayerScore',
+      roomCode,
+      hostToken,
+      playerId,
+      gameRoundNumber,
+      Math.round(deltaPoints),
+      reason,
+    );
+  }
+
+  async kickPlayer(
+    roomCode: string,
+    hostToken: string,
+    playerId: string,
+    reason: string | null = null,
+  ): Promise<void> {
+    await this.ensureConnected();
+    await this.requireConnection().invoke('KickPlayer', roomCode, hostToken, playerId, reason);
   }
 
   async setAutoAdvance(

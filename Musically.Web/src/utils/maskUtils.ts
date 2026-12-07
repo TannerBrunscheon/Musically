@@ -79,6 +79,85 @@ export function splitMaskWords(mask: string): string[] {
   return trimmed.split(/\s+/).filter((word) => word.length > 0);
 }
 
+export type HostRevealSlotState = 'revealed' | 'hidden' | 'punct';
+
+export interface HostRevealSlot {
+  char: string;
+  state: HostRevealSlotState;
+}
+
+export interface HostRevealRow {
+  words: HostRevealSlot[][];
+  revealedLetters: number;
+  totalLetters: number;
+}
+
+const LETTER_OR_DIGIT_RE = /^[\p{L}\p{N}]$/u;
+
+/**
+ * Aligns a live player/stage mask with the host's known full answer so the Host Console can render
+ * word-wrapped tiles distinguishing revealed letters (visible to players) from dimmed ghosted letters
+ * (still hidden to players).
+ */
+export function buildHostRevealRow(mask: string, answer?: string | null): HostRevealRow {
+  if (!mask || !mask.trim()) {
+    return { words: [], revealedLetters: 0, totalLetters: 0 };
+  }
+
+  let effectiveMask = mask;
+  let alignedAnswer: string | null = null;
+  if (answer) {
+    if (answer.length === mask.length) {
+      alignedAnswer = answer;
+    } else if (answer.trim().length === mask.trim().length) {
+      effectiveMask = mask.trim();
+      alignedAnswer = answer.trim();
+    }
+  }
+
+  const words: HostRevealSlot[][] = [];
+  let currentWord: HostRevealSlot[] = [];
+  let revealedLetters = 0;
+  let totalLetters = 0;
+
+  for (let i = 0; i < effectiveMask.length; i += 1) {
+    const maskChar = effectiveMask.charAt(i);
+    if (/\s/.test(maskChar)) {
+      if (currentWord.length > 0) {
+        words.push(currentWord);
+        currentWord = [];
+      }
+      continue;
+    }
+
+    if (maskChar === '_') {
+      totalLetters += 1;
+      currentWord.push({
+        char: alignedAnswer ? alignedAnswer.charAt(i) : '',
+        state: 'hidden',
+      });
+    } else if (LETTER_OR_DIGIT_RE.test(maskChar)) {
+      totalLetters += 1;
+      revealedLetters += 1;
+      currentWord.push({
+        char: maskChar,
+        state: 'revealed',
+      });
+    } else {
+      currentWord.push({
+        char: maskChar,
+        state: 'punct',
+      });
+    }
+  }
+
+  if (currentWord.length > 0) {
+    words.push(currentWord);
+  }
+
+  return { words, revealedLetters, totalLetters };
+}
+
 /**
  * Clamps requested round count to the valid `[5, 20]` range.
  */

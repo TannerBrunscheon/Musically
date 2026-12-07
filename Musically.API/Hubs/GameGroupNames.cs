@@ -11,9 +11,12 @@ public static class GameGroupNames
 {
     public const int MaxLeaderboardEntries = 15;
     public const int MaxSummaryPreviewEntries = 8;
+    public const int MaxSongsPerRound = 50;
     private const string RoomCodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
     public static string HostGroup(string roomCode) => $"room:{NormalizeRoomCode(roomCode)}:host";
+
+    public static string DisplayGroup(string roomCode) => $"room:{NormalizeRoomCode(roomCode)}:display";
 
     public static string PlayersGroup(string roomCode) => $"room:{NormalizeRoomCode(roomCode)}:players";
 
@@ -48,7 +51,7 @@ public static class GameGroupNames
 
     public static int ClampTotalRounds(int totalRounds) => Math.Clamp(totalRounds, 1, 20);
 
-    public static int ClampSongsPerRound(int songsPerRound) => Math.Clamp(songsPerRound, 1, 50);
+    public static int ClampSongsPerRound(int songsPerRound) => Math.Clamp(songsPerRound, 1, MaxSongsPerRound);
 
     public static string GenerateRoomCode(int length = 6)
     {

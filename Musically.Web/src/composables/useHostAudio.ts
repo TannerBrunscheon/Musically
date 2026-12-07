@@ -1,7 +1,17 @@
-import { onScopeDispose, ref, type Ref } from 'vue';
-import { createHostAudioPlayer, type IHostAudioPlayer } from '@/audio/HostAudioPlayer';
+import { computed, onScopeDispose, ref, shallowRef, type Ref } from 'vue';
+import {
+  createHostAudioPlayer,
+  enumerateAudioOutputDevices,
+  type IHostAudioPlayer,
+  supportsHtml5AudioOutputSelection,
+} from '@/audio/HostAudioPlayer';
 import { gameHubClient } from '@/services/gameHubClient';
-import { type HostAudioStatus, type MusicProviderType, RoomStatus } from '@/types/game';
+import {
+  type AudioOutputDeviceOption,
+  type HostAudioStatus,
+  type MusicProviderType,
+  RoomStatus,
+} from '@/types/game';
 
 const SYNC_INTERVAL_MS = 2000;
 const SUMMARY_FADE_OUT_MS = 700;
@@ -27,6 +37,12 @@ export function useHostAudio(options: {
   const audioStatus = ref<HostAudioStatus>('idle');
   const needsAudioResume = ref(false);
   const audioErrorMessage = ref<string | null>(null);
+  const outputDevices = ref<AudioOutputDeviceOption[]>([]);
+  const selectedOutputDeviceId = shallowRef('default');
+
+  const canSelectSpeaker = computed(
+    () => playbackProvider.value !== 'spotify' && supportsHtml5AudioOutputSelection(),
+  );
 
   let audioPlayer: IHostAudioPlayer | null = null;
   let audioPlayerProvider: MusicProviderType | null = null;
@@ -40,7 +56,39 @@ export function useHostAudio(options: {
     audioPlayer?.dispose();
     audioPlayer = createHostAudioPlayer(provider);
     audioPlayerProvider = provider;
+    if (
+      provider !== 'spotify' &&
+      selectedOutputDeviceId.value &&
+      selectedOutputDeviceId.value !== 'default'
+    ) {
+      void audioPlayer.setSinkId?.(selectedOutputDeviceId.value).catch(() => {
+        // Keep OS default if previously chosen device is no longer attached.
+      });
+    }
     return audioPlayer;
+  }
+
+  async function refreshOutputDevices(): Promise<void> {
+    if (!canSelectSpeaker.value) {
+      outputDevices.value = [];
+      return;
+    }
+    outputDevices.value = await enumerateAudioOutputDevices();
+  }
+
+  async function setSpeakerDevice(deviceId: string): Promise<void> {
+    selectedOutputDeviceId.value = deviceId || 'default';
+    if (!canSelectSpeaker.value) {
+      return;
+    }
+    try {
+      const player = getOrCreateAudioPlayer(playbackProvider.value);
+      await player.setSinkId?.(selectedOutputDeviceId.value);
+      audioErrorMessage.value = null;
+    } catch (err) {
+      audioErrorMessage.value =
+        err instanceof Error ? err.message : 'Unable to switch audio output device.';
+    }
   }
 
   function stopSyncInterval(): void {
@@ -277,6 +325,11 @@ export function useHostAudio(options: {
     audioStatus,
     needsAudioResume,
     audioErrorMessage,
+    outputDevices,
+    selectedOutputDeviceId,
+    canSelectSpeaker,
+    refreshOutputDevices,
+    setSpeakerDevice,
     startSyncInterval,
     stopSyncInterval,
     loadAndPlayTrack,

@@ -1,12 +1,16 @@
-import { computed, onScopeDispose, ref } from 'vue';
+import { computed, onScopeDispose, ref, shallowRef } from 'vue';
 import type { RouteLocationNormalizedLoaded, Router } from 'vue-router';
 import { useRoundElapsedTimer, useSummaryCountdown } from '@/composables/useGameTimers';
 import { useHostAudio } from '@/composables/useHostAudio';
+import { useHostModeration } from '@/composables/useHostModeration';
+import { useHostQueue } from '@/composables/useHostQueue';
 import { useLobbyRoster } from '@/composables/useLobbyRoster';
 import { useScoreboards } from '@/composables/useScoreboards';
 import { gameHubClient } from '@/services/gameHubClient';
 import type { useAuthStore } from '@/stores/useAuthStore';
 import {
+  type HostActiveSongDto,
+  type LiveSolveFeedEntry,
   type MusicProviderType,
   type PlayerSummaryDto,
   type RoomRoundPlanDto,
@@ -28,9 +32,13 @@ import {
   DEFAULT_SUMMARY_DURATION_MS,
 } from '@/utils/maskUtils';
 import {
+  buildStageDisplayUrl,
+  clearDisplayToken,
   clearHostToken,
+  getDisplayToken,
   getHostToken,
   normalizeRoomCode,
+  setDisplayToken,
   setHostToken,
 } from '@/utils/sessionStorage';
 
@@ -52,6 +60,8 @@ export interface CreateGameRoomPayload {
  * Coordinates active Host room state, SignalR subscriptions, and stage transitions,
  * delegating speaker audio, lobby pagination, timers, and dual scoreboards to focused capabilities.
  */
+const MAX_LIVE_SOLVE_FEED_ENTRIES = 50;
+
 export function useHostGame(
   route: RouteLocationNormalizedLoaded,
   router: Router,
@@ -59,6 +69,7 @@ export function useHostGame(
 ) {
   const roomCode = ref<string | null>(null);
   const hostToken = ref<string | null>(null);
+  const displayToken = shallowRef<string | null>(null);
   const status = ref<RoomStatus>(RoomStatus.Lobby);
   const roundNumber = ref(0);
   const totalRounds = ref(DEFAULT_GAME_ROUNDS);
@@ -72,18 +83,24 @@ export function useHostGame(
   const currentRoundId = ref<string | null>(null);
   const currentTitleMask = ref('');
   const currentArtistMask = ref('');
+  const hostActiveSong = ref<HostActiveSongDto | null>(null);
+  const liveSolveFeed = ref<LiveSolveFeedEntry[]>([]);
   const elapsedMs = ref(0);
   const durationMs = ref(DEFAULT_ROUND_DURATION_MS);
   const activePlayerCount = ref(0);
   const topPlayers = ref<PlayerSummaryDto[]>([]);
   const finalStandings = ref<PlayerSummaryDto[]>([]);
+  const scoreboardRevealed = ref(false);
 
   const autoAdvanceEnabled = ref(false);
   const summaryDelaySeconds = ref(DEFAULT_SUMMARY_DURATION_MS / 1000);
   const copiedJoinLink = ref(false);
+  const copiedStageLink = shallowRef(false);
   const busyAction = ref(false);
   const reconnecting = ref(false);
   const errorMessage = ref<string | null>(null);
+
+  let solveEntrySeq = 0;
 
   let autoJoinAttemptedForParam: string | null = null;
   const unsubscribers: Array<() => void> = [];
@@ -119,6 +136,14 @@ export function useHostGame(
   });
 
   const lobby = useLobbyRoster(roomCode, status, activePlayerCount);
+  const queueState = useHostQueue({
+    roomCode,
+    requireHostToken,
+  });
+  const moderationState = useHostModeration({
+    roomCode,
+    requireHostToken,
+  });
   const scoreboards = useScoreboards({
     roomCode,
     status,
@@ -142,6 +167,14 @@ export function useHostGame(
     }
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
     return `${origin}/play/${roomCode.value}`;
+  });
+
+  const stageUrl = computed(() => {
+    if (!roomCode.value || !displayToken.value) {
+      return '';
+    }
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    return buildStageDisplayUrl(origin, roomCode.value, displayToken.value);
   });
 
   const timeRemainingMs = computed(() => Math.max(0, durationMs.value - elapsedMs.value));
@@ -215,12 +248,23 @@ export function useHostGame(
     currentRoundId.value = snapshot.currentRoundId;
     currentTitleMask.value = snapshot.currentTitleMask ?? snapshot.currentMask ?? '';
     currentArtistMask.value = snapshot.currentArtistMask ?? '';
+    hostActiveSong.value =
+      snapshot.status === RoomStatus.Lobby || snapshot.status === RoomStatus.Finished
+        ? null
+        : (snapshot.hostActiveSong ?? hostActiveSong.value);
     elapsedMs.value = snapshot.elapsedMs;
     durationMs.value = snapshot.durationMs || DEFAULT_ROUND_DURATION_MS;
     topPlayers.value = snapshot.topPlayers;
     activePlayerCount.value = Math.max(activePlayerCount.value, snapshot.topPlayers.length);
+    scoreboardRevealed.value = Boolean(snapshot.scoreboardRevealCompleted);
+
+    const cachedDisplayToken = getDisplayToken(snapshot.roomCode);
+    if (cachedDisplayToken) {
+      displayToken.value = cachedDisplayToken;
+    }
 
     audio.syncFromSnapshot(snapshot);
+    void audio.refreshOutputDevices();
 
     if (snapshot.status === RoomStatus.Playing) {
       startUiTimer();
@@ -232,12 +276,39 @@ export function useHostGame(
       stopSummaryTimer();
     } else if (isSummaryStage.value) {
       stopUiTimer();
+      if (scoreboardRevealed.value) {
+        startSummaryCountdown(0);
+      } else {
+        stopSummaryTimer();
+      }
       void scoreboards.fetchFullScoreboards();
     } else if (snapshot.status === RoomStatus.Finished) {
       stopUiTimer();
       stopSummaryTimer();
       finalStandings.value = snapshot.topPlayers;
       void scoreboards.fetchFullScoreboards();
+    }
+  }
+
+  async function ensureDisplayToken(): Promise<string | null> {
+    if (!roomCode.value) {
+      return null;
+    }
+    if (displayToken.value) {
+      return displayToken.value;
+    }
+    const cached = getDisplayToken(roomCode.value);
+    if (cached) {
+      displayToken.value = cached;
+      return cached;
+    }
+    try {
+      const result = await gameHubClient.getDisplayToken(roomCode.value, requireHostToken());
+      displayToken.value = result.displayToken;
+      setDisplayToken(result.roomCode, result.displayToken);
+      return result.displayToken;
+    } catch {
+      return null;
     }
   }
 
@@ -258,6 +329,8 @@ export function useHostGame(
           hostToken.value = existingToken;
           roomCode.value = normalized;
           await gameHubClient.joinRoomAsHost(normalized, existingToken);
+          void ensureDisplayToken();
+          void queueState.loadQueue();
           return;
         } catch {
           clearHostToken(normalized);
@@ -268,6 +341,8 @@ export function useHostGame(
       setHostToken(recovered.roomCode, recovered.hostToken);
       hostToken.value = recovered.hostToken;
       roomCode.value = recovered.roomCode;
+      void ensureDisplayToken();
+      void queueState.loadQueue();
       await router.replace({ name: 'host', params: { roomCode: recovered.roomCode } });
     } catch (err) {
       errorMessage.value = err instanceof Error ? err.message : 'Could not rejoin or recover room.';
@@ -307,6 +382,13 @@ export function useHostGame(
       setHostToken(created.roomCode, created.hostToken);
       roomCode.value = created.roomCode;
       hostToken.value = created.hostToken;
+      if (created.displayToken) {
+        displayToken.value = created.displayToken;
+        setDisplayToken(created.roomCode, created.displayToken);
+      } else {
+        displayToken.value = null;
+        void ensureDisplayToken();
+      }
       status.value = RoomStatus.Lobby;
       roundNumber.value = 0;
       totalRounds.value = clampedRounds;
@@ -316,11 +398,17 @@ export function useHostGame(
       effectiveSongsInRound.value = clampedSongs;
       scoringMode.value = payload.scoringMode;
       audio.playbackProvider.value = payload.providerType;
+      hostActiveSong.value = null;
+      liveSolveFeed.value = [];
       topPlayers.value = [];
       lobby.resetLobbyRoster();
       activePlayerCount.value = 0;
       scoreboards.clearScoreboards();
+      queueState.resetQueue();
+      moderationState.resetModeration();
       finalStandings.value = [];
+      void audio.refreshOutputDevices();
+      void queueState.loadQueue();
 
       if (payload.autoAdvance) {
         await gameHubClient.setAutoAdvance(
@@ -358,6 +446,95 @@ export function useHostGame(
     }
   }
 
+  async function handlePausePlayback(): Promise<void> {
+    if (!roomCode.value || !currentRoundId.value || status.value !== RoomStatus.Playing) {
+      return;
+    }
+    busyAction.value = true;
+    errorMessage.value = null;
+    try {
+      await gameHubClient.pausePlayback(
+        roomCode.value,
+        requireHostToken(),
+        currentRoundId.value,
+      );
+      audio.syncFromPauseEvent();
+    } catch (err) {
+      errorMessage.value = err instanceof Error ? err.message : 'Unable to pause playback.';
+    } finally {
+      busyAction.value = false;
+    }
+  }
+
+  async function handleSkipCurrentSong(): Promise<void> {
+    if (!roomCode.value || !currentRoundId.value) {
+      return;
+    }
+    busyAction.value = true;
+    errorMessage.value = null;
+    try {
+      await gameHubClient.skipCurrentSong(
+        roomCode.value,
+        requireHostToken(),
+        currentRoundId.value,
+      );
+    } catch (err) {
+      errorMessage.value = err instanceof Error ? err.message : 'Unable to skip current song.';
+    } finally {
+      busyAction.value = false;
+    }
+  }
+
+  async function openStageDisplay(): Promise<void> {
+    errorMessage.value = null;
+    const token = await ensureDisplayToken();
+    if (!token || !stageUrl.value) {
+      errorMessage.value = 'Unable to resolve Stage Display link for this room.';
+      return;
+    }
+    if (typeof window !== 'undefined') {
+      window.open(stageUrl.value, '_blank', 'noopener');
+    }
+  }
+
+  async function copyStageLink(): Promise<void> {
+    const token = await ensureDisplayToken();
+    if (!token || !stageUrl.value || !navigator.clipboard?.writeText) {
+      errorMessage.value = 'Unable to copy Stage Display link automatically.';
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(stageUrl.value);
+      copiedStageLink.value = true;
+      setTimeout(() => {
+        copiedStageLink.value = false;
+      }, 2000);
+    } catch {
+      errorMessage.value = 'Unable to copy Stage Display link automatically.';
+    }
+  }
+
+  async function handleRegenerateDisplayLink(): Promise<void> {
+    if (!roomCode.value) {
+      return;
+    }
+    busyAction.value = true;
+    errorMessage.value = null;
+    try {
+      const result = await gameHubClient.regenerateDisplayToken(
+        roomCode.value,
+        requireHostToken(),
+      );
+      displayToken.value = result.displayToken;
+      setDisplayToken(result.roomCode, result.displayToken);
+    } catch (err) {
+      errorMessage.value =
+        err instanceof Error ? err.message : 'Unable to regenerate Stage Display link.';
+    } finally {
+      busyAction.value = false;
+    }
+  }
+
   async function handleResumeAudioClick(): Promise<void> {
     busyAction.value = true;
     errorMessage.value = null;
@@ -386,7 +563,11 @@ export function useHostGame(
         clampedMs,
       );
       if (isSummaryStage.value) {
-        startSummaryCountdown();
+        if (scoreboardRevealed.value) {
+          startSummaryCountdown(0);
+        } else {
+          stopSummaryTimer();
+        }
       }
     } catch (err) {
       errorMessage.value = err instanceof Error ? err.message : 'Failed to update auto-advance.';
@@ -439,14 +620,28 @@ export function useHostGame(
     }
   }
 
-  async function handleScoreboardRevealComplete(): Promise<void> {
-    if (!roomCode.value || !autoAdvanceEnabled.value || !isSummaryStage.value) {
+  function applyScoreboardRevealedLocally(): void {
+    const wasRevealed = scoreboardRevealed.value;
+    scoreboardRevealed.value = true;
+    if (!wasRevealed && isSummaryStage.value && autoAdvanceEnabled.value) {
+      startSummaryCountdown(0);
+    }
+  }
+
+  async function handleRevealScoreboard(): Promise<void> {
+    if (!roomCode.value || (!isSummaryStage.value && status.value !== RoomStatus.Finished)) {
       return;
     }
+    busyAction.value = true;
+    errorMessage.value = null;
     try {
       await gameHubClient.completeScoreboardReveal(roomCode.value, requireHostToken());
-    } catch {
-      // Ignore benign reveal-complete races during manual advance.
+      applyScoreboardRevealedLocally();
+    } catch (err) {
+      errorMessage.value =
+        err instanceof Error ? err.message : 'Failed to reveal Stage scoreboard.';
+    } finally {
+      busyAction.value = false;
     }
   }
 
@@ -471,10 +666,12 @@ export function useHostGame(
 
     if (roomCode.value) {
       clearHostToken(roomCode.value);
+      clearDisplayToken(roomCode.value);
     }
 
     roomCode.value = null;
     hostToken.value = null;
+    displayToken.value = null;
     status.value = RoomStatus.Lobby;
     roundNumber.value = 0;
     gameRoundNumber.value = 0;
@@ -483,9 +680,13 @@ export function useHostGame(
     currentRoundId.value = null;
     currentTitleMask.value = '';
     currentArtistMask.value = '';
+    hostActiveSong.value = null;
+    liveSolveFeed.value = [];
     elapsedMs.value = 0;
     topPlayers.value = [];
     lobby.resetLobbyRoster();
+    queueState.resetQueue();
+    moderationState.resetModeration();
     activePlayerCount.value = 0;
     scoreboards.clearScoreboards();
     finalStandings.value = [];
@@ -511,11 +712,43 @@ export function useHostGame(
             void lobby.loadLobbyPlayersPage(lobby.lobbyPage.value);
           }
         },
+        HostSongMetadataUpdated: (song) => {
+          if (hostActiveSong.value?.roundId !== song.roundId) {
+            liveSolveFeed.value = [];
+          }
+          hostActiveSong.value = song;
+        },
+        RoomQueueUpdated: (nextQueue) => {
+          queueState.applyQueueUpdate(nextQueue);
+        },
+        PlayerSolvedNotification: (
+          playerId,
+          displayName,
+          target,
+          pointsAwarded,
+          totalScore,
+          solveTimeMs,
+          fullySolved,
+        ) => {
+          const entry: LiveSolveFeedEntry = {
+            id: `${playerId}-${target}-${++solveEntrySeq}`,
+            playerId,
+            displayName,
+            target,
+            pointsAwarded,
+            totalScore,
+            solveTimeMs,
+            fullySolved,
+          };
+          liveSolveFeed.value = [entry, ...liveSolveFeed.value].slice(0, MAX_LIVE_SOLVE_FEED_ENTRIES);
+        },
         LoadTrack: (roundId, providerType, uri, offsetMs, trackDurationMs) => {
           stopAllTimers();
           status.value = RoomStatus.Buffering;
+          scoreboardRevealed.value = false;
           currentRoundId.value = roundId;
           durationMs.value = trackDurationMs || DEFAULT_ROUND_DURATION_MS;
+          liveSolveFeed.value = [];
           scoreboards.clearScoreboards();
           audio.loadAndPlayTrack(roundId, providerType, uri, offsetMs);
         },
@@ -528,6 +761,7 @@ export function useHostGame(
           roundDurationMs,
         ) => {
           status.value = RoomStatus.Playing;
+          scoreboardRevealed.value = false;
           currentRoundId.value = roundId;
           roundNumber.value = roundNum;
           totalRounds.value = total;
@@ -582,15 +816,27 @@ export function useHostGame(
           stopUiTimer();
           if (status.value !== RoomStatus.Finished && status.value !== RoomStatus.SongSummary) {
             status.value = RoomStatus.RoundSummary;
+            scoreboardRevealed.value = false;
           }
           scoreboards.roundSummary.value = { roundId, title, artist, albumArtUrl, leaderboard };
           topPlayers.value = leaderboard;
           audio.needsAudioResume.value = false;
-          startSummaryCountdown();
+          if (scoreboardRevealed.value && autoAdvanceEnabled.value) {
+            startSummaryCountdown(0);
+          } else {
+            stopSummaryTimer();
+          }
         },
         StageSummaryUpdated: (summary: SummaryDetailsDto) => {
           audio.stopSyncInterval();
           stopUiTimer();
+          const isNewSummary =
+            status.value !== summary.status ||
+            gameRoundNumber.value !== summary.gameRoundNumber ||
+            songNumber.value !== summary.songNumber;
+          if (isNewSummary) {
+            scoreboardRevealed.value = false;
+          }
           status.value = summary.status;
           gameRoundNumber.value = summary.gameRoundNumber;
           totalRounds.value = summary.totalGameRounds;
@@ -605,13 +851,33 @@ export function useHostGame(
             stopSummaryTimer();
             finalStandings.value = summary.secondaryTop;
             audio.fadeOutOnGameEnd();
+          } else if (scoreboardRevealed.value && autoAdvanceEnabled.value) {
+            startSummaryCountdown(0);
           } else {
-            startSummaryCountdown();
+            stopSummaryTimer();
           }
           void scoreboards.fetchFullScoreboards();
         },
+        StandingsUpdated: (summary, updatedTopPlayers) => {
+          topPlayers.value = updatedTopPlayers;
+          if (summary) {
+            scoreboards.applySummaryDetails(summary);
+            if (summary.status === RoomStatus.Finished) {
+              finalStandings.value = summary.secondaryTop;
+            }
+          }
+          if (isSummaryStage.value || status.value === RoomStatus.Finished) {
+            void scoreboards.fetchFullScoreboards();
+          }
+        },
+        ScoreboardRevealCompleted: () => {
+          applyScoreboardRevealedLocally();
+        },
         GameEnded: (totalRoundsCount, finalLeaderboard) => {
           stopAllTimers();
+          if (status.value !== RoomStatus.Finished) {
+            scoreboardRevealed.value = false;
+          }
           status.value = RoomStatus.Finished;
           totalRounds.value = totalRoundsCount;
           finalStandings.value = finalLeaderboard;
@@ -665,6 +931,8 @@ export function useHostGame(
 
   return {
     roomCode,
+    displayToken,
+    stageUrl,
     status,
     roundNumber,
     totalRounds,
@@ -678,14 +946,18 @@ export function useHostGame(
     currentRoundId,
     currentTitleMask,
     currentArtistMask,
+    hostActiveSong,
+    liveSolveFeed,
     elapsedMs,
     durationMs,
     activePlayerCount,
     topPlayers,
     finalStandings,
+    scoreboardRevealed,
     autoAdvanceEnabled,
     summaryDelaySeconds,
     copiedJoinLink,
+    copiedStageLink,
     busyAction,
     reconnecting,
     errorMessage,
@@ -699,17 +971,24 @@ export function useHostGame(
     statusBadge,
     ...audio,
     ...lobby,
+    ...queueState,
+    ...moderationState,
     ...scoreboards,
     registerHubListeners,
     createGameRoom,
     rejoinOrRecoverRoom,
     handleEnableAudioAndStart,
+    handlePausePlayback,
+    handleSkipCurrentSong,
     handleResumeAudioClick,
     handleAutoAdvanceChange,
     handleNextSong: () => advanceSummaryStage(true),
     handleNextRound: () => advanceSummaryStage(false),
     handleFinishGame,
-    handleScoreboardRevealComplete,
+    handleRevealScoreboard,
+    openStageDisplay,
+    copyStageLink,
+    handleRegenerateDisplayLink,
     copyJoinLink,
     handlePlayAgain,
     maybeRecoverRouteRoom,

@@ -7,9 +7,9 @@ Authoritative specification for Musically's game state machine, sanitization, pr
 - **Room States (`RoomStatus`):**
   - `Lobby (0)` → `Buffering (1)` on `StartNextRound` / `StartNextSong` (Host only gets `LoadTrack`).
   - `Buffering (1)` → `Playing (2)` ONLY when Host invokes `ConfirmPlaybackStarted`.
-  - `Playing (2)` → `Paused (3)` on Host heartbeat miss (`> 6,000 ms`) or disconnect grace timeout (`3,000 ms`). Guesses are rejected (`RoomPaused`).
+  - `Playing (2)` → `Paused (3)` on Host `PausePlayback`, Host heartbeat miss (`> 6,000 ms`), or disconnect grace timeout (`3,000 ms`). Guesses are rejected (`RoomPaused`).
   - `Paused (3)` → `Playing (2)` on `ResumePlayback` (`PausedDurationMs` accumulates without resetting `StartedAtUtc` or masks).
-  - `Playing (2)` → `SongSummary (6)` (when more songs remain in current `GameRound`) or `RoundSummary (4)` (final song of `GameRound`) when `effectiveElapsedMs >= durationMs` **or** `ActivePlayers.Count > 0 && ActivePlayers.All(solved both Title & Artist)`.
+  - `Buffering (1)` / `Playing (2)` / `Paused (3)` → `SongSummary (6)` (when more songs remain in current `GameRound`) or `RoundSummary (4)` (final song of `GameRound`) on Host `SkipCurrentSong`, when `effectiveElapsedMs >= durationMs`, **or** `ActivePlayers.Count > 0 && ActivePlayers.All(solved both Title & Artist)`.
   - `SongSummary (6)` → `Buffering (1)` (`StartNextSong` or auto-advance).
   - `RoundSummary (4)` → `Buffering (1)` (`StartNextRound`) or `Finished (5)` (`FinishGame` / final song of final round).
 - **Audio Drift Sync:** Host sends `SyncPlaybackTime` every `2,000 ms` with round-relative `currentAudioPositionMs - startOffsetMs`. Server adjusts `DriftAdjustmentMs` when `|delta| > 400 ms`, deduplicating already-revealed character indices on backward drift.
@@ -36,4 +36,9 @@ Proportional to `durationMs` (default `60,000 ms`):
 - **Round-to-Game Rollup (`ScoringMode`):**
   - `Absolute (0)`: `GameScore += SongPoints` directly.
   - `Relative (1)`: Round top scorer(s) (`maxRoundScore > 0`) receive `1,000` Game pts; other players earn `round(playerRoundScore / maxRoundScore * 1000)` recalculated on `RoundSummary`.
-- Scoreboards are uncapped via direct caller RPC (`GetRoomScoreboards`) and sorted descending by score; Host views reveal bottom-up in timed chunks (signaling `CompleteScoreboardReveal` for auto-advance pacing).
+- Scoreboards are uncapped via `GetRoomScoreboards`, sorted descending; Stage Display reveals bottom-up in chunks and reports `NotifyStageRevealCompleted` (or Host triggers `CompleteScoreboardReveal`) before server starts `summaryDurationMs` auto-advance hold (calculated hold fallback when no Stage is connected).
+
+## 6. Stage Display, Upcoming Queue & Moderation
+- **Read-Only Silent Stage:** `/stage/:roomCode?dt=<displayToken>` authenticates via SHA-256 `display_token_hash` into `DisplayGroup`, receives display events only (zero audio/`playbackUri`/upcoming tracks), and makes zero room mutations; rotating `displayToken` disconnects stale tabs immediately.
+- **Within-Round Queue:** Each `GameRound` persists ordered `queued_track_ids` (avoiding cross-round duplicates where possible). Played/active slots lock; reorder, swap, `+1` add (max 50), song removal, `SetRoundSongCount`, and `ShuffleRoundQueue` stay strictly within that round's playlist; unstarted-round playlist changes replace that round's pool.
+- **Public-ID Moderation:** `AdjustPlayerScore` and `KickPlayer` accept public `playerId` (`Guid`), never `playerSessionId`: adjusts any started round's score (floor `>= 0`) and recomputes totals live, or evicts players (`"Removed from room"`), blocks via `room_kicked_players`, and updates rosters/solve gates.

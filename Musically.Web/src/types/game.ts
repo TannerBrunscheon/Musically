@@ -41,6 +41,104 @@ export interface PlayerSummaryDto {
 export interface CreateRoomResultDto {
   roomCode: string;
   hostToken: string;
+  displayToken?: string | null;
+}
+
+export interface DisplayTokenResultDto {
+  roomCode: string;
+  displayToken: string;
+}
+
+export interface HostActiveSongDto {
+  roundId: string;
+  cleanTitle: string;
+  rawTitle: string;
+  artistName: string;
+  albumArtUrl: string | null;
+  providerType: MusicProviderType;
+  gameRoundNumber: number;
+  songNumber: number;
+  effectiveSongsInRound: number;
+}
+
+export type QueuedSongSlotStatus = 'played' | 'playing' | 'upcoming';
+
+export interface QueuedSongSlotDto {
+  songNumber: number;
+  trackId: string;
+  cleanTitle: string;
+  artistName: string;
+  albumArtUrl: string | null;
+  status: QueuedSongSlotStatus;
+}
+
+export interface RoundQueueGroupDto {
+  gameRoundNumber: number;
+  providerType: MusicProviderType;
+  externalPlaylistId: string | null;
+  playlistName: string | null;
+  configuredSongsCount: number;
+  effectiveSongsCount: number;
+  isCappedToPlaylist: boolean;
+  isStarted: boolean;
+  isCompleted: boolean;
+  songs: QueuedSongSlotDto[];
+  remainingPoolTracksCount: number;
+}
+
+export interface RoomQueueDto {
+  roomCode: string;
+  currentGameRoundNumber: number;
+  currentSongNumber: number;
+  rounds: RoundQueueGroupDto[];
+}
+
+export interface PlaylistTrackOptionDto {
+  trackId: string;
+  cleanTitle: string;
+  artistName: string;
+  albumArtUrl: string | null;
+  alreadyQueuedInRound: boolean;
+}
+
+export interface ModerationPlayerDto {
+  playerId: string;
+  displayName: string;
+  isRegistered: boolean;
+  isConnected: boolean;
+  currentSongScore: number;
+  currentRoundScore: number;
+  totalScore: number;
+  hasSolvedTitle: boolean;
+  hasSolvedArtist: boolean;
+  roundScores: Record<string, number>;
+}
+
+export interface ModerationRosterPageDto {
+  roomCode: string;
+  currentGameRoundNumber: number;
+  scoringMode: ScoringMode;
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  players: ModerationPlayerDto[];
+}
+
+export interface AudioOutputDeviceOption {
+  deviceId: string;
+  label: string;
+}
+
+export interface LiveSolveFeedEntry {
+  id: string;
+  playerId: string;
+  displayName: string;
+  target: 'title' | 'artist' | string;
+  pointsAwarded: number;
+  totalScore: number;
+  solveTimeMs: number;
+  fullySolved: boolean;
 }
 
 export interface RoomPlayersPageDto {
@@ -146,6 +244,8 @@ export interface RoomSyncSnapshotDto {
   callerSongScore?: number;
   roundPlans?: RoomRoundPlanDto[] | null;
   summaryDetails?: SummaryDetailsDto | null;
+  hostActiveSong?: HostActiveSongDto | null;
+  scoreboardRevealCompleted?: boolean;
 }
 
 export interface AuthUser {
@@ -276,4 +376,5 @@ export interface ApiErrorResponse {
 export interface PerRoundSourceConfig {
   providerType: MusicProviderType;
   externalPlaylistId: string;
+  songsPerRound?: number;
 }

@@ -58,14 +58,14 @@ export function useSummaryCountdown(
     }
   }
 
-  function startSummaryCountdown(): void {
+  function startSummaryCountdown(revealLeadMs = 0): void {
     stopSummaryTimer();
     if (!autoAdvanceEnabled.value) {
       summaryRemainingMs.value = 0;
       return;
     }
 
-    summaryRemainingMs.value = summaryDurationMs.value;
+    summaryRemainingMs.value = Math.max(0, revealLeadMs) + summaryDurationMs.value;
     lastTickAtMs = Date.now();
     timerId = setInterval(() => {
       if (!isSummaryActive.value || !autoAdvanceEnabled.value) {

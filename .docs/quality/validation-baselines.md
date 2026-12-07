@@ -8,14 +8,14 @@
   docker compose -f build/docker-compose.yaml up -d db flyway
   dotnet test Musically.sln --verbosity normal
   ```
-  Requires `0` build warnings (`<TreatWarningsAsErrors>True</TreatWarningsAsErrors>`) and `100%` passing xUnit tests (`190` tests as of `#36` / `PR #45`).
+  Requires `0` build warnings (`<TreatWarningsAsErrors>True</TreatWarningsAsErrors>`) and `100%` passing xUnit tests (`205` tests as of `#37`).
 - **Frontend (`Musically.Web`):**
   ```bash
   npm --prefix Musically.Web run lint:oxlint
   npm --prefix Musically.Web run build
   npm --prefix Musically.Web test -- --run
   ```
-  Requires `0` oxlint warnings/errors, clean `vue-tsc --build` + `vite build`, and `41/41`+ passing Vitest tests.
+  Requires `0` oxlint warnings/errors, clean `vue-tsc --build` + `vite build`, and `50/50`+ passing Vitest tests.
 - **Config / Hooks / IaC Integrity:**
   ```bash
   python3 -m json.tool .agents/hooks.json > /dev/null

@@ -18,14 +18,14 @@ const healthLoading = ref(true);
 const health = ref<HealthResponse | null>(null);
 const healthError = ref<string | null>(null);
 
-const healthBadgeClass = computed(() => {
+const healthTextClass = computed(() => {
   if (healthLoading.value) {
-    return 'text-bg-secondary';
+    return 'text-secondary';
   }
   if (healthError.value || !health.value) {
-    return 'text-bg-danger';
+    return 'text-danger';
   }
-  return health.value.status.toLowerCase() === 'ok' ? 'text-bg-success' : 'text-bg-warning text-dark';
+  return health.value.status.toLowerCase() === 'ok' ? 'text-success' : 'text-warning';
 });
 
 const healthLabel = computed(() => {
@@ -74,9 +74,9 @@ onMounted(() => {
 <template>
   <div class="my-auto mx-auto w-100" style="max-width: 56rem">
     <div class="text-center mb-4">
-      <span class="badge rounded-pill text-bg-dark border border-warning-subtle text-warning px-3 py-2 mb-3">
-        <i class="bi bi-soundwave me-1"></i>Live Host-Led Musical Trivia
-      </span>
+      <div class="small text-uppercase text-warning fw-semibold mb-2">
+        Live Host-Led Musical Trivia
+      </div>
       <h1 class="display-5 fw-bold mb-2">Guess the Track Before the Board Fills</h1>
       <p class="text-secondary mx-auto mb-0" style="max-width: 38rem">
         One host plays the music out loud while everyone joins on their phone, races the letter
@@ -88,9 +88,7 @@ onMounted(() => {
       <div class="col-12 col-lg-7">
         <section class="ms-card p-4 h-100 d-flex flex-column justify-content-between">
           <div>
-            <h2 class="h4 fw-bold mb-1">
-              <i class="bi bi-lightning-charge-fill text-warning me-2"></i>Quick Join a Room
-            </h2>
+            <h2 class="h4 fw-bold mb-1">Quick Join a Room</h2>
             <p class="text-secondary small mb-3">
               Jump straight in as a guest with no sign-up required, or sign in anytime to save
               lifetime stats.
@@ -123,17 +121,17 @@ onMounted(() => {
           </div>
 
           <div class="mt-4 pt-3 border-top border-secondary-subtle d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <RouterLink to="/play" class="btn btn-sm btn-outline-light">
-              <i class="bi bi-controller me-1"></i>Open Full Player Lobby
+            <RouterLink to="/play" class="btn btn-sm ms-btn-ghost">
+              Open Full Player Lobby
             </RouterLink>
             <button
               type="button"
-              class="badge border-0 py-2 px-3"
-              :class="healthBadgeClass"
+              class="btn btn-sm btn-link text-decoration-none small p-0"
+              :class="healthTextClass"
               title="Click to re-check /api/health"
               @click="checkHealth"
             >
-              <i class="bi bi-activity me-1"></i>{{ healthLabel }}
+              {{ healthLabel }}
             </button>
           </div>
         </section>

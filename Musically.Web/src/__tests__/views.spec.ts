@@ -5,6 +5,10 @@ import { renderToString } from 'vue/server-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '@/App.vue';
 import ChunkedLeaderboardReveal from '@/components/ChunkedLeaderboardReveal.vue';
+import HostAdminMonitorPanel from '@/components/host/HostAdminMonitorPanel.vue';
+import HostModerationPanel from '@/components/host/HostModerationPanel.vue';
+import HostPerRoundPlaylists from '@/components/host/HostPerRoundPlaylists.vue';
+import HostQueueEditorPanel from '@/components/host/HostQueueEditorPanel.vue';
 import HostSetupPanel from '@/components/host/HostSetupPanel.vue';
 import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
 import PaginatedLobbyRoster from '@/components/PaginatedLobbyRoster.vue';
@@ -24,6 +28,7 @@ import HomeView from '@/views/HomeView.vue';
 import HostView from '@/views/HostView.vue';
 import PlayerView from '@/views/PlayerView.vue';
 import ProfileView from '@/views/ProfileView.vue';
+import StageView from '@/views/StageView.vue';
 
 class MemoryStorage implements Storage {
   private readonly store = new Map<string, string>();
@@ -743,7 +748,7 @@ describe('Card 014 paginated lobby roster and clean reveal-only playing screen',
     expect(exposed.lobbyPlayersPage.value[0]?.displayName).toBe('Page2Player');
   });
 
-  it('keeps HostView active playing screen dedicated to reveal boards without Top Standings or Live Solve Feed', async () => {
+  it('renders HostView as private Host Admin Console with Stage controls, real song monitor, transport, and Live Solve Feed', async () => {
     const pinia = createPinia();
     setActivePinia(pinia);
     const activeAuth = useAuthStore();
@@ -766,22 +771,132 @@ describe('Card 014 paginated lobby roster and clean reveal-only playing screen',
         if (this.$.type === HostView) {
           const exposed = this.$.exposed as unknown as {
             roomCode: { value: string | null };
+            displayToken: { value: string | null };
             status: { value: number };
             currentTitleMask: { value: string };
             currentArtistMask: { value: string };
+            hostActiveSong: { value: unknown };
+            liveSolveFeed: { value: unknown[] };
           };
           exposed.roomCode.value = 'DEMO';
-          exposed.status.value = 2; // RoomStatus.Playing
+          exposed.displayToken.value = 'stage-tok-1';
+          exposed.status.value = RoomStatus.Playing;
           exposed.currentTitleMask.value = '____ ____';
           exposed.currentArtistMask.value = '______';
+          exposed.hostActiveSong.value = {
+            roundId: 'r-1',
+            cleanTitle: 'Midnight Skyline',
+            rawTitle: 'Midnight Skyline (Remastered)',
+            artistName: 'Sample Quartet',
+            albumArtUrl: null,
+            providerType: 'local',
+            gameRoundNumber: 1,
+            songNumber: 1,
+            effectiveSongsInRound: 5,
+          };
+          exposed.liveSolveFeed.value = [
+            {
+              id: 's-1',
+              playerId: 'p-1',
+              displayName: 'Alice',
+              target: 'title',
+              pointsAwarded: 450,
+              totalScore: 450,
+              solveTimeMs: 4200,
+              fullySolved: false,
+            },
+          ];
         }
       },
     });
 
     const html = await renderToString(hostApp);
-    expect(html).toContain('Live Player Reveal Board');
-    expect(html).not.toContain('Top Standings');
-    expect(html).not.toContain('Live Solve Feed');
+    expect(html).toContain('Open Stage Display');
+    expect(html).toContain('Copy Stage Link');
+    expect(html).toContain('Regenerate Display Link');
+    expect(html).toContain('Managed by OS');
+    expect(html).toContain('Now Playing');
+    expect(html).toContain('Midnight Skyline');
+    expect(html).toContain('Sample Quartet');
+    expect(html).toContain('Pause');
+    expect(html).toContain('Skip Song');
+    expect(html).toContain('Live Solve Feed');
+    expect(html).toContain('Alice');
+    expect(html).toContain('Current Top Standings');
+    expect(html).not.toContain('badge text-bg-');
+  });
+
+  it('uses restrained ms-choice-card buttons in HostSetupPanel and renders working per-round dropdowns in HostPerRoundPlaylists', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const activeAuth = useAuthStore();
+    activeAuth.initialized = true;
+    activeAuth.user = {
+      userId: '11111111-1111-4111-8111-111111111111',
+      displayName: 'DJ Host',
+      avatarUrl: null,
+      isAdmin: false,
+    };
+
+    const r = createTestRouter('/host');
+    await r.isReady();
+
+    const setupApp = createSSRApp({
+      render: () =>
+        h(HostSetupPanel, {
+          authDisplayName: 'DJ Host',
+          errorMessage: null,
+          busyAction: false,
+        }),
+    });
+    setupApp.use(pinia);
+    setupApp.use(r);
+    const setupHtml = await renderToString(setupApp);
+    expect(setupHtml).toContain('ms-choice-card');
+    expect(setupHtml).not.toContain('btn-outline-warning');
+    expect(setupHtml).not.toContain('btn-outline-light');
+
+    const perRoundUnlinkedApp = createSSRApp({
+      render: () =>
+        h(HostPerRoundPlaylists, {
+          customizePerRound: true,
+          perRoundOverrides: {},
+          totalRoundsCount: 2,
+          songsPerRoundCount: 5,
+          defaultProvider: 'local',
+          defaultPlaylistId: '',
+          spotifyConfigured: false,
+          spotifyConnected: false,
+          spotifyPlaylists: [],
+        }),
+    });
+    const unlinkedHtml = await renderToString(perRoundUnlinkedApp);
+    expect(unlinkedHtml).toContain('Only Built-in Demo Pack is available on this server');
+    expect(unlinkedHtml).toContain('Round 1');
+    expect(unlinkedHtml).toContain('roundSongs-1');
+    expect(unlinkedHtml).not.toContain('btn-warning');
+
+    const perRoundLinkedApp = createSSRApp({
+      render: () =>
+        h(HostPerRoundPlaylists, {
+          customizePerRound: true,
+          perRoundOverrides: { 2: { providerType: 'spotify', externalPlaylistId: 'pl-2', songsPerRound: 4 } },
+          totalRoundsCount: 2,
+          songsPerRoundCount: 5,
+          defaultProvider: 'spotify',
+          defaultPlaylistId: 'pl-1',
+          spotifyConfigured: true,
+          spotifyConnected: true,
+          spotifyPlaylists: [
+            { id: 'pl-1', name: '90s Hits', trackCount: 25 },
+            { id: 'pl-2', name: 'Indie Mix', trackCount: 3 },
+          ],
+        }),
+    });
+    const linkedHtml = await renderToString(perRoundLinkedApp);
+    expect(linkedHtml).toContain('90s Hits (25 tracks)');
+    expect(linkedHtml).toContain('Indie Mix (3 tracks)');
+    expect(linkedHtml).toContain('Playlist has 3 songs; Round 2 will cap cleanly to 3 songs.');
   });
 
   it('renders ChunkedLeaderboardReveal immediate vs animated initial state cleanly', async () => {
@@ -809,7 +924,7 @@ describe('Card 014 paginated lobby roster and clean reveal-only playing screen',
     expect(immediateHtml).toContain('#1 Winner');
   });
 
-  it('renders dual scoreboards on HostView during SongSummary and RoundSummary with Next Song / Next Round controls', async () => {
+  it('renders compact dual scoreboards on HostView during SongSummary with Next Song controls', async () => {
     const pinia = createPinia();
     setActivePinia(pinia);
     const activeAuth = useAuthStore();
@@ -873,10 +988,195 @@ describe('Card 014 paginated lobby roster and clean reveal-only playing screen',
     expect(html).toContain('Song 1 Results');
     expect(html).toContain('Round 1 Standings (Song 1/5)');
     expect(html).toContain('Next Song (2 / 5)');
-    // Bottom-up reveal starts from rank #2 (Bob 1,200 pts) before revealing #1 (Alice 1,850 pts)
-    expect(html).toContain('Revealing #2 (step 1 of 2)');
+    expect(html).toContain('Reveal All');
+    expect(html).toContain('1,850 pts');
     expect(html).toContain('1,200 pts');
     expect(html).toContain('950 pts');
+  });
+
+  it('hides global navbar on /stage/:roomCode and renders StageView across Lobby, Active Play, Summary, and Revoked states', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+
+    // 1) App hides navbar on /stage/:roomCode route
+    const stageRouter = createTestRouter('/stage/DEMO?dt=tok-1');
+    await stageRouter.isReady();
+    expect(stageRouter.currentRoute.value.name).toBe('stage');
+    expect(stageRouter.currentRoute.value.meta.hideNavbar).toBe(true);
+
+    const appShell = createSSRApp({ render: () => h(App) });
+    appShell.use(pinia);
+    appShell.use(stageRouter);
+    const shellHtml = await renderToString(appShell);
+    expect(shellHtml).not.toContain('id="mainNavbar"');
+
+    // 2) StageView Lobby renders Room Code, join URL, and roster with zero host buttons
+    const lobbyStageApp = createSSRApp({ render: () => h(StageView) });
+    lobbyStageApp.use(pinia);
+    lobbyStageApp.use(stageRouter);
+    lobbyStageApp.mixin({
+      created(this: { $: ComponentInternalInstance }) {
+        if (this.$.type === StageView) {
+          const exposed = this.$.exposed as unknown as {
+            roomCode: { value: string | null };
+            connected: { value: boolean };
+            status: { value: number };
+            lobbyPlayersPage: { value: PlayerSummaryDto[] };
+          };
+          exposed.roomCode.value = 'DEMO';
+          exposed.connected.value = true;
+          exposed.status.value = RoomStatus.Lobby;
+          exposed.lobbyPlayersPage.value = [
+            { playerId: 'p-1', displayName: 'StageGuest', totalScore: 0, lastRoundPoints: null, isRegistered: false },
+          ];
+        }
+      },
+    });
+    const lobbyHtml = await renderToString(lobbyStageApp);
+    expect(lobbyHtml).toContain('DEMO');
+    expect(lobbyHtml).toContain('StageGuest');
+    expect(lobbyHtml).not.toContain('Enable Audio');
+    expect(lobbyHtml).not.toContain('Regenerate Display Link');
+
+    // 3) StageView Active Play shows clean Title+Artist reveal boards with ZERO standings/solve feed/admin buttons
+    const playStageApp = createSSRApp({ render: () => h(StageView) });
+    playStageApp.use(pinia);
+    playStageApp.use(stageRouter);
+    playStageApp.mixin({
+      created(this: { $: ComponentInternalInstance }) {
+        if (this.$.type === StageView) {
+          const exposed = this.$.exposed as unknown as {
+            roomCode: { value: string | null };
+            connected: { value: boolean };
+            status: { value: number };
+            currentTitleMask: { value: string };
+            currentArtistMask: { value: string };
+          };
+          exposed.roomCode.value = 'DEMO';
+          exposed.connected.value = true;
+          exposed.status.value = RoomStatus.Playing;
+          exposed.currentTitleMask.value = 'M_______ S______';
+          exposed.currentArtistMask.value = 'S_____ Q______';
+        }
+      },
+    });
+    const playHtml = await renderToString(playStageApp);
+    expect(playHtml).toContain('Guess the Song Title');
+    expect(playHtml).toContain('Stage song title reveal board');
+    expect(playHtml).not.toContain('Live Solve Feed');
+    expect(playHtml).not.toContain('Top Standings');
+    expect(playHtml).not.toContain('Skip Song');
+
+    // 4) StageView SongSummary renders bottom-up chunked dual scoreboards with zero mutation buttons
+    const summaryStageApp = createSSRApp({ render: () => h(StageView) });
+    summaryStageApp.use(pinia);
+    summaryStageApp.use(stageRouter);
+    summaryStageApp.mixin({
+      created(this: { $: ComponentInternalInstance }) {
+        if (this.$.type === StageView) {
+          const exposed = this.$.exposed as unknown as {
+            roomCode: { value: string | null };
+            connected: { value: boolean };
+            status: { value: number };
+            fullScoreboards: { value: unknown };
+          };
+          exposed.roomCode.value = 'DUAL';
+          exposed.connected.value = true;
+          exposed.status.value = RoomStatus.SongSummary;
+          exposed.fullScoreboards.value = {
+            roomCode: 'DUAL',
+            summaryKind: SummaryKind.Song,
+            gameRoundNumber: 1,
+            totalGameRounds: 3,
+            songNumber: 1,
+            effectiveSongsInRound: 5,
+            scoringMode: ScoringMode.Absolute,
+            primaryTitle: 'Song 1 Results',
+            secondaryTitle: 'Round 1 Standings (Song 1/5)',
+            primaryLeaderboard: [
+              { playerId: 'p1', displayName: 'Alice', totalScore: 950, lastRoundPoints: 950, isRegistered: false },
+              { playerId: 'p2', displayName: 'Bob', totalScore: 700, lastRoundPoints: 700, isRegistered: false },
+            ],
+            secondaryLeaderboard: [
+              { playerId: 'p1', displayName: 'Alice', totalScore: 1850, lastRoundPoints: 950, isRegistered: false },
+              { playerId: 'p2', displayName: 'Bob', totalScore: 1200, lastRoundPoints: 700, isRegistered: false },
+            ],
+          };
+        }
+      },
+    });
+    const summaryHtml = await renderToString(summaryStageApp);
+    expect(summaryHtml).toContain('Song 1 Results');
+    // Strictly read-only bottom-up Stage reveal: starts at #2 (Bob) without any interactive controls, speed buttons, reveal status, or tags
+    expect(summaryHtml).toContain('Bob');
+    expect(summaryHtml).not.toContain('Revealing');
+    expect(summaryHtml).not.toContain('Reveal All');
+    expect(summaryHtml).not.toContain('Full Board Revealed');
+    expect(summaryHtml).not.toContain('1.5s');
+    expect(summaryHtml).not.toContain('Next Song');
+    expect(summaryHtml).not.toContain('Finish Game');
+
+    // When Host triggers Reveal All (ScoreboardRevealCompleted -> scoreboardRevealed = true), Stage reveals all rows immediately
+    const revealedStageApp = createSSRApp({ render: () => h(StageView) });
+    revealedStageApp.use(pinia);
+    revealedStageApp.use(stageRouter);
+    revealedStageApp.mixin({
+      created(this: { $: ComponentInternalInstance }) {
+        if (this.$.type === StageView) {
+          const exposed = this.$.exposed as unknown as {
+            roomCode: { value: string | null };
+            connected: { value: boolean };
+            status: { value: RoomStatus };
+            scoreboardRevealed: { value: boolean };
+            fullScoreboards: { value: unknown };
+          };
+          exposed.roomCode.value = 'DEMO';
+          exposed.connected.value = true;
+          exposed.status.value = RoomStatus.RoundSummary;
+          exposed.scoreboardRevealed.value = true;
+          exposed.fullScoreboards.value = {
+            roomCode: 'DEMO',
+            summaryKind: SummaryKind.Round,
+            gameRoundNumber: 1,
+            totalGameRounds: 3,
+            songNumber: 5,
+            effectiveSongsInRound: 5,
+            scoringMode: ScoringMode.Relative,
+            primaryTitle: 'Round 1 Results',
+            secondaryTitle: 'Overall Game Standings',
+            primaryLeaderboard: [
+              { playerId: 'p1', displayName: 'Alice', totalScore: 1000, lastRoundPoints: 1000, isRegistered: false },
+              { playerId: 'p2', displayName: 'Bob', totalScore: 700, lastRoundPoints: 700, isRegistered: false },
+            ],
+            secondaryLeaderboard: [
+              { playerId: 'p1', displayName: 'Alice', totalScore: 1850, lastRoundPoints: 1000, isRegistered: false },
+              { playerId: 'p2', displayName: 'Bob', totalScore: 1200, lastRoundPoints: 700, isRegistered: false },
+            ],
+          };
+        }
+      },
+    });
+    const revealedStageHtml = await renderToString(revealedStageApp);
+    expect(revealedStageHtml).toContain('Alice');
+    expect(revealedStageHtml).toContain('Bob');
+    expect(revealedStageHtml).not.toContain('Reveal All');
+
+    // 5) StageView Revoked state displays clear revoked message
+    const revokedStageApp = createSSRApp({ render: () => h(StageView) });
+    revokedStageApp.use(pinia);
+    revokedStageApp.use(stageRouter);
+    revokedStageApp.mixin({
+      created(this: { $: ComponentInternalInstance }) {
+        if (this.$.type === StageView) {
+          const exposed = this.$.exposed as unknown as {
+            revoked: { value: boolean };
+          };
+          exposed.revoked.value = true;
+        }
+      },
+    });
+    const revokedHtml = await renderToString(revokedStageApp);
+    expect(revokedHtml).toContain('Stage Display Link Revoked');
   });
 
   it('renders PlayerView immediate dual scoreboards during SongSummary and RoundSummary with no reveal delay', async () => {
@@ -963,5 +1263,290 @@ describe('Card 014 paginated lobby roster and clean reveal-only playing screen',
     expect(html).toContain('SongPlayer_18');
     expect(html).toContain('#18');
     expect(getScoreboardsSpy).not.toHaveBeenCalled();
+  });
+
+  it('renders host-perspective letter tiles with revealed and ghosted hidden characters in HostAdminMonitorPanel', async () => {
+    const app = createSSRApp({
+      render: () =>
+        h(HostAdminMonitorPanel, {
+          status: RoomStatus.Playing,
+          gameRoundNumber: 1,
+          roundNumber: 1,
+          totalRounds: 3,
+          songNumber: 1,
+          effectiveSongsInRound: 5,
+          hasMoreSongsInRound: true,
+          isFinalRound: false,
+          timeRemainingMs: 42000,
+          progressPercent: 30,
+          currentTitleMask: '___rl_g__ B_ul_v__d',
+          currentArtistMask: '_ch_ V_l__y',
+          audioStatus: 'playing',
+          hostActiveSong: {
+            gameRoundNumber: 1,
+            songNumber: 1,
+            cleanTitle: 'Starlight Boulevard',
+            artistName: 'Echo Valley',
+            albumArtUrl: null,
+            providerType: 'local',
+          },
+          liveSolveFeed: [],
+          roundSummary: null,
+          primaryBoardTitle: 'Song Results',
+          secondaryBoardTitle: 'Round Standings',
+          primaryBoardPlayers: [],
+          secondaryBoardPlayers: [],
+          topPlayers: [],
+          summaryRemainingMs: 0,
+          busyAction: false,
+          autoAdvanceEnabled: true,
+          summaryDelaySeconds: 10,
+        }),
+    });
+
+    const html = await renderToString(app);
+    expect(html).toContain('Visible on Stage &amp; Player Screens');
+    expect(html).toContain('ms-host-hint-tile--revealed');
+    expect(html).toContain('ms-host-hint-tile--hidden');
+    expect(html).toContain('8/18');
+    expect(html).toContain('5/10');
+    expect(html).not.toContain('___rl_g__');
+  });
+
+  it('renders HostQueueEditorPanel grouped by round with locked indicators, upcoming controls, and unstarted-round playlist select', async () => {
+    const app = createSSRApp({
+      render: () =>
+        h(HostQueueEditorPanel, {
+          queue: {
+            roomCode: 'QUE2',
+            currentGameRoundNumber: 1,
+            currentSongNumber: 1,
+            rounds: [
+              {
+                gameRoundNumber: 1,
+                providerType: 'local',
+                externalPlaylistId: null,
+                playlistName: 'Built-in Demo Pack',
+                configuredSongsCount: 2,
+                effectiveSongsCount: 2,
+                isCappedToPlaylist: false,
+                isStarted: true,
+                isCompleted: false,
+                remainingPoolTracksCount: 3,
+                songs: [
+                  {
+                    songNumber: 1,
+                    trackId: 't-1',
+                    cleanTitle: 'Active Song',
+                    artistName: 'Live Band',
+                    albumArtUrl: null,
+                    status: 'playing',
+                  },
+                  {
+                    songNumber: 2,
+                    trackId: 't-2',
+                    cleanTitle: 'Next Up Track',
+                    artistName: 'Future Artist',
+                    albumArtUrl: null,
+                    status: 'upcoming',
+                  },
+                ],
+              },
+              {
+                gameRoundNumber: 2,
+                providerType: 'spotify',
+                externalPlaylistId: 'pl-90s',
+                playlistName: '90s Throwbacks',
+                configuredSongsCount: 1,
+                effectiveSongsCount: 1,
+                isCappedToPlaylist: false,
+                isStarted: false,
+                isCompleted: false,
+                remainingPoolTracksCount: 0,
+                songs: [
+                  {
+                    songNumber: 1,
+                    trackId: 't-3',
+                    cleanTitle: 'Nineties Classic',
+                    artistName: 'Retro Crew',
+                    albumArtUrl: null,
+                    status: 'upcoming',
+                  },
+                ],
+              },
+            ],
+          },
+          loading: false,
+          busy: false,
+          errorMessage: null,
+          spotifyConnected: true,
+          spotifyPlaylists: [
+            { id: 'pl-90s', name: '90s Throwbacks', trackCount: 40 },
+            { id: 'pl-rock', name: 'Classic Rock', trackCount: 80 },
+          ],
+          searchRoundTracks: async () => [],
+        }),
+    });
+
+    const html = await renderToString(app);
+    expect(html).toContain('Upcoming Song Queue');
+    expect(html).toContain('Round 1');
+    expect(html).toContain('Round 2');
+    expect(html).toContain('Now Playing');
+    expect(html).toContain('Active Song');
+    expect(html).toContain('Next Up Track');
+    expect(html).toContain('Swap');
+    expect(html).toContain('Remove song 2 from Round 1');
+    expect(html).toContain('bi-trash3');
+    expect(html).toContain('Each round must keep at least 1 song');
+    expect(html).toContain('id="queue-count-r1"');
+    expect(html).toContain('Shuffle songs in Round 1');
+    expect(html).toContain('+ Add Song to Round 1');
+    // Exhausted Round 2 shows clear inline note and disables adding duplicates
+    expect(html).toContain('All songs from this playlist are already in this round.');
+    // Unstarted Round 2 has playlist selector; started Round 1 does not
+    expect(html).not.toContain('id="queue-playlist-r1"');
+    expect(html).toContain('id="queue-playlist-r2"');
+    expect(html).toContain('Classic Rock (80)');
+  });
+
+  it('renders HostModerationPanel with scores, solve status, moderation controls, and PlayerView kicked notice', async () => {
+    const modApp = createSSRApp({
+      render: () =>
+        h(HostModerationPanel, {
+          roster: {
+            roomCode: 'MOD2',
+            currentGameRoundNumber: 2,
+            scoringMode: ScoringMode.Relative,
+            totalCount: 2,
+            page: 1,
+            pageSize: 20,
+            totalPages: 1,
+            players: [
+              {
+                playerId: 'pub-alice',
+                displayName: 'AliceLive',
+                isRegistered: true,
+                isConnected: true,
+                currentSongScore: 450,
+                currentRoundScore: 900,
+                totalScore: 1850,
+                hasSolvedTitle: true,
+                hasSolvedArtist: true,
+                roundScores: { '1': 800, '2': 900 },
+              },
+              {
+                playerId: 'pub-bob',
+                displayName: 'BobGuest',
+                isRegistered: false,
+                isConnected: false,
+                currentSongScore: 0,
+                currentRoundScore: 200,
+                totalScore: 400,
+                hasSolvedTitle: false,
+                hasSolvedArtist: false,
+                roundScores: { '1': 400, '2': 200 },
+              },
+            ],
+          },
+          status: RoomStatus.Playing,
+          loading: false,
+          busy: false,
+          errorMessage: null,
+          searchQuery: '',
+        }),
+    });
+
+    const modHtml = await renderToString(modApp);
+    expect(modHtml).toContain('Players &amp; Live Moderation');
+    expect(modHtml).toContain('AliceLive');
+    expect(modHtml).toContain('Title + Artist solved');
+    expect(modHtml).toContain('1,850');
+    expect(modHtml).toContain('BobGuest');
+    expect(modHtml).toContain('Offline');
+    expect(modHtml).toContain('Adjust Score');
+    expect(modHtml).toContain('Kick AliceLive');
+    expect(modHtml).not.toContain('playerSessionId');
+    // Inline score adjustment panel is closed initially until Adjust Score is clicked
+    expect(modHtml).not.toContain('Points amount');
+    expect(modHtml).not.toContain('Subtract points from AliceLive');
+    expect(modHtml).not.toContain('Add points to AliceLive');
+    // Verify simplified inline editor renders only Round selector + Amount box + Minus / Plus buttons when opened
+    const openModApp = createSSRApp({
+      render: () =>
+        h(HostModerationPanel, {
+          roster: {
+            roomCode: 'MOD2',
+            currentGameRoundNumber: 2,
+            scoringMode: ScoringMode.Relative,
+            totalCount: 1,
+            page: 1,
+            pageSize: 20,
+            totalPages: 1,
+            players: [
+              {
+                playerId: 'pub-alice',
+                displayName: 'AliceLive',
+                isRegistered: true,
+                isConnected: true,
+                currentSongScore: 450,
+                currentRoundScore: 900,
+                totalScore: 1850,
+                hasSolvedTitle: true,
+                hasSolvedArtist: true,
+                roundScores: { '1': 800, '2': 900 },
+              },
+            ],
+          },
+          status: RoomStatus.Playing,
+          loading: false,
+          busy: false,
+          errorMessage: null,
+          searchQuery: '',
+        }),
+    });
+    openModApp.mixin({
+      created(this: { $: ComponentInternalInstance }) {
+        const setupState = this.$.setupState as Record<string, unknown> | undefined;
+        if (setupState && 'editingPlayerId' in setupState) {
+          setupState.editingPlayerId = 'pub-alice';
+        }
+      },
+    });
+    const openModHtml = await renderToString(openModApp);
+    expect(openModHtml).toContain('adj-round-pub-alice');
+    expect(openModHtml).toContain('Round 1 (800 pts)');
+    expect(openModHtml).toContain('Round 2 (900 pts)');
+    expect(openModHtml).toContain('Points amount');
+    expect(openModHtml).toContain('value="100"');
+    expect(openModHtml).toContain('step="1"');
+    expect(openModHtml).not.toContain('step="50"');
+    expect(openModHtml).toContain('Subtract points from AliceLive');
+    expect(openModHtml).toContain('Add points to AliceLive');
+    expect(openModHtml).not.toContain('Reason (optional)');
+    expect(openModHtml).not.toContain('Apply Adjustment');
+
+    // PlayerView renders "Removed from room" cleanly when kickedMessage is set
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const r = createTestRouter('/play/MOD2');
+    await r.isReady();
+
+    const kickedPlayerApp = createSSRApp({ render: () => h(PlayerView) });
+    kickedPlayerApp.use(pinia);
+    kickedPlayerApp.use(r);
+    kickedPlayerApp.mixin({
+      created(this: { $: ComponentInternalInstance }) {
+        if (this.$.type === PlayerView) {
+          const exposed = this.$.exposed as unknown as {
+            kickedMessage: { value: string | null };
+          };
+          exposed.kickedMessage.value = 'Removed from room';
+        }
+      },
+    });
+    const kickedHtml = await renderToString(kickedPlayerApp);
+    expect(kickedHtml).toContain('Removed from room');
+    expect(kickedHtml).toContain('Join Another Room');
   });
 });

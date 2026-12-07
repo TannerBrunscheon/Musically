@@ -14,7 +14,8 @@ public sealed record RoomRoundPlanSpec(
     int ConfiguredSongsCount,
     int EffectiveSongsCount,
     bool IsCappedToPlaylist,
-    IReadOnlyList<Guid>? PlaylistTrackIds);
+    IReadOnlyList<Guid>? PlaylistTrackIds,
+    IReadOnlyList<Guid>? QueuedTrackIds = null);
 
 public sealed record CreateRoomHierarchyOptions(
     int SongsPerRound = 1,
@@ -27,7 +28,8 @@ public sealed record RoomMusicSourceMetadata(
     IReadOnlyList<Guid>? PlaylistTrackIds,
     int SongsPerRound = 1,
     ScoringMode ScoringMode = ScoringMode.Absolute,
-    IReadOnlyList<RoomRoundPlanSpec>? RoundPlans = null);
+    IReadOnlyList<RoomRoundPlanSpec>? RoundPlans = null,
+    string? DisplayTokenHash = null);
 
 public sealed record PlayerJoinResult(
     RoomSyncSnapshotDto Snapshot,
@@ -144,6 +146,33 @@ public interface IRoomDirectoryService
             Math.Clamp(pageSize, 1, 50),
             1,
             []));
+
+    Task<(RoomSyncSnapshotDto Snapshot, RoomMusicSourceMetadata MusicSource)> JoinRoomAsDisplayWithMetadataAsync(
+        string roomCode,
+        string displayToken,
+        CancellationToken cancellationToken = default) =>
+        throw new InvalidOperationException("Stage display access is not supported by this room directory.");
+
+    Task<RoomPlayersPageDto> GetDisplayPlayersPageAsync(
+        string roomCode,
+        string displayToken,
+        int page = 1,
+        int pageSize = 10,
+        CancellationToken cancellationToken = default) =>
+        throw new InvalidOperationException("Stage display access is not supported by this room directory.");
+
+    Task UpdateDisplayTokenHashAsync(
+        string roomCode,
+        string displayTokenHash,
+        CancellationToken cancellationToken = default) =>
+        Task.CompletedTask;
+
+    Task RecordKickedPlayerAsync(
+        string roomCode,
+        string playerSessionId,
+        Guid? userId,
+        CancellationToken cancellationToken = default) =>
+        Task.CompletedTask;
 }
 
 /// <summary>
@@ -157,6 +186,7 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
         public string RoomCode { get; init; } = string.Empty;
         public Guid HostUserId { get; init; }
         public string HostTokenHash { get; init; } = string.Empty;
+        public string? DisplayTokenHash { get; init; }
         public string Status { get; init; } = string.Empty;
         public int CurrentRoundNumber { get; init; }
         public int TotalRounds { get; init; }
@@ -179,6 +209,7 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
         public int EffectiveSongsCount { get; init; }
         public bool IsCappedToPlaylist { get; init; }
         public Guid[]? PlaylistTrackIds { get; init; }
+        public Guid[]? QueuedTrackIds { get; init; }
     }
 
     private sealed record UpsertedPlayerRow(Guid PublicPlayerId, int TotalScore);
@@ -269,16 +300,18 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
             : null;
         string hostToken = SecurityGuards.GenerateHostToken();
         string hostTokenHash = SecurityGuards.HashHostToken(hostToken);
+        string displayToken = SecurityGuards.GenerateHostToken();
+        string displayTokenHash = SecurityGuards.HashHostToken(displayToken);
 
         const string insertSql = """
             INSERT INTO rooms (
-                room_code, host_user_id, host_name, host_token_hash, status,
+                room_code, host_user_id, host_name, host_token_hash, display_token_hash, status,
                 current_round_number, total_rounds, songs_per_round, scoring_mode,
                 current_game_round_number, current_song_number,
                 owner_instance_id, heartbeat_utc,
                 provider_type, external_playlist_id, playlist_track_ids
             ) VALUES (
-                @RoomCode, @HostUserId, @HostName, @HostTokenHash, @Status,
+                @RoomCode, @HostUserId, @HostName, @HostTokenHash, @DisplayTokenHash, @Status,
                 0, @TotalRounds, @SongsPerRound, @ScoringMode,
                 0, 0,
                 @OwnerInstanceId, now(),
@@ -292,11 +325,11 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
             INSERT INTO game_round_configs (
                 room_code, game_round_number, provider_type, external_playlist_id,
                 playlist_name, configured_songs_count, effective_songs_count,
-                is_capped_to_playlist, playlist_track_ids
+                is_capped_to_playlist, playlist_track_ids, queued_track_ids
             ) VALUES (
                 @RoomCode, @GameRoundNumber, @ProviderType, @ExternalPlaylistId,
                 @PlaylistName, @ConfiguredSongsCount, @EffectiveSongsCount,
-                @IsCappedToPlaylist, @PlaylistTrackIds
+                @IsCappedToPlaylist, @PlaylistTrackIds, @QueuedTrackIds
             );
             """;
 
@@ -315,6 +348,7 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
                         HostUserId = hostUserId,
                         HostName = sanitizedHostName,
                         HostTokenHash = hostTokenHash,
+                        DisplayTokenHash = displayTokenHash,
                         Status = nameof(RoomStatus.Lobby),
                         TotalRounds = clampedRounds,
                         SongsPerRound = clampedSongsPerRound,
@@ -336,6 +370,9 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
                         Guid[]? planTracks = plan.PlaylistTrackIds is { Count: > 0 }
                             ? plan.PlaylistTrackIds.Distinct().ToArray()
                             : null;
+                        Guid[]? queuedTracks = plan.QueuedTrackIds is { Count: > 0 }
+                            ? plan.QueuedTrackIds.ToArray()
+                            : null;
                         await connection.ExecuteAsync(
                             new CommandDefinition(
                                 insertRoundConfigSql,
@@ -355,7 +392,8 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
                                     plan.ConfiguredSongsCount,
                                     plan.EffectiveSongsCount,
                                     plan.IsCappedToPlaylist,
-                                    PlaylistTrackIds = planTracks
+                                    PlaylistTrackIds = planTracks,
+                                    QueuedTrackIds = queuedTracks
                                 },
                                 transaction: transaction,
                                 cancellationToken: cancellationToken));
@@ -363,7 +401,7 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
                 }
 
                 await transaction.CommitAsync(cancellationToken);
-                return new CreateRoomResultDto(inserted, hostToken);
+                return new CreateRoomResultDto(inserted, hostToken, displayToken);
             }
 
             await transaction.RollbackAsync(cancellationToken);
@@ -429,6 +467,7 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
                 room_code AS RoomCode,
                 host_user_id AS HostUserId,
                 host_token_hash AS HostTokenHash,
+                display_token_hash AS DisplayTokenHash,
                 status AS Status,
                 current_round_number AS CurrentRoundNumber,
                 total_rounds AS TotalRounds,
@@ -486,6 +525,27 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
         await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
 
         RoomDbRow room = await LoadRoomOrThrowAsync(connection, normalizedCode, cancellationToken);
+
+        const string checkKickedSql = """
+            SELECT EXISTS (
+                SELECT 1
+                FROM room_kicked_players
+                WHERE room_code = @RoomCode
+                  AND (player_session_id = @PlayerSessionId
+                       OR (@UserId IS NOT NULL AND user_id = @UserId))
+            );
+            """;
+
+        bool isKicked = await connection.ExecuteScalarAsync<bool>(
+            new CommandDefinition(
+                checkKickedSql,
+                new { RoomCode = normalizedCode, PlayerSessionId = normalizedSessionId, UserId = userId },
+                cancellationToken: cancellationToken));
+
+        if (isKicked)
+        {
+            throw new InvalidOperationException("Removed from room");
+        }
 
         const string checkOwnerSql = """
             SELECT user_id
@@ -571,7 +631,8 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
             room.PlaylistTrackIds is { Length: > 0 } ? room.PlaylistTrackIds : null,
             Math.Max(1, room.SongsPerRound),
             ParseScoringMode(room.ScoringMode),
-            roundPlans is { Count: > 0 } ? roundPlans : null);
+            roundPlans is { Count: > 0 } ? roundPlans : null,
+            room.DisplayTokenHash);
 
     private static ScoringMode ParseScoringMode(string? raw) =>
         Enum.TryParse(raw, ignoreCase: true, out ScoringMode parsed)
@@ -592,7 +653,8 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
                 configured_songs_count AS ConfiguredSongsCount,
                 effective_songs_count AS EffectiveSongsCount,
                 is_capped_to_playlist AS IsCappedToPlaylist,
-                playlist_track_ids AS PlaylistTrackIds
+                playlist_track_ids AS PlaylistTrackIds,
+                queued_track_ids AS QueuedTrackIds
             FROM game_round_configs
             WHERE room_code = @RoomCode
             ORDER BY game_round_number ASC;
@@ -610,7 +672,8 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
                 r.ConfiguredSongsCount,
                 r.EffectiveSongsCount,
                 r.IsCappedToPlaylist,
-                r.PlaylistTrackIds is { Length: > 0 } ? r.PlaylistTrackIds : null))
+                r.PlaylistTrackIds is { Length: > 0 } ? r.PlaylistTrackIds : null,
+                r.QueuedTrackIds is { Length: > 0 } ? r.QueuedTrackIds : null))
             .ToArray();
     }
 
@@ -624,6 +687,7 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
                 room_code AS RoomCode,
                 host_user_id AS HostUserId,
                 host_token_hash AS HostTokenHash,
+                display_token_hash AS DisplayTokenHash,
                 status AS Status,
                 current_round_number AS CurrentRoundNumber,
                 total_rounds AS TotalRounds,
@@ -703,6 +767,86 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
               AND is_connected = true;
             """;
 
+        return await QueryConnectedPlayersPageAsync(connection, normalizedCode, page, clampedPageSize, totalSql, cancellationToken);
+    }
+
+    public async Task<(RoomSyncSnapshotDto Snapshot, RoomMusicSourceMetadata MusicSource)> JoinRoomAsDisplayWithMetadataAsync(
+        string roomCode,
+        string displayToken,
+        CancellationToken cancellationToken = default)
+    {
+        string normalizedCode = ValidateRoomCodeOrThrow(roomCode);
+        await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
+
+        RoomDbRow room = await LoadRoomOrThrowAsync(connection, normalizedCode, cancellationToken);
+        if (!SecurityGuards.VerifyHostToken(displayToken, room.DisplayTokenHash))
+        {
+            throw new InvalidOperationException("Invalid or revoked stage display link.");
+        }
+
+        (IReadOnlyList<PlayerSummaryDto> topPlayers, _) = await LoadRosterAsync(connection, normalizedCode, cancellationToken);
+        IReadOnlyList<RoomRoundPlanSpec> roundPlans = await LoadRoundPlansAsync(connection, normalizedCode, cancellationToken);
+        return (BuildSnapshot(room, callerTotalScore: 0, topPlayers, roundPlans), ToMusicSource(room, roundPlans));
+    }
+
+    public async Task<RoomPlayersPageDto> GetDisplayPlayersPageAsync(
+        string roomCode,
+        string displayToken,
+        int page = 1,
+        int pageSize = 10,
+        CancellationToken cancellationToken = default)
+    {
+        string normalizedCode = ValidateRoomCodeOrThrow(roomCode);
+        int clampedPageSize = Math.Clamp(pageSize, 1, 50);
+
+        await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        RoomDbRow room = await LoadRoomOrThrowAsync(connection, normalizedCode, cancellationToken);
+        if (!SecurityGuards.VerifyHostToken(displayToken, room.DisplayTokenHash))
+        {
+            throw new InvalidOperationException("Invalid or revoked stage display link.");
+        }
+
+        const string totalSql = """
+            SELECT COUNT(*)::int
+            FROM room_players
+            WHERE room_code = @RoomCode
+              AND is_connected = true;
+            """;
+
+        return await QueryConnectedPlayersPageAsync(connection, normalizedCode, page, clampedPageSize, totalSql, cancellationToken);
+    }
+
+    public async Task UpdateDisplayTokenHashAsync(
+        string roomCode,
+        string displayTokenHash,
+        CancellationToken cancellationToken = default)
+    {
+        string normalizedCode = ValidateRoomCodeOrThrow(roomCode);
+        ArgumentException.ThrowIfNullOrWhiteSpace(displayTokenHash);
+
+        const string sql = """
+            UPDATE rooms
+            SET display_token_hash = @DisplayTokenHash,
+                heartbeat_utc = now()
+            WHERE room_code = @RoomCode;
+            """;
+
+        await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await connection.ExecuteAsync(
+            new CommandDefinition(
+                sql,
+                new { RoomCode = normalizedCode, DisplayTokenHash = displayTokenHash },
+                cancellationToken: cancellationToken));
+    }
+
+    private static async Task<RoomPlayersPageDto> QueryConnectedPlayersPageAsync(
+        NpgsqlConnection connection,
+        string normalizedCode,
+        int page,
+        int clampedPageSize,
+        string totalSql,
+        CancellationToken cancellationToken)
+    {
         int totalCount = await connection.ExecuteScalarAsync<int>(
             new CommandDefinition(totalSql, new { RoomCode = normalizedCode }, cancellationToken: cancellationToken));
 
@@ -844,6 +988,7 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
         public required string RoomCode { get; init; }
         public required Guid HostUserId { get; init; }
         public required string HostTokenHash { get; set; }
+        public string? DisplayTokenHash { get; set; }
         public required int TotalRounds { get; init; }
         public int SongsPerRound { get; init; } = 1;
         public ScoringMode ScoringMode { get; init; } = ScoringMode.Absolute;
@@ -852,6 +997,8 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
         public IReadOnlyList<Guid>? PlaylistTrackIds { get; init; }
         public IReadOnlyList<RoomRoundPlanSpec>? RoundPlans { get; init; }
         public ConcurrentDictionary<string, PlayerEntry> Players { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> KickedSessionIds { get; } = new(StringComparer.Ordinal);
+        public HashSet<Guid> KickedUserIds { get; } = [];
     }
 
     private sealed class PlayerEntry
@@ -947,6 +1094,8 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
             : null;
         string hostToken = SecurityGuards.GenerateHostToken();
         string hash = SecurityGuards.HashHostToken(hostToken);
+        string displayToken = SecurityGuards.GenerateHostToken();
+        string displayTokenHash = SecurityGuards.HashHostToken(displayToken);
 
         for (int attempt = 0; attempt < 8; attempt++)
         {
@@ -956,6 +1105,7 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
                 RoomCode = code,
                 HostUserId = hostUserId,
                 HostTokenHash = hash,
+                DisplayTokenHash = displayTokenHash,
                 TotalRounds = clamped,
                 SongsPerRound = clampedSongsPerRound,
                 ScoringMode = scoringMode,
@@ -969,7 +1119,7 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
 
             if (_rooms.TryAdd(code, entry))
             {
-                return Task.FromResult(new CreateRoomResultDto(code, hostToken));
+                return Task.FromResult(new CreateRoomResultDto(code, hostToken, displayToken));
             }
         }
 
@@ -1051,7 +1201,8 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
             room.PlaylistTrackIds,
             room.SongsPerRound,
             room.ScoringMode,
-            room.RoundPlans);
+            room.RoundPlans,
+            room.DisplayTokenHash);
 
     public Task<PlayerJoinResult> JoinRoomAsPlayerAsync(
         string roomCode,
@@ -1071,6 +1222,12 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
         string sanitizedName = PostgresRoomDirectoryService.NormalizeDisplayName(displayName, "Player");
         lock (room)
         {
+            if (room.KickedSessionIds.Contains(normalizedSessionId) ||
+                (userId.HasValue && room.KickedUserIds.Contains(userId.Value)))
+            {
+                throw new InvalidOperationException("Removed from room");
+            }
+
             bool takenByOther = room.Players.Any(kv =>
                 !string.Equals(kv.Key, normalizedSessionId, StringComparison.Ordinal) &&
                 string.Equals(kv.Value.DisplayName, sanitizedName, StringComparison.OrdinalIgnoreCase));
@@ -1178,5 +1335,101 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
                 page,
                 pageSize));
         }
+    }
+
+    public Task<(RoomSyncSnapshotDto Snapshot, RoomMusicSourceMetadata MusicSource)> JoinRoomAsDisplayWithMetadataAsync(
+        string roomCode,
+        string displayToken,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        string normalized = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(roomCode);
+        if (!_rooms.TryGetValue(normalized, out RoomEntry? room))
+        {
+            throw new InvalidOperationException($"Room '{normalized}' was not found.");
+        }
+
+        if (!SecurityGuards.VerifyHostToken(displayToken, room.DisplayTokenHash))
+        {
+            throw new InvalidOperationException("Invalid or revoked stage display link.");
+        }
+
+        return Task.FromResult((BuildSnapshot(room, 0), ToMusicSource(room)));
+    }
+
+    public Task<RoomPlayersPageDto> GetDisplayPlayersPageAsync(
+        string roomCode,
+        string displayToken,
+        int page = 1,
+        int pageSize = 10,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        string normalized = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(roomCode);
+        if (!_rooms.TryGetValue(normalized, out RoomEntry? room))
+        {
+            throw new InvalidOperationException($"Room '{normalized}' was not found.");
+        }
+
+        if (!SecurityGuards.VerifyHostToken(displayToken, room.DisplayTokenHash))
+        {
+            throw new InvalidOperationException("Invalid or revoked stage display link.");
+        }
+
+        lock (room)
+        {
+            IReadOnlyList<PlayerSummaryDto> ordered = room.Players.Values
+                .OrderByDescending(p => p.TotalScore)
+                .ThenBy(p => p.DisplayName, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(p => p.PublicPlayerId)
+                .Select(p => new PlayerSummaryDto(p.PublicPlayerId, p.DisplayName, p.TotalScore, null, p.UserId.HasValue))
+                .ToArray();
+
+            return Task.FromResult(PostgresRoomDirectoryService.BuildPageFromSortedRoster(
+                room.RoomCode,
+                ordered,
+                page,
+                pageSize));
+        }
+    }
+
+    public Task UpdateDisplayTokenHashAsync(
+        string roomCode,
+        string displayTokenHash,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        string normalized = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(roomCode);
+        if (_rooms.TryGetValue(normalized, out RoomEntry? room))
+        {
+            room.DisplayTokenHash = displayTokenHash;
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task RecordKickedPlayerAsync(
+        string roomCode,
+        string playerSessionId,
+        Guid? userId,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        string normalized = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(roomCode);
+        string normalizedSid = PostgresRoomDirectoryService.ValidatePlayerSessionIdOrThrow(playerSessionId);
+        if (_rooms.TryGetValue(normalized, out RoomEntry? room))
+        {
+            lock (room)
+            {
+                room.KickedSessionIds.Add(normalizedSid);
+                if (userId.HasValue)
+                {
+                    room.KickedUserIds.Add(userId.Value);
+                }
+                room.Players.TryRemove(normalizedSid, out _);
+            }
+        }
+
+        return Task.CompletedTask;
     }
 }

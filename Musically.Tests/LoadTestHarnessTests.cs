@@ -90,6 +90,7 @@ public sealed class LoadTestHarnessTests
             "--mode", "demo-game",
             "--room-code", "k9p2",
             "--bots", "18",
+            "--songs-per-round", "4",
             "--lobby-wait-seconds", "45",
             "--summary-ms", "6000",
             "--no-wait"
@@ -97,11 +98,17 @@ public sealed class LoadTestHarnessTests
 
         Assert.Equal(LoadTestMode.DemoGame, opts.Mode);
         Assert.Equal(5, opts.Rounds);
+        Assert.Equal(4, opts.SongsPerRound);
         Assert.Equal(["K9P2"], opts.RoomCodes);
         Assert.Equal(18, opts.DemoBotCount);
         Assert.Equal(45, opts.DemoLobbyWaitSeconds);
         Assert.Equal(6000, opts.DemoRoundSummaryPauseMs);
         Assert.True(opts.DemoNoWait);
+
+        Assert.Equal(
+            "http://127.0.0.1:8080/stage/K9P2?dt=tok%2B1",
+            DemoGameRunner.BuildStageUrl("http://127.0.0.1:8080/", "k9p2", "tok+1"));
+        Assert.Null(DemoGameRunner.BuildStageUrl("http://127.0.0.1:8080", "K9P2", null));
     }
 
     [Fact]

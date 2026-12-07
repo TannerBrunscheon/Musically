@@ -7,4 +7,6 @@ See [root `CONTEXT.md`](../../CONTEXT.md) for primary domain terms. Supplementar
 - **Claim Guest Stats (`claim-guest`)**: Attaching unclaimed guest `room_players` and `round_results` rows (`user_id IS NULL`) to a newly signed-in user via secret `playerSessionId`.
 - **Host Token (`hostToken`)**: High-entropy per-room bearer secret stored client-side in `sessionStorage` and hashed (SHA-256) in Postgres `rooms.host_token_hash`; recoverable for the owning `host_user_id`.
 - **Round-Relative Elapsed Time**: `currentAudioPositionMs - startOffsetMs`, normalized across both HTML5 `<audio>` and Spotify Web Playback SDK.
-- **Chunked Scoreboard Reveal (`ChunkedLeaderboardReveal.vue`)**: Host summary display staging uncapped standings bottom-up before firing `CompleteScoreboardReveal`.
+- **Chunked Scoreboard Reveal (`ChunkedLeaderboardReveal.vue`)**: Stage Display summary presentation staging uncapped standings bottom-up; server auto-advance paces via `max(summaryDurationMs, ComputeScoreboardRevealHoldMs(playerCount))` so Stage remains strictly read-only.
+- **Display Group (`room:{roomCode}:display`)**: Read-only SignalR group for Stage Display clients authenticated via `displayToken` (`rooms.display_token_hash`).
+- **Room Blocklist (`room_kicked_players`)**: Persisted per-room eviction list keyed by `player_session_id` (and `user_id` when registered) blocking kicked players from rejoining across refreshes.
