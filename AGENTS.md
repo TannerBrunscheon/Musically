@@ -11,7 +11,7 @@
 | Frontend lint | `npm --prefix Musically.Web run lint:oxlint` |
 | Frontend typecheck + build | `npm --prefix Musically.Web run build` |
 | Frontend unit tests | `npm --prefix Musically.Web test -- --run` |
-| GitHub Project #1 board | `python3 .agents/scripts/gh_project.py board` |
+| GitHub Issue Board | `python3 .agents/scripts/gh_project.py board` |
 | Local DB + Flyway seed | `docker compose -f build/docker-compose.yaml up -d db flyway` |
 | Full local stack | `docker compose -f build/docker-compose.yaml up --build` |
 

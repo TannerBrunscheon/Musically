@@ -10,7 +10,7 @@
 | ADR 2 | 2026-12-01 | Single-Replica v1 & Shared-Channel PostgreSignalR | Accepted | hot |
 | ADR 3 | 2026-12-01 | Logto OIDC BFF Cookie Auth & Guest-First Claiming | Accepted | hot |
 | ADR 4 | 2026-12-06 | Dual-Target Reveal & Game-Round-Song Hierarchy | Accepted | hot |
-| ADR 5 | 2026-12-06 | Library-First Engineering (LFE) & GitHub Project #1 Integration | Accepted | hot |
+| ADR 5 | 2026-12-06 | Library-First Engineering (LFE) & GitHub Issue Board Integration | Accepted | hot |
 | ADR 6 | 2026-12-06 | Read-Only Silent Stage Display, Within-Round Queue & Public-ID Moderation | Accepted | hot |
 | ADR 7 | 2026-12-07 | Extensible `RoomOptionsDto` Contract & Mutability-Tier Separation | Accepted | hot |
 
@@ -40,11 +40,11 @@
 - **Decision:** Model `Game -> GameRound -> Song` (`V6__rounds_and_songs_hierarchy.sql`), support `Absolute` and `Relative` (1,000 top) scoring, and fetch uncapped leaderboards via direct `GetRoomScoreboards` RPC (`StageSummaryUpdated` carries compact summaries `< 4 KB`).
 - **Consequences:** Clean uncapped dual scoreboards without exceeding Postgres `NOTIFY` limits; Host/Player panels decomposed into single-purpose Vue components.
 
-## ADR 5: Library-First Engineering (LFE) & GitHub Project #1 Integration
+## ADR 5: Library-First Engineering (LFE) & GitHub Issue Board Integration
 **Status:** Accepted · **Date:** 2026-12-06
-- **Context:** Chat-history decay led to monolithic UI components and fragmented docs; work tracking lives in GitHub Issues + Project #1.
-- **Decision:** Adopt LFE (`.docs/`, `.plans/`, `.agents/skills/lfe-*`, `pipeline_status.md`) with atomic `< 6,000` char docs, integrated with GitHub Project V2 #1 via `.agents/scripts/gh_project.py`.
-- **Consequences:** Predictable Architect -> Builder -> Inspector -> Archivist workflow backed by live GitHub Project #1 columns (`Todo`, `In Progress`, `In Test`, `Done`).
+- **Context:** Chat-history decay led to monolithic UI components and fragmented docs; work tracking lives on GitHub's built-in repository Issue Board.
+- **Decision:** Adopt LFE (`.docs/`, `.plans/`, `.agents/skills/lfe-*`, `pipeline_status.md`) with atomic `< 6,000` char docs, integrated with GitHub's native `PlanningStatus` (`Todo`, `In progress`, `In review`, `Done`) + `status:*` labels via `.agents/scripts/gh_project.py`.
+- **Consequences:** Predictable Architect -> Builder -> Inspector -> Archivist workflow backed by the repo's native Issue Board and Active tab without external Project V2 PATs.
 
 ## ADR 6: Read-Only Silent Stage Display, Within-Round Queue & Public-ID Moderation
 **Status:** Accepted · **Date:** 2026-12-07

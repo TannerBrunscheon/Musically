@@ -42,8 +42,8 @@
 ### Upcoming Song Queue (`QueuedTracks`)
 - **Definition**: The server-materialized, persisted ordered list of `TrackId`s scheduled per `GameRound`. Played and active song slots are locked; unlocked upcoming slots support within-round drag reorder, swap, and search-and-add (`+1` song) from that round's assigned playlist.
 
-### GitHub Project Board (`Project #1`)
-- **Definition**: `TannerBrunscheon`'s GitHub Project V2 #1 ("Musically") tracking issues across `Todo`, `In Progress`, `In Test`, and `Done` columns synced with `status:*` labels.
+### GitHub Issue Board
+- **Definition**: `TannerBrunscheon/Musically`'s built-in repository Issue Board (`PlanningStatus`: `Todo`, `In progress`, `In review`, `Done`) synced with `status:*` labels.
 
 ### Room Options (`RoomOptionsDto`)
 - **Definition**: The extensible room configuration contract grouping Lobby-locked rules (`ScoringMode`), live pacing controls (`EndSongEarlyEnabled`, `AutoAdvanceEnabled`, `SummaryDurationMs`, `ScoreboardRevealIntervalMs`), and per-round source/song-count settings (`GameRound` playlist & `songsPerRound`), plus client-side Host Speaker routing.
