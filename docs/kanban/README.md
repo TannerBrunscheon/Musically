@@ -38,6 +38,7 @@ Every Pull Request **must** include a card movement in `docs/kanban/`:
 | `013` | [Automated Demo Game Runner & Realistic Bot Crowd](in-progress/013-automated-demo-game/README.md) | `--mode demo-game` & `scripts/demo-game.sh` supporting automated Host + 15 tiered bots and zero-cookie Crowd Bots for browser-hosted rooms |
 | `014` | [Paginated Auto-Scroll Lobby & Clean Reveal Screen](in-progress/014-paginated-lobby-and-clean-reveal-screen/README.md) | Auto-scrolling paginated all-player roster in pre-round lobby (removing Top-15 cap) and clean Reveal-only active play screen (drop Standings & Solve Feed) |
 | `018` | [Unique Usernames & Music Guest Name Generator](in-progress/018-unique-usernames-and-music-guest-names/README.md) | Case-insensitive globally unique `users.display_name` + per-room uniqueness, fun random music-themed guest usernames, and seamless end-of-game guest sign-up stat claim |
+| `020` | [OpenTelemetry Distributed Tracing on Railway (`test`)](in-progress/020-otel-distributed-tracing/README.md) | Instrument `.NET 11` `API` (ASP.NET Core, `HttpClient`, `Npgsql`) and `Caddy` `Web` reverse proxy to export OTLP traces to Railway with full W3C trace propagation |
 
 ### Todo (Proposed)
 | # | Card | Summary |

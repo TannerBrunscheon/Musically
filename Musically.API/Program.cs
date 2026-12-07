@@ -10,12 +10,21 @@ using Musically.API.Hubs;
 using Musically.API.Music;
 using Musically.API.Security;
 using Npgsql;
+using OpenTelemetry.Trace;
 using PostgreSignalR;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
+
+// Reads OTEL_EXPORTER_OTLP_* and OTEL_SERVICE_NAME from Railway environment; exports traces only.
+builder.Services.AddOpenTelemetry()
+    .WithTracing(tracing => tracing
+        .AddAspNetCoreInstrumentation()
+        .AddHttpClientInstrumentation()
+        .AddNpgsql()
+        .AddOtlpExporter());
 
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {

@@ -68,6 +68,7 @@ public sealed class RoundPersistenceHostedService : BackgroundService, ISolveEve
 	private readonly SemaphoreSlim _flushLock = new(1, 1);
 	private readonly Lock _batchWaitLock = new();
 	private CancellationTokenSource? _batchWaitCts;
+	private int _disposed;
 
 	[ActivatorUtilitiesConstructor]
 	public RoundPersistenceHostedService(
@@ -142,7 +143,7 @@ public sealed class RoundPersistenceHostedService : BackgroundService, ISolveEve
 
 	public async Task DrainPendingAsync(CancellationToken cancellationToken = default)
 	{
-		if (_dataSource is null)
+		if (_dataSource is null || Volatile.Read(ref _disposed) != 0)
 		{
 			return;
 		}
@@ -217,11 +218,19 @@ public sealed class RoundPersistenceHostedService : BackgroundService, ISolveEve
 		_channel.Writer.TryComplete();
 		SignalBatchWait();
 		await base.StopAsync(cancellationToken);
-		await DrainPendingAsync(cancellationToken);
+		if (Volatile.Read(ref _disposed) == 0)
+		{
+			await DrainPendingAsync(cancellationToken);
+		}
 	}
 
 	public override void Dispose()
 	{
+		if (Interlocked.Exchange(ref _disposed, 1) != 0)
+		{
+			return;
+		}
+
 		_flushLock.Dispose();
 		lock (_batchWaitLock)
 		{
