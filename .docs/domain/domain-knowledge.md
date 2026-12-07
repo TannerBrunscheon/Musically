@@ -1,0 +1,39 @@
+# Domain Knowledge — Musically
+
+Authoritative specification for Musically's game state machine, sanitization, progressive reveals, guess matching, and scoring math. All implementations in `Musically.API/Game/**` and tests in `Musically.Tests/**` must derive directly from these rules.
+
+## 1. Host-Led Paradigm & State Machine
+- **Single Audio Source:** Audio plays exclusively on the **Host** browser (`IHostAudioPlayer`). Player clients never stream audio or receive `playbackUri` / OAuth tokens.
+- **Room States (`RoomStatus`):**
+  - `Lobby (0)` → `Buffering (1)` on `StartNextRound` / `StartNextSong` (Host only gets `LoadTrack`).
+  - `Buffering (1)` → `Playing (2)` ONLY when Host invokes `ConfirmPlaybackStarted`.
+  - `Playing (2)` → `Paused (3)` on Host heartbeat miss (`> 6,000 ms`) or disconnect grace timeout (`3,000 ms`). Guesses are rejected (`RoomPaused`).
+  - `Paused (3)` → `Playing (2)` on `ResumePlayback` (`PausedDurationMs` accumulates without resetting `StartedAtUtc` or masks).
+  - `Playing (2)` → `SongSummary (6)` (when more songs remain in current `GameRound`) or `RoundSummary (4)` (final song of `GameRound`) when `effectiveElapsedMs >= durationMs` **or** `ActivePlayers.Count > 0 && ActivePlayers.All(solved both Title & Artist)`.
+  - `SongSummary (6)` → `Buffering (1)` (`StartNextSong` or auto-advance).
+  - `RoundSummary (4)` → `Buffering (1)` (`StartNextRound`) or `Finished (5)` (`FinishGame` / final song of final round).
+- **Audio Drift Sync:** Host sends `SyncPlaybackTime` every `2,000 ms` with round-relative `currentAudioPositionMs - startOffsetMs`. Server adjusts `DriftAdjustmentMs` when `|delta| > 400 ms`, deduplicating already-revealed character indices on backward drift.
+
+## 2. Title Sanitizer
+Before generating masks or matching answers, iteratively strip trailing parenthetical/bracketed tags and hyphenated suffixes matching word-bounded `\b(remaster(?:ed|ing|s)?|radio edit|version|live|deluxe|bonus)\b` (case-insensitive; e.g., `Oliver's Army` stays intact). Preserve `feat.` / `ft.` / `featuring` credits cleanly. Unedited `DisplayTitle` and `DisplayArtist` are revealed at summary end.
+
+## 3. Unified Progressive Reveal Schedule (`BuildCombined`)
+Proportional to `durationMs` (default `60,000 ms`):
+1. `0 ms`: Reveal all non-alphanumeric characters (spaces, `'`, `&`, punctuation) on both Title and Artist masks.
+2. `0 – 4/30 * durationMs` (`0–8s`): Pure listening window — zero letters/digits revealed.
+3. `4/30 – 24/30 * durationMs` (`8–48s`): Pool Title and Artist positions into **one shared frequency-tiered shuffled bag** prioritizing low-frequency consonants/digits (`Q, Z, X, J, K, V, W, Y, 0–9`) before common letters (`E, T, A, O, I, N, S`), revealing ~75% evenly across the window.
+4. `24/30 – 28/30 * durationMs` (`48–56s`): Rapidly reveal all remaining hidden characters before round end.
+
+## 4. Dual-Target Guess Matching & Cooldown
+- Players solve `Title` and `Artist` separately in any order (`AnyOrder`). Repeating an already-solved target returns `AlreadySolvedTitle` / `AlreadySolvedArtist` with **0 ms** cooldown.
+- Wrong guesses apply a `1,000 ms` per-player cooldown returning `GuessRejected(roundId, reason, 1000)` to `Clients.Caller`.
+- **Normalization:** Lowercase, `FormD` diacritic strip, strip punctuation (`'`, `.`, `!`, `?`, `-`, `&`, `,`, `:`, `$`), collapse whitespace. Match against both space-collapsed and space-stripped forms of `target` and `targetWithoutLeadingThe` (plus individual credited artists on Artist checks).
+- **Damerau-Levenshtein Thresholds:** Normalized target length `<= 4` → exact (`distance == 0`); length `5–9` → `distance <= 1`; length `>= 10` → `distance <= 2`.
+
+## 5. Authoritative Decay & Rollup Scoring
+- Per-part (`Title` and `Artist`) song score (`[75, 500]`, combined `[150, 1000]`):
+  `PartPoints = max(75, floor(500 - (clamp(effectiveElapsedMs, 0, durationMs) / durationMs * 425)))`
+- **Round-to-Game Rollup (`ScoringMode`):**
+  - `Absolute (0)`: `GameScore += SongPoints` directly.
+  - `Relative (1)`: Round top scorer(s) (`maxRoundScore > 0`) receive `1,000` Game pts; other players earn `round(playerRoundScore / maxRoundScore * 1000)` recalculated on `RoundSummary`.
+- Scoreboards are uncapped via direct caller RPC (`GetRoomScoreboards`) and sorted descending by score; Host views reveal bottom-up in timed chunks (signaling `CompleteScoreboardReveal` for auto-advance pacing).

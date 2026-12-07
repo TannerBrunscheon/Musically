@@ -10,21 +10,21 @@
 
 Monorepo for **Musically** — a real-time, multiplayer, host-led musical Wheel-of-Fortune trivia game built on `.NET 11`, `ASP.NET Core SignalR`, `PostgreSignalR`, `PostgreSQL 17`, `Flyway 13`, and `Vue 3`, hosted on Railway.
 
-> **Current Status:** Live on `develop` (`https://musically-test.northforty.dev`) with Host & Guest Player SignalR rooms, progressive dual-target reveals, Logto OIDC BFF, demo `/media/{trackId}` range streaming, Spotify Premium playlists, automated demo runner & load tests, unique guest names, paginated lobbies, and OpenTelemetry tracing (`#22`–`#41` in [GitHub Issues](https://github.com/TannerBrunscheon/Musically/issues)).
+> **Current Status:** Live on `develop` (`https://musically-test.northforty.dev`) with Host & Guest Player SignalR rooms, multi-round `Game -> GameRound -> Song` progression, Logto OIDC BFF, demo `/media/{trackId}` range streaming, Spotify Premium playlists, automated demo runner & load tests, unique guest names, paginated lobbies, and OpenTelemetry tracing. Tracked in **[GitHub Project #1](https://github.com/users/TannerBrunscheon/projects/1)** and managed with **Library-First Engineering (LFE)**.
 
 ## Repository Layout
 
 - `Musically.API/` — `.NET 11` Web API & SignalR Hub (`Controllers/`, `GameHub`, and room engine)
-- `Musically.Tests/` — `xUnit` test project for pure domain logic & invariants
+- `Musically.Tests/` — `xUnit` test project for pure domain logic & Postgres integration
 - `Musically.Web/` — `Vue 3 + TypeScript + Vite + Pinia + Bootstrap 5` SPA (served via `Caddy 2`)
 - `Musically.Database/` — `PostgreSQL 17` Flyway migrations (`migrations/`) and local-only seeds (`seeds/`)
-- `build/` — Dockerfiles (`API`, `Web` + `Caddyfile`, `Flyway`) and `docker-compose.yaml` (Railway infra is defined in [`.railway/railway.ts`](.railway/railway.ts) and applied via GitHub Actions)
-- `docs/` — [Documentation Hub](docs/README.md), [Requirements](docs/requirements.md), [Architecture](docs/architecture.md), [SignalR Contract](docs/signalr-contract.md), [Implementation Plan](docs/implementation-plan.md), and [Deployment Guides](docs/deployment/railway-setup.md) (active work & proposals live in [GitHub Issues](https://github.com/TannerBrunscheon/Musically/issues))
+- `build/` — Dockerfiles (`API`, `Web` + `Caddyfile`, `Flyway`) and `docker-compose.yaml` (Railway infra in [`.railway/railway.ts`](.railway/railway.ts))
+- `.docs/` & `.plans/` — LFE [Documentation Library](.docs/README.md), [Domain Knowledge](.docs/domain/domain-knowledge.md), [SignalR Hub](.docs/domain/signalr-hub.md), [Architecture & ADRs](.docs/architecture/README.md), [Ops Runbooks](.docs/ops/README.md), and [Agent Guide](LLM_AGENT_GUIDE.md)
 
 ## Branching Workflow
 
-* **`develop`** (default branch) — integration branch deployed to Railway `test`.
-* **`main`** — production release branch deployed to Railway `production` (currently empty via root commit while Card `001` is under PR review).
+* **`develop`** (default branch) — integration branch deployed to Railway `test`. PRs include `Refs #<issue>` (issues move to `In Test`).
+* **`main`** — production release branch deployed to Railway `production`. PRs from `develop` include `Closes #<issue>` (issues move to `Done`).
 
 ## Quick Start (Local Development)
 
@@ -40,14 +40,7 @@ node scripts/smoke-test.mjs https://musically-test.northforty.dev
 Or run services individually for fast hot-reload:
 
 ```bash
-# Backend API (.NET 11)
 dotnet watch --project Musically.API
-
-# Backend Tests
 dotnet test Musically.sln
-
-# Frontend Web (Vue 3 + Vite)
-cd Musically.Web
-npm ci
-npm run dev
+npm --prefix Musically.Web run dev
 ```
