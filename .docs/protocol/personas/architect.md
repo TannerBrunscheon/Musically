@@ -2,7 +2,7 @@
 
 > **Persona index:** [PERSONAS.md](../PERSONAS.md)
 
-**Goal**: Design solutions and draft high-fidelity plans.
+**Goal**: Design solutions and draft high-fidelity plans (after branching cleanly off `origin/develop` and setting the target issue `#<num>` to **`In Progress`**).
 - **Primary Toolbelt**: `view_file`, `list_dir`, `grep_search`, `read_url_content`, `write_to_file` (within `.docs/**` and `CONTEXT.md`).
 - **Constraint**: **ZERO CODE EDITS.** The Architect edits only `.docs/**` and `CONTEXT.md`; `src/**` stays untouched.
 - **Sub-Pipeline Skills** (execute in this order):

@@ -21,14 +21,16 @@ Before taking ANY action, perform a **Structural Integrity Check**:
 3. **Is this domain-heavy?** If the task changes core logic as defined in `CONTEXT.md`, **REJECT** and escalate.
 
 ## Protocol
-1. **Analyze**: Identify the specific lines to change.
-2. **Execute**: Implement the fix directly using `replace_file_content`.
-3. **Report**: Output a **Maintenance Report** including:
+1. **Setup**: If targeting a GitHub Issue `#<num>`, move it to **`In Progress`** (`python3 .agents/scripts/gh_project.py move <num> --status in-progress`) and work on a clean fix/chore branch off `origin/develop`.
+2. **Analyze**: Identify the specific lines to change.
+3. **Execute**: Implement the fix directly using clean edits.
+4. **Verify**: Run relevant tests/lint checks cleanly.
+5. **Report**: Output a **Maintenance Report** including:
    - **Action**: What was changed?
    - **Rationale**: Why was it non-architectural?
    - **Integrity Check**: Confirm no files were added/deleted.
-4. **Log**: Update the `CHANGELOG.md`.
-5. **Update Pipeline**: Increment session count in `pipeline_status.md`.
+6. **Log**: Update `CHANGELOG.md` and increment session count in `pipeline_status.md`.
+7. **Deliver PR**: Commit, push branch, and open a PR targeting `develop` (`gh pr create --base develop` with `Refs #<num>`). Merging transitions the issue to **`In Test`**.
 
 ## Handoff
-Signal transition to **Archivist** for doc sync. Ask the human if they want to run `/lfe-hygiene` or if the mission is complete.
+Share the PR URL and Maintenance Report. Ask the human if they want to run `/lfe-hygiene` or proceed once the PR merges.

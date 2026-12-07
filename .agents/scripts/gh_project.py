@@ -352,6 +352,87 @@ def cmd_sync_slices(args: argparse.Namespace) -> int:
     return 0
 
 
+def _collect_commit_issue_numbers(base_ref: str, head_ref: str) -> list[int]:
+    try:
+        log_out = subprocess.run(
+            ["git", "log", "--format=%s%n%b", f"{base_ref}..{head_ref}"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+    except subprocess.CalledProcessError:
+        return []
+
+    found: list[int] = []
+    for raw in re.findall(r"(?:(?<=^)|(?<=[\s(/\[,;]))#(\d+)", log_out):
+        num = int(raw)
+        if num not in found:
+            found.append(num)
+    return found
+
+
+def cmd_release_rollup(args: argparse.Namespace) -> int:
+    items = list_board_items(args.owner, args.number)
+    in_test_by_num: dict[int, str] = {}
+    for it in items:
+        content = it.get("content") or {}
+        num = content.get("number")
+        if not num:
+            continue
+        if (it.get("status") or "").lower() == "in test":
+            in_test_by_num[int(num)] = it.get("title") or content.get("title") or "(untitled)"
+
+    commit_nums = _collect_commit_issue_numbers(args.base, args.head)
+    release_issues: dict[int, str] = dict(in_test_by_num)
+    for num in commit_nums:
+        if num in release_issues:
+            continue
+        try:
+            issue = json.loads(run_gh(["api", f"repos/{args.repo}/issues/{num}"]))
+            if "pull_request" not in issue and issue.get("state") == "open":
+                release_issues[num] = issue.get("title") or "(untitled)"
+        except RuntimeError:
+            continue
+
+    sorted_nums = sorted(release_issues.keys())
+    title_date = args.release_label or "Release Rollup"
+    changelog_lines = [f"## [{title_date}] — Production Rollup (`{args.head}` -> `{args.base}`)"]
+    changelog_lines.append("### Included Issues")
+    for num in sorted_nums:
+        changelog_lines.append(f"- **#{num}:** {release_issues[num]}")
+    if not sorted_nums:
+        changelog_lines.append("- *(No open In-Test issues detected between refs.)*")
+
+    pr_body_lines = [
+        f"## Release Rollup (`{args.head}` -> `{args.base}`)",
+        "",
+        "Promotes tested changes from integration (`develop`) into production (`main`).",
+        "",
+        "### Included Issues",
+    ]
+    for num in sorted_nums:
+        pr_body_lines.append(f"- Closes #{num} — {release_issues[num]}")
+    if not sorted_nums:
+        pr_body_lines.append("- *(No open In-Test issues detected.)*")
+
+    payload = {
+        "base": args.base,
+        "head": args.head,
+        "issue_numbers": sorted_nums,
+        "changelog_section": "\n".join(changelog_lines),
+        "pr_body": "\n".join(pr_body_lines),
+    }
+    if args.json:
+        print(json.dumps(payload, indent=2))
+        return 0
+
+    print("=== Suggested .docs/quality/CHANGELOG.md Section ===\n")
+    print(payload["changelog_section"])
+    print("\n=== Suggested Release PR Body (gh pr create --base main --head develop) ===\n")
+    print(payload["pr_body"])
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Musically GitHub Project #1 helper for LFE")
     parser.add_argument("--owner", default=DEFAULT_OWNER)
@@ -387,6 +468,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_sync.add_argument("--plan", default=".plans/03_slices.md")
     p_sync.add_argument("--parent", type=int)
     p_sync.set_defaults(func=cmd_sync_slices)
+
+    p_rollup = sub.add_parser(
+        "release-rollup",
+        help="Summarize In-Test issues & commits between main and develop for a production PR",
+    )
+    p_rollup.add_argument("--base", default="origin/main")
+    p_rollup.add_argument("--head", default="origin/develop")
+    p_rollup.add_argument("--release-label", default="")
+    p_rollup.add_argument("--json", action="store_true")
+    p_rollup.set_defaults(func=cmd_release_rollup)
 
     return parser
 

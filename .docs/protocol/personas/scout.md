@@ -10,4 +10,4 @@
   3. Adding new dependencies.
   4. Modifying core logic as defined in `CONTEXT.md`.
 - **Escalation**: If any of the above are required, the Scout **MUST** escalate to the Architect.
-- **Output**: Maintenance Report + CHANGELOG update + session count increment in `pipeline_status.md`.
+- **Output**: Clean fix branch off `origin/develop`, target issue set `In Progress`, Maintenance Report, `CHANGELOG.md` update, session count increment, and **PR targeting `develop`** (`Refs #<issue>`).
