@@ -2633,9 +2633,12 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
         Assert.Contains("Scoring mode", lockEx.Message);
         Assert.Equal(ScoringMode.Relative, state!.ScoringMode);
 
+        string song1Title = state!.CurrentRound!.CleanTitle;
+        string song1Artist = state.CurrentRound.ArtistName;
+
         // Alice solves both Title & Artist while EndSongEarlyEnabled == false -> next tick keeps Playing!
-        await node1.SubmitGuessAsync(room.RoomCode, aliceSid, r1, "Option Alpha", caller: null, connectionId: "conn-alice-opt");
-        await node1.SubmitGuessAsync(room.RoomCode, aliceSid, r1, "Artist Alpha", caller: null, connectionId: "conn-alice-opt");
+        await node1.SubmitGuessAsync(room.RoomCode, aliceSid, r1, song1Title, caller: null, connectionId: "conn-alice-opt");
+        await node1.SubmitGuessAsync(room.RoomCode, aliceSid, r1, song1Artist, caller: null, connectionId: "conn-alice-opt");
         await node1.ProcessTickAsync();
         Assert.Equal(RoomStatus.Playing, state.Status);
 
