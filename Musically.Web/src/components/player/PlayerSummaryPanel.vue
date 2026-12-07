@@ -1,0 +1,210 @@
+<script setup lang="ts">
+import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
+import {
+  type PlayerSolveOutcome,
+  type PlayerSummaryDto,
+  RoomStatus,
+  type RoundSummaryInfo,
+} from '@/types/game';
+
+defineProps<{
+  status: RoomStatus;
+  gameRoundNumber: number;
+  roundNumber: number;
+  totalRounds: number;
+  songNumber: number;
+  roundSummary: RoundSummaryInfo | null;
+  personalOutcome: PlayerSolveOutcome | null;
+  hasSolvedCurrentRound: boolean;
+  callerTotalScore: number;
+  callerRoundScore: number;
+  roundsSolvedCount: number;
+  primaryPlacementRank: number | null;
+  secondaryPlacementRank: number | null;
+  finalRank: number | null;
+  primaryBoardTitle: string;
+  secondaryBoardTitle: string;
+  primaryBoardPlayers: PlayerSummaryDto[];
+  secondaryBoardPlayers: PlayerSummaryDto[];
+  joinedDisplayName: string;
+  isAuthenticated: boolean;
+  authDisplayName: string | null;
+  claimingStats: boolean;
+  claimResultMessage: string | null;
+  claimErrorMessage: string | null;
+}>();
+
+const emit = defineEmits<{
+  (e: 'sign-up-and-claim'): void;
+  (e: 'inline-claim'): void;
+  (e: 'leave-room'): void;
+}>();
+</script>
+
+<template>
+  <!-- SONG SUMMARY / ROUND SUMMARY (Immediate dual leaderboards + placement) -->
+  <section
+    v-if="status === RoomStatus.SongSummary || status === RoomStatus.RoundSummary"
+    class="ms-card p-4 d-flex flex-column gap-4"
+  >
+    <div class="d-flex align-items-center gap-3">
+      <img
+        v-if="roundSummary?.albumArtUrl"
+        :src="roundSummary.albumArtUrl"
+        :alt="roundSummary.title"
+        class="ms-album-art"
+      />
+      <div v-else class="ms-album-placeholder">
+        <i class="bi bi-music-note-beamed fs-2 text-warning"></i>
+      </div>
+      <div class="min-w-0">
+        <div class="small text-uppercase text-warning fw-semibold">
+          {{
+            status === RoomStatus.SongSummary
+              ? `Round ${gameRoundNumber || 1} · Song ${songNumber || 1} Answer`
+              : `Round ${gameRoundNumber || roundNumber} Final Song`
+          }}
+        </div>
+        <h2 class="h4 fw-bold mb-1 text-truncate">{{ roundSummary?.title || 'Round Complete' }}</h2>
+        <div class="text-secondary text-truncate">{{ roundSummary?.artist || '' }}</div>
+      </div>
+    </div>
+
+    <div class="ms-subcard p-3">
+      <div class="row text-center g-2">
+        <div class="col-4">
+          <div class="small text-secondary">
+            {{ status === RoomStatus.SongSummary ? 'Song Rank' : 'Round Rank' }}
+          </div>
+          <div class="fs-5 fw-bold text-info">
+            {{ primaryPlacementRank ? `#${primaryPlacementRank}` : '—' }}
+          </div>
+        </div>
+        <div class="col-4">
+          <div class="small text-secondary">
+            {{ status === RoomStatus.SongSummary ? 'Round Rank' : 'Game Rank' }}
+          </div>
+          <div class="fs-5 fw-bold text-warning">
+            {{ secondaryPlacementRank ? `#${secondaryPlacementRank}` : '—' }}
+          </div>
+        </div>
+        <div class="col-4">
+          <div class="small text-secondary">Total Score</div>
+          <div class="fs-5 fw-bold">{{ callerTotalScore.toLocaleString() }}</div>
+        </div>
+      </div>
+      <div class="text-center mt-2 pt-2 border-top border-secondary-subtle small">
+        <template v-if="personalOutcome">
+          <span
+            class="badge me-2"
+            :class="personalOutcome.fullySolved ? 'text-bg-success' : 'text-bg-info'"
+          >
+            +{{ personalOutcome.pointsAwarded }} song pts
+          </span>
+          <span class="text-secondary">Round: {{ callerRoundScore.toLocaleString() }} pts</span>
+        </template>
+        <template v-else-if="hasSolvedCurrentRound">
+          <span class="text-success fw-semibold">You nailed that track!</span>
+        </template>
+        <template v-else>
+          <span class="text-secondary">
+            Next {{ status === RoomStatus.SongSummary ? 'song' : 'round' }} starting soon...
+          </span>
+        </template>
+      </div>
+    </div>
+
+    <LeaderboardPanel
+      :players="primaryBoardPlayers"
+      :title="primaryBoardTitle"
+      :max-entries="Math.max(15, primaryBoardPlayers.length)"
+      show-last-round-points
+      :highlight-display-name="joinedDisplayName"
+    />
+
+    <LeaderboardPanel
+      :players="secondaryBoardPlayers"
+      :title="secondaryBoardTitle"
+      :max-entries="Math.max(15, secondaryBoardPlayers.length)"
+      show-last-round-points
+      :highlight-display-name="joinedDisplayName"
+    />
+  </section>
+
+  <!-- FINISHED -->
+  <section v-else-if="status === RoomStatus.Finished" class="ms-card p-4 d-flex flex-column gap-4">
+    <div class="text-center">
+      <span class="badge text-bg-warning text-dark mb-2">Final Results</span>
+      <h2 class="h3 fw-bold mb-1">Game Over!</h2>
+      <p class="text-secondary small mb-0">{{ totalRounds }} rounds played</p>
+    </div>
+
+    <div class="ms-subcard p-3">
+      <div class="row text-center g-2">
+        <div class="col-4">
+          <div class="small text-secondary">Final Rank</div>
+          <div class="fs-4 fw-bold text-warning">{{ finalRank ? `#${finalRank}` : '—' }}</div>
+        </div>
+        <div class="col-4">
+          <div class="small text-secondary">Game Score</div>
+          <div class="fs-4 fw-bold">{{ callerTotalScore.toLocaleString() }}</div>
+        </div>
+        <div class="col-4">
+          <div class="small text-secondary">Songs Solved</div>
+          <div class="fs-4 fw-bold">{{ roundsSolvedCount }}</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="ms-subcard p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <template v-if="!isAuthenticated">
+        <div class="small text-secondary">Save this game to your permanent Musically profile!</div>
+        <button type="button" class="btn btn-warning fw-bold text-dark" @click="emit('sign-up-and-claim')">
+          <i class="bi bi-trophy me-2"></i>Sign In &amp; Claim These Stats
+        </button>
+      </template>
+      <template v-else>
+        <div class="small text-secondary">
+          Signed in as <strong class="text-light">{{ authDisplayName }}</strong>. Link any guest
+          history from this browser:
+        </div>
+        <button
+          type="button"
+          class="btn btn-outline-warning fw-semibold"
+          :disabled="claimingStats"
+          @click="emit('inline-claim')"
+        >
+          <span v-if="claimingStats" class="spinner-border spinner-border-sm me-2"></span>
+          <i v-else class="bi bi-cloud-arrow-up me-1"></i>Claim These Stats
+        </button>
+      </template>
+    </div>
+
+    <div v-if="claimResultMessage" class="alert alert-success py-2 small mb-0">
+      {{ claimResultMessage }}
+    </div>
+    <div v-if="claimErrorMessage" class="alert alert-warning py-2 small mb-0">
+      {{ claimErrorMessage }}
+    </div>
+
+    <LeaderboardPanel
+      :players="primaryBoardPlayers"
+      :title="primaryBoardTitle"
+      :max-entries="Math.max(15, primaryBoardPlayers.length)"
+      show-last-round-points
+      :highlight-display-name="joinedDisplayName"
+    />
+
+    <LeaderboardPanel
+      :players="secondaryBoardPlayers"
+      :title="secondaryBoardTitle"
+      :max-entries="Math.max(15, secondaryBoardPlayers.length)"
+      show-podium
+      :highlight-display-name="joinedDisplayName"
+    />
+
+    <button type="button" class="btn btn-outline-light" @click="emit('leave-room')">
+      <i class="bi bi-arrow-left me-2"></i>Join Another Room
+    </button>
+  </section>
+</template>
