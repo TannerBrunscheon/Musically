@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""GitHub Project V2 (#1 - Musically) CLI helper for LFE sessions.
+"""Musically GitHub Repository Issue Board CLI helper for LFE sessions.
 
-Synchronizes GitHub Issues, Project #1 Status columns (Todo, In Progress,
-In Test, Done), status:* labels, and LFE .plans/03_slices.md slices cleanly.
-Uses existing `gh` authentication (or PROJECT_PAT if exported).
+Synchronizes GitHub Issues, native repository Issue Statuses (Todo, In progress,
+In review, Done), status:* labels, and LFE slices using standard `gh` / `GITHUB_TOKEN`
+authentication (zero separate Project V2 PAT required).
 """
 
 from __future__ import annotations
@@ -17,72 +17,21 @@ import sys
 from pathlib import Path
 from typing import Any
 
-DEFAULT_OWNER = os.environ.get("GH_PROJECT_OWNER", "TannerBrunscheon")
-DEFAULT_NUMBER = int(os.environ.get("GH_PROJECT_NUMBER", "1"))
 DEFAULT_REPO = os.environ.get("GH_REPO", "TannerBrunscheon/Musically")
 
-STATUS_MAP: dict[str, tuple[str, str | None, str]] = {
-    "todo": ("Todo", "status:todo", "Todo"),
-    "in-progress": ("In Progress", "status:in-progress", "In progress"),
-    "in_progress": ("In Progress", "status:in-progress", "In progress"),
-    "in-test": ("In Test", "status:in-test", "In review"),
-    "in_test": ("In Test", "status:in-test", "In review"),
-    "done": ("Done", None, "Done"),
+# Maps LFE status keys -> (Native PlanningStatus name, status:* label)
+STATUS_MAP: dict[str, tuple[str, str | None]] = {
+    "todo": ("Todo", "status:todo"),
+    "in-progress": ("In progress", "status:in-progress"),
+    "in_progress": ("In progress", "status:in-progress"),
+    "in-test": ("In review", "status:in-test"),
+    "in_test": ("In review", "status:in-test"),
+    "in-review": ("In review", "status:in-test"),
+    "in_review": ("In review", "status:in-test"),
+    "done": ("Done", None),
 }
 
 ALL_STATUS_LABELS = ("status:todo", "status:in-progress", "status:in-test")
-
-
-def load_native_statuses(repo: str) -> dict[str, str]:
-    owner, _, name = repo.partition("/")
-    if not owner or not name:
-        return {}
-    query = """
-    query($owner: String!, $name: String!) {
-      repository(owner: $owner, name: $name) {
-        planningStatuses(first: 20) {
-          nodes { id name }
-        }
-      }
-    }
-    """
-    try:
-        data = graphql(query, {"owner": owner, "name": name})
-    except RuntimeError:
-        return {}
-    nodes = (((data.get("repository") or {}).get("planningStatuses") or {}).get("nodes")) or []
-    return {
-        str(node["name"]).strip().lower(): str(node["id"])
-        for node in nodes
-        if node and node.get("name") and node.get("id")
-    }
-
-
-def set_native_issue_status(
-    issue_node_id: str,
-    native_statuses: dict[str, str],
-    native_status_name: str,
-) -> str | None:
-    status_id = native_statuses.get(native_status_name.strip().lower())
-    if not status_id or not issue_node_id:
-        return None
-    mut = """
-    mutation($issueId: ID!, $statusId: ID!) {
-      updateIssue(input: { id: $issueId, statusId: $statusId }) {
-        issue { number status { name } }
-      }
-    }
-    """
-    data = graphql(mut, {"issueId": issue_node_id, "statusId": status_id})
-    return (((data.get("updateIssue") or {}).get("issue") or {}).get("status") or {}).get("name")
-
-
-def _gh_env() -> dict[str, str]:
-    env = os.environ.copy()
-    pat = env.get("PROJECT_PAT", "").strip()
-    if pat:
-        env["GH_TOKEN"] = pat
-    return env
 
 
 def run_gh(args: list[str], *, input_text: str | None = None) -> str:
@@ -91,7 +40,7 @@ def run_gh(args: list[str], *, input_text: str | None = None) -> str:
         input=input_text,
         capture_output=True,
         text=True,
-        env=_gh_env(),
+        env=os.environ.copy(),
     )
     if res.returncode != 0:
         msg = res.stderr.strip() or res.stdout.strip() or f"gh {' '.join(args)} failed"
@@ -110,52 +59,95 @@ def graphql(query: str, variables: dict[str, Any]) -> dict[str, Any]:
     return payload["data"]
 
 
-def load_project_meta(owner: str, number: int) -> dict[str, Any]:
+def load_native_statuses(repo: str) -> dict[str, str]:
+    owner, _, name = repo.partition("/")
+    if not owner or not name:
+        return {}
     query = """
-    query($owner: String!, $number: Int!) {
-      user(login: $owner) {
-        projectV2(number: $number) {
-          id
-          title
-          field(name: "Status") {
-            ... on ProjectV2SingleSelectField {
-              id
-              options { id name }
-            }
+    query($owner: String!, $name: String!) {
+      repository(owner: $owner, name: $name) {
+        planningStatuses(first: 20) {
+          nodes { id name }
+        }
+      }
+    }
+    """
+    data = graphql(query, {"owner": owner, "name": name})
+    nodes = (((data.get("repository") or {}).get("planningStatuses") or {}).get("nodes")) or []
+    return {
+        str(node["name"]).strip().lower(): str(node["id"])
+        for node in nodes
+        if node and node.get("name") and node.get("id")
+    }
+
+
+def set_native_issue_status(
+    issue_node_id: str,
+    native_statuses: dict[str, str],
+    native_status_name: str,
+) -> str | None:
+    status_id = native_statuses.get(native_status_name.strip().lower())
+    if not status_id:
+        raise RuntimeError(f"Repository PlanningStatus '{native_status_name}' not found.")
+    mut = """
+    mutation($issueId: ID!, $statusId: ID!) {
+      updateIssue(input: { id: $issueId, statusId: $statusId }) {
+        issue { number status { name } }
+      }
+    }
+    """
+    data = graphql(mut, {"issueId": issue_node_id, "statusId": status_id})
+    return (((data.get("updateIssue") or {}).get("issue") or {}).get("status") or {}).get("name")
+
+
+def list_repo_issues(repo: str, *, include_closed: bool = False) -> list[dict[str, Any]]:
+    owner, _, name = repo.partition("/")
+    if not owner or not name:
+        raise RuntimeError(f"Invalid repo slug '{repo}'.")
+    states = ["OPEN", "CLOSED"] if include_closed else ["OPEN"]
+    query = """
+    query($owner: String!, $name: String!, $states: [IssueState!], $cursor: String) {
+      repository(owner: $owner, name: $name) {
+        issues(first: 100, states: $states, after: $cursor, orderBy: { field: UPDATED_AT, direction: DESC }) {
+          pageInfo { hasNextPage endCursor }
+          nodes {
+            number
+            title
+            state
+            status { name category { name } }
+            labels(first: 20) { nodes { name } }
           }
         }
       }
     }
     """
-    data = graphql(query, {"owner": owner, "number": number})
-    project = (data.get("user") or {}).get("projectV2")
-    if not project or not project.get("field"):
-        raise RuntimeError(f"Project #{number} or Status field not found for '{owner}'.")
-    options = {opt["name"]: opt["id"] for opt in project["field"]["options"]}
-    return {
-        "project_id": project["id"],
-        "title": project["title"],
-        "status_field_id": project["field"]["id"],
-        "options": options,
-    }
-
-
-def list_board_items(owner: str, number: int) -> list[dict[str, Any]]:
-    raw = run_gh(
-        [
-            "project",
-            "item-list",
-            str(number),
-            "--owner",
-            owner,
-            "--limit",
-            "100",
-            "--format",
-            "json",
-        ]
-    )
-    data = json.loads(raw)
-    return data.get("items", [])
+    collected: list[dict[str, Any]] = []
+    cursor: str | None = None
+    while True:
+        data = graphql(query, {"owner": owner, "name": name, "states": states, "cursor": cursor})
+        conn = ((data.get("repository") or {}).get("issues")) or {}
+        nodes = conn.get("nodes") or []
+        for node in nodes:
+            if not node:
+                continue
+            status_obj = node.get("status") or {}
+            status_name = status_obj.get("name") or ("Done" if node.get("state") == "CLOSED" else "Backlog")
+            labels = [lbl["name"] for lbl in ((node.get("labels") or {}).get("nodes") or []) if lbl]
+            collected.append(
+                {
+                    "number": int(node["number"]),
+                    "title": node.get("title") or "(untitled)",
+                    "state": node.get("state") or "OPEN",
+                    "status": status_name,
+                    "category": ((status_obj.get("category") or {}).get("name")) or "",
+                    "labels": labels,
+                }
+            )
+        page_info = conn.get("pageInfo") or {}
+        if not page_info.get("hasNextPage"):
+            break
+        cursor = page_info.get("endCursor")
+    return collected
 
 
 def sync_issue_labels(repo: str, issue_num: int, target_label: str | None) -> None:
@@ -165,85 +157,40 @@ def sync_issue_labels(repo: str, issue_num: int, target_label: str | None) -> No
     for lbl in ALL_STATUS_LABELS:
         if lbl != target_label:
             cmd.extend(["--remove-label", lbl])
-    subprocess.run(["gh", *cmd], capture_output=True, text=True, env=_gh_env(), check=False)
+    subprocess.run(["gh", *cmd], capture_output=True, text=True, env=os.environ.copy(), check=False)
 
 
-def move_issue_status(
-    repo: str,
-    owner: str,
-    number: int,
-    issue_num: int,
-    status_key: str,
-    *,
-    native_statuses: dict[str, str] | None = None,
-) -> dict[str, Any]:
+def move_issue_status(repo: str, issue_num: int, status_key: str) -> dict[str, Any]:
     normalized = status_key.strip().lower()
     if normalized not in STATUS_MAP:
         raise RuntimeError(f"Unknown status '{status_key}'. Use: todo, in-progress, in-test, done.")
 
-    col_name, label_name, native_name = STATUS_MAP[normalized]
+    native_name, label_name = STATUS_MAP[normalized]
     issue = json.loads(run_gh(["api", f"repos/{repo}/issues/{issue_num}"]))
     if "pull_request" in issue:
         raise RuntimeError(f"#{issue_num} is a Pull Request, not an Issue.")
 
-    meta = load_project_meta(owner, number)
-    option_id = meta["options"].get(col_name)
-    if not option_id:
-        raise RuntimeError(f"Column '{col_name}' does not exist in Project #{number}.")
-
-    add_mut = """
-    mutation($projectId: ID!, $contentId: ID!) {
-      addProjectV2ItemById(input: { projectId: $projectId, contentId: $contentId }) {
-        item { id }
-      }
-    }
-    """
-    added = graphql(add_mut, {"projectId": meta["project_id"], "contentId": issue["node_id"]})
-    item_id = added["addProjectV2ItemById"]["item"]["id"]
-
-    upd_mut = """
-    mutation($projectId: ID!, $itemId: ID!, $fieldId: ID!, $optionId: String!) {
-      updateProjectV2ItemFieldValue(input: {
-        projectId: $projectId,
-        itemId: $itemId,
-        fieldId: $fieldId,
-        value: { singleSelectOptionId: $optionId }
-      }) {
-        projectV2Item { id }
-      }
-    }
-    """
-    graphql(
-        upd_mut,
-        {
-            "projectId": meta["project_id"],
-            "itemId": item_id,
-            "fieldId": meta["status_field_id"],
-            "optionId": option_id,
-        },
-    )
+    native_statuses = load_native_statuses(repo)
+    applied_native = set_native_issue_status(issue["node_id"], native_statuses, native_name)
     sync_issue_labels(repo, issue_num, label_name)
-    resolved_native = native_statuses if native_statuses is not None else load_native_statuses(repo)
-    applied_native = set_native_issue_status(issue["node_id"], resolved_native, native_name)
     return {
         "issue": issue_num,
-        "column": col_name,
+        "status": applied_native or native_name,
         "label": label_name,
-        "native_status": applied_native,
-        "item_id": item_id,
     }
 
 
 def cmd_board(args: argparse.Namespace) -> int:
-    items = list_board_items(args.owner, args.number)
-    wanted = None
-    if args.status:
-        wanted = {STATUS_MAP[s.lower()][0] for s in args.status if s.lower() in STATUS_MAP}
+    wanted_keys = {s.lower() for s in (args.status or [])}
+    include_closed = "done" in wanted_keys
+    items = list_repo_issues(args.repo, include_closed=include_closed)
+    wanted = {STATUS_MAP[s][0] for s in wanted_keys if s in STATUS_MAP} if wanted_keys else None
 
     grouped: dict[str, list[dict[str, Any]]] = {
-        "In Progress": [],
+        "In progress": [],
         "Todo": [],
-        "In Test": [],
+        "In review": [],
+        "Backlog": [],
         "Done": [],
         "Other": [],
     }
@@ -257,41 +204,50 @@ def cmd_board(args: argparse.Namespace) -> int:
         print(json.dumps(grouped, indent=2))
         return 0
 
-    print(f"# GitHub Project #{args.number} ({args.owner})")
-    for col in ("In Progress", "Todo", "In Test", "Done", "Other"):
+    print(f"# GitHub Repository Issue Board ({args.repo})")
+    for col in ("In progress", "Todo", "In review", "Backlog", "Done", "Other"):
         col_items = grouped.get(col, [])
         if not col_items:
             continue
         print(f"\n## {col} ({len(col_items)})")
-        for it in col_items:
-            content = it.get("content") or {}
-            num = content.get("number")
-            title = it.get("title") or content.get("title") or "(untitled)"
+        for it in sorted(col_items, key=lambda x: x["number"]):
             labels = ", ".join(it.get("labels") or [])
-            prefix = f"#{num}" if num else "draft"
             suffix = f" [{labels}]" if labels else ""
-            print(f"- {prefix}: {title}{suffix}")
+            print(f"- #{it['number']}: {it['title']}{suffix}")
     return 0
 
 
 def cmd_view(args: argparse.Namespace) -> int:
-    issue = json.loads(run_gh(["api", f"repos/{args.repo}/issues/{args.issue}"]))
-    items = list_board_items(args.owner, args.number)
-    col = next(
-        (
-            it.get("status")
-            for it in items
-            if (it.get("content") or {}).get("number") == args.issue
-        ),
-        "(not on Project #1)",
-    )
+    owner, _, name = args.repo.partition("/")
+    query = """
+    query($owner: String!, $name: String!, $num: Int!) {
+      repository(owner: $owner, name: $name) {
+        issue(number: $num) {
+          number
+          title
+          state
+          url
+          body
+          status { name category { name } }
+          labels(first: 20) { nodes { name } }
+        }
+      }
+    }
+    """
+    data = graphql(query, {"owner": owner, "name": name, "num": args.issue})
+    issue = (data.get("repository") or {}).get("issue")
+    if not issue:
+        raise RuntimeError(f"Issue #{args.issue} not found in {args.repo}.")
+
+    status_obj = issue.get("status") or {}
     payload = {
         "number": issue["number"],
         "title": issue["title"],
         "state": issue["state"],
-        "project_status": col,
-        "labels": [lbl["name"] for lbl in issue.get("labels", [])],
-        "url": issue["html_url"],
+        "status": status_obj.get("name") or "Backlog",
+        "category": ((status_obj.get("category") or {}).get("name")) or "",
+        "labels": [lbl["name"] for lbl in ((issue.get("labels") or {}).get("nodes") or []) if lbl],
+        "url": issue["url"],
         "body": issue.get("body") or "",
     }
     if args.json:
@@ -299,7 +255,7 @@ def cmd_view(args: argparse.Namespace) -> int:
         return 0
 
     print(f"#{payload['number']}: {payload['title']}")
-    print(f"State: {payload['state']} | Project #{args.number}: {col}")
+    print(f"State: {payload['state']} | Board Status: {payload['status']} ({payload['category']})")
     print(f"Labels: {', '.join(payload['labels']) or '(none)'}")
     print(f"URL: {payload['url']}\n")
     print(payload["body"])
@@ -307,7 +263,7 @@ def cmd_view(args: argparse.Namespace) -> int:
 
 
 def cmd_move(args: argparse.Namespace) -> int:
-    result = move_issue_status(args.repo, args.owner, args.number, args.issue, args.status)
+    result = move_issue_status(args.repo, args.issue, args.status)
     print(json.dumps(result))
     return 0
 
@@ -320,7 +276,7 @@ def cmd_create(args: argparse.Namespace) -> int:
     norm_status = args.status.strip().lower()
     if norm_status not in STATUS_MAP:
         raise RuntimeError(f"Unsupported initial status '{args.status}'.")
-    _, status_label, _ = STATUS_MAP[norm_status]
+    _, status_label = STATUS_MAP[norm_status]
 
     labels: list[str] = []
     if status_label:
@@ -339,7 +295,7 @@ def cmd_create(args: argparse.Namespace) -> int:
     if not m:
         raise RuntimeError(f"Could not parse created issue URL: {url}")
     issue_num = int(m.group(1))
-    moved = move_issue_status(args.repo, args.owner, args.number, issue_num, norm_status)
+    moved = move_issue_status(args.repo, issue_num, norm_status)
     print(json.dumps({"url": url, **moved}))
     return 0
 
@@ -426,18 +382,14 @@ def _collect_commit_issue_numbers(base_ref: str, head_ref: str) -> list[int]:
 
 
 def cmd_release_rollup(args: argparse.Namespace) -> int:
-    items = list_board_items(args.owner, args.number)
-    in_test_by_num: dict[int, str] = {}
+    items = list_repo_issues(args.repo, include_closed=False)
+    in_review_by_num: dict[int, str] = {}
     for it in items:
-        content = it.get("content") or {}
-        num = content.get("number")
-        if not num:
-            continue
-        if (it.get("status") or "").lower() == "in test":
-            in_test_by_num[int(num)] = it.get("title") or content.get("title") or "(untitled)"
+        if it["status"].lower() == "in review" or "status:in-test" in it.get("labels", []):
+            in_review_by_num[it["number"]] = it["title"]
 
     commit_nums = _collect_commit_issue_numbers(args.base, args.head)
-    release_issues: dict[int, str] = dict(in_test_by_num)
+    release_issues: dict[int, str] = dict(in_review_by_num)
     for num in commit_nums:
         if num in release_issues:
             continue
@@ -455,7 +407,7 @@ def cmd_release_rollup(args: argparse.Namespace) -> int:
     for num in sorted_nums:
         changelog_lines.append(f"- **#{num}:** {release_issues[num]}")
     if not sorted_nums:
-        changelog_lines.append("- *(No open In-Test issues detected between refs.)*")
+        changelog_lines.append("- *(No open In Review / In-Test issues detected between refs.)*")
 
     pr_body_lines = [
         f"## Release Rollup (`{args.head}` -> `{args.base}`)",
@@ -467,7 +419,7 @@ def cmd_release_rollup(args: argparse.Namespace) -> int:
     for num in sorted_nums:
         pr_body_lines.append(f"- Closes #{num} — {release_issues[num]}")
     if not sorted_nums:
-        pr_body_lines.append("- *(No open In-Test issues detected.)*")
+        pr_body_lines.append("- *(No open In Review / In-Test issues detected.)*")
 
     payload = {
         "base": args.base,
@@ -487,63 +439,28 @@ def cmd_release_rollup(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_sync_native(args: argparse.Namespace) -> int:
-    native_statuses = load_native_statuses(args.repo)
-    if not native_statuses:
-        raise RuntimeError(f"Repository '{args.repo}' does not expose native planningStatuses.")
-
-    items = list_board_items(args.owner, args.number)
-    col_to_native = {col.lower(): native for col, _, native in STATUS_MAP.values()}
-    synced: list[dict[str, Any]] = []
-
-    for it in items:
-        content = it.get("content") or {}
-        num = content.get("number")
-        col = (it.get("status") or "").strip().lower()
-        target_native = col_to_native.get(col)
-        if not num or not target_native:
-            continue
-
-        issue = json.loads(run_gh(["api", f"repos/{args.repo}/issues/{num}"]))
-        if "pull_request" in issue:
-            continue
-        applied = set_native_issue_status(issue["node_id"], native_statuses, target_native)
-        synced.append({"issue": int(num), "project_status": it.get("status"), "native_status": applied})
-
-    if args.json:
-        print(json.dumps(synced, indent=2))
-        return 0
-
-    for entry in synced:
-        print(f"#{entry['issue']}: {entry['project_status']} -> native '{entry['native_status']}'")
-    print(f"Synced {len(synced)} issue(s) to native repository PlanningStatus.")
-    return 0
-
-
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Musically GitHub Project #1 helper for LFE")
-    parser.add_argument("--owner", default=DEFAULT_OWNER)
-    parser.add_argument("--number", type=int, default=DEFAULT_NUMBER)
+    parser = argparse.ArgumentParser(description="Musically GitHub Repository Issue Board CLI for LFE")
     parser.add_argument("--repo", default=DEFAULT_REPO)
 
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_board = sub.add_parser("board", help="List Project #1 cards grouped by Status")
+    p_board = sub.add_parser("board", help="List Issues grouped by native repository Issue Board Status")
     p_board.add_argument("--status", action="append", help="Filter: todo, in-progress, in-test, done")
     p_board.add_argument("--json", action="store_true")
     p_board.set_defaults(func=cmd_board)
 
-    p_view = sub.add_parser("view", help="Inspect one issue with its Project #1 Status")
+    p_view = sub.add_parser("view", help="Inspect one issue with its native Issue Board Status")
     p_view.add_argument("issue", type=int)
     p_view.add_argument("--json", action="store_true")
     p_view.set_defaults(func=cmd_view)
 
-    p_move = sub.add_parser("move", help="Move an issue on Project #1 and sync status:* labels")
+    p_move = sub.add_parser("move", help="Move an issue on the native Issue Board and sync status:* labels")
     p_move.add_argument("issue", type=int)
     p_move.add_argument("--status", required=True)
     p_move.set_defaults(func=cmd_move)
 
-    p_create = sub.add_parser("create", help="Create a GitHub Issue and place it on Project #1")
+    p_create = sub.add_parser("create", help="Create a GitHub Issue and place it on the native Issue Board")
     p_create.add_argument("--title", required=True)
     p_create.add_argument("--body", default="")
     p_create.add_argument("--body-file")
@@ -558,20 +475,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_rollup = sub.add_parser(
         "release-rollup",
-        help="Summarize In-Test issues & commits between main and develop for a production PR",
+        help="Summarize In-Review/In-Test issues & commits between main and develop for a production PR",
     )
     p_rollup.add_argument("--base", default="origin/main")
     p_rollup.add_argument("--head", default="origin/develop")
     p_rollup.add_argument("--release-label", default="")
     p_rollup.add_argument("--json", action="store_true")
     p_rollup.set_defaults(func=cmd_release_rollup)
-
-    p_sync_native = sub.add_parser(
-        "sync-native",
-        help="Backfill native repository PlanningStatus for all Project #1 issues",
-    )
-    p_sync_native.add_argument("--json", action="store_true")
-    p_sync_native.set_defaults(func=cmd_sync_native)
 
     return parser
 

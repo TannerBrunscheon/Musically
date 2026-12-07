@@ -16,7 +16,7 @@ Keep the project's documentation and history perfectly in sync with the codebase
 5. Check: Hygiene due? (5+ sessions since last sweep) → If yes, recommend `/lfe-hygiene`
 
 ## Toolbox
-- `/lfe-to-issues` + `/lfe-github-project`: Use `.agents/scripts/gh_project.py create --status todo` to create follow-up GitHub Project #1 issues for deferred work or technical debt.
+- `/lfe-to-issues` + `/lfe-github-project`: Use `.agents/scripts/gh_project.py create --status todo` to create follow-up GitHub Issues for deferred work or technical debt.
 
 ## Hard Rules
 1. **Library System Hierarchy**: Maintain the three-layer documentation structure (Entrance Card → Floor Map → Shelf Index).

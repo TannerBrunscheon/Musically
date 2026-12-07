@@ -17,7 +17,7 @@
 | User Manual | [`USER_MANUAL.md`](../USER_MANUAL.md) | Human guide for driving LFE sessions |
 | Domain Glossary | [`CONTEXT.md`](../CONTEXT.md) | Canonical domain entities & terminology |
 | Root Overview | [`README.md`](../README.md) | Quickstart & repository structure |
-| External Work Board | [GitHub Project #1](https://github.com/users/TannerBrunscheon/projects/1) | Live issues & status columns synced via `.agents/scripts/gh_project.py` |
+| External Work Board | [GitHub Issue Board](https://github.com/TannerBrunscheon/Musically/issues) | Native repo `PlanningStatus` + `status:*` labels synced via `.agents/scripts/gh_project.py` |
 | Agent Tooling | [`.agents/skills/`](../.agents/skills/) · [`.agents/agents/`](../.agents/agents/) | 24 skills (`lfe-*` + `lfe-github-project`) & read-only reviewers |
 
 ## Shelves in `.docs/`

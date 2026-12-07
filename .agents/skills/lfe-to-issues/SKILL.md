@@ -82,7 +82,7 @@ Write each acceptance criterion as a falsifiable, prose statement of the observa
 
 Update `pipeline_status.md` coordination tracker to mark step 03 as ✅.
 
-### 5. GitHub Project #1 Sync (`lfe-github-project`)
-If this mission maps to a GitHub Issue `#<num>` (or needs a new Project #1 issue created), run:
+### 5. GitHub Issue Board Sync (`lfe-github-project`)
+If this mission maps to a GitHub Issue `#<num>` (or needs a new issue created), run:
 - `python3 .agents/scripts/gh_project.py create --title "<Title>" --body-file .plans/02_prd.md --status todo` *(if no parent issue exists yet)*
 - `python3 .agents/scripts/gh_project.py sync-slices --parent <num>` *(records the approved slice checklist directly on the GitHub Issue)*

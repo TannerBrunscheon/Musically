@@ -10,7 +10,7 @@
 
 Monorepo for **Musically** — a real-time, multiplayer, host-led musical Wheel-of-Fortune trivia game built on `.NET 11`, `ASP.NET Core SignalR`, `PostgreSignalR`, `PostgreSQL 17`, `Flyway 13`, and `Vue 3`, hosted on Railway.
 
-> **Current Status:** Live on `develop` (`https://musically-test.northforty.dev`) with Host & Guest Player SignalR rooms, multi-round `Game -> GameRound -> Song` progression, Logto OIDC BFF, demo `/media/{trackId}` range streaming, Spotify Premium playlists, automated demo runner & load tests, unique guest names, paginated lobbies, and OpenTelemetry tracing. Tracked in **[GitHub Project #1](https://github.com/users/TannerBrunscheon/projects/1)** and managed with **Library-First Engineering (LFE)**.
+> **Current Status:** Live on `develop` (`https://musically-test.northforty.dev`) with Host & Guest Player SignalR rooms, multi-round `Game -> GameRound -> Song` progression, Logto OIDC BFF, demo `/media/{trackId}` range streaming, Spotify Premium playlists, automated demo runner & load tests, unique guest names, paginated lobbies, and OpenTelemetry tracing. Tracked on the **[GitHub Issue Board](https://github.com/TannerBrunscheon/Musically/issues)** and managed with **Library-First Engineering (LFE)**.
 
 ## Repository Layout
 

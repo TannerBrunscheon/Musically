@@ -15,10 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      PROJECT_PAT: ${{ secrets.PROJECT_PAT }}
       REPO: ${{ github.repository }}
-      PROJECT_OWNER: ${{ github.repository_owner }}
-      PROJECT_NUMBER: "1"
       PR_NUMBER: ${{ github.event.pull_request.number }}
       PR_TITLE: ${{ github.event.pull_request.title }}
       PR_BODY: ${{ github.event.pull_request.body }}
@@ -26,15 +23,12 @@ jobs:
       ACTION: ${{ github.event.action }}
       MERGED: ${{ github.event.pull_request.merged }}
     steps:
-      - name: Update referenced GitHub Issues and Project board status
+      - name: Update referenced GitHub Issues and native Issue Board status
         run: |
           python3 - <<'PY'
           import json, os, re, subprocess
 
           repo = os.environ["REPO"]
-          project_owner = os.environ["PROJECT_OWNER"]
-          project_number = int(os.environ["PROJECT_NUMBER"])
-          project_pat = os.environ.get("PROJECT_PAT", "").strip()
           base_ref = os.environ["BASE_REF"]
           action = os.environ["ACTION"]
           merged = os.environ["MERGED"].lower() == "true"
@@ -76,120 +70,29 @@ jobs:
                   issue_nums.append(num)
 
           if not issue_nums:
-              print("No issue references found in PR title or body.")
+              print("No issue references found in PR title, body, or commits.")
               raise SystemExit(0)
 
-          def gh_json(args, token=None):
-              env = os.environ.copy()
-              if token:
-                  env["GH_TOKEN"] = token
-              res = subprocess.run(["gh", *args], check=True, capture_output=True, text=True, env=env)
+          def gh_json(args):
+              res = subprocess.run(["gh", *args], check=True, capture_output=True, text=True, env=os.environ)
               return json.loads(res.stdout)
 
-          def graphql(query, variables, token):
-              env = os.environ.copy()
-              env["GH_TOKEN"] = token
+          def graphql(query, variables):
               res = subprocess.run(
                   ["gh", "api", "graphql", "--input", "-"],
                   input=json.dumps({"query": query, "variables": variables}),
                   check=True,
                   capture_output=True,
                   text=True,
-                  env=env,
+                  env=os.environ,
               )
               payload = json.loads(res.stdout)
               if payload.get("errors"):
                   raise RuntimeError(f"GraphQL errors: {payload['errors']}")
               return payload["data"]
 
-          def load_project_meta():
-              if not project_pat:
-                  print("PROJECT_PAT secret is empty; skipping Project board updates.")
-                  return None
-              query = """
-              query($owner: String!, $number: Int!) {
-                user(login: $owner) {
-                  projectV2(number: $number) {
-                    id
-                    field(name: "Status") {
-                      ... on ProjectV2SingleSelectField {
-                        id
-                        options { id name }
-                      }
-                    }
-                  }
-                }
-              }
-              """
-              data = graphql(query, {"owner": project_owner, "number": project_number}, project_pat)
-              project = (data.get("user") or {}).get("projectV2")
-              if not project or not project.get("field"):
-                  raise RuntimeError(f"Project #{project_number} or its Status field was not found.")
-              options = {opt["name"]: opt["id"] for opt in project["field"]["options"]}
-              return {
-                  "project_id": project["id"],
-                  "status_field_id": project["field"]["id"],
-                  "options": options,
-              }
-
-          def move_project_status(project_meta, issue_node_id, target_status_name, issue_num):
-              if not project_meta or not issue_node_id:
-                  return
-              option_id = project_meta["options"].get(target_status_name)
-              if not option_id:
-                  print(f"Status option '{target_status_name}' not found on Project #{project_number}; skipping #{issue_num}.")
-                  return
-              add_mutation = """
-              mutation($projectId: ID!, $contentId: ID!) {
-                addProjectV2ItemById(input: { projectId: $projectId, contentId: $contentId }) {
-                  item { id }
-                }
-              }
-              """
-              added = graphql(
-                  add_mutation,
-                  {"projectId": project_meta["project_id"], "contentId": issue_node_id},
-                  project_pat,
-              )
-              item_id = added["addProjectV2ItemById"]["item"]["id"]
-
-              update_mutation = """
-              mutation($projectId: ID!, $itemId: ID!, $fieldId: ID!, $optionId: String!) {
-                updateProjectV2ItemFieldValue(input: {
-                  projectId: $projectId,
-                  itemId: $itemId,
-                  fieldId: $fieldId,
-                  value: { singleSelectOptionId: $optionId }
-                }) {
-                  projectV2Item { id }
-                }
-              }
-              """
-              graphql(
-                  update_mutation,
-                  {
-                      "projectId": project_meta["project_id"],
-                      "itemId": item_id,
-                      "fieldId": project_meta["status_field_id"],
-                      "optionId": option_id,
-                  },
-                  project_pat,
-              )
-              print(f"Moved Project #{project_number} item for #{issue_num} -> {target_status_name}.")
-
-          def set_status_label(num, target_label):
-              remove_labels = [l for l in ("status:todo", "status:in-progress", "status:in-test") if l != target_label]
-              cmd = ["gh", "issue", "edit", num, "--repo", repo]
-              if target_label:
-                  cmd.extend(["--add-label", target_label])
-              for lbl in remove_labels:
-                  cmd.extend(["--remove-label", lbl])
-              subprocess.run(cmd, check=False)
-
           def load_native_statuses():
               owner, _, name = repo.partition("/")
-              if not owner or not name:
-                  return {}
               query = """
               query($owner: String!, $name: String!) {
                 repository(owner: $owner, name: $name) {
@@ -199,11 +102,7 @@ jobs:
                 }
               }
               """
-              try:
-                  data = graphql(query, {"owner": owner, "name": name}, os.environ["GH_TOKEN"])
-              except Exception as exc:
-                  print(f"Unable to query native planningStatuses: {exc}")
-                  return {}
+              data = graphql(query, {"owner": owner, "name": name})
               nodes = (((data.get("repository") or {}).get("planningStatuses") or {}).get("nodes")) or []
               return {
                   str(node["name"]).strip().lower(): str(node["id"])
@@ -222,20 +121,19 @@ jobs:
                 }
               }
               """
-              try:
-                  graphql(
-                      mut,
-                      {"issueId": issue_node_id, "statusId": status_id},
-                      os.environ["GH_TOKEN"],
-                  )
-                  print(f"Updated native repo status for #{issue_num} -> {target_native_name}.")
-              except Exception as exc:
-                  print(f"Warning: unable to update native status for #{issue_num}: {exc}")
+              graphql(mut, {"issueId": issue_node_id, "statusId": status_id})
+              print(f"Updated native repo status for #{issue_num} -> {target_native_name}.")
 
-          project_meta = None
-          project_loaded = False
+          def set_status_label(num, target_label):
+              remove_labels = [l for l in ("status:todo", "status:in-progress", "status:in-test") if l != target_label]
+              cmd = ["gh", "issue", "edit", num, "--repo", repo]
+              if target_label:
+                  cmd.extend(["--add-label", target_label])
+              for lbl in remove_labels:
+                  cmd.extend(["--remove-label", lbl])
+              subprocess.run(cmd, check=False)
+
           native_statuses = None
-          native_loaded = False
 
           for num in issue_nums:
               try:
@@ -248,12 +146,8 @@ jobs:
                   print(f"Skipping #{num}: pull request, not an issue.")
                   continue
 
-              if not project_loaded:
-                  project_meta = load_project_meta()
-                  project_loaded = True
-              if not native_loaded:
+              if native_statuses is None:
                   native_statuses = load_native_statuses()
-                  native_loaded = True
 
               state = issue.get("state", "open")
               node_id = issue.get("node_id")
@@ -262,16 +156,14 @@ jobs:
                   if action != "closed":
                       if state == "open":
                           set_status_label(num, "status:in-progress")
-                          move_project_status(project_meta, node_id, "In Progress", num)
                           set_native_status(native_statuses, node_id, "In progress", num)
-                          print(f"Marked #{num} as status:in-progress.")
+                          print(f"Marked #{num} as In progress (status:in-progress).")
                   elif merged:
                       if state != "open":
                           subprocess.run(["gh", "issue", "reopen", num, "--repo", repo], check=True)
                       set_status_label(num, "status:in-test")
-                      move_project_status(project_meta, node_id, "In Test", num)
                       set_native_status(native_statuses, node_id, "In review", num)
-                      print(f"Marked #{num} as status:in-test (open on develop).")
+                      print(f"Marked #{num} as In review / status:in-test (open on develop).")
 
               elif base_ref == "main" and action == "closed" and merged:
                   set_status_label(num, None)
@@ -289,7 +181,6 @@ jobs:
                           ],
                           check=True,
                       )
-                  move_project_status(project_meta, node_id, "Done", num)
                   set_native_status(native_statuses, node_id, "Done", num)
-                  print(f"Closed #{num} and moved Project status to Done (PR #{pr_number}).")
+                  print(f"Closed #{num} and moved native status to Done (PR #{pr_number}).")
           PY
