@@ -49,7 +49,7 @@ If no CONTEXT-MAP.md exists, your project is single-context. Use root `CONTEXT.m
    - **Architect**: `/lfe-grill-with-docs` → `/lfe-to-prd` → `/lfe-to-issues` → `/lfe-architect` → `/lfe-plan-critique` *(🛡 auto-gate: PASS / WARN / BLOCK; max 2 plan revisions)*
    - **Builder**: `/lfe-builder` → `/lfe-tdd`
    - **Inspector**: `/lfe-zoom-out` → `/lfe-inspector` *(includes Cycle Guard + Sub-Skill Dispatch — see `.docs/quality/inspector-config.md`)* → `/lfe-diagnose` (if first failure)
-   - **Archivist**: `/lfe-archivist` → slice loop → cleanup
+   - **Archivist**: `/lfe-archivist` → slice loop → cleanup `.plans/` → **commit, push & open PR (`develop`)** *(release rollups open `develop` → `main` PR with `CHANGELOG.md`)*
 4. **Hygiene**: Scheduled every 5 sessions. Run `/lfe-hygiene` → `/lfe-improve-architecture`.
 5. **Orientation Shortcut**: Run `/lfe-whats-next` at any point for instant pipeline orientation.
 
@@ -160,7 +160,11 @@ The framework relies on **agent discipline**, not a runtime sandbox. A family of
 - **Source of Truth:** [CONTEXT.md](CONTEXT.md), [`.docs/domain/domain-knowledge.md`](.docs/domain/domain-knowledge.md), [`.docs/domain/signalr-hub.md`](.docs/domain/signalr-hub.md), [`.docs/domain/http-endpoints.md`](.docs/domain/http-endpoints.md), plus sub-project rules in [`Musically.API/AGENTS.md`](Musically.API/AGENTS.md), [`Musically.Web/AGENTS.md`](Musically.Web/AGENTS.md), and [`Musically.Database/README.md`](Musically.Database/README.md).
 - **Logic Sovereignty:** Pure game calculations (`TitleSanitizer`, `RevealSchedule`, `GuessMatcher`, `ScoreCalculator`, `RoomRuntimeState`, `maskUtils.ts`, `scoreboardReveal.ts`) execute in memory with zero DB/HTTP I/O (`Musically.API/Game/**`, `Musically.Web/src/utils/**`) and unit coverage in `Musically.Tests/` and `Musically.Web/src/__tests__/`.
 - **Domain / Boundary Separation:** Game mechanics sit behind `GameHub`, `Controllers/`, `RoomStateStore`, `IMusicProvider`, and Vue 3 stage panels (`Host*Panel.vue`, `Player*Panel.vue`). Active ticks/guesses acquire per-room `SemaphoreSlim(1, 1)` and keep broadcasts `< 1 KB` (`< 4 KB` capped Top-15 summaries) over shared-channel `PostgreSignalR` (`numReplicas = 1`).
-- **GitHub Project #1 Integration:** Active work items live on **`TannerBrunscheon`'s Project #1 ("Musically")** (`Todo`, `In Progress`, `In Test`, `Done`). Use `python3 .agents/scripts/gh_project.py` (`board`, `view`, `move`, `create`, `sync-slices`) so missions start from real Project #1 issues, move to `In Progress` when building, transition via `Refs #<issue>` (PR -> `develop` = `In Test`) and `Closes #<issue>` (PR -> `main` = `Done`) in [`.github/workflows/issue-lifecycle.yml`](.github/workflows/issue-lifecycle.yml).
+- **GitHub Project #1 Integration:** Active work items live on **`TannerBrunscheon`'s Project #1 ("Musically")** (`Todo`, `In Progress`, `In Test`, `Done`). Use `python3 .agents/scripts/gh_project.py` (`board`, `view`, `move`, `create`, `sync-slices`, `release-rollup`):
+  1. When starting work on `#<num>` (Boot / Architect / Scout / Builder), create a clean branch off `origin/develop` and set `#<num>` -> **`In Progress`** (`move <num> --status in-progress`).
+  2. Every completed LFE pipeline (`/lfe-archivist` or `/lfe-scout`) delivers a committed, pushed branch and opens a **PR targeting `develop`** (`Refs #<num>`, never `Closes`).
+  3. Merging into `develop` triggers [`.github/workflows/issue-lifecycle.yml`](.github/workflows/issue-lifecycle.yml) to move included issues -> **`In Test`** (`status:in-test`).
+  4. Rolling `In Test` work from `develop` -> `main` with a `CHANGELOG.md` release entry (`release-rollup` + `Closes #<num>`) closes all included issues and moves Project #1 -> **`Done`**.
 - **Production Isolation & Safety Hook:** All dev/verification runs in local Docker Compose (`build/docker-compose.yaml`) or Railway `test`. Never mutate Railway `production` without explicit human confirmation. [`.agents/hooks.json`](.agents/hooks.json) enforces [`.agents/scripts/pre-tool-guard.py`](.agents/scripts/pre-tool-guard.py).
 
 ### Stack-Specific Global Skill Bindings (`~/.agents/skills/`)

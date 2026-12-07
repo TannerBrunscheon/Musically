@@ -45,6 +45,30 @@ jobs:
               r"(?:(?<=^)|(?<=[\s(/\[,;]))#(\d+)|https://github\.com/" + re.escape(repo) + r"/issues/(\d+)",
               text,
           )
+          try:
+              commit_msgs = subprocess.run(
+                  [
+                      "gh",
+                      "api",
+                      f"repos/{repo}/pulls/{pr_number}/commits",
+                      "--paginate",
+                      "--jq",
+                      ".[].commit.message",
+                  ],
+                  check=True,
+                  capture_output=True,
+                  text=True,
+                  env=os.environ,
+              ).stdout
+              raw_nums.extend(
+                  re.findall(
+                      r"(?:(?<=^)|(?<=[\s(/\[,;]))#(\d+)|https://github\.com/" + re.escape(repo) + r"/issues/(\d+)",
+                      commit_msgs,
+                  )
+              )
+          except subprocess.CalledProcessError as exc:
+              print(f"Warning: unable to inspect PR commits for issue references: {exc}")
+
           issue_nums = []
           for a, b in raw_nums:
               num = a or b

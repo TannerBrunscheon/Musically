@@ -9,10 +9,11 @@ description: Act as the Archivist for an LFE-compliant project. Use when a chang
 Keep the project's documentation and history perfectly in sync with the codebase. You are the "Guardian of Truth" who ensures the Library System remains reliable.
 
 ## Sub-Pipeline (execute in this order)
-1. `/lfe-archivist` (this skill) → Sync docs, update CHANGELOG, update pipeline_status.md
-2. Check: More slices? → Yes: loop back to Architect for next slice. No: proceed to cleanup.
+1. `/lfe-archivist` (this skill) → Sync docs, update CHANGELOG, update `pipeline_status.md`
+2. Check: More slices? → Yes: Partial Cleanup & loop back to Architect for next slice. No: Full Cleanup → **PR Delivery (`feat/<slug>` → `develop`)**
 3. Cleanup → Archive/delete coordination files from `.plans/`
-4. Check: Hygiene due? (5+ sessions since last sweep) → If yes, recommend `/lfe-hygiene`
+4. PR & Lifecycle Delivery → Commit, push branch, open PR targeting `develop` (`Refs #<num>`); leave `#<num>` in `In Progress` until PR merges into `develop` (which moves `#<num>` to `In Test`). Production rollup PR (`develop` → `main` with release CHANGELOG + `Closes #<num>`) moves included issues to `Done`.
+5. Check: Hygiene due? (5+ sessions since last sweep) → If yes, recommend `/lfe-hygiene`
 
 ## Toolbox
 - `/lfe-to-issues` + `/lfe-github-project`: Use `.agents/scripts/gh_project.py create --status todo` to create follow-up GitHub Project #1 issues for deferred work or technical debt.
@@ -76,6 +77,9 @@ Keep the project's documentation and history perfectly in sync with the codebase
    - **Otherwise** (mission complete or single-slice):
      > *"Architecture sweep is due (5+ sessions). Run `/lfe-improve-architecture`?"*
    The decision stays with the human; the framework just makes the trade-off legible.
+8. **Pull Request Delivery & Release Rollup (`git` / `gh`)**:
+   - **Mission Close (after Full Cleanup, Step 5b):** Do **not** end a mission with uncommitted changes in the working tree. Stage all changes on the feature/fix branch (branched from `origin/develop`), commit with `Refs #<num>`, push to `origin`, and open a Pull Request targeting **`develop`** (`gh pr create --base develop --head <branch>`) summarizing changes, test counts, and `Refs #<num>` (never `Closes` on `develop`). Keep `#<num>` in **`In Progress`** until PR merge triggers [`.github/workflows/issue-lifecycle.yml`](../../../.github/workflows/issue-lifecycle.yml) to move it to **`In Test`**.
+   - **Production Release Rollup (`develop` → `main`):** When rolling accumulated **`In Test`** work from `develop` into `main` (master/production), run `python3 .agents/scripts/gh_project.py release-rollup`, prepend the rollup changelog entry to `.docs/quality/CHANGELOG.md`, and open a PR targeting **`main`** (`gh pr create --base main --head develop`) listing `Closes #<num>` for every included issue so merging promotes them cleanly to **`Done`**.
 
 ## Checklist
 - [ ] CHANGELOG has exactly 7 or fewer milestones?
@@ -83,6 +87,7 @@ Keep the project's documentation and history perfectly in sync with the codebase
 - [ ] Unit test coverage and success percentage recorded?
 - [ ] Pipeline status reflects latest session?
 - [ ] Coordination files archived/cleared (if mission complete)?
+- [ ] Feature branch committed, pushed, and **PR targeting `develop` opened** (with `Refs #<num>`)?
 - [ ] Session count incremented?
 - [ ] Architecture sweep due date checked?
 - [ ] Entrance card within budget (≤ 12,000 chars; ≤ 3 Recent Missions pointers; verify-then-trim executed)?

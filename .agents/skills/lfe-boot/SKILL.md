@@ -55,8 +55,11 @@ Read `.docs/quality/PROTOCOL_DEBT.md`.
   > *"⚠️ Protocol Debt detected from a previous LFE-FORCE emergency. You must resolve this debt before starting new work. Please run an Inspector/Archivist mission to document the hotfix."*
 - **If the log is empty or all entries are resolved**: Proceed to Step 6.
 
-### Step 6 — Complexity Gate & Board Context
-Optionally check active backlog via `python3 .agents/scripts/gh_project.py board --status todo --status in-progress` if no specific issue number was supplied, then ask the user:
+### Step 6 — Complexity Gate, Issue Assignment & Clean Branch
+Check the active backlog via `python3 .agents/scripts/gh_project.py board --status todo --status in-progress` if no specific issue number was supplied. As soon as an issue `#<num>` is chosen for work:
+1. Move `#<num>` to **`In Progress`** immediately: `python3 .agents/scripts/gh_project.py move <num> --status in-progress`.
+2. Ensure work starts on a clean branch off `origin/develop` (`feat/<slug>` or `fix/<slug>`, never directly on `develop`, `main`, or an older merged branch).
+3. Ask the user:
 > *"Is this a **Major Architectural Change** (Full Pipeline) or a **Minor Fix** (Scout Mode)?"*
 
 ### Step 7 — Report State

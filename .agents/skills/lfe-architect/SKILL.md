@@ -23,12 +23,13 @@ Convert intent into a rigorous plan in `.plans/active_plan.md`. You are the gate
 4. **File-Based Handoffs**: Each step reads the previous step's coordination file, not the conversation.
 
 ## Workflow
-1. **Design Tree**: Visualize the impact. Identify every module that will be touched.
-2. **The Grill Phase (Mandatory)**: Run `/lfe-grill-with-docs` first; propose a plan only once shared understanding is reached and `01_grill_summary.md` is written.
-3. **PRD Phase**: Run `/lfe-to-prd` to synthesize the grill output into a structured PRD.
-4. **Slicing Phase**: Run `/lfe-to-issues` to break the PRD into vertical slices. Wait for human approval.
-5. **Risk Assessment**: Identify "High Risk" zones (core math, state management, security). Determine if automated tests are required.
-6. **Active Plan**: Draft `.plans/active_plan.md` for the current slice. Frontmatter follows the contract in [`COORDINATION_FILES.md`](../../../.docs/protocol/COORDINATION_FILES.md):
+1. **Issue Status & Branch Prep**: When starting a mission linked to GitHub Issue `#<num>`, immediately set `#<num>` to **`In Progress`** (`python3 .agents/scripts/gh_project.py move <num> --status in-progress`) and confirm work is on a dedicated feature/fix branch off `origin/develop`.
+2. **Design Tree**: Visualize the impact. Identify every module that will be touched.
+3. **The Grill Phase (Mandatory)**: Run `/lfe-grill-with-docs` first; propose a plan only once shared understanding is reached and `01_grill_summary.md` is written.
+4. **PRD Phase**: Run `/lfe-to-prd` to synthesize the grill output into a structured PRD.
+5. **Slicing Phase**: Run `/lfe-to-issues` to break the PRD into vertical slices. Wait for human approval.
+6. **Risk Assessment**: Identify "High Risk" zones (core math, state management, security). Determine if automated tests are required.
+7. **Active Plan**: Draft `.plans/active_plan.md` for the current slice. Frontmatter follows the contract in [`COORDINATION_FILES.md`](../../../.docs/protocol/COORDINATION_FILES.md):
 
 ```yaml
 ---
