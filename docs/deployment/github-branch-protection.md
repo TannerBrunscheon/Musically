@@ -12,8 +12,8 @@
 feature/<slug>  ──(PR)──▶  develop (Railway test)  ──(PR)──▶  main (Railway production)
 ```
 
-* **`develop`** is the **default/base branch** on GitHub. All feature branches branch off `develop` and open PRs back into `develop` (moving Kanban cards from `docs/kanban/todo/` to `docs/kanban/in-progress/`).
-* **`main`** receives releases only via Pull Requests from `develop` (moving released Kanban cards from `docs/kanban/in-progress/` to `docs/kanban/done/`).
+* **`develop`** is the **default/base branch** on GitHub. All feature branches branch off `develop` and open PRs back into `develop` (referencing the GitHub Issue with `Refs #<issue>` so `.github/workflows/issue-lifecycle.yml` marks it `status:in-test`).
+* **`main`** receives releases only via Pull Requests from `develop` (closing shipped issues via `Closes #<issue>` / `.github/workflows/issue-lifecycle.yml`).
 
 ---
 

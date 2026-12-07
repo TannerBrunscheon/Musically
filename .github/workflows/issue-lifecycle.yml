@@ -1,0 +1,106 @@
+name: Issue Lifecycle
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, closed]
+    branches: [develop, main]
+
+permissions:
+  issues: write
+  pull-requests: read
+
+jobs:
+  sync-issue-status:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      PR_TITLE: ${{ github.event.pull_request.title }}
+      PR_BODY: ${{ github.event.pull_request.body }}
+      BASE_REF: ${{ github.base_ref }}
+      ACTION: ${{ github.event.action }}
+      MERGED: ${{ github.event.pull_request.merged }}
+    steps:
+      - name: Update referenced GitHub Issue labels and state
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess
+
+          repo = os.environ["REPO"]
+          base_ref = os.environ["BASE_REF"]
+          action = os.environ["ACTION"]
+          merged = os.environ["MERGED"].lower() == "true"
+          pr_number = os.environ["PR_NUMBER"]
+          text = f"{os.environ.get('PR_TITLE', '')}\n{os.environ.get('PR_BODY', '')}"
+
+          raw_nums = re.findall(
+              r"(?:(?<=^)|(?<=[\s(/\[,;]))#(\d+)|https://github\.com/" + re.escape(repo) + r"/issues/(\d+)",
+              text,
+          )
+          issue_nums = []
+          for a, b in raw_nums:
+              num = a or b
+              if num and num not in issue_nums:
+                  issue_nums.append(num)
+
+          if not issue_nums:
+              print("No issue references found in PR title or body.")
+              raise SystemExit(0)
+
+          def gh_json(args):
+              res = subprocess.run(["gh", *args], check=True, capture_output=True, text=True)
+              return json.loads(res.stdout)
+
+          def set_status_label(num, target_label):
+              remove_labels = [l for l in ("status:todo", "status:in-progress", "status:in-test") if l != target_label]
+              cmd = ["gh", "issue", "edit", num, "--repo", repo]
+              if target_label:
+                  cmd.extend(["--add-label", target_label])
+              for lbl in remove_labels:
+                  cmd.extend(["--remove-label", lbl])
+              subprocess.run(cmd, check=False)
+
+          for num in issue_nums:
+              try:
+                  issue = gh_json(["api", f"repos/{repo}/issues/{num}"])
+              except subprocess.CalledProcessError:
+                  print(f"Skipping #{num}: unable to read issue.")
+                  continue
+
+              if "pull_request" in issue:
+                  print(f"Skipping #{num}: pull request, not an issue.")
+                  continue
+
+              state = issue.get("state", "open")
+
+              if base_ref == "develop":
+                  if action != "closed":
+                      if state == "open":
+                          set_status_label(num, "status:in-progress")
+                          print(f"Marked #{num} as status:in-progress.")
+                  elif merged:
+                      if state != "open":
+                          subprocess.run(["gh", "issue", "reopen", num, "--repo", repo], check=True)
+                      set_status_label(num, "status:in-test")
+                      print(f"Marked #{num} as status:in-test (open on develop).")
+
+              elif base_ref == "main" and action == "closed" and merged:
+                  set_status_label(num, None)
+                  if state == "open":
+                      subprocess.run(
+                          [
+                              "gh",
+                              "issue",
+                              "close",
+                              num,
+                              "--repo",
+                              repo,
+                              "--comment",
+                              f"Promoted to production (`main`) via PR #{pr_number}.",
+                          ],
+                          check=True,
+                      )
+                  print(f"Closed #{num} on production promotion (PR #{pr_number}).")
+          PY

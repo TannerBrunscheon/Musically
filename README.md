@@ -10,7 +10,7 @@
 
 Monorepo for **Musically** — a real-time, multiplayer, host-led musical Wheel-of-Fortune trivia game built on `.NET 11`, `ASP.NET Core SignalR`, `PostgreSignalR`, `PostgreSQL 17`, `Flyway 13`, and `Vue 3`, hosted on Railway.
 
-> **Current Status:** Cards `001`–`005` & `009` are live on `develop` (`https://musically-test.northforty.dev`): Host & Guest Player SignalR WebSocket rooms, progressive reveals, Logto OIDC BFF, demo `/media/{trackId}` range streaming, Spotify Premium playlists, and automated smoke checks ([Test Walkthrough](docs/testing/test-walkthrough.md)). See the [Kanban Board](docs/kanban/README.md) for active/upcoming work (`006`, `007`).
+> **Current Status:** Live on `develop` (`https://musically-test.northforty.dev`) with Host & Guest Player SignalR rooms, progressive dual-target reveals, Logto OIDC BFF, demo `/media/{trackId}` range streaming, Spotify Premium playlists, automated demo runner & load tests, unique guest names, paginated lobbies, and OpenTelemetry tracing (`#22`–`#41` in [GitHub Issues](https://github.com/TannerBrunscheon/Musically/issues)).
 
 ## Repository Layout
 
@@ -19,7 +19,7 @@ Monorepo for **Musically** — a real-time, multiplayer, host-led musical Wheel-
 - `Musically.Web/` — `Vue 3 + TypeScript + Vite + Pinia + Bootstrap 5` SPA (served via `Caddy 2`)
 - `Musically.Database/` — `PostgreSQL 17` Flyway migrations (`migrations/`) and local-only seeds (`seeds/`)
 - `build/` — Dockerfiles (`API`, `Web` + `Caddyfile`, `Flyway`) and `docker-compose.yaml` (Railway infra is defined in [`.railway/railway.ts`](.railway/railway.ts) and applied via GitHub Actions)
-- `docs/` — [Documentation Hub](docs/README.md), [Requirements](docs/requirements.md), [Architecture](docs/architecture.md), [SignalR Contract](docs/signalr-contract.md), [Implementation Plan](docs/implementation-plan.md), [Deployment Guides](docs/deployment/railway-setup.md), and [Kanban Board](docs/kanban/README.md)
+- `docs/` — [Documentation Hub](docs/README.md), [Requirements](docs/requirements.md), [Architecture](docs/architecture.md), [SignalR Contract](docs/signalr-contract.md), [Implementation Plan](docs/implementation-plan.md), and [Deployment Guides](docs/deployment/railway-setup.md) (active work & proposals live in [GitHub Issues](https://github.com/TannerBrunscheon/Musically/issues))
 
 ## Branching Workflow
 
