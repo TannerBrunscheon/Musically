@@ -132,10 +132,14 @@ public sealed class RoomEngineService : IDisposable
         int songsPerRound,
         IReadOnlyList<RoundConfigInputDto>? roundConfigs,
         ScoringMode scoringMode = ScoringMode.Absolute,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool endSongEarlyEnabled = true,
+        int scoreboardRevealIntervalMs = ScoreCalculator.DefaultRevealStepIntervalMs)
     {
         int clampedRounds = GameGroupNames.ClampTotalRounds(totalRounds);
         int clampedSongsPerRound = GameGroupNames.ClampSongsPerRound(songsPerRound);
+        int clampedSummaryDurationMs = RoomRuntimeState.ClampSummaryDurationMs(summaryDurationMs);
+        int validatedRevealIntervalMs = ScoreCalculator.ValidateRevealStepIntervalMs(scoreboardRevealIntervalMs);
         string normalizedDefaultProvider = _providerRegistry?.NormalizeProviderType(providerType)
             ?? (string.IsNullOrWhiteSpace(providerType) ? "local" : providerType.Trim().ToLowerInvariant());
         string? normalizedDefaultPlaylistId = string.IsNullOrWhiteSpace(externalPlaylistId)
@@ -264,7 +268,11 @@ public sealed class RoomEngineService : IDisposable
         CreateRoomHierarchyOptions hierarchyOptions = new(
             clampedSongsPerRound,
             scoringMode,
-            roundPlanSpecs);
+            roundPlanSpecs,
+            endSongEarlyEnabled,
+            autoAdvance,
+            clampedSummaryDurationMs,
+            validatedRevealIntervalMs);
 
         CreateRoomResultDto result = await _roomDirectory.CreateRoomAsync(
             hostUserId,
@@ -328,7 +336,9 @@ public sealed class RoomEngineService : IDisposable
             ExternalPlaylistId = normalizedDefaultPlaylistId,
             PlaylistTrackIds = primaryPlaylistTrackIds,
             AutoAdvanceEnabled = autoAdvance,
-            SummaryDurationMs = RoomRuntimeState.ClampSummaryDurationMs(summaryDurationMs)
+            SummaryDurationMs = clampedSummaryDurationMs,
+            EndSongEarlyEnabled = endSongEarlyEnabled,
+            ScoreboardRevealIntervalMs = validatedRevealIntervalMs
         };
         state.RoundPlans.AddRange(roundPlanStates);
         if (allResolvedSelectedTracks is { Count: > 0 })
@@ -565,31 +575,102 @@ public sealed class RoomEngineService : IDisposable
         string hostToken,
         bool enabled,
         int summaryDurationMs = RoomRuntimeState.DefaultSummaryDurationMs,
+        CancellationToken cancellationToken = default) =>
+        _ = await UpdateRoomOptionsAsync(
+            roomCode,
+            hostUserId,
+            hostToken,
+            new UpdateRoomOptionsInputDto(
+                AutoAdvanceEnabled: enabled,
+                SummaryDurationMs: summaryDurationMs),
+            cancellationToken);
+
+    public async Task<RoomOptionsDto> UpdateRoomOptionsAsync(
+        string roomCode,
+        Guid hostUserId,
+        string hostToken,
+        UpdateRoomOptionsInputDto options,
         CancellationToken cancellationToken = default)
     {
+        ArgumentNullException.ThrowIfNull(options);
+        int? validatedRevealMs = options.ScoreboardRevealIntervalMs.HasValue
+            ? ScoreCalculator.ValidateRevealStepIntervalMs(options.ScoreboardRevealIntervalMs.Value)
+            : null;
+
         RoomRuntimeState state = RequireRoom(roomCode);
+        RoomOptionsDto updatedOptions;
+        RoomOptionsPersistenceRequest persistenceReq;
+
         await state.SyncLock.WaitAsync(cancellationToken);
         try
         {
             VerifyHostCredentials(state, hostUserId, hostToken);
-            bool wasEnabled = state.AutoAdvanceEnabled;
-            state.AutoAdvanceEnabled = enabled;
-            state.SummaryDurationMs = RoomRuntimeState.ClampSummaryDurationMs(summaryDurationMs);
-            state.IsAutoAdvancing = false;
-            if (enabled && !wasEnabled && state.Status is RoomStatus.SongSummary or RoomStatus.RoundSummary)
+
+            if (options.ScoringMode.HasValue && options.ScoringMode.Value != state.ScoringMode)
             {
-                DateTimeOffset now = _timeProvider.GetUtcNow();
-                state.RoundSummaryEnteredAtUtc = now;
-                if (state.ScoreboardRevealCompleted)
+                if (state.Status != RoomStatus.Lobby)
                 {
-                    state.ScoreboardRevealCompletedAtUtc = now;
+                    throw new InvalidOperationException("Scoring mode cannot be changed once the game has started.");
+                }
+
+                state.ScoringMode = options.ScoringMode.Value;
+            }
+
+            if (options.EndSongEarlyEnabled.HasValue)
+            {
+                state.EndSongEarlyEnabled = options.EndSongEarlyEnabled.Value;
+            }
+
+            if (validatedRevealMs.HasValue)
+            {
+                state.ScoreboardRevealIntervalMs = validatedRevealMs.Value;
+            }
+
+            bool wasAutoAdvance = state.AutoAdvanceEnabled;
+            if (options.AutoAdvanceEnabled.HasValue)
+            {
+                state.AutoAdvanceEnabled = options.AutoAdvanceEnabled.Value;
+            }
+
+            if (options.SummaryDurationMs.HasValue)
+            {
+                state.SummaryDurationMs = RoomRuntimeState.ClampSummaryDurationMs(options.SummaryDurationMs.Value);
+            }
+
+            if (options.AutoAdvanceEnabled.HasValue || options.SummaryDurationMs.HasValue)
+            {
+                state.IsAutoAdvancing = false;
+                if (state.AutoAdvanceEnabled &&
+                    !wasAutoAdvance &&
+                    state.Status is RoomStatus.SongSummary or RoomStatus.RoundSummary)
+                {
+                    DateTimeOffset now = _timeProvider.GetUtcNow();
+                    state.RoundSummaryEnteredAtUtc = now;
+                    if (state.ScoreboardRevealCompleted)
+                    {
+                        state.ScoreboardRevealCompletedAtUtc = now;
+                    }
                 }
             }
+
+            updatedOptions = state.BuildRoomOptionsDto();
+            persistenceReq = new RoomOptionsPersistenceRequest(
+                state.RoomCode,
+                updatedOptions.ScoringMode,
+                updatedOptions.EndSongEarlyEnabled,
+                updatedOptions.AutoAdvanceEnabled,
+                updatedOptions.SummaryDurationMs,
+                updatedOptions.ScoreboardRevealIntervalMs);
         }
         finally
         {
             state.SyncLock.Release();
         }
+
+        await _roomDirectory.UpdateRoomOptionsAsync(persistenceReq, cancellationToken);
+        await _stateStore.UpdateRoomOptionsAsync(persistenceReq, cancellationToken);
+        await RoomBroadcastClients(state.RoomCode).RoomOptionsUpdated(updatedOptions);
+        return updatedOptions;
     }
 
     public async Task<RoomSyncSnapshotDto> JoinRoomAsHostAsync(
@@ -3437,7 +3518,9 @@ public sealed class RoomEngineService : IDisposable
         }
         else
         {
-            int estimatedRevealHoldMs = ScoreCalculator.ComputeScoreboardRevealHoldMs(state.PlayersBySessionId.Count);
+            int estimatedRevealHoldMs = ScoreCalculator.ComputeScoreboardRevealHoldMs(
+                state.PlayersBySessionId.Count,
+                state.ScoreboardRevealIntervalMs);
             // When a Stage display is connected, hold until the Stage reports reveal completion (with a safety cap
             // in case the display tab freezes). Without Stage connected, fall back to the estimated reveal + summary hold.
             int requiredHoldMs = state.DisplayConnectionIds.Count > 0
@@ -3540,7 +3623,7 @@ public sealed class RoomEngineService : IDisposable
 
         int elapsedMs = state.ComputeEffectiveElapsedMs(now);
 
-        if (!state.RoundEndDispatched && state.HaveAllActivePlayersSolved())
+        if (state.EndSongEarlyEnabled && !state.RoundEndDispatched && state.HaveAllActivePlayersSolved())
         {
             return TransitionToRoundSummaryUnderLock(state, round, now);
         }
@@ -3800,6 +3883,10 @@ public sealed class RoomEngineService : IDisposable
                 ExternalPlaylistId = recovered.ExternalPlaylistId,
                 PlaylistTrackIds = recovered.PlaylistTrackIds,
                 DisplayTokenHash = recovered.DisplayTokenHash,
+                EndSongEarlyEnabled = recovered.EndSongEarlyEnabled,
+                AutoAdvanceEnabled = recovered.AutoAdvanceEnabled,
+                SummaryDurationMs = recovered.SummaryDurationMs,
+                ScoreboardRevealIntervalMs = recovered.ScoreboardRevealIntervalMs,
                 Status = recovered.Status,
                 CurrentRoundNumber = recovered.CurrentRoundNumber,
                 CurrentGameRoundNumber = recovered.CurrentGameRoundNumber,
@@ -3827,6 +3914,10 @@ public sealed class RoomEngineService : IDisposable
             state.DisplayTokenHash ??= recovered.DisplayTokenHash;
             state.SongsPerRound = Math.Max(1, recovered.SongsPerRound);
             state.ScoringMode = recovered.ScoringMode;
+            state.EndSongEarlyEnabled = recovered.EndSongEarlyEnabled;
+            state.AutoAdvanceEnabled = recovered.AutoAdvanceEnabled;
+            state.SummaryDurationMs = recovered.SummaryDurationMs;
+            state.ScoreboardRevealIntervalMs = recovered.ScoreboardRevealIntervalMs;
             state.ProviderType = string.IsNullOrWhiteSpace(recovered.ProviderType) ? state.ProviderType : recovered.ProviderType;
             state.ExternalPlaylistId ??= recovered.ExternalPlaylistId;
             state.PlaylistTrackIds ??= recovered.PlaylistTrackIds;
@@ -4088,6 +4179,10 @@ public sealed class RoomEngineService : IDisposable
                     ExternalPlaylistId = musicSource?.ExternalPlaylistId,
                     PlaylistTrackIds = musicSource?.PlaylistTrackIds,
                     DisplayTokenHash = musicSource?.DisplayTokenHash,
+                    EndSongEarlyEnabled = musicSource?.EndSongEarlyEnabled ?? snapshot.RoomOptions?.EndSongEarlyEnabled ?? true,
+                    AutoAdvanceEnabled = musicSource?.AutoAdvanceEnabled ?? snapshot.RoomOptions?.AutoAdvanceEnabled ?? false,
+                    SummaryDurationMs = musicSource?.SummaryDurationMs ?? snapshot.RoomOptions?.SummaryDurationMs ?? RoomRuntimeState.DefaultSummaryDurationMs,
+                    ScoreboardRevealIntervalMs = musicSource?.ScoreboardRevealIntervalMs ?? snapshot.RoomOptions?.ScoreboardRevealIntervalMs ?? ScoreCalculator.DefaultRevealStepIntervalMs,
                     Status = snapshot.Status,
                     CurrentRoundNumber = snapshot.RoundNumber,
                     CurrentGameRoundNumber = snapshot.GameRoundNumber,
@@ -4115,6 +4210,13 @@ public sealed class RoomEngineService : IDisposable
         {
             state.ScoringMode = musicSource.ScoringMode;
         }
+
+        state.EndSongEarlyEnabled = musicSource.EndSongEarlyEnabled;
+        state.AutoAdvanceEnabled = musicSource.AutoAdvanceEnabled;
+        state.SummaryDurationMs = RoomRuntimeState.ClampSummaryDurationMs(musicSource.SummaryDurationMs);
+        state.ScoreboardRevealIntervalMs = ScoreCalculator.AllowedRevealStepIntervalsMs.Contains(musicSource.ScoreboardRevealIntervalMs)
+            ? musicSource.ScoreboardRevealIntervalMs
+            : ScoreCalculator.DefaultRevealStepIntervalMs;
 
         if (!string.IsNullOrWhiteSpace(musicSource.ProviderType) &&
             string.Equals(state.ProviderType, "local", StringComparison.OrdinalIgnoreCase))

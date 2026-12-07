@@ -34,8 +34,9 @@ const emit = defineEmits<{
 }>();
 
 const steps = computed(() => buildBottomUpRevealSteps(props.players));
+const isInstantMode = computed(() => props.immediate || props.stepIntervalMs <= 0);
 const revealedStepCount = ref(
-  props.immediate ? steps.value.length : Math.min(1, steps.value.length),
+  isInstantMode.value ? steps.value.length : Math.min(1, steps.value.length),
 );
 const hasEmittedComplete = ref(false);
 let revealTimerId: ReturnType<typeof setInterval> | null = null;
@@ -87,19 +88,9 @@ function emitCompleteOnce(): void {
   }
 }
 
-function startRevealSequence(): void {
+function scheduleStepTimer(): void {
   clearRevealTimer();
-  hasEmittedComplete.value = false;
-
-  if (steps.value.length === 0 || props.immediate) {
-    revealedStepCount.value = steps.value.length;
-    emitCompleteOnce();
-    return;
-  }
-
-  revealedStepCount.value = 1;
-  if (steps.value.length <= 1) {
-    emitCompleteOnce();
+  if (steps.value.length <= 1 || isInstantMode.value || isRevealComplete.value) {
     return;
   }
 
@@ -117,6 +108,25 @@ function startRevealSequence(): void {
       emitCompleteOnce();
     }
   }, interval);
+}
+
+function startRevealSequence(): void {
+  clearRevealTimer();
+  hasEmittedComplete.value = false;
+
+  if (steps.value.length === 0 || isInstantMode.value) {
+    revealedStepCount.value = steps.value.length;
+    emitCompleteOnce();
+    return;
+  }
+
+  revealedStepCount.value = 1;
+  if (steps.value.length <= 1) {
+    emitCompleteOnce();
+    return;
+  }
+
+  scheduleStepTimer();
 }
 
 function isFreshEntry(rank: number): boolean {
@@ -141,9 +151,23 @@ function podiumIconColor(rank: number): string {
 }
 
 watch(
-  () => [props.players, props.immediate] as const,
-  () => {
-    startRevealSequence();
+  () => [props.players, props.immediate, props.stepIntervalMs] as const,
+  ([nextPlayers], [prevPlayers]) => {
+    if (nextPlayers !== prevPlayers) {
+      startRevealSequence();
+      return;
+    }
+
+    if (isInstantMode.value) {
+      clearRevealTimer();
+      revealedStepCount.value = steps.value.length;
+      emitCompleteOnce();
+      return;
+    }
+
+    if (!isRevealComplete.value) {
+      scheduleStepTimer();
+    }
   },
 );
 
@@ -202,18 +226,18 @@ defineExpose({
           'border border-warning': isFreshEntry(entry.rank),
         }"
       >
-        <div class="d-flex align-items-center gap-2 min-w-0">
+        <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">
           <span
-            class="small font-monospace fw-bold"
+            class="small font-monospace fw-bold flex-shrink-0"
             :class="entry.rank === 1 ? 'text-warning' : 'text-secondary'"
-            style="min-width: 2rem"
+            style="min-width: 1.75rem"
           >
             #{{ entry.rank }}
           </span>
           <span class="fw-semibold text-truncate">{{ entry.player.displayName }}</span>
         </div>
 
-        <div class="d-flex align-items-center gap-3 flex-shrink-0">
+        <div class="d-flex align-items-center gap-2 flex-shrink-0">
           <span
             v-if="showDeltaPoints && entry.player.lastRoundPoints && entry.player.lastRoundPoints > 0"
             class="small fw-semibold text-success font-monospace"

@@ -7,9 +7,9 @@
 - **Cards 012–020 (`#29`–`#41`):** 60s dual Title+Artist reveals, unique musical guest usernames, paginated Host lobby roster, automated demo runner, OpenTelemetry distributed tracing (`API` + `Caddy`).
 - **Issue `#36` (PR `#45`):** `Game -> GameRound -> Song` hierarchy, per-round playlists, Relative/Absolute rollup, uncapped `GetRoomScoreboards` RPC, Host bottom-up chunked scoreboard reveal, and decomposed Vue 3 components/composables.
 - **Issue `#37` (Card 016):** Separate Host Admin Console (`/host`), read-only silent Stage Display (`/stage`), within-round Song Queue Editor (`SetRoundSongCount`, `ShuffleRoundQueue`), live score moderation (`-`/`+`) & persistent kick blocklist, Host `Reveal All`, and Stage-to-Host `NotifyStageRevealCompleted` Auto-Advance signaling.
+- **Issue `#38` (Card 017):** Room & Round Options Panel (`RoomOptionsDto`, `V10` persistence, Lobby ScoringMode lock, End Song Early, Stage Reveal Speed presets, dedicated `Settings` tab with draft Save bar & relocated Speaker controls).
 
 ## Active & Upcoming Milestones
-- [ ] **Issue `#38` (Card 017):** Room & Round Options Panel (Lobby ScoringMode lock, End Song Early, Stage Reveal Speed game setting, Speaker selector relocation to Settings) (`Todo` on Project #1).
 - [ ] **Issue `#48` (Card 019):** Dynamic Live Game Round Controls (add/remove future rounds mid-game) (`Todo` on Project #1).
 - [ ] **Issue `#49` (Card 020):** Passive Receiver Stage Display & Host/Server-Driven Reveal State (`Todo` on Project #1).
 - [ ] **Issue `#43` (Card 021):** Stuck & Abandoned Room Cleanup, Host End/Abandon Action & TTL Eviction (`Todo` on Project #1).

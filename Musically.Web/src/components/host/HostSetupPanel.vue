@@ -26,6 +26,10 @@ import {
   MIN_SONGS_PER_ROUND,
   MIN_SUMMARY_DURATION_MS,
 } from '@/utils/maskUtils';
+import {
+  DEFAULT_REVEAL_INTERVAL_MS,
+  REVEAL_SPEED_PRESETS,
+} from '@/utils/scoreboardReveal';
 
 const props = defineProps<{
   authDisplayName: string | null;
@@ -51,6 +55,8 @@ const customizePerRound = ref(false);
 const perRoundOverrides = ref<Record<number, PerRoundSourceConfig>>({});
 const autoAdvanceEnabled = ref(false);
 const summaryDelaySeconds = ref(DEFAULT_SUMMARY_DURATION_MS / 1000);
+const endSongEarlyEnabled = ref(true);
+const scoreboardRevealIntervalMs = ref(DEFAULT_REVEAL_INTERVAL_MS);
 const rejoinCodeInput = ref('');
 const validationError = ref<string | null>(null);
 
@@ -161,6 +167,8 @@ function handleCreateRoom(): void {
     roundConfigs: buildRoundConfigs(clampedRounds, clampedSongs),
     autoAdvance: autoAdvanceEnabled.value,
     summaryDurationMs: clampSummaryDurationMs(summaryDelaySeconds.value * 1000),
+    endSongEarlyEnabled: endSongEarlyEnabled.value,
+    scoreboardRevealIntervalMs: scoreboardRevealIntervalMs.value,
   });
 }
 
@@ -377,6 +385,48 @@ defineExpose({
                 step="1"
                 class="form-range"
               />
+            </div>
+
+            <div class="border-top border-secondary-subtle mt-3 pt-3 d-flex flex-column gap-3">
+              <div>
+                <div class="form-check form-switch">
+                  <input
+                    id="setupEndSongEarly"
+                    v-model="endSongEarlyEnabled"
+                    class="form-check-input"
+                    type="checkbox"
+                    role="switch"
+                  />
+                  <label class="form-check-label fw-semibold" for="setupEndSongEarly">
+                    End Song Early When All Solve
+                  </label>
+                </div>
+                <div class="small text-secondary mt-1">
+                  Advance immediately once all connected players solve Title &amp; Artist.
+                </div>
+              </div>
+
+              <div>
+                <label
+                  for="setupRevealSpeedSelect"
+                  class="form-label small text-secondary fw-semibold mb-1"
+                >
+                  Stage Leaderboard Reveal Speed
+                </label>
+                <select
+                  id="setupRevealSpeedSelect"
+                  v-model.number="scoreboardRevealIntervalMs"
+                  class="form-select form-select-sm bg-dark text-light border-secondary"
+                >
+                  <option
+                    v-for="preset in REVEAL_SPEED_PRESETS"
+                    :key="preset.intervalMs"
+                    :value="preset.intervalMs"
+                  >
+                    {{ preset.label }} &mdash; {{ preset.description }}
+                  </option>
+                </select>
+              </div>
             </div>
           </div>
 

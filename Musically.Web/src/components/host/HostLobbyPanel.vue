@@ -3,7 +3,6 @@ import QRCode from 'qrcode';
 import { ref, watch } from 'vue';
 import PaginatedLobbyRoster from '@/components/PaginatedLobbyRoster.vue';
 import type { PlayerSummaryDto } from '@/types/game';
-import { MAX_SUMMARY_DURATION_MS, MIN_SUMMARY_DURATION_MS } from '@/utils/maskUtils';
 
 const props = defineProps<{
   roomCode: string;
@@ -17,13 +16,9 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  (e: 'auto-advance-change'): void;
   (e: 'start-round-one'): void;
   (e: 'update:page', page: number): void;
 }>();
-
-const autoAdvanceEnabled = defineModel<boolean>('autoAdvanceEnabled', { required: true });
-const summaryDelaySeconds = defineModel<number>('summaryDelaySeconds', { required: true });
 
 const qrCodeDataUrl = ref<string | null>(null);
 
@@ -79,36 +74,10 @@ watch(
           <div class="small text-secondary text-break">{{ joinUrl }}</div>
         </div>
 
-        <div class="ms-subcard p-3 text-start">
-          <div class="form-check form-switch">
-            <input
-              id="lobbyAutoAdvance"
-              v-model="autoAdvanceEnabled"
-              class="form-check-input"
-              type="checkbox"
-              role="switch"
-              @change="emit('auto-advance-change')"
-            />
-            <label class="form-check-label fw-semibold" for="lobbyAutoAdvance">
-              Auto-Advance Summary
-            </label>
-          </div>
-          <div v-if="autoAdvanceEnabled" class="mt-2">
-            <label class="small text-secondary d-flex justify-content-between mb-1">
-              <span>Summary Delay</span>
-              <span class="text-light">{{ summaryDelaySeconds }}s</span>
-            </label>
-            <input
-              v-model.number="summaryDelaySeconds"
-              type="range"
-              :min="MIN_SUMMARY_DURATION_MS / 1000"
-              :max="MAX_SUMMARY_DURATION_MS / 1000"
-              step="1"
-              class="form-range"
-              @change="emit('auto-advance-change')"
-            />
-          </div>
-        </div>
+        <p class="small text-secondary mb-0">
+          Scoring rules, reveal speed, speaker output &amp; auto-advance live in
+          <strong>Settings</strong>.
+        </p>
 
         <button
           type="button"

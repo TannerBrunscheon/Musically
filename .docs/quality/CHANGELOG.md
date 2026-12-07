@@ -2,6 +2,15 @@
 
 > **Retention policy:** 7 most recent milestones live in this hot file; older entries roll to [`archive/changelog-history.md`](../archive/changelog-history.md) — see [`RETENTION_RUNBOOK.md`](RETENTION_RUNBOOK.md). Maintained by the Archivist at mission close.
 
+## [#38] — 2026-12-07
+### Added
+- **Slice 1 (Extensible Room Options & V10):** `V10__room_options_and_reveal_speed.sql`, `RoomOptionsDto` / `UpdateRoomOptionsInputDto`, `UpdateRoomOptions` RPC, `RoomOptionsUpdated` broadcast, `RoomSyncSnapshotDto.RoomOptions`, Lobby-only `ScoringMode` guard, `EndSongEarlyEnabled` tick logic, `{0, 1000, 1500, 2000}` Stage reveal presets, and `HostSetupPanel` defaults.
+- **Slice 2 (Settings Tab, Draft Save Bar & Reveal Sync):** 4th `Settings` tab (`HostSettingsPanel.vue`) with relocated Speaker selector, dark-mode `Editable in Lobby` / `Locked once Round 1 begins`, draft floating bottom-right Save/Discard dock, live `/stage` reveal speed sync (`useStageDisplay.ts`, `ChunkedLeaderboardReveal.vue`, `StageView.vue`), and `.min-w-0` + `.ms-leaderboard-row` flex truncation fixes.
+### Changed
+- Removed Speaker controls from `HostStageControlsBar.vue`, duplicate Auto-Advance switches from `HostLobbyPanel.vue` / `HostAdminMonitorPanel.vue` (retaining read-only status strip), and kept per-round queue edits in `HostQueueEditorPanel.vue`.
+### Verified
+- `dotnet test Musically.sln` (`206/206` Postgres + Flyway `V10`), `oxlint` (`0` issues), `vue-tsc` + `vite build`, Vitest (`53/53`: 24 core, 29 views), and `Musically.LoadTest` (`20x50` WS, 2 rounds + API crash recovery `1,009 ms`, `0.00%` err, `0.9 ms` p95, DB parity `4000/4000`).
+
 ## [#37] — 2026-12-07
 ### Added
 - **Slice 1 (Stage & Host Split):** Silent, strictly read-only `/stage/:roomCode?dt=<displayToken>` display surface (`V7__stage_display_token.sql`, `DisplayGroup`, token lifecycle, `PausePlayback`/`SkipCurrentSong`) and private `/host/:roomCode` Admin Console (`HostStageControlsBar`, `HostAdminMonitorPanel`, HTML5 `setSinkId` speaker selector, host-perspective reveal preview).
@@ -36,10 +45,6 @@
 ### Added
 - `IMusicProvider` (`LocalDemoMusicProvider` HTTP `206` Range streaming + `SpotifyMusicProvider` Web Playback SDK), Admin `/api/tracks`, and `Musically.LoadTest` (20 Hosts x 2,000 Players).
 
-## [#23 / #24 / #25] — 2026-12-02
-### Added
-- `.NET 11` API + `PostgreSignalR`, Logto OIDC BFF cookie auth + guest claiming, `RoomRuntimeState` engine + Damerau-Levenshtein matcher + decay scorer, Flyway `V2..V5`, and Vue 3 SPA.
-
 ---
 
-**Archive:** Older entries are in [archive/changelog-history.md](../archive/changelog-history.md). Last archive sweep: session 1.
+**Archive:** Older entries are in [archive/changelog-history.md](../archive/changelog-history.md). Last archive sweep: session 4.

@@ -10,6 +10,17 @@ public static class ScoreCalculator
     public const int MaxPointsPerPart = 500;
     public const int MinPointsPerPart = 75;
     public const int DefaultRevealStepIntervalMs = 1500;
+    public static readonly int[] AllowedRevealStepIntervalsMs = [0, 1000, 1500, 2000];
+
+    /// <summary>
+    /// Validates Stage leaderboard reveal cadence presets (`0` Instant, `1000` Fast, `1500` Normal, `2000` Dramatic).
+    /// </summary>
+    public static int ValidateRevealStepIntervalMs(int intervalMs) =>
+        AllowedRevealStepIntervalsMs.Contains(intervalMs)
+            ? intervalMs
+            : throw new ArgumentException(
+                "Stage reveal speed must be one of 0 (Instant), 1000 (1s), 1500 (1.5s), or 2000 (2s) ms.",
+                nameof(intervalMs));
 
     /// <summary>
     /// Computes points awarded for a single-target solve at <paramref name="effectiveElapsedMs"/>

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Dapper;
 using Musically.API.Contracts;
+using Musically.API.Game;
 using Musically.API.Security;
 using Npgsql;
 
@@ -20,7 +21,11 @@ public sealed record RoomRoundPlanSpec(
 public sealed record CreateRoomHierarchyOptions(
     int SongsPerRound = 1,
     ScoringMode ScoringMode = ScoringMode.Absolute,
-    IReadOnlyList<RoomRoundPlanSpec>? RoundPlans = null);
+    IReadOnlyList<RoomRoundPlanSpec>? RoundPlans = null,
+    bool EndSongEarlyEnabled = true,
+    bool AutoAdvanceEnabled = false,
+    int SummaryDurationMs = RoomRuntimeState.DefaultSummaryDurationMs,
+    int ScoreboardRevealIntervalMs = ScoreCalculator.DefaultRevealStepIntervalMs);
 
 public sealed record RoomMusicSourceMetadata(
     string ProviderType,
@@ -29,7 +34,11 @@ public sealed record RoomMusicSourceMetadata(
     int SongsPerRound = 1,
     ScoringMode ScoringMode = ScoringMode.Absolute,
     IReadOnlyList<RoomRoundPlanSpec>? RoundPlans = null,
-    string? DisplayTokenHash = null);
+    string? DisplayTokenHash = null,
+    bool EndSongEarlyEnabled = true,
+    bool AutoAdvanceEnabled = false,
+    int SummaryDurationMs = RoomRuntimeState.DefaultSummaryDurationMs,
+    int ScoreboardRevealIntervalMs = ScoreCalculator.DefaultRevealStepIntervalMs);
 
 public sealed record PlayerJoinResult(
     RoomSyncSnapshotDto Snapshot,
@@ -167,6 +176,11 @@ public interface IRoomDirectoryService
         CancellationToken cancellationToken = default) =>
         Task.CompletedTask;
 
+    Task UpdateRoomOptionsAsync(
+        RoomOptionsPersistenceRequest options,
+        CancellationToken cancellationToken = default) =>
+        Task.CompletedTask;
+
     Task RecordKickedPlayerAsync(
         string roomCode,
         string playerSessionId,
@@ -197,6 +211,10 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
         public string ProviderType { get; init; } = "local";
         public string? ExternalPlaylistId { get; init; }
         public Guid[]? PlaylistTrackIds { get; init; }
+        public bool EndSongEarlyEnabled { get; init; } = true;
+        public bool AutoAdvanceEnabled { get; init; }
+        public int SummaryDurationMs { get; init; } = RoomRuntimeState.DefaultSummaryDurationMs;
+        public int ScoreboardRevealIntervalMs { get; init; } = ScoreCalculator.DefaultRevealStepIntervalMs;
     }
 
     private sealed class RoundConfigDbRow
@@ -289,6 +307,12 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
         int clampedRounds = GameGroupNames.ClampTotalRounds(totalRounds);
         int clampedSongsPerRound = GameGroupNames.ClampSongsPerRound(hierarchyOptions?.SongsPerRound ?? 1);
         ScoringMode scoringMode = hierarchyOptions?.ScoringMode ?? Contracts.ScoringMode.Absolute;
+        bool endSongEarlyEnabled = hierarchyOptions?.EndSongEarlyEnabled ?? true;
+        bool autoAdvanceEnabled = hierarchyOptions?.AutoAdvanceEnabled ?? false;
+        int summaryDurationMs = RoomRuntimeState.ClampSummaryDurationMs(
+            hierarchyOptions?.SummaryDurationMs ?? RoomRuntimeState.DefaultSummaryDurationMs);
+        int scoreboardRevealIntervalMs = ScoreCalculator.ValidateRevealStepIntervalMs(
+            hierarchyOptions?.ScoreboardRevealIntervalMs ?? ScoreCalculator.DefaultRevealStepIntervalMs);
         string normalizedProvider = string.IsNullOrWhiteSpace(providerType)
             ? "local"
             : providerType.Trim().ToLowerInvariant();
@@ -309,13 +333,15 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
                 current_round_number, total_rounds, songs_per_round, scoring_mode,
                 current_game_round_number, current_song_number,
                 owner_instance_id, heartbeat_utc,
-                provider_type, external_playlist_id, playlist_track_ids
+                provider_type, external_playlist_id, playlist_track_ids,
+                end_song_early_enabled, auto_advance_enabled, summary_duration_ms, scoreboard_reveal_interval_ms
             ) VALUES (
                 @RoomCode, @HostUserId, @HostName, @HostTokenHash, @DisplayTokenHash, @Status,
                 0, @TotalRounds, @SongsPerRound, @ScoringMode,
                 0, 0,
                 @OwnerInstanceId, now(),
-                @ProviderType, @ExternalPlaylistId, @PlaylistTrackIds
+                @ProviderType, @ExternalPlaylistId, @PlaylistTrackIds,
+                @EndSongEarlyEnabled, @AutoAdvanceEnabled, @SummaryDurationMs, @ScoreboardRevealIntervalMs
             )
             ON CONFLICT (room_code) DO NOTHING
             RETURNING room_code;
@@ -356,7 +382,11 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
                         OwnerInstanceId = ownerInstanceId,
                         ProviderType = normalizedProvider,
                         ExternalPlaylistId = normalizedPlaylistId,
-                        PlaylistTrackIds = playlistArray
+                        PlaylistTrackIds = playlistArray,
+                        EndSongEarlyEnabled = endSongEarlyEnabled,
+                        AutoAdvanceEnabled = autoAdvanceEnabled,
+                        SummaryDurationMs = summaryDurationMs,
+                        ScoreboardRevealIntervalMs = scoreboardRevealIntervalMs
                     },
                     transaction: transaction,
                     cancellationToken: cancellationToken));
@@ -477,7 +507,11 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
                 current_song_number AS CurrentSongNumber,
                 provider_type AS ProviderType,
                 external_playlist_id AS ExternalPlaylistId,
-                playlist_track_ids AS PlaylistTrackIds;
+                playlist_track_ids AS PlaylistTrackIds,
+                end_song_early_enabled AS EndSongEarlyEnabled,
+                auto_advance_enabled AS AutoAdvanceEnabled,
+                summary_duration_ms AS SummaryDurationMs,
+                scoreboard_reveal_interval_ms AS ScoreboardRevealIntervalMs;
             """;
 
         await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
@@ -632,7 +666,13 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
             Math.Max(1, room.SongsPerRound),
             ParseScoringMode(room.ScoringMode),
             roundPlans is { Count: > 0 } ? roundPlans : null,
-            room.DisplayTokenHash);
+            room.DisplayTokenHash,
+            room.EndSongEarlyEnabled,
+            room.AutoAdvanceEnabled,
+            RoomRuntimeState.ClampSummaryDurationMs(room.SummaryDurationMs),
+            ScoreCalculator.AllowedRevealStepIntervalsMs.Contains(room.ScoreboardRevealIntervalMs)
+                ? room.ScoreboardRevealIntervalMs
+                : ScoreCalculator.DefaultRevealStepIntervalMs);
 
     private static ScoringMode ParseScoringMode(string? raw) =>
         Enum.TryParse(raw, ignoreCase: true, out ScoringMode parsed)
@@ -697,7 +737,11 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
                 current_song_number AS CurrentSongNumber,
                 provider_type AS ProviderType,
                 external_playlist_id AS ExternalPlaylistId,
-                playlist_track_ids AS PlaylistTrackIds
+                playlist_track_ids AS PlaylistTrackIds,
+                end_song_early_enabled AS EndSongEarlyEnabled,
+                auto_advance_enabled AS AutoAdvanceEnabled,
+                summary_duration_ms AS SummaryDurationMs,
+                scoreboard_reveal_interval_ms AS ScoreboardRevealIntervalMs
             FROM rooms
             WHERE room_code = @RoomCode;
             """;
@@ -973,7 +1017,15 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
             EffectiveSongsInRound: activePlan?.EffectiveSongsCount ?? songsPerRound,
             RoundPlaylistName: activePlan?.PlaylistName,
             ScoringMode: scoringMode,
-            RoundPlans: planDtos);
+            RoundPlans: planDtos,
+            RoomOptions: new RoomOptionsDto(
+                scoringMode,
+                room.EndSongEarlyEnabled,
+                room.AutoAdvanceEnabled,
+                RoomRuntimeState.ClampSummaryDurationMs(room.SummaryDurationMs),
+                ScoreCalculator.AllowedRevealStepIntervalsMs.Contains(room.ScoreboardRevealIntervalMs)
+                    ? room.ScoreboardRevealIntervalMs
+                    : ScoreCalculator.DefaultRevealStepIntervalMs));
     }
 }
 
@@ -991,7 +1043,11 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
         public string? DisplayTokenHash { get; set; }
         public required int TotalRounds { get; init; }
         public int SongsPerRound { get; init; } = 1;
-        public ScoringMode ScoringMode { get; init; } = ScoringMode.Absolute;
+        public ScoringMode ScoringMode { get; set; } = ScoringMode.Absolute;
+        public bool EndSongEarlyEnabled { get; set; } = true;
+        public bool AutoAdvanceEnabled { get; set; }
+        public int SummaryDurationMs { get; set; } = RoomRuntimeState.DefaultSummaryDurationMs;
+        public int ScoreboardRevealIntervalMs { get; set; } = ScoreCalculator.DefaultRevealStepIntervalMs;
         public string ProviderType { get; init; } = "local";
         public string? ExternalPlaylistId { get; init; }
         public IReadOnlyList<Guid>? PlaylistTrackIds { get; init; }
@@ -1083,6 +1139,12 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
         int clamped = GameGroupNames.ClampTotalRounds(totalRounds);
         int clampedSongsPerRound = GameGroupNames.ClampSongsPerRound(hierarchyOptions?.SongsPerRound ?? 1);
         ScoringMode scoringMode = hierarchyOptions?.ScoringMode ?? ScoringMode.Absolute;
+        bool endSongEarlyEnabled = hierarchyOptions?.EndSongEarlyEnabled ?? true;
+        bool autoAdvanceEnabled = hierarchyOptions?.AutoAdvanceEnabled ?? false;
+        int summaryDurationMs = RoomRuntimeState.ClampSummaryDurationMs(
+            hierarchyOptions?.SummaryDurationMs ?? RoomRuntimeState.DefaultSummaryDurationMs);
+        int scoreboardRevealIntervalMs = ScoreCalculator.ValidateRevealStepIntervalMs(
+            hierarchyOptions?.ScoreboardRevealIntervalMs ?? ScoreCalculator.DefaultRevealStepIntervalMs);
         string normalizedProvider = string.IsNullOrWhiteSpace(providerType)
             ? "local"
             : providerType.Trim().ToLowerInvariant();
@@ -1109,6 +1171,10 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
                 TotalRounds = clamped,
                 SongsPerRound = clampedSongsPerRound,
                 ScoringMode = scoringMode,
+                EndSongEarlyEnabled = endSongEarlyEnabled,
+                AutoAdvanceEnabled = autoAdvanceEnabled,
+                SummaryDurationMs = summaryDurationMs,
+                ScoreboardRevealIntervalMs = scoreboardRevealIntervalMs,
                 ProviderType = normalizedProvider,
                 ExternalPlaylistId = normalizedPlaylistId,
                 PlaylistTrackIds = distinctTrackIds,
@@ -1202,7 +1268,68 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
             room.SongsPerRound,
             room.ScoringMode,
             room.RoundPlans,
-            room.DisplayTokenHash);
+            room.DisplayTokenHash,
+            room.EndSongEarlyEnabled,
+            room.AutoAdvanceEnabled,
+            room.SummaryDurationMs,
+            room.ScoreboardRevealIntervalMs);
+
+    private static RoomSyncSnapshotDto BuildSnapshot(
+        RoomEntry room,
+        int callerTotalScore,
+        IReadOnlyList<PlayerSummaryDto>? topPlayers = null)
+    {
+        IReadOnlyList<PlayerSummaryDto> roster = topPlayers ?? GameGroupNames.CapTopPlayers(
+            room.Players.Values.Select(p =>
+                new PlayerSummaryDto(p.PublicPlayerId, p.DisplayName, p.TotalScore, null, p.UserId.HasValue)));
+
+        IReadOnlyList<RoomRoundPlanDto>? planDtos = room.RoundPlans is { Count: > 0 }
+            ? room.RoundPlans
+                .Select(p => new RoomRoundPlanDto(
+                    p.GameRoundNumber,
+                    p.ProviderType,
+                    p.ExternalPlaylistId,
+                    p.PlaylistName,
+                    p.ConfiguredSongsCount,
+                    p.EffectiveSongsCount,
+                    p.IsCappedToPlaylist,
+                    PlayedSongsCount: 0,
+                    IsCompleted: false))
+                .ToArray()
+            : null;
+
+        return new RoomSyncSnapshotDto(
+            room.RoomCode,
+            RoomStatus.Lobby,
+            0,
+            room.TotalRounds,
+            null,
+            null,
+            null,
+            0,
+            0,
+            false,
+            false,
+            callerTotalScore,
+            null,
+            null,
+            null,
+            null,
+            roster,
+            GameRoundNumber: 0,
+            SongsPerRound: room.SongsPerRound,
+            SongNumber: 0,
+            EffectiveSongsInRound: room.RoundPlans?.FirstOrDefault()?.EffectiveSongsCount ?? room.SongsPerRound,
+            RoundPlaylistName: room.RoundPlans?.FirstOrDefault()?.PlaylistName,
+            ScoringMode: room.ScoringMode,
+            RoundPlans: planDtos,
+            RoomOptions: new RoomOptionsDto(
+                room.ScoringMode,
+                room.EndSongEarlyEnabled,
+                room.AutoAdvanceEnabled,
+                room.SummaryDurationMs,
+                room.ScoreboardRevealIntervalMs));
+    }
 
     public Task<PlayerJoinResult> JoinRoomAsPlayerAsync(
         string roomCode,
@@ -1253,57 +1380,6 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
             RoomSyncSnapshotDto snapshot = BuildSnapshot(room, player.TotalScore, topPlayers);
             return Task.FromResult(new PlayerJoinResult(snapshot, room.Players.Count, topPlayers, player.PublicPlayerId, ToMusicSource(room)));
         }
-    }
-
-    private static RoomSyncSnapshotDto BuildSnapshot(
-        RoomEntry room,
-        int callerTotalScore,
-        IReadOnlyList<PlayerSummaryDto>? topPlayers = null)
-    {
-        IReadOnlyList<PlayerSummaryDto> roster = topPlayers ?? GameGroupNames.CapTopPlayers(
-            room.Players.Values.Select(p =>
-                new PlayerSummaryDto(p.PublicPlayerId, p.DisplayName, p.TotalScore, null, p.UserId.HasValue)));
-
-        IReadOnlyList<RoomRoundPlanDto>? planDtos = room.RoundPlans is { Count: > 0 }
-            ? room.RoundPlans
-                .Select(p => new RoomRoundPlanDto(
-                    p.GameRoundNumber,
-                    p.ProviderType,
-                    p.ExternalPlaylistId,
-                    p.PlaylistName,
-                    p.ConfiguredSongsCount,
-                    p.EffectiveSongsCount,
-                    p.IsCappedToPlaylist,
-                    PlayedSongsCount: 0,
-                    IsCompleted: false))
-                .ToArray()
-            : null;
-
-        return new RoomSyncSnapshotDto(
-            room.RoomCode,
-            RoomStatus.Lobby,
-            0,
-            room.TotalRounds,
-            null,
-            null,
-            null,
-            0,
-            0,
-            false,
-            false,
-            callerTotalScore,
-            null,
-            null,
-            null,
-            null,
-            roster,
-            GameRoundNumber: 0,
-            SongsPerRound: room.SongsPerRound,
-            SongNumber: 0,
-            EffectiveSongsInRound: room.RoundPlans?.FirstOrDefault()?.EffectiveSongsCount ?? room.SongsPerRound,
-            RoundPlaylistName: room.RoundPlans?.FirstOrDefault()?.PlaylistName,
-            ScoringMode: room.ScoringMode,
-            RoundPlans: planDtos);
     }
 
     public Task<RoomPlayersPageDto> GetRoomPlayersPageAsync(
@@ -1403,6 +1479,27 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
         if (_rooms.TryGetValue(normalized, out RoomEntry? room))
         {
             room.DisplayTokenHash = displayTokenHash;
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task UpdateRoomOptionsAsync(
+        RoomOptionsPersistenceRequest options,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        string normalized = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(options.RoomCode);
+        if (_rooms.TryGetValue(normalized, out RoomEntry? room))
+        {
+            lock (room)
+            {
+                room.ScoringMode = options.ScoringMode;
+                room.EndSongEarlyEnabled = options.EndSongEarlyEnabled;
+                room.AutoAdvanceEnabled = options.AutoAdvanceEnabled;
+                room.SummaryDurationMs = RoomRuntimeState.ClampSummaryDurationMs(options.SummaryDurationMs);
+                room.ScoreboardRevealIntervalMs = ScoreCalculator.ValidateRevealStepIntervalMs(options.ScoreboardRevealIntervalMs);
+            }
         }
 
         return Task.CompletedTask;

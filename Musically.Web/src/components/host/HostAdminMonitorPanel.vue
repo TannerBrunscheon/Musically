@@ -9,12 +9,7 @@ import {
   RoomStatus,
   type RoundSummaryInfo,
 } from '@/types/game';
-import {
-  buildHostRevealRow,
-  formatDurationMs,
-  MAX_SUMMARY_DURATION_MS,
-  MIN_SUMMARY_DURATION_MS,
-} from '@/utils/maskUtils';
+import { buildHostRevealRow, formatDurationMs } from '@/utils/maskUtils';
 
 const props = defineProps<{
   status: RoomStatus;
@@ -41,6 +36,8 @@ const props = defineProps<{
   summaryRemainingMs: number;
   scoreboardRevealed?: boolean;
   busyAction: boolean;
+  autoAdvanceEnabled: boolean;
+  summaryDelaySeconds: number;
 }>();
 
 const emit = defineEmits<{
@@ -52,11 +49,7 @@ const emit = defineEmits<{
   'finish-game': [];
   'reveal-scoreboard': [];
   'play-again': [];
-  'auto-advance-change': [];
 }>();
-
-const autoAdvanceEnabled = defineModel<boolean>('autoAdvanceEnabled', { required: true });
-const summaryDelaySeconds = defineModel<number>('summaryDelaySeconds', { required: true });
 
 const isActivePlay = computed(
   () =>
@@ -301,51 +294,33 @@ const artistReveal = computed(() =>
           </div>
         </template>
 
-        <!-- Existing Round Options (Auto-Advance & Summary Delay) -->
-        <div class="ms-subcard p-3 mt-3">
-          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <div class="form-check form-switch mb-0">
-              <input
-                id="adminAutoAdvance"
-                v-model="autoAdvanceEnabled"
-                class="form-check-input"
-                type="checkbox"
-                role="switch"
-                @change="emit('auto-advance-change')"
-              />
-              <label class="form-check-label fw-semibold" for="adminAutoAdvance">
-                Auto-Advance Summary
-              </label>
-            </div>
-            <span class="small text-secondary">
-              <i class="bi bi-broadcast me-1"></i>Audio: {{ audioStatus }}
-            </span>
-          </div>
-          <div v-if="autoAdvanceEnabled" class="mt-2">
-            <label class="small text-secondary d-flex justify-content-between mb-1">
-              <span>Summary Hold Duration</span>
-              <span class="text-light">{{ summaryDelaySeconds }}s</span>
-            </label>
-            <input
-              v-model.number="summaryDelaySeconds"
-              type="range"
-              :min="MIN_SUMMARY_DURATION_MS / 1000"
-              :max="MAX_SUMMARY_DURATION_MS / 1000"
-              step="1"
-              class="form-range"
-              @change="emit('auto-advance-change')"
-            />
-            <div v-if="isSummaryStage" class="small text-info">
-              <i class="bi bi-hourglass-split me-1"></i>
-              <template v-if="scoreboardRevealed">
-                Board revealed &mdash; advancing in {{ Math.ceil(summaryRemainingMs / 1000) }}s...
+        <!-- Read-only Pacing & Audio Status (editable in Settings) -->
+        <div class="ms-subcard px-3 py-2 mt-3 d-flex justify-content-between align-items-center flex-wrap gap-2 small">
+          <div class="text-secondary">
+            <template v-if="autoAdvanceEnabled">
+              <i class="bi bi-hourglass-split text-info me-1"></i>
+              <template v-if="isSummaryStage && scoreboardRevealed">
+                <span class="text-info">
+                  Board revealed &mdash; advancing in {{ Math.ceil(summaryRemainingMs / 1000) }}s...
+                </span>
+              </template>
+              <template v-else-if="isSummaryStage">
+                <span class="text-info">
+                  Waiting for Stage leaderboard reveal (holds {{ summaryDelaySeconds }}s once
+                  revealed)...
+                </span>
               </template>
               <template v-else>
-                Waiting for Stage leaderboard reveal (holds {{ summaryDelaySeconds }}s once
-                revealed)...
+                Auto-Advance on ({{ summaryDelaySeconds }}s hold)
               </template>
-            </div>
+            </template>
+            <template v-else>
+              <i class="bi bi-hand-index me-1"></i>Auto-Advance off &mdash; advance manually
+            </template>
           </div>
+          <span class="text-secondary">
+            <i class="bi bi-broadcast me-1"></i>Audio: {{ audioStatus }}
+          </span>
         </div>
       </section>
 

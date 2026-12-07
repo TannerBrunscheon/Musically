@@ -49,6 +49,22 @@ export interface DisplayTokenResultDto {
   displayToken: string;
 }
 
+export interface RoomOptionsDto {
+  scoringMode: ScoringMode;
+  endSongEarlyEnabled: boolean;
+  autoAdvanceEnabled: boolean;
+  summaryDurationMs: number;
+  scoreboardRevealIntervalMs: number;
+}
+
+export interface UpdateRoomOptionsInputDto {
+  scoringMode?: ScoringMode | null;
+  endSongEarlyEnabled?: boolean | null;
+  autoAdvanceEnabled?: boolean | null;
+  summaryDurationMs?: number | null;
+  scoreboardRevealIntervalMs?: number | null;
+}
+
 export interface HostActiveSongDto {
   roundId: string;
   cleanTitle: string;
@@ -246,6 +262,7 @@ export interface RoomSyncSnapshotDto {
   summaryDetails?: SummaryDetailsDto | null;
   hostActiveSong?: HostActiveSongDto | null;
   scoreboardRevealCompleted?: boolean;
+  roomOptions?: RoomOptionsDto | null;
 }
 
 export interface AuthUser {

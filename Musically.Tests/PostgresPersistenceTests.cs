@@ -47,6 +47,7 @@ public sealed class PostgresDatabaseFixture : IAsyncLifetime
         string v7Sql = await File.ReadAllTextAsync(Path.Combine(repoRoot, "Musically.Database", "migrations", "V7__stage_display_token.sql"));
         string v8Sql = await File.ReadAllTextAsync(Path.Combine(repoRoot, "Musically.Database", "migrations", "V8__round_queued_tracks.sql"));
         string v9Sql = await File.ReadAllTextAsync(Path.Combine(repoRoot, "Musically.Database", "migrations", "V9__room_moderation_and_blocklist.sql"));
+        string v10Sql = await File.ReadAllTextAsync(Path.Combine(repoRoot, "Musically.Database", "migrations", "V10__room_options_and_reveal_speed.sql"));
 
         await using NpgsqlConnection conn = await DataSource.OpenConnectionAsync();
         bool alreadyMigrated = await TableExistsAsync(conn, "room_players");
@@ -101,6 +102,11 @@ public sealed class PostgresDatabaseFixture : IAsyncLifetime
         await using (NpgsqlCommand v9Cmd = new(v9Sql, conn))
         {
             await v9Cmd.ExecuteNonQueryAsync();
+        }
+
+        await using (NpgsqlCommand v10Cmd = new(v10Sql, conn))
+        {
+            await v10Cmd.ExecuteNonQueryAsync();
         }
     }
 

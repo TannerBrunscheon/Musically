@@ -118,6 +118,14 @@ public sealed record CompleteRoundPersistenceOptions(
 	bool PersistRoundSummaryScores,
 	IReadOnlyList<PlayerScoreSnapshotRecord>? PlayerScores = null);
 
+public sealed record RoomOptionsPersistenceRequest(
+	string RoomCode,
+	ScoringMode ScoringMode,
+	bool EndSongEarlyEnabled,
+	bool AutoAdvanceEnabled,
+	int SummaryDurationMs,
+	int ScoreboardRevealIntervalMs);
+
 public sealed record RecoveredRoomRecord(
 	string RoomCode,
 	Guid HostUserId,
@@ -141,7 +149,11 @@ public sealed record RecoveredRoomRecord(
 	IReadOnlyList<RoomRoundPlanSpec>? RoundPlans = null,
 	IReadOnlyList<RecoveredRoundPlayerScore>? RoundPlayerScores = null,
 	string? DisplayTokenHash = null,
-	IReadOnlyList<RecoveredKickedPlayer>? KickedPlayers = null);
+	IReadOnlyList<RecoveredKickedPlayer>? KickedPlayers = null,
+	bool EndSongEarlyEnabled = true,
+	bool AutoAdvanceEnabled = false,
+	int SummaryDurationMs = RoomRuntimeState.DefaultSummaryDurationMs,
+	int ScoreboardRevealIntervalMs = ScoreCalculator.DefaultRevealStepIntervalMs);
 
 /// <summary>
 /// Persistence store for round lifecycle transitions, track selection, player connection state,
@@ -346,6 +358,11 @@ public interface IRoomStateStore
 		CancellationToken cancellationToken = default) =>
 		Task.CompletedTask;
 
+	Task UpdateRoomOptionsAsync(
+		RoomOptionsPersistenceRequest options,
+		CancellationToken cancellationToken = default) =>
+		Task.CompletedTask;
+
 	Task PersistScoreAdjustmentAsync(
 		ScoreAdjustmentPersistenceRequest request,
 		CancellationToken cancellationToken = default) =>
@@ -400,6 +417,10 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 		public string ProviderType { get; init; } = "local";
 		public string? ExternalPlaylistId { get; init; }
 		public Guid[]? PlaylistTrackIds { get; init; }
+		public bool EndSongEarlyEnabled { get; init; } = true;
+		public bool AutoAdvanceEnabled { get; init; }
+		public int SummaryDurationMs { get; init; } = RoomRuntimeState.DefaultSummaryDurationMs;
+		public int ScoreboardRevealIntervalMs { get; init; } = ScoreCalculator.DefaultRevealStepIntervalMs;
 	}
 
 	private sealed class RoundConfigLockRow
@@ -434,6 +455,10 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 		public string ProviderType { get; init; } = "local";
 		public string? ExternalPlaylistId { get; init; }
 		public Guid[]? PlaylistTrackIds { get; init; }
+		public bool EndSongEarlyEnabled { get; init; } = true;
+		public bool AutoAdvanceEnabled { get; init; }
+		public int SummaryDurationMs { get; init; } = RoomRuntimeState.DefaultSummaryDurationMs;
+		public int ScoreboardRevealIntervalMs { get; init; } = ScoreCalculator.DefaultRevealStepIntervalMs;
 	}
 
 	private sealed record RecoveredRoundDbRow(
@@ -1367,6 +1392,40 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 				cancellationToken: cancellationToken));
 	}
 
+	public async Task UpdateRoomOptionsAsync(
+		RoomOptionsPersistenceRequest options,
+		CancellationToken cancellationToken = default)
+	{
+		ArgumentNullException.ThrowIfNull(options);
+		string normalizedCode = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(options.RoomCode);
+
+		const string sql = """
+			UPDATE rooms
+			SET scoring_mode = @ScoringMode,
+			    end_song_early_enabled = @EndSongEarlyEnabled,
+			    auto_advance_enabled = @AutoAdvanceEnabled,
+			    summary_duration_ms = @SummaryDurationMs,
+			    scoreboard_reveal_interval_ms = @ScoreboardRevealIntervalMs,
+			    heartbeat_utc = now()
+			WHERE room_code = @RoomCode;
+			""";
+
+		await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
+		await connection.ExecuteAsync(
+			new CommandDefinition(
+				sql,
+				new
+				{
+					RoomCode = normalizedCode,
+					ScoringMode = options.ScoringMode.ToString(),
+					options.EndSongEarlyEnabled,
+					options.AutoAdvanceEnabled,
+					SummaryDurationMs = RoomRuntimeState.ClampSummaryDurationMs(options.SummaryDurationMs),
+					ScoreboardRevealIntervalMs = ScoreCalculator.ValidateRevealStepIntervalMs(options.ScoreboardRevealIntervalMs)
+				},
+				cancellationToken: cancellationToken));
+	}
+
 	public async Task PersistScoreAdjustmentAsync(
 		ScoreAdjustmentPersistenceRequest request,
 		CancellationToken cancellationToken = default)
@@ -1688,7 +1747,11 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 			        heartbeat_utc AS HeartbeatUtc,
 			        provider_type AS ProviderType,
 			        external_playlist_id AS ExternalPlaylistId,
-			        playlist_track_ids AS PlaylistTrackIds
+			        playlist_track_ids AS PlaylistTrackIds,
+			        end_song_early_enabled AS EndSongEarlyEnabled,
+			        auto_advance_enabled AS AutoAdvanceEnabled,
+			        summary_duration_ms AS SummaryDurationMs,
+			        scoreboard_reveal_interval_ms AS ScoreboardRevealIntervalMs
 			)
 			SELECT
 			    RoomCode,
@@ -1707,7 +1770,11 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 			    HeartbeatUtc,
 			    ProviderType,
 			    ExternalPlaylistId,
-			    PlaylistTrackIds
+			    PlaylistTrackIds,
+			    EndSongEarlyEnabled,
+			    AutoAdvanceEnabled,
+			    SummaryDurationMs,
+			    ScoreboardRevealIntervalMs
 			FROM claimed
 			ORDER BY RoomCode ASC;
 			""";
@@ -1983,7 +2050,13 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 				roundPlans is { Count: > 0 } ? roundPlans : null,
 				roundPlayerScores is { Count: > 0 } ? roundPlayerScores : null,
 				room.DisplayTokenHash,
-				kickedPlayers is { Count: > 0 } ? kickedPlayers : null));
+				kickedPlayers is { Count: > 0 } ? kickedPlayers : null,
+				room.EndSongEarlyEnabled,
+				room.AutoAdvanceEnabled,
+				RoomRuntimeState.ClampSummaryDurationMs(room.SummaryDurationMs),
+				ScoreCalculator.AllowedRevealStepIntervalsMs.Contains(room.ScoreboardRevealIntervalMs)
+					? room.ScoreboardRevealIntervalMs
+					: ScoreCalculator.DefaultRevealStepIntervalMs));
 		}
 
 		return recovered;

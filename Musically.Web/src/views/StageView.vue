@@ -63,6 +63,7 @@ defineExpose({
   revoked: stage.revoked,
   status: stage.status,
   scoreboardRevealed: stage.scoreboardRevealed,
+  scoreboardRevealIntervalMs: stage.scoreboardRevealIntervalMs,
   currentTitleMask: stage.currentTitleMask,
   currentArtistMask: stage.currentArtistMask,
   lobbyPlayersPage: stage.lobbyPlayersPage,
@@ -286,7 +287,8 @@ defineExpose({
               :key="`summary-${stage.gameRoundNumber.value}-${stage.songNumber.value}-${stage.status.value}`"
               :players="stage.secondaryBoardPlayers.value"
               :title="stage.secondaryBoardTitle.value"
-              :immediate="stage.scoreboardRevealed.value"
+              :step-interval-ms="stage.scoreboardRevealIntervalMs.value"
+              :immediate="stage.scoreboardRevealed.value || stage.scoreboardRevealIntervalMs.value === 0"
               @reveal-complete="stage.notifyRevealCompleted"
             />
           </section>
@@ -324,7 +326,8 @@ defineExpose({
                 :key="`finished-${stage.totalRounds.value}`"
                 :players="stage.secondaryBoardPlayers.value"
                 :title="stage.secondaryBoardTitle.value"
-                :immediate="stage.scoreboardRevealed.value"
+                :step-interval-ms="stage.scoreboardRevealIntervalMs.value"
+                :immediate="stage.scoreboardRevealed.value || stage.scoreboardRevealIntervalMs.value === 0"
                 show-podium-on-complete
                 empty-text="No players scored in this game."
                 @reveal-complete="stage.notifyRevealCompleted"

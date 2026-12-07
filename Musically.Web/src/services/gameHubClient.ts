@@ -15,6 +15,7 @@ import type {
   MusicProviderType,
   PlaylistTrackOptionDto,
   PlayerSummaryDto,
+  RoomOptionsDto,
   RoomPlayersPageDto,
   RoomQueueDto,
   RoomScoreboardsDto,
@@ -23,6 +24,7 @@ import type {
   ScoringMode,
   SongContextDto,
   SummaryDetailsDto,
+  UpdateRoomOptionsInputDto,
 } from '@/types/game';
 import {
   DEFAULT_GAME_ROUNDS,
@@ -79,6 +81,7 @@ export interface GameClientEvents {
     topPlayers: PlayerSummaryDto[],
   ) => void;
   ScoreboardRevealCompleted: () => void;
+  RoomOptionsUpdated: (options: RoomOptionsDto) => void;
   GameEnded: (totalRounds: number, finalLeaderboard: PlayerSummaryDto[]) => void;
   GuessAccepted: (
     roundId: string,
@@ -114,6 +117,7 @@ const SERVER_EVENT_NAMES: readonly GameClientEventName[] = [
   'StageSummaryUpdated',
   'StandingsUpdated',
   'ScoreboardRevealCompleted',
+  'RoomOptionsUpdated',
   'GameEnded',
   'GuessAccepted',
   'GuessRejected',
@@ -658,6 +662,20 @@ export class GameHubClient {
       hostToken,
       enabled,
       Math.round(summaryDurationMs),
+    );
+  }
+
+  async updateRoomOptions(
+    roomCode: string,
+    hostToken: string,
+    options: UpdateRoomOptionsInputDto,
+  ): Promise<RoomOptionsDto> {
+    await this.ensureConnected();
+    return this.requireConnection().invoke<RoomOptionsDto>(
+      'UpdateRoomOptions',
+      roomCode,
+      hostToken,
+      options,
     );
   }
 

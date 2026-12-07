@@ -1,4 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia';
+import { effectScope } from 'vue';
+import type { RouteLocationNormalizedLoaded } from 'vue-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HubConnection } from '@microsoft/signalr';
 import { HubConnectionState } from '@microsoft/signalr';
@@ -12,9 +14,10 @@ import {
   type SpotifySdkConstructor,
   type SpotifySdkPlayer,
 } from '@/audio/HostAudioPlayer';
-import { GameHubClient } from '@/services/gameHubClient';
+import { GameHubClient, gameHubClient } from '@/services/gameHubClient';
 import { useHostModeration } from '@/composables/useHostModeration';
 import { computeWithinRoundUpcomingOrder, useHostQueue } from '@/composables/useHostQueue';
+import { useStageDisplay } from '@/composables/useStageDisplay';
 import { normalizeLocalReturnUrl, useAuthStore } from '@/stores/useAuthStore';
 import { RoomStatus, RevealTarget, ScoringMode, type RoomQueueDto } from '@/types/game';
 import {
@@ -29,7 +32,11 @@ import {
   formatDurationMs,
   splitMaskWords,
 } from '@/utils/maskUtils';
-import { buildBottomUpRevealSteps, computeScoreboardRevealDurationMs } from '@/utils/scoreboardReveal';
+import {
+  buildBottomUpRevealSteps,
+  clampRevealIntervalMs,
+  computeScoreboardRevealDurationMs,
+} from '@/utils/scoreboardReveal';
 import {
   buildStageDisplayUrl,
   clearDisplayToken,
@@ -922,6 +929,12 @@ describe('scoreboardReveal & hierarchy helpers', () => {
     expect(computeScoreboardRevealDurationMs(1)).toBe(0);
     expect(computeScoreboardRevealDurationMs(2)).toBe(1500);
     expect(computeScoreboardRevealDurationMs(23)).toBe(8 * 1500);
+
+    expect(clampRevealIntervalMs(0)).toBe(0);
+    expect(clampRevealIntervalMs(1000)).toBe(1000);
+    expect(clampRevealIntervalMs(1500)).toBe(1500);
+    expect(clampRevealIntervalMs(2000)).toBe(2000);
+    expect(clampRevealIntervalMs(777)).toBe(1500);
   });
 
   it('clamps configurable game rounds and songs per round to contract bounds', () => {
@@ -963,16 +976,19 @@ describe('scoreboardReveal & hierarchy helpers', () => {
     const contextSpy = vi.fn();
     const summarySpy = vi.fn();
     const revealCompleteSpy = vi.fn();
+    const optionsUpdatedSpy = vi.fn();
     client.setHandlers({
       SongContextUpdated: contextSpy,
       StageSummaryUpdated: summarySpy,
       ScoreboardRevealCompleted: revealCompleteSpy,
+      RoomOptionsUpdated: optionsUpdatedSpy,
     });
 
     await client.createGameRoom('Host', 3, 5, 'local', null, null, 0);
     await client.startNextSong('ABCD', 'tok');
     await client.completeScoreboardReveal('ABCD', 'tok');
     await client.notifyStageRevealCompleted('ABCD', 'dt-1');
+    await client.updateRoomOptions('ABCD', 'tok', { endSongEarlyEnabled: false, scoreboardRevealIntervalMs: 1000 });
     await client.getRoomScoreboards('ABCD');
 
     expect(invoked.map((x) => x.method)).toEqual([
@@ -980,6 +996,7 @@ describe('scoreboardReveal & hierarchy helpers', () => {
       'StartNextSong',
       'CompleteScoreboardReveal',
       'NotifyStageRevealCompleted',
+      'UpdateRoomOptions',
       'GetRoomScoreboards',
     ]);
 
@@ -1003,6 +1020,21 @@ describe('scoreboardReveal & hierarchy helpers', () => {
 
     handlers.get('ScoreboardRevealCompleted')?.();
     expect(revealCompleteSpy).toHaveBeenCalledTimes(1);
+
+    handlers.get('RoomOptionsUpdated')?.({
+      scoringMode: ScoringMode.Relative,
+      endSongEarlyEnabled: false,
+      autoAdvanceEnabled: true,
+      summaryDurationMs: 6000,
+      scoreboardRevealIntervalMs: 0,
+    });
+    expect(optionsUpdatedSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        scoringMode: ScoringMode.Relative,
+        endSongEarlyEnabled: false,
+        scoreboardRevealIntervalMs: 0,
+      }),
+    );
   });
 
   it('stores/clears display tokens, builds Stage Display URLs, routes setSinkId, and wires Slice 1 Hub calls', async () => {
@@ -1115,5 +1147,74 @@ describe('scoreboardReveal & hierarchy helpers', () => {
     expect(metaSpy).toHaveBeenCalledWith(expect.objectContaining({ cleanTitle: 'Midnight Skyline' }));
     handlers.get('DisplayTokenRevoked')?.('ABCD');
     expect(revokedSpy).toHaveBeenCalledWith('ABCD');
+  });
+
+  it('useStageDisplay syncs scoreboardRevealIntervalMs from RoomSyncSnapshotDto and live RoomOptionsUpdated broadcasts', () => {
+    let registeredHandlers: Parameters<typeof gameHubClient.setHandlers>[0] | null = null;
+    const setHandlersSpy = vi.spyOn(gameHubClient, 'setHandlers').mockImplementation((handlers) => {
+      registeredHandlers = handlers;
+      return () => {};
+    });
+
+    const scope = effectScope();
+    try {
+      const stage = scope.run(() =>
+        useStageDisplay({
+          params: { roomCode: 'STG1' },
+          query: { dt: 'tok1' },
+        } as unknown as RouteLocationNormalizedLoaded),
+      )!;
+
+      stage.registerHubListeners();
+      expect(stage.scoreboardRevealIntervalMs.value).toBe(1500);
+
+      registeredHandlers?.FullStateSync?.({
+        roomCode: 'STG1',
+        status: RoomStatus.Playing,
+        scoringMode: ScoringMode.Absolute,
+        roundNumber: 1,
+        totalRounds: 2,
+        songsPerRound: 5,
+        songNumber: 1,
+        effectiveSongsInRound: 5,
+        gameRoundNumber: 1,
+        currentTitleMask: '____',
+        currentArtistMask: '____',
+        elapsedMs: 1000,
+        durationMs: 60000,
+        revealedChars: [],
+        topPlayers: [],
+        roomOptions: {
+          scoringMode: ScoringMode.Absolute,
+          endSongEarlyEnabled: true,
+          autoAdvanceEnabled: true,
+          summaryDurationMs: 10000,
+          scoreboardRevealIntervalMs: 0,
+        },
+      });
+      expect(stage.scoreboardRevealIntervalMs.value).toBe(0);
+
+      registeredHandlers?.RoomOptionsUpdated?.({
+        scoringMode: ScoringMode.Absolute,
+        endSongEarlyEnabled: false,
+        autoAdvanceEnabled: true,
+        summaryDurationMs: 12000,
+        scoreboardRevealIntervalMs: 2000,
+      });
+      expect(stage.scoreboardRevealIntervalMs.value).toBe(2000);
+
+      // Invalid reveal speeds clamp safely back to default 1500ms
+      registeredHandlers?.RoomOptionsUpdated?.({
+        scoringMode: ScoringMode.Absolute,
+        endSongEarlyEnabled: false,
+        autoAdvanceEnabled: true,
+        summaryDurationMs: 12000,
+        scoreboardRevealIntervalMs: 9999,
+      });
+      expect(stage.scoreboardRevealIntervalMs.value).toBe(1500);
+    } finally {
+      scope.stop();
+      setHandlersSpy.mockRestore();
+    }
   });
 });
