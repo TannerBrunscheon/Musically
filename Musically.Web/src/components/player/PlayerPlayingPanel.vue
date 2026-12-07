@@ -1,0 +1,191 @@
+<script setup lang="ts">
+import { computed, toRef } from 'vue';
+import RevealBoard from '@/components/RevealBoard.vue';
+import { usePlayerGuess } from '@/composables/usePlayerGuess';
+import { type PlayerSolveOutcome, RoomStatus } from '@/types/game';
+import { formatDurationMs } from '@/utils/maskUtils';
+
+const props = defineProps<{
+  joinedRoomCode: string | null;
+  currentRoundId: string | null;
+  playerSessionId: string;
+  status: RoomStatus;
+  timeRemainingMs: number;
+  progressPercent: number;
+  currentTitleMask: string;
+  currentArtistMask: string;
+  hasSolvedTitle: boolean;
+  hasSolvedArtist: boolean;
+  hasSolvedCurrentRound: boolean;
+  personalOutcome: PlayerSolveOutcome | null;
+}>();
+
+const guess = usePlayerGuess({
+  joinedRoomCode: toRef(props, 'joinedRoomCode'),
+  currentRoundId: toRef(props, 'currentRoundId'),
+  playerSessionId: props.playerSessionId,
+  status: toRef(props, 'status'),
+  hasSolvedCurrentRound: toRef(props, 'hasSolvedCurrentRound'),
+});
+
+const guessPlaceholder = computed(() => {
+  if (props.hasSolvedTitle && !props.hasSolvedArtist) {
+    return 'Song solved! Now guess the artist...';
+  }
+  if (!props.hasSolvedTitle && props.hasSolvedArtist) {
+    return 'Artist solved! Now guess the song title...';
+  }
+  return 'Guess song title or artist...';
+});
+
+const rejectedMessage = computed(() => {
+  const reason = guess.rejectedFeedback.value?.reason;
+  if (!reason) {
+    return '';
+  }
+  if (reason === 'AlreadySolvedTitle') {
+    return 'You already solved the song title — now guess the artist!';
+  }
+  if (reason === 'AlreadySolvedArtist') {
+    return 'You already solved the artist — now guess the song title!';
+  }
+  if (reason === 'WrongGuess') {
+    return 'Not quite — try again after cooldown.';
+  }
+  return reason;
+});
+</script>
+
+<template>
+  <div v-if="status === RoomStatus.Paused" class="alert alert-warning mb-0 fw-semibold">
+    <i class="bi bi-pause-circle-fill me-2"></i>
+    Round paused — waiting for host audio to resume.
+  </div>
+
+  <section class="ms-card p-3 p-md-4 d-flex flex-column gap-3">
+    <div class="d-flex justify-content-between align-items-center">
+      <span class="small text-uppercase text-secondary fw-semibold">
+        Guess Song Title &amp; Artist (Any Order)
+      </span>
+      <span class="fw-bold font-monospace">
+        {{ formatDurationMs(timeRemainingMs) }}
+      </span>
+    </div>
+
+    <div class="progress bg-dark" style="height: 0.45rem">
+      <div
+        class="progress-bar"
+        :class="status === RoomStatus.Paused ? 'bg-warning' : 'bg-info'"
+        role="progressbar"
+        :style="{ width: `${progressPercent}%` }"
+        :aria-valuenow="progressPercent"
+        aria-valuemin="0"
+        aria-valuemax="100"
+      ></div>
+    </div>
+
+    <div class="d-flex flex-column gap-3">
+      <div>
+        <div class="d-flex justify-content-between align-items-center mb-1">
+          <span class="small text-uppercase text-secondary fw-semibold">
+            <i class="bi bi-music-note me-1"></i>Song Title
+          </span>
+          <span v-if="hasSolvedTitle" class="badge text-bg-success">
+            <i class="bi bi-check-lg me-1"></i>Solved
+            <template v-if="personalOutcome?.titleSolve">
+              +{{ personalOutcome.titleSolve.pointsAwarded }} pts (#{{
+                personalOutcome.titleSolve.rankInRound
+              }})
+            </template>
+          </span>
+        </div>
+        <RevealBoard
+          :mask="currentTitleMask"
+          label="Song title reveal board"
+          :is-paused="status === RoomStatus.Paused"
+          :solved="hasSolvedTitle"
+        />
+      </div>
+
+      <div>
+        <div class="d-flex justify-content-between align-items-center mb-1">
+          <span class="small text-uppercase text-secondary fw-semibold">
+            <i class="bi bi-person-fill me-1"></i>Artist
+          </span>
+          <span v-if="hasSolvedArtist" class="badge text-bg-success">
+            <i class="bi bi-check-lg me-1"></i>Solved
+            <template v-if="personalOutcome?.artistSolve">
+              +{{ personalOutcome.artistSolve.pointsAwarded }} pts (#{{
+                personalOutcome.artistSolve.rankInRound
+              }})
+            </template>
+          </span>
+        </div>
+        <RevealBoard
+          :mask="currentArtistMask"
+          label="Artist reveal board"
+          :is-paused="status === RoomStatus.Paused"
+          :solved="hasSolvedArtist"
+        />
+      </div>
+    </div>
+
+    <div
+      v-if="hasSolvedCurrentRound"
+      class="alert alert-success mb-0 d-flex justify-content-between align-items-center flex-wrap gap-2"
+    >
+      <div>
+        <div class="fw-bold fs-5">
+          <i class="bi bi-check-circle-fill me-2"></i>Nailed both Title &amp; Artist!
+        </div>
+        <div v-if="personalOutcome" class="small">
+          Song points earned: <strong>+{{ personalOutcome.pointsAwarded }} pts</strong>
+        </div>
+      </div>
+      <div v-if="personalOutcome" class="text-end">
+        <div class="fs-4 fw-bold">+{{ personalOutcome.pointsAwarded }} pts</div>
+        <div class="small">Total: {{ personalOutcome.totalScore.toLocaleString() }} pts</div>
+      </div>
+    </div>
+
+    <form v-else class="d-flex flex-column gap-2" @submit.prevent="guess.submitGuess">
+      <div class="input-group input-group-lg">
+        <input
+          v-model="guess.guessInput.value"
+          type="text"
+          autocomplete="off"
+          autocorrect="off"
+          spellcheck="false"
+          :placeholder="guessPlaceholder"
+          class="form-control bg-dark text-light border-secondary"
+          :disabled="status !== RoomStatus.Playing"
+        />
+        <button
+          type="submit"
+          class="btn btn-warning fw-bold text-dark px-4"
+          :disabled="!guess.canSubmitGuess.value"
+        >
+          <span v-if="guess.submittingGuess.value" class="spinner-border spinner-border-sm"></span>
+          <span v-else>Guess</span>
+        </button>
+      </div>
+
+      <div v-if="guess.cooldownRemainingMs.value > 0" class="d-flex flex-column gap-1">
+        <div
+          class="ms-cooldown-track"
+          role="progressbar"
+          :aria-valuenow="guess.cooldownPercent.value"
+        >
+          <div class="ms-cooldown-fill" :style="{ width: `${guess.cooldownPercent.value}%` }"></div>
+        </div>
+        <div class="small text-warning">
+          Cooldown: {{ (guess.cooldownRemainingMs.value / 1000).toFixed(1) }}s
+        </div>
+      </div>
+
+      <div v-if="guess.rejectedFeedback.value" class="text-danger small fw-semibold">
+        <i class="bi bi-x-circle me-1"></i>{{ rejectedMessage }}
+      </div>
+    </form>
+  </section>
+</template>

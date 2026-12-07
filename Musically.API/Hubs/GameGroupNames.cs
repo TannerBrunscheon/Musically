@@ -10,6 +10,7 @@ namespace Musically.API.Hubs;
 public static class GameGroupNames
 {
     public const int MaxLeaderboardEntries = 15;
+    public const int MaxSummaryPreviewEntries = 8;
     private const string RoomCodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
     public static string HostGroup(string roomCode) => $"room:{NormalizeRoomCode(roomCode)}:host";
@@ -45,7 +46,9 @@ public static class GameGroupNames
         return true;
     }
 
-    public static int ClampTotalRounds(int totalRounds) => Math.Clamp(totalRounds, 5, 20);
+    public static int ClampTotalRounds(int totalRounds) => Math.Clamp(totalRounds, 1, 20);
+
+    public static int ClampSongsPerRound(int songsPerRound) => Math.Clamp(songsPerRound, 1, 50);
 
     public static string GenerateRoomCode(int length = 6)
     {

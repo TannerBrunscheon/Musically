@@ -11,9 +11,19 @@ import type {
   MusicProviderType,
   PlayerSummaryDto,
   RoomPlayersPageDto,
+  RoomScoreboardsDto,
   RoomSyncSnapshotDto,
+  RoundConfigInputDto,
+  ScoringMode,
+  SongContextDto,
+  SummaryDetailsDto,
 } from '@/types/game';
-import { DEFAULT_SUMMARY_DURATION_MS, DEFAULT_TOTAL_ROUNDS } from '@/utils/maskUtils';
+import {
+  DEFAULT_GAME_ROUNDS,
+  DEFAULT_SONGS_PER_ROUND,
+  DEFAULT_SUMMARY_DURATION_MS,
+  DEFAULT_TOTAL_ROUNDS,
+} from '@/utils/maskUtils';
 
 export const GAME_HUB_URL = '/hubs/game';
 export const GAME_HUB_RECONNECT_DELAYS_MS = [0, 1000, 2000, 5000, 10000];
@@ -44,6 +54,7 @@ export interface GameClientEvents {
     initialArtistMask: string,
     durationMs: number,
   ) => void;
+  SongContextUpdated: (context: SongContextDto) => void;
   RevealCharacters: (roundId: string, reveals: CharRevealDto[]) => void;
   RoundPaused: (roundId: string, elapsedMs: number) => void;
   RoundResumed: (roundId: string, elapsedMs: number) => void;
@@ -54,6 +65,7 @@ export interface GameClientEvents {
     albumArtUrl: string | null,
     leaderboard: PlayerSummaryDto[],
   ) => void;
+  StageSummaryUpdated: (summary: SummaryDetailsDto) => void;
   GameEnded: (totalRounds: number, finalLeaderboard: PlayerSummaryDto[]) => void;
   GuessAccepted: (
     roundId: string,
@@ -77,10 +89,12 @@ const SERVER_EVENT_NAMES: readonly GameClientEventName[] = [
   'PlayerSolvedNotification',
   'RoomRosterUpdated',
   'RoundStarted',
+  'SongContextUpdated',
   'RevealCharacters',
   'RoundPaused',
   'RoundResumed',
   'RoundEnded',
+  'StageSummaryUpdated',
   'GameEnded',
   'GuessAccepted',
   'GuessRejected',
@@ -235,6 +249,28 @@ export class GameHubClient {
     );
   }
 
+  async createGameRoom(
+    hostName: string,
+    totalRounds = DEFAULT_GAME_ROUNDS,
+    songsPerRound = DEFAULT_SONGS_PER_ROUND,
+    providerType: MusicProviderType = 'local',
+    externalPlaylistId: string | null = null,
+    roundConfigs: RoundConfigInputDto[] | null = null,
+    scoringMode: ScoringMode = 0,
+  ): Promise<CreateRoomResultDto> {
+    await this.ensureConnected();
+    return this.requireConnection().invoke<CreateRoomResultDto>(
+      'CreateGameRoom',
+      hostName,
+      totalRounds,
+      songsPerRound,
+      providerType,
+      externalPlaylistId,
+      roundConfigs,
+      scoringMode,
+    );
+  }
+
   async joinRoomAsHost(roomCode: string, hostToken: string): Promise<void> {
     await this.ensureConnected();
     await this.requireConnection().invoke('JoinRoomAsHost', roomCode, hostToken);
@@ -276,6 +312,21 @@ export class GameHubClient {
   async startNextRound(roomCode: string, hostToken: string): Promise<void> {
     await this.ensureConnected();
     await this.requireConnection().invoke('StartNextRound', roomCode, hostToken);
+  }
+
+  async startNextSong(roomCode: string, hostToken: string): Promise<void> {
+    await this.ensureConnected();
+    await this.requireConnection().invoke('StartNextSong', roomCode, hostToken);
+  }
+
+  async completeScoreboardReveal(roomCode: string, hostToken: string): Promise<void> {
+    await this.ensureConnected();
+    await this.requireConnection().invoke('CompleteScoreboardReveal', roomCode, hostToken);
+  }
+
+  async getRoomScoreboards(roomCode: string): Promise<RoomScoreboardsDto> {
+    await this.ensureConnected();
+    return this.requireConnection().invoke<RoomScoreboardsDto>('GetRoomScoreboards', roomCode);
   }
 
   async confirmPlaybackStarted(

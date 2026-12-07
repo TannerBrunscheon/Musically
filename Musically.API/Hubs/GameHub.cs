@@ -15,11 +15,46 @@ namespace Musically.API.Hubs;
 public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
 {
     [Authorize]
-    public async Task<CreateRoomResultDto> CreateRoom(
+    public Task<CreateRoomResultDto> CreateRoom(
         string hostName,
         int totalRounds = 10,
         string providerType = "local",
-        string? externalPlaylistId = null)
+        string? externalPlaylistId = null) =>
+        CreateRoomCoreAsync(
+            hostName,
+            totalRounds,
+            songsPerRound: 1,
+            providerType,
+            externalPlaylistId,
+            roundConfigs: null,
+            scoringMode: ScoringMode.Absolute);
+
+    [Authorize]
+    public Task<CreateRoomResultDto> CreateGameRoom(
+        string hostName,
+        int totalRounds = 10,
+        int songsPerRound = 5,
+        string providerType = "local",
+        string? externalPlaylistId = null,
+        IReadOnlyList<RoundConfigInputDto>? roundConfigs = null,
+        ScoringMode scoringMode = ScoringMode.Absolute) =>
+        CreateRoomCoreAsync(
+            hostName,
+            totalRounds,
+            songsPerRound,
+            providerType,
+            externalPlaylistId,
+            roundConfigs,
+            scoringMode);
+
+    private async Task<CreateRoomResultDto> CreateRoomCoreAsync(
+        string hostName,
+        int totalRounds,
+        int songsPerRound,
+        string providerType,
+        string? externalPlaylistId,
+        IReadOnlyList<RoundConfigInputDto>? roundConfigs,
+        ScoringMode scoringMode)
     {
         Guid hostUserId = RequireUserId();
         try
@@ -29,8 +64,13 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
                 hostName,
                 totalRounds,
                 Context.ConnectionId,
+                autoAdvance: false,
+                summaryDurationMs: RoomRuntimeState.DefaultSummaryDurationMs,
                 providerType: providerType,
                 externalPlaylistId: externalPlaylistId,
+                songsPerRound: songsPerRound,
+                roundConfigs: roundConfigs,
+                scoringMode: scoringMode,
                 cancellationToken: Context.ConnectionAborted);
 
             await Groups.AddToGroupAsync(
@@ -157,6 +197,54 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
                 hostUserId,
                 hostToken,
                 Context.ConnectionAborted);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw new HubException(ex.Message);
+        }
+    }
+
+    [Authorize]
+    public async Task StartNextSong(string roomCode, string hostToken)
+    {
+        Guid hostUserId = RequireUserId();
+        try
+        {
+            await roomEngine.StartNextSongAsync(
+                roomCode,
+                hostUserId,
+                hostToken,
+                Context.ConnectionAborted);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw new HubException(ex.Message);
+        }
+    }
+
+    [Authorize]
+    public async Task CompleteScoreboardReveal(string roomCode, string hostToken)
+    {
+        Guid hostUserId = RequireUserId();
+        try
+        {
+            await roomEngine.CompleteScoreboardRevealAsync(
+                roomCode,
+                hostUserId,
+                hostToken,
+                Context.ConnectionAborted);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw new HubException(ex.Message);
+        }
+    }
+
+    public async Task<RoomScoreboardsDto> GetRoomScoreboards(string roomCode)
+    {
+        try
+        {
+            return await roomEngine.GetRoomScoreboardsAsync(roomCode, Context.ConnectionAborted);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {

@@ -1,9 +1,10 @@
 using Musically.API.Contracts;
+using Musically.API.Hubs;
 
 namespace Musically.API.Game;
 
 /// <summary>
-/// Immutable configuration for a single trivia round.
+/// Immutable configuration for a single played song challenge within a Round.
 /// </summary>
 public sealed record RoomRoundConfig(
     Guid RoundId,
@@ -20,7 +21,37 @@ public sealed record RoomRoundConfig(
     int RevealSeed,
     string InitialTitleMask,
     string InitialArtistMask,
-    CombinedRevealSchedule Schedule);
+    CombinedRevealSchedule Schedule,
+    int GameRoundNumber = 1,
+    int SongNumber = 1);
+
+/// <summary>
+/// Mutable plan state for one Game Round (may bind its own music provider/playlist and capped song count).
+/// </summary>
+public sealed class RoomRoundPlanState
+{
+    public required int GameRoundNumber { get; init; }
+    public string ProviderType { get; set; } = "local";
+    public string? ExternalPlaylistId { get; set; }
+    public string? PlaylistName { get; set; }
+    public IReadOnlyList<Guid>? PlaylistTrackIds { get; set; }
+    public int ConfiguredSongsCount { get; set; } = 1;
+    public int EffectiveSongsCount { get; set; } = 1;
+    public bool IsCappedToPlaylist { get; set; }
+    public int PlayedSongsCount { get; set; }
+    public bool IsCompleted { get; set; }
+
+    public RoomRoundPlanDto ToDto() => new(
+        GameRoundNumber,
+        ProviderType,
+        ExternalPlaylistId,
+        PlaylistName,
+        ConfiguredSongsCount,
+        EffectiveSongsCount,
+        IsCappedToPlaylist,
+        PlayedSongsCount,
+        IsCompleted);
+}
 
 /// <summary>
 /// Per-player mutable state within a room, keyed in memory by secret lowercase playerSessionId
@@ -33,10 +64,14 @@ public sealed class RoomPlayerState
     public Guid? UserId { get; set; }
     public required string DisplayName { get; set; }
     public int TotalScore { get; set; }
+    public int CurrentRoundScore { get; set; }
+    public int CurrentSongScore { get; set; }
     public int? LastRoundPoints { get; set; }
+    public int? LastSongPoints { get; set; }
     public bool IsConnected { get; set; }
     public DateTimeOffset LastSeenUtc { get; set; }
     public HashSet<string> ConnectionIds { get; } = new(StringComparer.Ordinal);
+    public Dictionary<int, int> RoundScoresByRound { get; } = [];
 
     public bool IsRegistered => UserId.HasValue;
 
@@ -45,7 +80,7 @@ public sealed class RoomPlayerState
 }
 
 /// <summary>
-/// Recorded solve metadata for the current round.
+/// Recorded solve metadata for the current song challenge.
 /// </summary>
 public sealed record RoundSolveRecord(
     string PlayerSessionId,
@@ -84,19 +119,23 @@ public sealed class RoomRuntimeState : IDisposable
         Guid hostUserId,
         string hostName,
         string hostTokenHash,
-        int totalRounds)
+        int totalRounds,
+        int songsPerRound = 1,
+        ScoringMode scoringMode = ScoringMode.Absolute)
     {
         RoomCode = roomCode;
         HostUserId = hostUserId;
         HostName = hostName;
         HostTokenHash = hostTokenHash;
         TotalRounds = totalRounds;
+        SongsPerRound = Math.Max(1, songsPerRound);
+        ScoringMode = scoringMode;
         CreatedAtUtc = DateTimeOffset.UtcNow;
         LastHeartbeatPersistedUtc = CreatedAtUtc;
     }
 
     /// <summary>
-    /// Dedicated per-room mutual exclusion lock guarding all mutable room &amp; round state.
+    /// Dedicated per-room mutual exclusion lock guarding all mutable room, round, and song state.
     /// </summary>
     public SemaphoreSlim SyncLock { get; } = new(1, 1);
 
@@ -105,14 +144,20 @@ public sealed class RoomRuntimeState : IDisposable
     public string HostName { get; }
     public string HostTokenHash { get; set; }
     public int TotalRounds { get; }
+    public int SongsPerRound { get; set; }
+    public ScoringMode ScoringMode { get; set; }
     public string ProviderType { get; set; } = "local";
     public string? ExternalPlaylistId { get; set; }
     public IReadOnlyList<Guid>? PlaylistTrackIds { get; set; }
+    public List<RoomRoundPlanState> RoundPlans { get; } = [];
     public DateTimeOffset CreatedAtUtc { get; }
 
     public RoomStatus Status { get; set; } = RoomStatus.Lobby;
     public int CurrentRoundNumber { get; set; }
+    public int CurrentGameRoundNumber { get; set; }
+    public int CurrentSongNumber { get; set; }
     public RoomRoundConfig? CurrentRound { get; set; }
+    public SummaryDetailsDto? LastSummaryDetails { get; set; }
 
     // Round timing & pause state
     public DateTimeOffset? StartedAtUtc { get; set; }
@@ -128,6 +173,7 @@ public sealed class RoomRuntimeState : IDisposable
     public bool AutoAdvanceEnabled { get; set; }
     public int SummaryDurationMs { get; set; } = DefaultSummaryDurationMs;
     public DateTimeOffset? RoundSummaryEnteredAtUtc { get; set; }
+    public bool ScoreboardRevealCompleted { get; set; }
     public bool IsAutoAdvancing { get; set; }
 
     // Reveal tracking (dedupes backward drift so characters never un-reveal or re-emit)
@@ -154,10 +200,30 @@ public sealed class RoomRuntimeState : IDisposable
             ? null
             : new string(_currentArtistMaskChars.Length > 0 ? _currentArtistMaskChars : _emptyMask);
 
+    public RoomRoundPlanState? GetRoundPlan(int gameRoundNumber)
+    {
+        for (int i = 0; i < RoundPlans.Count; i++)
+        {
+            if (RoundPlans[i].GameRoundNumber == gameRoundNumber)
+            {
+                return RoundPlans[i];
+            }
+        }
+
+        return null;
+    }
+
+    public int GetEffectiveSongsInRound(int gameRoundNumber) =>
+        GetRoundPlan(gameRoundNumber)?.EffectiveSongsCount ?? SongsPerRound;
+
     public void InitializeRoundState(RoomRoundConfig roundConfig, RoomStatus initialStatus)
     {
+        bool startingNewGameRound = roundConfig.GameRoundNumber != CurrentGameRoundNumber || roundConfig.SongNumber == 1;
+
         CurrentRound = roundConfig;
         CurrentRoundNumber = roundConfig.RoundNumber;
+        CurrentGameRoundNumber = roundConfig.GameRoundNumber;
+        CurrentSongNumber = roundConfig.SongNumber;
         Status = initialStatus;
         StartedAtUtc = null;
         PausedAtUtc = null;
@@ -168,7 +234,9 @@ public sealed class RoomRuntimeState : IDisposable
         HostDisconnectedAtUtc = null;
         RoundEndDispatched = false;
         RoundSummaryEnteredAtUtc = null;
+        ScoreboardRevealCompleted = false;
         IsAutoAdvancing = false;
+        LastSummaryDetails = null;
 
         RevealedIndices.Clear();
         RevealedArtistIndices.Clear();
@@ -180,7 +248,70 @@ public sealed class RoomRuntimeState : IDisposable
 
         foreach (RoomPlayerState player in PlayersBySessionId.Values)
         {
+            player.CurrentSongScore = 0;
+            player.LastSongPoints = null;
             player.LastRoundPoints = null;
+            if (startingNewGameRound)
+            {
+                player.CurrentRoundScore = 0;
+            }
+        }
+    }
+
+    public void RecomputeAllGameScores()
+    {
+        if (ScoringMode == ScoringMode.Absolute)
+        {
+            foreach (RoomPlayerState player in PlayersBySessionId.Values)
+            {
+                int sum = 0;
+                foreach (int pts in player.RoundScoresByRound.Values)
+                {
+                    sum += pts;
+                }
+
+                player.TotalScore = Math.Max(0, sum);
+            }
+
+            return;
+        }
+
+        HashSet<int> rounds = [];
+        foreach (RoomPlayerState player in PlayersBySessionId.Values)
+        {
+            foreach (int r in player.RoundScoresByRound.Keys)
+            {
+                rounds.Add(r);
+            }
+        }
+
+        Dictionary<string, int> totals = new(PlayersBySessionId.Count, StringComparer.Ordinal);
+        foreach (string sid in PlayersBySessionId.Keys)
+        {
+            totals[sid] = 0;
+        }
+
+        foreach (int roundNumber in rounds)
+        {
+            int maxRoundScore = 0;
+            foreach (RoomPlayerState player in PlayersBySessionId.Values)
+            {
+                if (player.RoundScoresByRound.TryGetValue(roundNumber, out int pts) && pts > maxRoundScore)
+                {
+                    maxRoundScore = pts;
+                }
+            }
+
+            foreach (RoomPlayerState player in PlayersBySessionId.Values)
+            {
+                int pts = player.RoundScoresByRound.GetValueOrDefault(roundNumber, 0);
+                totals[player.PlayerSessionId] += ScoreCalculator.CalculateRelativeGameScore(pts, maxRoundScore);
+            }
+        }
+
+        foreach (RoomPlayerState player in PlayersBySessionId.Values)
+        {
+            player.TotalScore = totals[player.PlayerSessionId];
         }
     }
 
@@ -315,6 +446,156 @@ public sealed class RoomRuntimeState : IDisposable
             .Select(p => p.ToSummaryDto())
             .ToArray();
 
+    public IReadOnlyList<PlayerSummaryDto> BuildFullSongLeaderboard() =>
+        PlayersBySessionId.Values
+            .OrderByDescending(p => p.CurrentSongScore)
+            .ThenByDescending(p => p.TotalScore)
+            .ThenBy(p => p.DisplayName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(p => p.LastSeenUtc)
+            .Select(p => new PlayerSummaryDto(
+                p.PublicPlayerId,
+                p.DisplayName,
+                p.CurrentSongScore,
+                p.CurrentSongScore > 0 ? p.CurrentSongScore : null,
+                p.IsRegistered))
+            .ToArray();
+
+    public IReadOnlyList<PlayerSummaryDto> BuildFullRoundLeaderboard(int gameRoundNumber) =>
+        PlayersBySessionId.Values
+            .Select(p =>
+            {
+                int roundScore = gameRoundNumber == CurrentGameRoundNumber
+                    ? p.CurrentRoundScore
+                    : p.RoundScoresByRound.GetValueOrDefault(gameRoundNumber, 0);
+                int? delta = p.CurrentSongScore > 0 ? p.CurrentSongScore : null;
+                return (Player: p, RoundScore: roundScore, Delta: delta);
+            })
+            .OrderByDescending(x => x.RoundScore)
+            .ThenByDescending(x => x.Player.TotalScore)
+            .ThenBy(x => x.Player.DisplayName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(x => x.Player.LastSeenUtc)
+            .Select(x => new PlayerSummaryDto(
+                x.Player.PublicPlayerId,
+                x.Player.DisplayName,
+                x.RoundScore,
+                x.Delta,
+                x.Player.IsRegistered))
+            .ToArray();
+
+    public IReadOnlyList<PlayerSummaryDto> BuildFullGameLeaderboard(int activeRoundNumber) =>
+        PlayersBySessionId.Values
+            .Select(p =>
+            {
+                int roundPts = activeRoundNumber > 0
+                    ? (activeRoundNumber == CurrentGameRoundNumber
+                        ? p.CurrentRoundScore
+                        : p.RoundScoresByRound.GetValueOrDefault(activeRoundNumber, 0))
+                    : 0;
+                int gameContrib = roundPts;
+                if (ScoringMode == ScoringMode.Relative && activeRoundNumber > 0)
+                {
+                    int maxRound = 0;
+                    foreach (RoomPlayerState other in PlayersBySessionId.Values)
+                    {
+                        int otherPts = activeRoundNumber == CurrentGameRoundNumber
+                            ? other.CurrentRoundScore
+                            : other.RoundScoresByRound.GetValueOrDefault(activeRoundNumber, 0);
+                        if (otherPts > maxRound)
+                        {
+                            maxRound = otherPts;
+                        }
+                    }
+
+                    gameContrib = ScoreCalculator.CalculateRelativeGameScore(roundPts, maxRound);
+                }
+
+                return (Player: p, GameContrib: gameContrib);
+            })
+            .OrderByDescending(x => x.Player.TotalScore)
+            .ThenByDescending(x => x.Player.CurrentRoundScore)
+            .ThenBy(x => x.Player.DisplayName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(x => x.Player.LastSeenUtc)
+            .Select(x => new PlayerSummaryDto(
+                x.Player.PublicPlayerId,
+                x.Player.DisplayName,
+                x.Player.TotalScore,
+                x.GameContrib > 0 ? x.GameContrib : null,
+                x.Player.IsRegistered))
+            .ToArray();
+
+    public (SummaryDetailsDto Preview, RoomScoreboardsDto Full) BuildDualScoreboards(
+        SummaryKind kind,
+        RoomStatus targetStatus,
+        RoomRoundConfig? song)
+    {
+        int activeRound = Math.Max(1, CurrentGameRoundNumber);
+        int effectiveSongs = GetEffectiveSongsInRound(activeRound);
+        string? playlistName = GetRoundPlan(activeRound)?.PlaylistName;
+
+        string primaryTitle;
+        string secondaryTitle;
+        IReadOnlyList<PlayerSummaryDto> primaryFull;
+        IReadOnlyList<PlayerSummaryDto> secondaryFull;
+
+        if (kind == SummaryKind.Song)
+        {
+            primaryTitle = $"Song {Math.Max(1, CurrentSongNumber)} Results";
+            secondaryTitle = $"Round {activeRound} Standings (Song {Math.Max(1, CurrentSongNumber)}/{effectiveSongs})";
+            primaryFull = BuildFullSongLeaderboard();
+            secondaryFull = BuildFullRoundLeaderboard(activeRound);
+        }
+        else if (kind == SummaryKind.Round)
+        {
+            primaryTitle = $"Round {activeRound} Final Results";
+            secondaryTitle = $"Overall Game Standings (Round {activeRound}/{TotalRounds})";
+            primaryFull = BuildFullRoundLeaderboard(activeRound);
+            secondaryFull = BuildFullGameLeaderboard(activeRound);
+        }
+        else
+        {
+            primaryTitle = CurrentGameRoundNumber > 0
+                ? $"Final Round Results (Round {activeRound})"
+                : "Final Round Results";
+            secondaryTitle = "Final Overall Game Standings";
+            primaryFull = CurrentGameRoundNumber > 0 ? BuildFullRoundLeaderboard(activeRound) : BuildFullGameLeaderboard(0);
+            secondaryFull = BuildFullGameLeaderboard(activeRound);
+        }
+
+        SummaryDetailsDto preview = new(
+            song?.RoundId ?? Guid.Empty,
+            kind,
+            targetStatus,
+            CurrentGameRoundNumber,
+            TotalRounds,
+            CurrentSongNumber,
+            effectiveSongs,
+            playlistName,
+            ScoringMode,
+            song?.CleanTitle ?? "Game Complete",
+            song?.ArtistName ?? string.Empty,
+            song?.AlbumArtUrl,
+            primaryTitle,
+            secondaryTitle,
+            PlayersBySessionId.Count,
+            primaryFull.Take(GameGroupNames.MaxSummaryPreviewEntries).ToArray(),
+            secondaryFull.Take(GameGroupNames.MaxSummaryPreviewEntries).ToArray());
+
+        RoomScoreboardsDto full = new(
+            RoomCode,
+            kind,
+            CurrentGameRoundNumber,
+            TotalRounds,
+            CurrentSongNumber,
+            effectiveSongs,
+            ScoringMode,
+            primaryTitle,
+            secondaryTitle,
+            primaryFull,
+            secondaryFull);
+
+        return (preview, full);
+    }
+
     public RoomSyncSnapshotDto BuildSyncSnapshot(
         string? callerPlayerSessionId,
         bool includeHostPlayback,
@@ -324,7 +605,7 @@ public sealed class RoomRuntimeState : IDisposable
         RoomRoundConfig? round = CurrentRound;
         DateTimeOffset effectiveNow = nowUtc ?? DateTimeOffset.UtcNow;
         int elapsedMs = round is null ? 0 : ComputeEffectiveElapsedMs(effectiveNow);
-        if (round is not null && Status == RoomStatus.RoundSummary)
+        if (round is not null && Status is RoomStatus.SongSummary or RoomStatus.RoundSummary or RoomStatus.Finished)
         {
             elapsedMs = round.DurationMs;
         }
@@ -332,6 +613,8 @@ public sealed class RoomRuntimeState : IDisposable
         bool hasSolvedTitle = false;
         bool hasSolvedArtist = false;
         int callerTotalScore = 0;
+        int callerRoundScore = 0;
+        int callerSongScore = 0;
         if (!string.IsNullOrEmpty(callerPlayerSessionId))
         {
             hasSolvedTitle = SolvedTitlePlayers.ContainsKey(callerPlayerSessionId);
@@ -339,12 +622,33 @@ public sealed class RoomRuntimeState : IDisposable
             if (PlayersBySessionId.TryGetValue(callerPlayerSessionId, out RoomPlayerState? callerState))
             {
                 callerTotalScore = callerState.TotalScore;
+                callerRoundScore = callerState.CurrentRoundScore;
+                callerSongScore = callerState.CurrentSongScore;
             }
         }
 
         IReadOnlyList<PlayerSummaryDto> topPlayers = PlayersBySessionId.Count > 0 || fallbackTopPlayers is null
             ? BuildTopLeaderboard()
             : fallbackTopPlayers;
+
+        int activeRound = Math.Max(0, CurrentGameRoundNumber);
+        RoomRoundPlanState? activePlan = activeRound > 0 ? GetRoundPlan(activeRound) : null;
+        int effectiveSongsInRound = activePlan?.EffectiveSongsCount ?? SongsPerRound;
+        RoomRoundPlanDto[]? roundPlanDtos = RoundPlans.Count > 0
+            ? RoundPlans.OrderBy(p => p.GameRoundNumber).Select(p => p.ToDto()).ToArray()
+            : null;
+
+        SummaryDetailsDto? summaryDetails = LastSummaryDetails;
+        if (summaryDetails is null && Status is RoomStatus.SongSummary or RoomStatus.RoundSummary or RoomStatus.Finished)
+        {
+            SummaryKind fallbackKind = Status switch
+            {
+                RoomStatus.SongSummary => SummaryKind.Song,
+                RoomStatus.RoundSummary => SummaryKind.Round,
+                _ => SummaryKind.Game
+            };
+            (summaryDetails, _) = BuildDualScoreboards(fallbackKind, Status, round);
+        }
 
         return new RoomSyncSnapshotDto(
             RoomCode,
@@ -363,7 +667,17 @@ public sealed class RoomRuntimeState : IDisposable
             includeHostPlayback ? round?.PlaybackUri : null,
             includeHostPlayback ? round?.StartOffsetMs : null,
             includeHostPlayback && round is not null ? LastKnownAudioOffsetMs : null,
-            topPlayers);
+            topPlayers,
+            CurrentGameRoundNumber,
+            SongsPerRound,
+            CurrentSongNumber,
+            effectiveSongsInRound,
+            activePlan?.PlaylistName,
+            ScoringMode,
+            callerRoundScore,
+            callerSongScore,
+            roundPlanDtos,
+            summaryDetails);
     }
 
     public void Dispose() => SyncLock.Dispose();

@@ -6,10 +6,28 @@ using Npgsql;
 
 namespace Musically.API.Hubs;
 
+public sealed record RoomRoundPlanSpec(
+    int GameRoundNumber,
+    string ProviderType,
+    string? ExternalPlaylistId,
+    string? PlaylistName,
+    int ConfiguredSongsCount,
+    int EffectiveSongsCount,
+    bool IsCappedToPlaylist,
+    IReadOnlyList<Guid>? PlaylistTrackIds);
+
+public sealed record CreateRoomHierarchyOptions(
+    int SongsPerRound = 1,
+    ScoringMode ScoringMode = ScoringMode.Absolute,
+    IReadOnlyList<RoomRoundPlanSpec>? RoundPlans = null);
+
 public sealed record RoomMusicSourceMetadata(
     string ProviderType,
     string? ExternalPlaylistId,
-    IReadOnlyList<Guid>? PlaylistTrackIds);
+    IReadOnlyList<Guid>? PlaylistTrackIds,
+    int SongsPerRound = 1,
+    ScoringMode ScoringMode = ScoringMode.Absolute,
+    IReadOnlyList<RoomRoundPlanSpec>? RoundPlans = null);
 
 public sealed record PlayerJoinResult(
     RoomSyncSnapshotDto Snapshot,
@@ -53,6 +71,26 @@ public interface IRoomDirectoryService
             ownerInstanceId,
             providerType,
             externalPlaylistId,
+            cancellationToken);
+
+    Task<CreateRoomResultDto> CreateRoomAsync(
+        Guid hostUserId,
+        string hostName,
+        int totalRounds,
+        string ownerInstanceId,
+        string providerType,
+        string? externalPlaylistId,
+        IReadOnlyList<Guid>? playlistTrackIds,
+        CreateRoomHierarchyOptions? hierarchyOptions,
+        CancellationToken cancellationToken = default) =>
+        CreateRoomAsync(
+            hostUserId,
+            hostName,
+            totalRounds,
+            ownerInstanceId,
+            providerType,
+            externalPlaylistId,
+            playlistTrackIds,
             cancellationToken);
 
     Task<RoomSyncSnapshotDto> JoinRoomAsHostAsync(
@@ -122,8 +160,24 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
         public string Status { get; init; } = string.Empty;
         public int CurrentRoundNumber { get; init; }
         public int TotalRounds { get; init; }
+        public int SongsPerRound { get; init; } = 1;
+        public string ScoringMode { get; init; } = nameof(Contracts.ScoringMode.Absolute);
+        public int CurrentGameRoundNumber { get; init; }
+        public int CurrentSongNumber { get; init; }
         public string ProviderType { get; init; } = "local";
         public string? ExternalPlaylistId { get; init; }
+        public Guid[]? PlaylistTrackIds { get; init; }
+    }
+
+    private sealed class RoundConfigDbRow
+    {
+        public int GameRoundNumber { get; init; }
+        public string ProviderType { get; init; } = "local";
+        public string? ExternalPlaylistId { get; init; }
+        public string? PlaylistName { get; init; }
+        public int ConfiguredSongsCount { get; init; }
+        public int EffectiveSongsCount { get; init; }
+        public bool IsCappedToPlaylist { get; init; }
         public Guid[]? PlaylistTrackIds { get; init; }
     }
 
@@ -169,6 +223,26 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
             playlistTrackIds: null,
             cancellationToken);
 
+    public Task<CreateRoomResultDto> CreateRoomAsync(
+        Guid hostUserId,
+        string hostName,
+        int totalRounds,
+        string ownerInstanceId,
+        string providerType,
+        string? externalPlaylistId,
+        IReadOnlyList<Guid>? playlistTrackIds,
+        CancellationToken cancellationToken = default) =>
+        CreateRoomAsync(
+            hostUserId,
+            hostName,
+            totalRounds,
+            ownerInstanceId,
+            providerType,
+            externalPlaylistId,
+            playlistTrackIds,
+            hierarchyOptions: null,
+            cancellationToken);
+
     public async Task<CreateRoomResultDto> CreateRoomAsync(
         Guid hostUserId,
         string hostName,
@@ -177,10 +251,13 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
         string providerType,
         string? externalPlaylistId,
         IReadOnlyList<Guid>? playlistTrackIds,
+        CreateRoomHierarchyOptions? hierarchyOptions,
         CancellationToken cancellationToken = default)
     {
         string sanitizedHostName = NormalizeDisplayName(hostName, "Host");
         int clampedRounds = GameGroupNames.ClampTotalRounds(totalRounds);
+        int clampedSongsPerRound = GameGroupNames.ClampSongsPerRound(hierarchyOptions?.SongsPerRound ?? 1);
+        ScoringMode scoringMode = hierarchyOptions?.ScoringMode ?? Contracts.ScoringMode.Absolute;
         string normalizedProvider = string.IsNullOrWhiteSpace(providerType)
             ? "local"
             : providerType.Trim().ToLowerInvariant();
@@ -196,15 +273,31 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
         const string insertSql = """
             INSERT INTO rooms (
                 room_code, host_user_id, host_name, host_token_hash, status,
-                current_round_number, total_rounds, owner_instance_id, heartbeat_utc,
+                current_round_number, total_rounds, songs_per_round, scoring_mode,
+                current_game_round_number, current_song_number,
+                owner_instance_id, heartbeat_utc,
                 provider_type, external_playlist_id, playlist_track_ids
             ) VALUES (
                 @RoomCode, @HostUserId, @HostName, @HostTokenHash, @Status,
-                0, @TotalRounds, @OwnerInstanceId, now(),
+                0, @TotalRounds, @SongsPerRound, @ScoringMode,
+                0, 0,
+                @OwnerInstanceId, now(),
                 @ProviderType, @ExternalPlaylistId, @PlaylistTrackIds
             )
             ON CONFLICT (room_code) DO NOTHING
             RETURNING room_code;
+            """;
+
+        const string insertRoundConfigSql = """
+            INSERT INTO game_round_configs (
+                room_code, game_round_number, provider_type, external_playlist_id,
+                playlist_name, configured_songs_count, effective_songs_count,
+                is_capped_to_playlist, playlist_track_ids
+            ) VALUES (
+                @RoomCode, @GameRoundNumber, @ProviderType, @ExternalPlaylistId,
+                @PlaylistName, @ConfiguredSongsCount, @EffectiveSongsCount,
+                @IsCappedToPlaylist, @PlaylistTrackIds
+            );
             """;
 
         await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
@@ -212,6 +305,7 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
         for (int attempt = 0; attempt < 8; attempt++)
         {
             string roomCode = GameGroupNames.GenerateRoomCode();
+            await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(cancellationToken);
             string? inserted = await connection.ExecuteScalarAsync<string?>(
                 new CommandDefinition(
                     insertSql,
@@ -223,17 +317,56 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
                         HostTokenHash = hostTokenHash,
                         Status = nameof(RoomStatus.Lobby),
                         TotalRounds = clampedRounds,
+                        SongsPerRound = clampedSongsPerRound,
+                        ScoringMode = scoringMode.ToString(),
                         OwnerInstanceId = ownerInstanceId,
                         ProviderType = normalizedProvider,
                         ExternalPlaylistId = normalizedPlaylistId,
                         PlaylistTrackIds = playlistArray
                     },
+                    transaction: transaction,
                     cancellationToken: cancellationToken));
 
             if (!string.IsNullOrEmpty(inserted))
             {
+                if (hierarchyOptions?.RoundPlans is { Count: > 0 } roundPlans)
+                {
+                    foreach (RoomRoundPlanSpec plan in roundPlans)
+                    {
+                        Guid[]? planTracks = plan.PlaylistTrackIds is { Count: > 0 }
+                            ? plan.PlaylistTrackIds.Distinct().ToArray()
+                            : null;
+                        await connection.ExecuteAsync(
+                            new CommandDefinition(
+                                insertRoundConfigSql,
+                                new
+                                {
+                                    RoomCode = inserted,
+                                    plan.GameRoundNumber,
+                                    ProviderType = string.IsNullOrWhiteSpace(plan.ProviderType)
+                                        ? normalizedProvider
+                                        : plan.ProviderType.Trim().ToLowerInvariant(),
+                                    ExternalPlaylistId = string.IsNullOrWhiteSpace(plan.ExternalPlaylistId)
+                                        ? null
+                                        : plan.ExternalPlaylistId.Trim(),
+                                    PlaylistName = string.IsNullOrWhiteSpace(plan.PlaylistName)
+                                        ? null
+                                        : plan.PlaylistName.Trim(),
+                                    plan.ConfiguredSongsCount,
+                                    plan.EffectiveSongsCount,
+                                    plan.IsCappedToPlaylist,
+                                    PlaylistTrackIds = planTracks
+                                },
+                                transaction: transaction,
+                                cancellationToken: cancellationToken));
+                    }
+                }
+
+                await transaction.CommitAsync(cancellationToken);
                 return new CreateRoomResultDto(inserted, hostToken);
             }
+
+            await transaction.RollbackAsync(cancellationToken);
         }
 
         throw new InvalidOperationException("Failed to allocate a unique room code.");
@@ -263,7 +396,8 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
         }
 
         (IReadOnlyList<PlayerSummaryDto> topPlayers, _) = await LoadRosterAsync(connection, normalizedCode, cancellationToken);
-        return (BuildSnapshot(room, callerTotalScore: 0, topPlayers), ToMusicSource(room));
+        IReadOnlyList<RoomRoundPlanSpec> roundPlans = await LoadRoundPlansAsync(connection, normalizedCode, cancellationToken);
+        return (BuildSnapshot(room, callerTotalScore: 0, topPlayers, roundPlans), ToMusicSource(room, roundPlans));
     }
 
     public async Task<(CreateRoomResultDto Credentials, RoomSyncSnapshotDto Snapshot)> RecoverHostTokenAsync(
@@ -298,6 +432,10 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
                 status AS Status,
                 current_round_number AS CurrentRoundNumber,
                 total_rounds AS TotalRounds,
+                songs_per_round AS SongsPerRound,
+                scoring_mode AS ScoringMode,
+                current_game_round_number AS CurrentGameRoundNumber,
+                current_song_number AS CurrentSongNumber,
                 provider_type AS ProviderType,
                 external_playlist_id AS ExternalPlaylistId,
                 playlist_track_ids AS PlaylistTrackIds;
@@ -316,7 +454,11 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
         }
 
         (IReadOnlyList<PlayerSummaryDto> topPlayers, _) = await LoadRosterAsync(connection, normalizedCode, cancellationToken);
-        return (new CreateRoomResultDto(room.RoomCode, newHostToken), BuildSnapshot(room, callerTotalScore: 0, topPlayers), ToMusicSource(room));
+        IReadOnlyList<RoomRoundPlanSpec> roundPlans = await LoadRoundPlansAsync(connection, normalizedCode, cancellationToken);
+        return (
+            new CreateRoomResultDto(room.RoomCode, newHostToken),
+            BuildSnapshot(room, callerTotalScore: 0, topPlayers, roundPlans),
+            ToMusicSource(room, roundPlans));
     }
 
     internal static string ValidatePlayerSessionIdOrThrow(string? playerSessionId)
@@ -414,16 +556,63 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
 
         (IReadOnlyList<PlayerSummaryDto> topPlayers, int activeCount) =
             await LoadRosterAsync(connection, normalizedCode, cancellationToken);
+        IReadOnlyList<RoomRoundPlanSpec> roundPlans = await LoadRoundPlansAsync(connection, normalizedCode, cancellationToken);
 
-        RoomSyncSnapshotDto snapshot = BuildSnapshot(room, upserted.TotalScore, topPlayers);
-        return new PlayerJoinResult(snapshot, activeCount, topPlayers, upserted.PublicPlayerId, ToMusicSource(room));
+        RoomSyncSnapshotDto snapshot = BuildSnapshot(room, upserted.TotalScore, topPlayers, roundPlans);
+        return new PlayerJoinResult(snapshot, activeCount, topPlayers, upserted.PublicPlayerId, ToMusicSource(room, roundPlans));
     }
 
-    private static RoomMusicSourceMetadata ToMusicSource(RoomDbRow room) =>
+    private static RoomMusicSourceMetadata ToMusicSource(
+        RoomDbRow room,
+        IReadOnlyList<RoomRoundPlanSpec>? roundPlans = null) =>
         new(
             string.IsNullOrWhiteSpace(room.ProviderType) ? "local" : room.ProviderType.Trim().ToLowerInvariant(),
             room.ExternalPlaylistId,
-            room.PlaylistTrackIds is { Length: > 0 } ? room.PlaylistTrackIds : null);
+            room.PlaylistTrackIds is { Length: > 0 } ? room.PlaylistTrackIds : null,
+            Math.Max(1, room.SongsPerRound),
+            ParseScoringMode(room.ScoringMode),
+            roundPlans is { Count: > 0 } ? roundPlans : null);
+
+    private static ScoringMode ParseScoringMode(string? raw) =>
+        Enum.TryParse(raw, ignoreCase: true, out ScoringMode parsed)
+            ? parsed
+            : ScoringMode.Absolute;
+
+    private static async Task<IReadOnlyList<RoomRoundPlanSpec>> LoadRoundPlansAsync(
+        NpgsqlConnection connection,
+        string roomCode,
+        CancellationToken cancellationToken)
+    {
+        const string sql = """
+            SELECT
+                game_round_number AS GameRoundNumber,
+                provider_type AS ProviderType,
+                external_playlist_id AS ExternalPlaylistId,
+                playlist_name AS PlaylistName,
+                configured_songs_count AS ConfiguredSongsCount,
+                effective_songs_count AS EffectiveSongsCount,
+                is_capped_to_playlist AS IsCappedToPlaylist,
+                playlist_track_ids AS PlaylistTrackIds
+            FROM game_round_configs
+            WHERE room_code = @RoomCode
+            ORDER BY game_round_number ASC;
+            """;
+
+        IEnumerable<RoundConfigDbRow> rows = await connection.QueryAsync<RoundConfigDbRow>(
+            new CommandDefinition(sql, new { RoomCode = roomCode }, cancellationToken: cancellationToken));
+
+        return rows
+            .Select(r => new RoomRoundPlanSpec(
+                r.GameRoundNumber,
+                string.IsNullOrWhiteSpace(r.ProviderType) ? "local" : r.ProviderType.Trim().ToLowerInvariant(),
+                r.ExternalPlaylistId,
+                r.PlaylistName,
+                r.ConfiguredSongsCount,
+                r.EffectiveSongsCount,
+                r.IsCappedToPlaylist,
+                r.PlaylistTrackIds is { Length: > 0 } ? r.PlaylistTrackIds : null))
+            .ToArray();
+    }
 
     private static async Task<RoomDbRow> LoadRoomOrThrowAsync(
         NpgsqlConnection connection,
@@ -438,6 +627,10 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
                 status AS Status,
                 current_round_number AS CurrentRoundNumber,
                 total_rounds AS TotalRounds,
+                songs_per_round AS SongsPerRound,
+                scoring_mode AS ScoringMode,
+                current_game_round_number AS CurrentGameRoundNumber,
+                current_song_number AS CurrentSongNumber,
                 provider_type AS ProviderType,
                 external_playlist_id AS ExternalPlaylistId,
                 playlist_track_ids AS PlaylistTrackIds
@@ -588,11 +781,29 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
     private static RoomSyncSnapshotDto BuildSnapshot(
         RoomDbRow room,
         int callerTotalScore,
-        IReadOnlyList<PlayerSummaryDto> topPlayers)
+        IReadOnlyList<PlayerSummaryDto> topPlayers,
+        IReadOnlyList<RoomRoundPlanSpec>? roundPlans = null)
     {
         RoomStatus status = Enum.TryParse(room.Status, ignoreCase: true, out RoomStatus parsed)
             ? parsed
             : RoomStatus.Lobby;
+        int songsPerRound = Math.Max(1, room.SongsPerRound);
+        ScoringMode scoringMode = ParseScoringMode(room.ScoringMode);
+        RoomRoundPlanSpec? activePlan = roundPlans?.FirstOrDefault(p => p.GameRoundNumber == room.CurrentGameRoundNumber);
+        IReadOnlyList<RoomRoundPlanDto>? planDtos = roundPlans is { Count: > 0 }
+            ? roundPlans
+                .Select(p => new RoomRoundPlanDto(
+                    p.GameRoundNumber,
+                    p.ProviderType,
+                    p.ExternalPlaylistId,
+                    p.PlaylistName,
+                    p.ConfiguredSongsCount,
+                    p.EffectiveSongsCount,
+                    p.IsCappedToPlaylist,
+                    PlayedSongsCount: 0,
+                    IsCompleted: false))
+                .ToArray()
+            : null;
 
         return new RoomSyncSnapshotDto(
             room.RoomCode,
@@ -611,7 +822,14 @@ public sealed class PostgresRoomDirectoryService(NpgsqlDataSource dataSource) : 
             HostPlaybackUri: null,
             HostStartOffsetMs: null,
             HostLastKnownAudioOffsetMs: null,
-            TopPlayers: topPlayers);
+            TopPlayers: topPlayers,
+            GameRoundNumber: room.CurrentGameRoundNumber,
+            SongsPerRound: songsPerRound,
+            SongNumber: room.CurrentSongNumber,
+            EffectiveSongsInRound: activePlan?.EffectiveSongsCount ?? songsPerRound,
+            RoundPlaylistName: activePlan?.PlaylistName,
+            ScoringMode: scoringMode,
+            RoundPlans: planDtos);
     }
 }
 
@@ -627,9 +845,12 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
         public required Guid HostUserId { get; init; }
         public required string HostTokenHash { get; set; }
         public required int TotalRounds { get; init; }
+        public int SongsPerRound { get; init; } = 1;
+        public ScoringMode ScoringMode { get; init; } = ScoringMode.Absolute;
         public string ProviderType { get; init; } = "local";
         public string? ExternalPlaylistId { get; init; }
         public IReadOnlyList<Guid>? PlaylistTrackIds { get; init; }
+        public IReadOnlyList<RoomRoundPlanSpec>? RoundPlans { get; init; }
         public ConcurrentDictionary<string, PlayerEntry> Players { get; } = new(StringComparer.Ordinal);
     }
 
@@ -685,6 +906,27 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
         string providerType,
         string? externalPlaylistId,
         IReadOnlyList<Guid>? playlistTrackIds,
+        CancellationToken cancellationToken = default) =>
+        CreateRoomAsync(
+            hostUserId,
+            hostName,
+            totalRounds,
+            ownerInstanceId,
+            providerType,
+            externalPlaylistId,
+            playlistTrackIds,
+            hierarchyOptions: null,
+            cancellationToken);
+
+    public Task<CreateRoomResultDto> CreateRoomAsync(
+        Guid hostUserId,
+        string hostName,
+        int totalRounds,
+        string ownerInstanceId,
+        string providerType,
+        string? externalPlaylistId,
+        IReadOnlyList<Guid>? playlistTrackIds,
+        CreateRoomHierarchyOptions? hierarchyOptions,
         CancellationToken cancellationToken = default)
     {
         _ = hostName;
@@ -692,6 +934,8 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
         cancellationToken.ThrowIfCancellationRequested();
 
         int clamped = GameGroupNames.ClampTotalRounds(totalRounds);
+        int clampedSongsPerRound = GameGroupNames.ClampSongsPerRound(hierarchyOptions?.SongsPerRound ?? 1);
+        ScoringMode scoringMode = hierarchyOptions?.ScoringMode ?? ScoringMode.Absolute;
         string normalizedProvider = string.IsNullOrWhiteSpace(providerType)
             ? "local"
             : providerType.Trim().ToLowerInvariant();
@@ -713,9 +957,14 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
                 HostUserId = hostUserId,
                 HostTokenHash = hash,
                 TotalRounds = clamped,
+                SongsPerRound = clampedSongsPerRound,
+                ScoringMode = scoringMode,
                 ProviderType = normalizedProvider,
                 ExternalPlaylistId = normalizedPlaylistId,
-                PlaylistTrackIds = distinctTrackIds
+                PlaylistTrackIds = distinctTrackIds,
+                RoundPlans = hierarchyOptions?.RoundPlans is { Count: > 0 } plans
+                    ? [.. plans]
+                    : null
             };
 
             if (_rooms.TryAdd(code, entry))
@@ -796,7 +1045,13 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
     }
 
     private static RoomMusicSourceMetadata ToMusicSource(RoomEntry room) =>
-        new(room.ProviderType, room.ExternalPlaylistId, room.PlaylistTrackIds);
+        new(
+            room.ProviderType,
+            room.ExternalPlaylistId,
+            room.PlaylistTrackIds,
+            room.SongsPerRound,
+            room.ScoringMode,
+            room.RoundPlans);
 
     public Task<PlayerJoinResult> JoinRoomAsPlayerAsync(
         string roomCode,
@@ -852,6 +1107,21 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
             room.Players.Values.Select(p =>
                 new PlayerSummaryDto(p.PublicPlayerId, p.DisplayName, p.TotalScore, null, p.UserId.HasValue)));
 
+        IReadOnlyList<RoomRoundPlanDto>? planDtos = room.RoundPlans is { Count: > 0 }
+            ? room.RoundPlans
+                .Select(p => new RoomRoundPlanDto(
+                    p.GameRoundNumber,
+                    p.ProviderType,
+                    p.ExternalPlaylistId,
+                    p.PlaylistName,
+                    p.ConfiguredSongsCount,
+                    p.EffectiveSongsCount,
+                    p.IsCappedToPlaylist,
+                    PlayedSongsCount: 0,
+                    IsCompleted: false))
+                .ToArray()
+            : null;
+
         return new RoomSyncSnapshotDto(
             room.RoomCode,
             RoomStatus.Lobby,
@@ -869,7 +1139,14 @@ public sealed class InMemoryRoomDirectoryService : IRoomDirectoryService
             null,
             null,
             null,
-            roster);
+            roster,
+            GameRoundNumber: 0,
+            SongsPerRound: room.SongsPerRound,
+            SongNumber: 0,
+            EffectiveSongsInRound: room.RoundPlans?.FirstOrDefault()?.EffectiveSongsCount ?? room.SongsPerRound,
+            RoundPlaylistName: room.RoundPlans?.FirstOrDefault()?.PlaylistName,
+            ScoringMode: room.ScoringMode,
+            RoundPlans: planDtos);
     }
 
     public Task<RoomPlayersPageDto> GetRoomPlayersPageAsync(
