@@ -16,3 +16,10 @@
 | **Frontend (`Musically.Web`)** | `maskUtils.ts`, `scoreboardReveal.ts`, `guestNames.ts` | Vue views/panels, SignalR `gameHubClient`, `useHostAudio` / `IHostAudioPlayer`, Pinia stores |
 
 Changes to **Boundary** adapters must not leak into or require changes inside pure **Core** scoring/matching/reveal logic. See [`Musically.API/AGENTS.md`](../../Musically.API/AGENTS.md) and [`Musically.Web/AGENTS.md`](../../Musically.Web/AGENTS.md).
+
+## Stack-Specific Global Skills (`~/.agents/skills/`)
+When modifying stack layers below, read and follow the installed global skill before coding or reviewing:
+- **Vue 3 (`Musically.Web/**/*.vue`, `composables/*.ts`):** `vue-best-practices` (incl. `reactivity`, `sfc`, `component-data-flow`, `composables` — no monolithic views/composables).
+- **`.NET 11` (`Musically.API/**`, `Musically.Tests/**`):** `dotnet-backend`.
+- **PostgreSQL (`Musically.Database/**`):** `postgres-best-practices`.
+- **Debugging & UI Verification:** `systematic-debugging` (on failures) and `webapp-testing` / `playwright-skill` (visual checks).

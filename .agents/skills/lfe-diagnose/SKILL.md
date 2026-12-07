@@ -17,6 +17,7 @@ description: Disciplined bug-diagnosis loop. Reproduce → Hypothesise → Fix. 
 2. **Minimal fix only**: Solve the diagnosed problem, nothing more. No opportunistic refactors.
 
 ## Process
+If `~/.agents/skills/systematic-debugging/SKILL.md` is installed, follow its root-cause investigation discipline across Steps 1–5:
 1. **Feedback Loop**: Build a deterministic repro (test/script) that reliably demonstrates the failure.
 2. **Reproduce**: Run the loop and witness the failure. Confirm it matches the Inspector's reported issue.
 3. **Hypothesise**: Generate 3-5 ranked, falsifiable hypotheses for the root cause.
