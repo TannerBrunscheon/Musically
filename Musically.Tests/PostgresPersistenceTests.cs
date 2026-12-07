@@ -673,7 +673,7 @@ public sealed class PostgresPersistenceTests(PostgresDatabaseFixture fixture)
 
         ConcurrentQueue<Activity> exported = new();
 
-        using WebApplicationFactory<Program> factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        await using WebApplicationFactory<Program> factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Staging");
             builder.UseSetting("DBConnectionString", connectionString);
@@ -685,7 +685,7 @@ public sealed class PostgresPersistenceTests(PostgresDatabaseFixture fixture)
             });
         });
 
-        using HttpClient client = factory.CreateClient();
+        using HttpClient client = factory.Server.CreateClient();
         const string expectedTraceId = "5af92f3577b34da6a3ce929d0e0e4799";
         using HttpRequestMessage request = new(HttpMethod.Get, "/health");
         request.Headers.TryAddWithoutValidation(

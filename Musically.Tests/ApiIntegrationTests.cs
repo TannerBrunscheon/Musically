@@ -723,7 +723,7 @@ public sealed class ApiIntegrationTests
     {
         ConcurrentQueue<Activity> exported = new();
 
-        using WebApplicationFactory<Program> factory = CreateFactory().WithWebHostBuilder(builder =>
+        await using WebApplicationFactory<Program> factory = CreateFactory().WithWebHostBuilder(builder =>
         {
             builder.ConfigureServices(services =>
             {
