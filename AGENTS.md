@@ -5,7 +5,7 @@ Musically is a real-time, multiplayer, host-led musical Wheel-of-Fortune trivia 
 ## How You Work Here
 
 * **Opinion vs. Action:** When asked for an opinion, review, or "what do you think", answer and stop without editing files. Challenge premises when warranted. When asked to implement something, do engineering work directly and completely.
-* **Stewardship:** Keep project documentation (`docs/kanban/`, `docs/`, `Musically.Database/README.md`) accurate in the same change when work alters architecture, contracts, migrations, or card status.
+* **Stewardship:** Keep project documentation (`docs/`, `Musically.Database/README.md`) and GitHub Issues accurate in the same change when work alters architecture, contracts, migrations, or issue status.
 * **Honesty & Evidence:** Never invent file paths, symbol names, citations, or test output. Show real verification results (`dotnet test`, `npm run lint:oxlint`, `npm run build`). Mark anything from memory as *unverified*.
 
 ## Non-Negotiable Architectural Invariants
@@ -16,15 +16,16 @@ Musically is a real-time, multiplayer, host-led musical Wheel-of-Fortune trivia 
 4. **Identity vs. `ConnectionId`:** Never key player scores or host privileges by `Context.ConnectionId`. Key guest sessions by CSPRNG UUIDv4 `playerSessionId` (`localStorage`, never broadcast) + public `playerId` (`Guid`), and key host/registered accounts by self-hosted **Logto OIDC BFF** `HttpOnly` auth cookies (`users` + Postgres `data_protection_keys`) and SHA-256 `hostToken` (`sessionStorage`).
 5. **Auth & Guest-First Access:** `GameHub` must not use class-level `[Authorize]` (guests connect freely). Require `[Authorize]` on all Host Hub methods and `/api/profile/*`, and `is_admin = true` on `/api/tracks` (`GET` + writes). Read `Context.User` once on connect/join—never query `users` on the hot path.
 
-## Kanban & PR Workflow (Required)
+## GitHub Issues & PR Workflow (Required)
 
-All plans, proposals, active work, and completed milestones live under `docs/kanban/` in numbered card folders (`<NNN>-<slug>/`) containing a `README.md` plus supporting notes.
+All plans, proposals, active work, and shipped milestones are tracked in **GitHub Issues** (`https://github.com/TannerBrunscheon/Musically/issues`) rather than in-repo Kanban folders.
 
-* **Columns:** `docs/kanban/todo/` | `docs/kanban/in-progress/` | `docs/kanban/done/`
-* **Every PR must move a card:**
-  * **PR $\rightarrow$ `develop` (Dev):** Move the card from `docs/kanban/todo/` to `docs/kanban/in-progress/` (or create a new numbered card directly in `docs/kanban/in-progress/`).
-  * **PR $\rightarrow$ `main` (Prod):** Move the released card(s) from `docs/kanban/in-progress/` to `docs/kanban/done/`.
-* **Index:** Keep the board summary in [docs/kanban/README.md](docs/kanban/README.md) updated when adding or moving cards.
+* **Lifecycle Labels:** `status:todo` (proposed) | `status:in-progress` (active PR targeting `develop`) | `status:in-test` (merged to `develop` / live in Railway `test`) | Closed (`Done` / promoted to `main`).
+* **Area Labels:** `area:api`, `area:web`, `area:db`, `area:infra`, `area:loadtest`.
+* **Every PR must reference an Issue:**
+  * **PR $\rightarrow$ `develop` (Test):** Include `Refs #<issue>` (never `Closes #<issue>`, because `develop` is the default branch and `status:in-test` issues must stay open until promoted to `main`). `.github/workflows/issue-lifecycle.yml` automatically sets `status:in-progress` while open and `status:in-test` on merge.
+  * **PR $\rightarrow$ `main` (Prod):** Include `Closes #<issue>` (or `Refs #<issue>`) in the release PR body so shipped issues are closed automatically on merge.
+* **Agent Inspection:** Use `gh issue list --repo TannerBrunscheon/Musically` and `gh issue view <num>` to load scope and acceptance criteria.
 
 ## Orientation
 
@@ -37,7 +38,7 @@ All plans, proposals, active work, and completed milestones live under `docs/kan
 | Phased implementation plan | [docs/implementation-plan.md](docs/implementation-plan.md) |
 | Railway setup & deployment guide | [docs/deployment/railway-setup.md](docs/deployment/railway-setup.md) |
 | GitHub branching & branch protection guide | [docs/deployment/github-branch-protection.md](docs/deployment/github-branch-protection.md) |
-| Kanban board, proposals & active/done cards | [docs/kanban/README.md](docs/kanban/README.md) |
+| Issue backlog & status board | [GitHub Issues](https://github.com/TannerBrunscheon/Musically/issues) |
 | Database migrations & local repeatable seed | [Musically.Database/README.md](Musically.Database/README.md) |
 | Backend `.NET 11` rules | [Musically.API/AGENTS.md](Musically.API/AGENTS.md) |
 | Frontend `Vue 3` rules | [Musically.Web/AGENTS.md](Musically.Web/AGENTS.md) |

@@ -3,7 +3,7 @@ name: build
 description: >-
   Implement a Musically proposal or feature increment — plan against acceptance criteria,
   write Flyway migrations, .NET 10 API/SignalR services, xUnit tests, and Vue 3 UI together,
-  and verify builds before opening a PR. Use when implementing a feature or card in docs/kanban/.
+  and verify builds before opening a PR. Use when implementing a feature or GitHub Issue.
 ---
 
 # Build
@@ -12,7 +12,7 @@ Code, tests, and documentation move together. An increment is not done until `do
 
 ## Workflow
 
-1. **Load context:** Read the relevant card in `docs/kanban/todo/` or `docs/kanban/in-progress/`, `AGENTS.md`, `docs/architecture.md`, `docs/signalr-contract.md`, `Musically.API/AGENTS.md`, and `Musically.Web/AGENTS.md`. Inspect existing hubs, services, SQL migrations (`Musically.Database/migrations/`), and Vue components before designing changes.
+1. **Load context:** Read the relevant GitHub Issue (`gh issue view <number>`), `AGENTS.md`, `docs/architecture.md`, `docs/signalr-contract.md`, `Musically.API/AGENTS.md`, and `Musically.Web/AGENTS.md`. Inspect existing hubs, services, SQL migrations (`Musically.Database/migrations/`), and Vue components before designing changes.
 2. **Plan:** Map each acceptance criterion to the database migration (`V<N>__<slug>.sql`), API/SignalR services, xUnit tests (`Musically.Tests`), and Vue components (`Musically.Web`). Split non-trivial work into discrete, reviewable increments.
 3. **Implement:**
    * **Database:** Ensure Flyway migrations are backward-compatible (`IF NOT EXISTS`, safe defaults). Never put `DELETE` / seed data in `migrations/`.
@@ -22,7 +22,7 @@ Code, tests, and documentation move together. An increment is not done until `do
    * `dotnet test Musically.sln`
    * `npm --prefix Musically.Web run lint:oxlint && npm --prefix Musically.Web run build`
    * If a Flyway migration was added: `docker compose -f build/docker-compose.yaml up --build --force-recreate -d flyway` and confirm it migrates cleanly.
-5. **Move Kanban card & report:** Move the card (`todo/` $\rightarrow$ `in-progress/` for PRs to `develop`, or `in-progress/` $\rightarrow$ `done/` for PRs to `main`), update `docs/kanban/README.md` + card checkboxes, and report the exact verification outputs.
+5. **Reference GitHub Issue & report:** Reference the issue in the PR description (`Refs #<issue>` for PRs to `develop`, or `Closes #<issue>` for PRs to `main`), update issue checkboxes if applicable (`gh issue edit`), and report the exact verification outputs.
 
 ## Gotchas
 
