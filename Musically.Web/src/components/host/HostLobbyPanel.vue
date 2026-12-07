@@ -1,12 +1,13 @@
 <script setup lang="ts">
+import QRCode from 'qrcode';
+import { ref, watch } from 'vue';
 import PaginatedLobbyRoster from '@/components/PaginatedLobbyRoster.vue';
 import type { PlayerSummaryDto } from '@/types/game';
 import { MAX_SUMMARY_DURATION_MS, MIN_SUMMARY_DURATION_MS } from '@/utils/maskUtils';
 
-defineProps<{
+const props = defineProps<{
   roomCode: string;
   joinUrl: string;
-  qrCodeDataUrl: string | null;
   busyAction: boolean;
   players: PlayerSummaryDto[];
   activePlayerCount: number;
@@ -23,6 +24,39 @@ const emit = defineEmits<{
 
 const autoAdvanceEnabled = defineModel<boolean>('autoAdvanceEnabled', { required: true });
 const summaryDelaySeconds = defineModel<number>('summaryDelaySeconds', { required: true });
+
+const qrCodeDataUrl = ref<string | null>(null);
+
+watch(
+  () => props.joinUrl,
+  async (url, _, onCleanup) => {
+    let stale = false;
+    onCleanup(() => {
+      stale = true;
+    });
+
+    if (!url || typeof window === 'undefined') {
+      qrCodeDataUrl.value = null;
+      return;
+    }
+
+    try {
+      const rendered = await QRCode.toDataURL(url, {
+        width: 200,
+        margin: 1,
+        color: { dark: '#0f111a', light: '#ffffff' },
+      });
+      if (!stale) {
+        qrCodeDataUrl.value = rendered;
+      }
+    } catch {
+      if (!stale) {
+        qrCodeDataUrl.value = null;
+      }
+    }
+  },
+  { immediate: true },
+);
 </script>
 
 <template>

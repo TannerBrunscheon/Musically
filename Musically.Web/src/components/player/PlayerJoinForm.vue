@@ -1,20 +1,98 @@
 <script setup lang="ts">
+import { onMounted, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
+import { PLAYER_DISPLAY_NAME_KEY, readSavedActiveRoom } from '@/composables/usePlayerGame';
+import { useAuthStore } from '@/stores/useAuthStore';
+import { fetchSuggestedGuestUsername, generateLocalMusicGuestName } from '@/utils/guestNames';
+import { normalizeRoomCode } from '@/utils/sessionStorage';
+
 defineProps<{
-  isAuthenticated: boolean;
   joining: boolean;
-  shufflingName: boolean;
   joinError: string | null;
 }>();
 
 const emit = defineEmits<{
-  (e: 'submit-join'): void;
-  (e: 'shuffle-name'): void;
-  (e: 'sign-in-save'): void;
-  (e: 'name-edited'): void;
+  (e: 'join-room', payload: { roomCode: string; displayName: string }): void;
 }>();
 
-const roomCodeInput = defineModel<string>('roomCodeInput', { required: true });
-const displayNameInput = defineModel<string>('displayNameInput', { required: true });
+const route = useRoute();
+const authStore = useAuthStore();
+
+const roomCodeInput = ref(
+  typeof route.params.roomCode === 'string' ? normalizeRoomCode(route.params.roomCode) : '',
+);
+const displayNameInput = ref('');
+const nameEditedByUser = ref(false);
+const shufflingName = ref(false);
+
+watch(
+  () => route.params.roomCode,
+  (val) => {
+    if (typeof val === 'string' && val.trim()) {
+      roomCodeInput.value = normalizeRoomCode(val);
+    }
+  },
+);
+
+watch(
+  () => authStore.displayName,
+  (val) => {
+    if (val && !nameEditedByUser.value) {
+      displayNameInput.value = val;
+    }
+  },
+);
+
+onMounted(() => {
+  const savedName = globalThis.localStorage?.getItem(PLAYER_DISPLAY_NAME_KEY);
+  const hasSavedGuestName = Boolean(
+    savedName && savedName.trim() && savedName.trim() !== 'Player',
+  );
+
+  if (!displayNameInput.value.trim()) {
+    if (authStore.displayName) {
+      displayNameInput.value = authStore.displayName;
+    } else if (hasSavedGuestName && savedName) {
+      displayNameInput.value = savedName;
+    } else {
+      displayNameInput.value = generateLocalMusicGuestName();
+      void fetchSuggestedGuestUsername(roomCodeInput.value).then((suggested) => {
+        if (!authStore.isAuthenticated && !nameEditedByUser.value) {
+          displayNameInput.value = suggested;
+        }
+      });
+    }
+  }
+
+  const routeCode =
+    typeof route.params.roomCode === 'string' ? normalizeRoomCode(route.params.roomCode) : '';
+  const activeSaved = readSavedActiveRoom();
+  if (activeSaved && (!routeCode || routeCode === activeSaved.roomCode)) {
+    roomCodeInput.value = activeSaved.roomCode;
+    displayNameInput.value = activeSaved.displayName;
+  }
+});
+
+async function handleShuffleGuestName(): Promise<void> {
+  shufflingName.value = true;
+  nameEditedByUser.value = false;
+  try {
+    displayNameInput.value = await fetchSuggestedGuestUsername(roomCodeInput.value);
+  } finally {
+    shufflingName.value = false;
+  }
+}
+
+function handleSubmit(): void {
+  emit('join-room', {
+    roomCode: roomCodeInput.value,
+    displayName: displayNameInput.value,
+  });
+}
+
+function handleSignInToSave(): void {
+  authStore.login(route.fullPath || '/play');
+}
 </script>
 
 <template>
@@ -29,7 +107,7 @@ const displayNameInput = defineModel<string>('displayNameInput', { required: tru
       <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ joinError }}
     </div>
 
-    <form class="d-flex flex-column gap-3" @submit.prevent="emit('submit-join')">
+    <form class="d-flex flex-column gap-3" @submit.prevent="handleSubmit">
       <div>
         <label
           for="playerRoomCode"
@@ -67,21 +145,21 @@ const displayNameInput = defineModel<string>('displayNameInput', { required: tru
             autocomplete="nickname"
             placeholder="e.g. VinylFox"
             class="form-control bg-dark text-light border-secondary"
-            @input="emit('name-edited')"
+            @input="nameEditedByUser = true"
           />
           <button
-            v-if="!isAuthenticated"
+            v-if="!authStore.isAuthenticated"
             type="button"
             class="btn btn-outline-secondary"
             title="Roll a random music username"
             :disabled="shufflingName || joining"
-            @click="emit('shuffle-name')"
+            @click="handleShuffleGuestName"
           >
             <span v-if="shufflingName" class="spinner-border spinner-border-sm"></span>
             <i v-else class="bi bi-shuffle"></i>
           </button>
         </div>
-        <div v-if="!isAuthenticated" class="form-text text-secondary">
+        <div v-if="!authStore.isAuthenticated" class="form-text text-secondary">
           Unique music-themed guest name generated for you — edit or shuffle anytime.
         </div>
       </div>
@@ -93,13 +171,13 @@ const displayNameInput = defineModel<string>('displayNameInput', { required: tru
     </form>
 
     <div
-      v-if="!isAuthenticated"
+      v-if="!authStore.isAuthenticated"
       class="mt-4 pt-3 border-top border-secondary-subtle text-center"
     >
       <p class="text-secondary small mb-2">
         Want your solves and points tracked on your lifetime profile?
       </p>
-      <button type="button" class="btn btn-sm btn-outline-light" @click="emit('sign-in-save')">
+      <button type="button" class="btn btn-sm btn-outline-light" @click="handleSignInToSave">
         <i class="bi bi-box-arrow-in-right me-1"></i>Sign in to Save Stats
       </button>
     </div>

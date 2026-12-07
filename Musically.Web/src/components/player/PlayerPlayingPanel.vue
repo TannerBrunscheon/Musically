@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, toRef } from 'vue';
 import RevealBoard from '@/components/RevealBoard.vue';
-import {
-  type GuessRejectedFeedback,
-  type PlayerSolveOutcome,
-  RoomStatus,
-} from '@/types/game';
+import { usePlayerGuess } from '@/composables/usePlayerGuess';
+import { type PlayerSolveOutcome, RoomStatus } from '@/types/game';
 import { formatDurationMs } from '@/utils/maskUtils';
 
 const props = defineProps<{
+  joinedRoomCode: string | null;
+  currentRoundId: string | null;
+  playerSessionId: string;
   status: RoomStatus;
   timeRemainingMs: number;
   progressPercent: number;
@@ -18,18 +18,15 @@ const props = defineProps<{
   hasSolvedArtist: boolean;
   hasSolvedCurrentRound: boolean;
   personalOutcome: PlayerSolveOutcome | null;
-  rejectedFeedback: GuessRejectedFeedback | null;
-  cooldownRemainingMs: number;
-  cooldownPercent: number;
-  submittingGuess: boolean;
-  canSubmitGuess: boolean;
 }>();
 
-const emit = defineEmits<{
-  (e: 'submit-guess'): void;
-}>();
-
-const guessInput = defineModel<string>('guessInput', { required: true });
+const guess = usePlayerGuess({
+  joinedRoomCode: toRef(props, 'joinedRoomCode'),
+  currentRoundId: toRef(props, 'currentRoundId'),
+  playerSessionId: props.playerSessionId,
+  status: toRef(props, 'status'),
+  hasSolvedCurrentRound: toRef(props, 'hasSolvedCurrentRound'),
+});
 
 const guessPlaceholder = computed(() => {
   if (props.hasSolvedTitle && !props.hasSolvedArtist) {
@@ -42,7 +39,7 @@ const guessPlaceholder = computed(() => {
 });
 
 const rejectedMessage = computed(() => {
-  const reason = props.rejectedFeedback?.reason;
+  const reason = guess.rejectedFeedback.value?.reason;
   if (!reason) {
     return '';
   }
@@ -151,10 +148,10 @@ const rejectedMessage = computed(() => {
       </div>
     </div>
 
-    <form v-else class="d-flex flex-column gap-2" @submit.prevent="emit('submit-guess')">
+    <form v-else class="d-flex flex-column gap-2" @submit.prevent="guess.submitGuess">
       <div class="input-group input-group-lg">
         <input
-          v-model="guessInput"
+          v-model="guess.guessInput.value"
           type="text"
           autocomplete="off"
           autocorrect="off"
@@ -163,20 +160,30 @@ const rejectedMessage = computed(() => {
           class="form-control bg-dark text-light border-secondary"
           :disabled="status !== RoomStatus.Playing"
         />
-        <button type="submit" class="btn btn-warning fw-bold text-dark px-4" :disabled="!canSubmitGuess">
-          <span v-if="submittingGuess" class="spinner-border spinner-border-sm"></span>
+        <button
+          type="submit"
+          class="btn btn-warning fw-bold text-dark px-4"
+          :disabled="!guess.canSubmitGuess.value"
+        >
+          <span v-if="guess.submittingGuess.value" class="spinner-border spinner-border-sm"></span>
           <span v-else>Guess</span>
         </button>
       </div>
 
-      <div v-if="cooldownRemainingMs > 0" class="d-flex flex-column gap-1">
-        <div class="ms-cooldown-track" role="progressbar" :aria-valuenow="cooldownPercent">
-          <div class="ms-cooldown-fill" :style="{ width: `${cooldownPercent}%` }"></div>
+      <div v-if="guess.cooldownRemainingMs.value > 0" class="d-flex flex-column gap-1">
+        <div
+          class="ms-cooldown-track"
+          role="progressbar"
+          :aria-valuenow="guess.cooldownPercent.value"
+        >
+          <div class="ms-cooldown-fill" :style="{ width: `${guess.cooldownPercent.value}%` }"></div>
         </div>
-        <div class="small text-warning">Cooldown: {{ (cooldownRemainingMs / 1000).toFixed(1) }}s</div>
+        <div class="small text-warning">
+          Cooldown: {{ (guess.cooldownRemainingMs.value / 1000).toFixed(1) }}s
+        </div>
       </div>
 
-      <div v-if="rejectedFeedback" class="text-danger small fw-semibold">
+      <div v-if="guess.rejectedFeedback.value" class="text-danger small fw-semibold">
         <i class="bi bi-x-circle me-1"></i>{{ rejectedMessage }}
       </div>
     </form>

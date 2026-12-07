@@ -1,10 +1,16 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, watch } from 'vue';
+import { onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
 import PlayerJoinForm from '@/components/player/PlayerJoinForm.vue';
 import PlayerPlayingPanel from '@/components/player/PlayerPlayingPanel.vue';
 import PlayerSummaryPanel from '@/components/player/PlayerSummaryPanel.vue';
-import { usePlayerRoom } from '@/composables/usePlayerRoom';
+import { PENDING_GUEST_CLAIM_KEY } from '@/composables/useGuestClaim';
+import {
+  readSavedActiveRoom,
+  type SavedActiveRoom,
+  usePlayerGame,
+} from '@/composables/usePlayerGame';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { RoomStatus } from '@/types/game';
 import { normalizeRoomCode } from '@/utils/sessionStorage';
@@ -12,152 +18,166 @@ import { normalizeRoomCode } from '@/utils/sessionStorage';
 const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
-const player = usePlayerRoom(route, router, authStore);
 
-watch(
-  () => route.params.roomCode,
-  (param) => {
-    if (typeof param === 'string' && param.trim()) {
-      player.roomCodeInput.value = normalizeRoomCode(param);
-    }
-  },
-  { immediate: true },
-);
+const player = usePlayerGame(route, router);
 
-watch(
-  () => authStore.displayName,
-  (name) => {
-    if (
-      name &&
-      (!player.displayNameInput.value.trim() ||
-        (!player.nameEditedByUser.value && !player.joinedRoomCode.value))
-    ) {
-      player.displayNameInput.value = name;
+let deferredJoinAfterClaim: SavedActiveRoom | null = null;
+
+async function processPendingGuestClaimAndRejoin(): Promise<void> {
+  player.clearPendingClaimFlag();
+  try {
+    const res = await authStore.claimGuest(player.playerSessionId, true);
+    if (res.displayName) {
+      player.handleAdoptedDisplayName(res.displayName);
     }
-  },
-  { immediate: true },
-);
+  } catch {
+    // Non-fatal: still rejoin the room cleanly even if claim failed after login redirect.
+  }
+
+  const pendingRoom = deferredJoinAfterClaim;
+  deferredJoinAfterClaim = null;
+  if (pendingRoom && !player.joinedRoomCode.value) {
+    const targetName = authStore.displayName || pendingRoom.displayName;
+    await player.joinRoom(pendingRoom.roomCode, targetName);
+  }
+}
 
 watch(
   () => [authStore.initialized, authStore.isAuthenticated] as const,
   ([initialized, authenticated]) => {
-    player.handleAuthStateChange(initialized, authenticated);
+    if (!initialized) {
+      return;
+    }
+    if (globalThis.sessionStorage?.getItem(PENDING_GUEST_CLAIM_KEY) === 'true') {
+      if (authenticated) {
+        void processPendingGuestClaimAndRejoin();
+      } else {
+        player.clearPendingClaimFlag();
+        const pendingRoom = deferredJoinAfterClaim;
+        deferredJoinAfterClaim = null;
+        if (pendingRoom && !player.joinedRoomCode.value) {
+          void player.joinRoom(pendingRoom.roomCode, pendingRoom.displayName);
+        }
+      }
+    }
   },
-  { immediate: true },
 );
 
 onMounted(() => {
-  player.mount();
-});
+  player.registerHubListeners();
 
-onUnmounted(() => {
-  player.cleanup();
+  const routeCode =
+    typeof route.params.roomCode === 'string' ? normalizeRoomCode(route.params.roomCode) : '';
+  const activeSaved = readSavedActiveRoom();
+  const hasPendingClaim = globalThis.sessionStorage?.getItem(PENDING_GUEST_CLAIM_KEY) === 'true';
+  if (activeSaved && (!routeCode || routeCode === activeSaved.roomCode)) {
+    if (hasPendingClaim) {
+      deferredJoinAfterClaim = activeSaved;
+      if (authStore.initialized && authStore.isAuthenticated) {
+        void processPendingGuestClaimAndRejoin();
+      }
+    } else {
+      void player.joinRoom(activeSaved.roomCode, activeSaved.displayName);
+    }
+  }
 });
 
 defineExpose({
+  playerSessionId: player.playerSessionId,
   joinedRoomCode: player.joinedRoomCode,
   joinedDisplayName: player.joinedDisplayName,
   status: player.status,
+  roundNumber: player.roundNumber,
+  totalRounds: player.totalRounds,
   gameRoundNumber: player.gameRoundNumber,
+  songsPerRound: player.songsPerRound,
   songNumber: player.songNumber,
   effectiveSongsInRound: player.effectiveSongsInRound,
+  currentTitleMask: player.currentTitleMask,
+  currentArtistMask: player.currentArtistMask,
   fullScoreboards: player.fullScoreboards,
-  primaryPlacementRank: player.primaryPlacementRank,
-  secondaryPlacementRank: player.secondaryPlacementRank,
 });
 </script>
 
 <template>
-  <div class="mx-auto w-100" style="max-width: 46rem">
+  <div class="mx-auto" style="max-width: 44rem">
     <PlayerJoinForm
       v-if="!player.joinedRoomCode.value"
-      v-model:room-code-input="player.roomCodeInput.value"
-      v-model:display-name-input="player.displayNameInput.value"
-      :is-authenticated="authStore.isAuthenticated"
       :joining="player.joining.value"
-      :shuffling-name="player.shufflingName.value"
       :join-error="player.joinError.value"
-      @submit-join="player.handleJoinSubmit"
-      @shuffle-name="player.handleShuffleGuestName"
-      @sign-in-save="authStore.login(route.fullPath || '/play')"
-      @name-edited="player.nameEditedByUser.value = true"
+      @join-room="player.joinRoom($event.roomCode, $event.displayName)"
     />
 
     <div v-else class="d-flex flex-column gap-3">
-      <!-- Status Header -->
-      <section class="ms-card p-3">
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-          <div class="d-flex align-items-center gap-2 flex-wrap">
-            <span class="badge text-bg-warning text-dark ms-room-code px-2 py-1">
-              {{ player.joinedRoomCode.value }}
-            </span>
-            <span class="fw-semibold">{{ player.joinedDisplayName.value }}</span>
-            <span
-              v-if="player.gameRoundNumber.value > 0 || player.roundNumber.value > 0"
-              class="badge text-bg-dark border border-secondary"
-            >
-              Round {{ player.gameRoundNumber.value || player.roundNumber.value }}/{{
-                player.totalRounds.value
-              }}
-              <span class="text-info ms-1">
-                &middot; Song {{ player.songNumber.value || 1 }}/{{
-                  player.effectiveSongsInRound.value
-                }}
-              </span>
-            </span>
-            <span
-              v-if="player.roundPlaylistName.value"
-              class="badge text-bg-dark border border-secondary-subtle text-secondary"
-            >
-              {{ player.roundPlaylistName.value }}
-            </span>
-          </div>
-
-          <div class="d-flex align-items-center gap-2">
-            <span v-if="player.reconnecting.value" class="badge text-bg-warning text-dark">
-              <i class="bi bi-wifi-off me-1"></i>Reconnecting...
-            </span>
-            <span class="badge text-bg-primary fs-6">
-              {{ player.callerTotalScore.value.toLocaleString() }} pts
-            </span>
-            <button
-              type="button"
-              class="btn btn-sm btn-outline-secondary"
-              title="Leave room"
-              @click="player.handleLeaveRoom"
-            >
-              <i class="bi bi-door-open"></i>
-            </button>
-          </div>
+      <section class="ms-card p-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+          <span class="small text-uppercase text-secondary me-2">Room</span>
+          <strong class="ms-room-code fs-5 text-warning">{{ player.joinedRoomCode.value }}</strong>
+          <span class="badge text-bg-dark border border-secondary-subtle ms-2">
+            {{ player.joinedDisplayName.value }}
+          </span>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          <span class="small text-secondary">
+            <template v-if="player.status.value === RoomStatus.Lobby">
+              {{ player.totalRounds.value }} &times; {{ player.songsPerRound.value }}
+            </template>
+            <template v-else>
+              Rd {{ player.gameRoundNumber.value || 1 }}/{{ player.totalRounds.value }} &middot; Song
+              {{ player.songNumber.value || 1 }}/{{ player.effectiveSongsInRound.value }}
+            </template>
+          </span>
+          <span class="badge text-bg-warning text-dark">
+            {{ player.callerTotalScore.value.toLocaleString() }} pts
+          </span>
+          <span v-if="player.reconnecting.value" class="badge text-bg-danger">Reconnecting</span>
+          <button
+            type="button"
+            class="btn btn-sm btn-outline-secondary"
+            title="Leave room"
+            @click="player.handleLeaveRoom"
+          >
+            Leave
+          </button>
         </div>
       </section>
 
-      <section v-if="player.status.value === RoomStatus.Lobby" class="ms-card p-4 text-center">
-        <div class="mb-3">
-          <i class="bi bi-headphones display-4 text-warning"></i>
+      <section
+        v-if="player.status.value === RoomStatus.Lobby"
+        class="ms-card p-4 text-center d-flex flex-column gap-3"
+      >
+        <div>
+          <i class="bi bi-hourglass-split display-5 text-info"></i>
+          <h2 class="h4 fw-bold mt-2 mb-1">You're in the Lobby!</h2>
+          <p class="text-secondary small mb-0">
+            Waiting for the host to enable audio and start Round 1...
+          </p>
         </div>
-        <h2 class="h4 fw-bold mb-2">You're In!</h2>
-        <p class="text-secondary mb-0">
-          Keep your eyes on this screen and your ears on the host's speakers. The host will start
-          Round 1 shortly.
-        </p>
+        <LeaderboardPanel
+          :players="player.topPlayers.value"
+          title="Players Joined"
+          :highlight-display-name="player.joinedDisplayName.value"
+        />
       </section>
 
       <section
         v-else-if="player.status.value === RoomStatus.Buffering"
         class="ms-card p-4 text-center"
       >
-        <div class="spinner-border text-warning mb-3" role="status"></div>
-        <h2 class="h5 fw-bold mb-1">Get Ready for Round {{ player.roundNumber.value + 1 }}</h2>
-        <p class="text-secondary small mb-0">Host is cueing up the next track...</p>
+        <div class="spinner-border text-warning mb-2" role="status"></div>
+        <h2 class="h5 fw-bold mb-1">Loading Track...</h2>
+        <p class="text-secondary small mb-0">
+          Host speakers are buffering the audio. Get ready!
+        </p>
       </section>
 
       <PlayerPlayingPanel
         v-else-if="
-          player.status.value === RoomStatus.Playing ||
-          player.status.value === RoomStatus.Paused
+          player.status.value === RoomStatus.Playing || player.status.value === RoomStatus.Paused
         "
-        v-model:guess-input="player.guessInput.value"
+        :joined-room-code="player.joinedRoomCode.value"
+        :current-round-id="player.currentRoundId.value"
+        :player-session-id="player.playerSessionId"
         :status="player.status.value"
         :time-remaining-ms="player.timeRemainingMs.value"
         :progress-percent="player.progressPercent.value"
@@ -167,16 +187,11 @@ defineExpose({
         :has-solved-artist="player.hasSolvedArtist.value"
         :has-solved-current-round="player.hasSolvedCurrentRound.value"
         :personal-outcome="player.personalOutcome.value"
-        :rejected-feedback="player.rejectedFeedback.value"
-        :cooldown-remaining-ms="player.cooldownRemainingMs.value"
-        :cooldown-percent="player.cooldownPercent.value"
-        :submitting-guess="player.submittingGuess.value"
-        :can-submit-guess="player.canSubmitGuess.value"
-        @submit-guess="player.handleSubmitGuess"
       />
 
       <PlayerSummaryPanel
         v-else
+        :player-session-id="player.playerSessionId"
         :status="player.status.value"
         :game-round-number="player.gameRoundNumber.value"
         :round-number="player.roundNumber.value"
@@ -196,14 +211,8 @@ defineExpose({
         :primary-board-players="player.primaryBoardPlayers.value"
         :secondary-board-players="player.secondaryBoardPlayers.value"
         :joined-display-name="player.joinedDisplayName.value"
-        :is-authenticated="authStore.isAuthenticated"
-        :auth-display-name="authStore.displayName"
-        :claiming-stats="player.claimingStats.value"
-        :claim-result-message="player.claimResultMessage.value"
-        :claim-error-message="player.claimErrorMessage.value"
-        @sign-up-and-claim="player.handleSignUpAndClaim"
-        @inline-claim="player.handleInlineClaim(false)"
         @leave-room="player.handleLeaveRoom"
+        @adopted-display-name="player.handleAdoptedDisplayName"
       />
     </div>
   </div>

@@ -272,3 +272,8 @@ export interface ApiErrorResponse {
   error?: string;
   message?: string;
 }
+
+export interface PerRoundSourceConfig {
+  providerType: MusicProviderType;
+  externalPlaylistId: string;
+}

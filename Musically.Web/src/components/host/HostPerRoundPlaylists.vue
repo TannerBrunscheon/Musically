@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import type { PerRoundSourceConfig } from '@/composables/useHostRoom';
-import type { MusicProviderType, SpotifyPlaylistSummary } from '@/types/game';
+import type { MusicProviderType, PerRoundSourceConfig, SpotifyPlaylistSummary } from '@/types/game';
 
 const props = defineProps<{
   totalRoundsCount: number;

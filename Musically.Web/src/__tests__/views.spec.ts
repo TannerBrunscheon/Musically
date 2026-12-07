@@ -5,6 +5,7 @@ import { renderToString } from 'vue/server-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '@/App.vue';
 import ChunkedLeaderboardReveal from '@/components/ChunkedLeaderboardReveal.vue';
+import HostSetupPanel from '@/components/host/HostSetupPanel.vue';
 import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
 import PaginatedLobbyRoster from '@/components/PaginatedLobbyRoster.vue';
 import RevealBoard from '@/components/RevealBoard.vue';
@@ -300,7 +301,7 @@ interface HostViewExposed {
   spotifyPlaylists: { value: SpotifyPlaylistSummary[] };
   spotifyConnected: { value: boolean | null };
   spotifyConfigured: { value: boolean | null };
-  handleCreateRoom: () => Promise<void>;
+  handleCreateRoom: () => Promise<void> | void;
   handleDisconnectSpotify: () => Promise<void>;
   handleConnectSpotify: () => void;
 }
@@ -329,7 +330,7 @@ async function renderHostViewForTest(
   app.use(r);
   app.mixin({
     created(this: { $: ComponentInternalInstance }) {
-      if (this.$.type === HostView) {
+      if (this.$.type === HostSetupPanel) {
         hostExposed = this.$.exposed as unknown as HostViewExposed;
         if (options.selectSpotify) {
           hostExposed.providerTypeInput.value = 'spotify';
@@ -340,7 +341,7 @@ async function renderHostViewForTest(
 
   const html = await renderToString(app);
   if (!hostExposed) {
-    throw new Error('Expected HostView instance to be captured during render.');
+    throw new Error('Expected HostSetupPanel instance to be captured during render.');
   }
   return { html, exposed: hostExposed };
 }

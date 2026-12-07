@@ -1,4 +1,4 @@
-import { ref, type Ref } from 'vue';
+import { onScopeDispose, ref, type Ref } from 'vue';
 import { RoomStatus } from '@/types/game';
 import { DEFAULT_ROUND_DURATION_MS } from '@/utils/maskUtils';
 
@@ -33,6 +33,8 @@ export function useRoundElapsedTimer(
       elapsedMs.value = Math.min(limit, elapsedMs.value + delta);
     }, UI_TICK_MS);
   }
+
+  onScopeDispose(stopUiTimer);
 
   return {
     startUiTimer,
@@ -76,6 +78,8 @@ export function useSummaryCountdown(
       summaryRemainingMs.value = Math.max(0, summaryRemainingMs.value - delta);
     }, UI_TICK_MS);
   }
+
+  onScopeDispose(stopSummaryTimer);
 
   return {
     summaryRemainingMs,

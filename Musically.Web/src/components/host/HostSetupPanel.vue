@@ -1,13 +1,24 @@
 <script setup lang="ts">
+import { computed, onMounted, onServerPrefetch, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import HostPerRoundPlaylists from '@/components/host/HostPerRoundPlaylists.vue';
 import HostSpotifySection from '@/components/host/HostSpotifySection.vue';
-import type { PerRoundSourceConfig } from '@/composables/useHostRoom';
+import type { CreateGameRoomPayload } from '@/composables/useHostGame';
+import { useSpotifySetup } from '@/composables/useSpotifySetup';
+import { useAuthStore } from '@/stores/useAuthStore';
 import {
   type MusicProviderType,
+  type PerRoundSourceConfig,
+  type RoundConfigInputDto,
   ScoringMode,
-  type SpotifyPlaylistSummary,
 } from '@/types/game';
 import {
+  clampGameRounds,
+  clampSongsPerRound,
+  clampSummaryDurationMs,
+  DEFAULT_GAME_ROUNDS,
+  DEFAULT_SONGS_PER_ROUND,
+  DEFAULT_SUMMARY_DURATION_MS,
   MAX_SONGS_PER_ROUND,
   MAX_SUMMARY_DURATION_MS,
   MAX_TOTAL_ROUNDS,
@@ -16,46 +27,153 @@ import {
   MIN_SUMMARY_DURATION_MS,
 } from '@/utils/maskUtils';
 
-defineProps<{
+const props = defineProps<{
   authDisplayName: string | null;
-  spotifyBannerSuccess: string | null;
-  spotifyBannerError: string | null;
   errorMessage: string | null;
-  spotifyConfigured: boolean | null;
-  spotifyConnected: boolean | null;
-  spotifyDrmAvailable: boolean | null;
-  spotifyPlaylists: SpotifyPlaylistSummary[];
-  loadingSpotifyPlaylists: boolean;
-  disconnectingSpotify: boolean;
   busyAction: boolean;
-  spotifySelectionMissing: boolean;
 }>();
 
 const emit = defineEmits<{
-  (e: 'create-room'): void;
+  (e: 'create-room', payload: CreateGameRoomPayload): void;
   (e: 'rejoin-room', code: string): void;
-  (e: 'dismiss-spotify-success'): void;
-  (e: 'dismiss-spotify-error'): void;
-  (e: 'connect-spotify'): void;
-  (e: 'disconnect-spotify'): void;
-  (e: 'refresh-spotify-playlists'): void;
+  (e: 'clear-error'): void;
 }>();
 
-const hostDisplayName = defineModel<string>('hostDisplayName', { required: true });
-const totalRoundsInput = defineModel<number>('totalRoundsInput', { required: true });
-const songsPerRoundInput = defineModel<number>('songsPerRoundInput', { required: true });
-const scoringModeInput = defineModel<ScoringMode>('scoringModeInput', { required: true });
-const providerTypeInput = defineModel<MusicProviderType>('providerTypeInput', { required: true });
-const selectedSpotifyPlaylistId = defineModel<string>('selectedSpotifyPlaylistId', {
-  required: true,
+const route = useRoute();
+const authStore = useAuthStore();
+
+const hostDisplayName = ref(props.authDisplayName || 'Host');
+const totalRoundsInput = ref(DEFAULT_GAME_ROUNDS);
+const songsPerRoundInput = ref(DEFAULT_SONGS_PER_ROUND);
+const scoringModeInput = ref<ScoringMode>(ScoringMode.Absolute);
+const providerTypeInput = ref<MusicProviderType>('local');
+const customizePerRound = ref(false);
+const perRoundOverrides = ref<Record<number, PerRoundSourceConfig>>({});
+const autoAdvanceEnabled = ref(false);
+const summaryDelaySeconds = ref(DEFAULT_SUMMARY_DURATION_MS / 1000);
+const rejoinCodeInput = ref('');
+const validationError = ref<string | null>(null);
+
+const spotify = useSpotifySetup(route, authStore, providerTypeInput, () => {
+  validationError.value = null;
+  emit('clear-error');
 });
-const customizePerRound = defineModel<boolean>('customizePerRound', { required: true });
-const perRoundOverrides = defineModel<Record<number, PerRoundSourceConfig>>('perRoundOverrides', {
-  required: true,
+
+const spotifySelectionMissing = computed(
+  () =>
+    providerTypeInput.value === 'spotify' &&
+    (!spotify.spotifyConnected.value || !spotify.selectedSpotifyPlaylistId.value),
+);
+
+const displayedError = computed(() => validationError.value ?? props.errorMessage);
+
+watch(
+  () => props.authDisplayName,
+  (val) => {
+    if (val && hostDisplayName.value === 'Host') {
+      hostDisplayName.value = val;
+    }
+  },
+);
+
+spotify.syncSpotifyQueryBanners();
+
+watch(
+  () => [route.query.spotifyConnected, route.query.spotifyError],
+  () => {
+    spotify.syncSpotifyQueryBanners();
+  },
+);
+
+onServerPrefetch(() => spotify.probeMusicProviders());
+
+onMounted(() => {
+  void spotify.probeMusicProviders();
 });
-const autoAdvanceEnabled = defineModel<boolean>('autoAdvanceEnabled', { required: true });
-const summaryDelaySeconds = defineModel<number>('summaryDelaySeconds', { required: true });
-const rejoinCodeInput = defineModel<string>('rejoinCodeInput', { required: true });
+
+function buildRoundConfigs(
+  clampedRounds: number,
+  clampedSongs: number,
+): RoundConfigInputDto[] | null {
+  if (!customizePerRound.value) {
+    return null;
+  }
+
+  return Array.from({ length: clampedRounds }, (_, idx) => {
+    const roundIdx = idx + 1;
+    const override = perRoundOverrides.value[roundIdx];
+    const pType = override?.providerType ?? providerTypeInput.value;
+    const pId =
+      pType === 'spotify'
+        ? override?.externalPlaylistId || spotify.selectedSpotifyPlaylistId.value || null
+        : null;
+    const pName =
+      pType === 'spotify'
+        ? (spotify.spotifyPlaylists.value.find((pl) => pl.id === pId)?.name ?? null)
+        : 'Built-in Demo Pack';
+    return {
+      roundNumber: roundIdx,
+      providerType: pType,
+      externalPlaylistId: pId,
+      playlistName: pName,
+      songsPerRound: clampedSongs,
+    };
+  });
+}
+
+function handleCreateRoom(): void {
+  if (!authStore.isAuthenticated) {
+    authStore.login(route.fullPath || '/host');
+    return;
+  }
+
+  if (providerTypeInput.value === 'spotify') {
+    if (!spotify.spotifyConnected.value) {
+      validationError.value =
+        'Connect your Spotify Premium account before creating a Spotify room.';
+      return;
+    }
+    if (!spotify.selectedSpotifyPlaylistId.value) {
+      validationError.value = 'Select a Spotify playlist before creating a room.';
+      return;
+    }
+  }
+
+  validationError.value = null;
+  emit('clear-error');
+
+  const clampedRounds = clampGameRounds(totalRoundsInput.value);
+  const clampedSongs = clampSongsPerRound(songsPerRoundInput.value);
+  totalRoundsInput.value = clampedRounds;
+  songsPerRoundInput.value = clampedSongs;
+
+  const hostName = hostDisplayName.value.trim() || authStore.displayName || 'Host';
+  const externalPlaylistId =
+    providerTypeInput.value === 'spotify' ? spotify.selectedSpotifyPlaylistId.value : null;
+
+  emit('create-room', {
+    hostName,
+    totalRounds: clampedRounds,
+    songsPerRound: clampedSongs,
+    scoringMode: scoringModeInput.value,
+    providerType: providerTypeInput.value,
+    externalPlaylistId,
+    roundConfigs: buildRoundConfigs(clampedRounds, clampedSongs),
+    autoAdvance: autoAdvanceEnabled.value,
+    summaryDurationMs: clampSummaryDurationMs(summaryDelaySeconds.value * 1000),
+  });
+}
+
+defineExpose({
+  providerTypeInput,
+  spotifyConfigured: spotify.spotifyConfigured,
+  spotifyConnected: spotify.spotifyConnected,
+  spotifyPlaylists: spotify.spotifyPlaylists,
+  selectedSpotifyPlaylistId: spotify.selectedSpotifyPlaylistId,
+  handleConnectSpotify: spotify.handleConnectSpotify,
+  handleDisconnectSpotify: spotify.handleDisconnectSpotify,
+  handleCreateRoom,
+});
 </script>
 
 <template>
@@ -72,38 +190,40 @@ const rejoinCodeInput = defineModel<string>('rejoinCodeInput', { required: true 
         </div>
 
         <div
-          v-if="spotifyBannerSuccess"
+          v-if="spotify.spotifyBannerSuccess.value"
           class="alert alert-success py-2 small d-flex justify-content-between align-items-center gap-2"
         >
-          <span><i class="bi bi-check-circle-fill me-2"></i>{{ spotifyBannerSuccess }}</span>
+          <span>
+            <i class="bi bi-check-circle-fill me-2"></i>{{ spotify.spotifyBannerSuccess.value }}
+          </span>
           <button
             type="button"
             class="btn-close btn-close-white btn-sm"
             aria-label="Dismiss Spotify notification"
-            @click="emit('dismiss-spotify-success')"
+            @click="spotify.spotifyBannerSuccess.value = null"
           ></button>
         </div>
 
         <div
-          v-if="spotifyBannerError"
+          v-if="spotify.spotifyBannerError.value"
           class="alert alert-warning py-2 small d-flex justify-content-between align-items-center gap-2"
         >
           <span>
-            <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ spotifyBannerError }}
+            <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ spotify.spotifyBannerError.value }}
           </span>
           <button
             type="button"
             class="btn-close btn-close-white btn-sm"
             aria-label="Dismiss Spotify error"
-            @click="emit('dismiss-spotify-error')"
+            @click="spotify.spotifyBannerError.value = null"
           ></button>
         </div>
 
-        <div v-if="errorMessage" class="alert alert-danger py-2 small">
-          <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ errorMessage }}
+        <div v-if="displayedError" class="alert alert-danger py-2 small">
+          <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ displayedError }}
         </div>
 
-        <form class="d-flex flex-column gap-3" @submit.prevent="emit('create-room')">
+        <form class="d-flex flex-column gap-3" @submit.prevent="handleCreateRoom">
           <div>
             <label for="hostDisplayNameInput" class="form-label small text-secondary fw-semibold">
               Host Display Name
@@ -212,17 +332,17 @@ const rejoinCodeInput = defineModel<string>('rejoinCodeInput', { required: true 
 
           <HostSpotifySection
             v-model:provider-type-input="providerTypeInput"
-            v-model:selected-spotify-playlist-id="selectedSpotifyPlaylistId"
-            :spotify-configured="spotifyConfigured"
-            :spotify-connected="spotifyConnected"
-            :spotify-drm-available="spotifyDrmAvailable"
-            :spotify-playlists="spotifyPlaylists"
-            :loading-spotify-playlists="loadingSpotifyPlaylists"
-            :disconnecting-spotify="disconnectingSpotify"
+            v-model:selected-spotify-playlist-id="spotify.selectedSpotifyPlaylistId.value"
+            :spotify-configured="spotify.spotifyConfigured.value"
+            :spotify-connected="spotify.spotifyConnected.value"
+            :spotify-drm-available="spotify.spotifyDrmAvailable.value"
+            :spotify-playlists="spotify.spotifyPlaylists.value"
+            :loading-spotify-playlists="spotify.loadingSpotifyPlaylists.value"
+            :disconnecting-spotify="spotify.disconnectingSpotify.value"
             :busy-action="busyAction"
-            @connect-spotify="emit('connect-spotify')"
-            @disconnect-spotify="emit('disconnect-spotify')"
-            @refresh-spotify-playlists="emit('refresh-spotify-playlists')"
+            @connect-spotify="spotify.handleConnectSpotify"
+            @disconnect-spotify="spotify.handleDisconnectSpotify"
+            @refresh-spotify-playlists="spotify.fetchSpotifyPlaylists"
           />
 
           <HostPerRoundPlaylists
@@ -231,9 +351,9 @@ const rejoinCodeInput = defineModel<string>('rejoinCodeInput', { required: true 
             :total-rounds-count="totalRoundsInput"
             :songs-per-round-count="songsPerRoundInput"
             :default-provider="providerTypeInput"
-            :default-playlist-id="selectedSpotifyPlaylistId"
-            :spotify-connected="spotifyConnected"
-            :spotify-playlists="spotifyPlaylists"
+            :default-playlist-id="spotify.selectedSpotifyPlaylistId.value"
+            :spotify-connected="spotify.spotifyConnected.value"
+            :spotify-playlists="spotify.spotifyPlaylists.value"
           />
 
           <div class="ms-subcard p-3">

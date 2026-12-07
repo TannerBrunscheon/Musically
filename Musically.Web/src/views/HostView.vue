@@ -1,93 +1,57 @@
 <script setup lang="ts">
-import { onMounted, onServerPrefetch, onUnmounted, watch } from 'vue';
+import { onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import HostLobbyPanel from '@/components/host/HostLobbyPanel.vue';
 import HostPlayingPanel from '@/components/host/HostPlayingPanel.vue';
 import HostSetupPanel from '@/components/host/HostSetupPanel.vue';
 import HostSummaryPanel from '@/components/host/HostSummaryPanel.vue';
-import { LOBBY_PAGE_SIZE, useHostRoom } from '@/composables/useHostRoom';
+import { useHostGame } from '@/composables/useHostGame';
+import { LOBBY_PAGE_SIZE } from '@/composables/useLobbyRoster';
 import { useAuthStore } from '@/stores/useAuthStore';
-import { RoomStatus } from '@/types/game';
+import { RoomStatus, ScoringMode } from '@/types/game';
 
 const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
-const host = useHostRoom(route, router, authStore);
+
+const host = useHostGame(route, router, authStore);
 
 watch(
-  () => [route.query.spotifyConnected, route.query.spotifyError],
+  () => route.params.roomCode,
   () => {
-    host.syncSpotifyQueryBanners();
-  },
-  { immediate: true },
-);
-
-watch(
-  () => [authStore.initialized, authStore.isAuthenticated, route.params.roomCode],
-  () => {
-    if (authStore.initialized && !authStore.isAuthenticated && host.roomCode.value) {
-      host.handlePlayAgain();
-      return;
-    }
     void host.maybeRecoverRouteRoom();
   },
-  { immediate: true },
 );
-
-onServerPrefetch(() => host.probeMusicProviders());
 
 onMounted(() => {
   host.registerHubListeners();
-  if (!authStore.initialized) {
-    void authStore.fetchMe().then(() => host.probeMusicProviders());
-  } else {
-    void host.probeMusicProviders();
+  void host.maybeRecoverRouteRoom();
+  if (host.status.value === RoomStatus.Lobby && host.roomCode.value) {
+    void host.loadLobbyPlayersPage(1);
   }
 });
 
-onUnmounted(() => {
-  host.cleanup();
-});
-
 defineExpose({
-  providerTypeInput: host.providerTypeInput,
-  totalRoundsInput: host.totalRoundsInput,
-  songsPerRoundInput: host.songsPerRoundInput,
-  scoringModeInput: host.scoringModeInput,
-  customizePerRound: host.customizePerRound,
-  spotifyConfigured: host.spotifyConfigured,
-  spotifyConnected: host.spotifyConnected,
-  spotifyPlaylists: host.spotifyPlaylists,
-  selectedSpotifyPlaylistId: host.selectedSpotifyPlaylistId,
   roomCode: host.roomCode,
   status: host.status,
+  roundNumber: host.roundNumber,
+  totalRounds: host.totalRounds,
   gameRoundNumber: host.gameRoundNumber,
   songsPerRound: host.songsPerRound,
   songNumber: host.songNumber,
   effectiveSongsInRound: host.effectiveSongsInRound,
-  roundPlans: host.roundPlans,
-  stageSummary: host.stageSummary,
-  fullScoreboards: host.fullScoreboards,
   currentTitleMask: host.currentTitleMask,
   currentArtistMask: host.currentArtistMask,
+  fullScoreboards: host.fullScoreboards,
   lobbyPlayersPage: host.lobbyPlayersPage,
   lobbyPage: host.lobbyPage,
   lobbyTotalPages: host.lobbyTotalPages,
   loadLobbyPlayersPage: host.loadLobbyPlayersPage,
-  probeMusicProviders: host.probeMusicProviders,
-  fetchSpotifyPlaylists: host.fetchSpotifyPlaylists,
-  handleCreateRoom: host.handleCreateRoom,
-  handleNextSong: host.handleNextSong,
-  handleNextRound: host.handleNextRound,
-  handleFinishGame: host.handleFinishGame,
-  handleScoreboardRevealComplete: host.handleScoreboardRevealComplete,
-  handleDisconnectSpotify: host.handleDisconnectSpotify,
-  handleConnectSpotify: host.handleConnectSpotify,
 });
 </script>
 
 <template>
-  <div class="mx-auto w-100" style="max-width: 68rem">
+  <div class="mx-auto w-100 d-flex flex-column gap-4" style="max-width: 68rem">
     <section
       v-if="!authStore.initialized"
       class="ms-card p-5 text-center mx-auto my-4"
@@ -123,131 +87,127 @@ defineExpose({
 
     <HostSetupPanel
       v-else-if="!host.roomCode.value"
-      v-model:host-display-name="host.hostDisplayName.value"
-      v-model:total-rounds-input="host.totalRoundsInput.value"
-      v-model:songs-per-round-input="host.songsPerRoundInput.value"
-      v-model:scoring-mode-input="host.scoringModeInput.value"
-      v-model:provider-type-input="host.providerTypeInput.value"
-      v-model:selected-spotify-playlist-id="host.selectedSpotifyPlaylistId.value"
-      v-model:customize-per-round="host.customizePerRound.value"
-      v-model:per-round-overrides="host.perRoundOverrides.value"
-      v-model:auto-advance-enabled="host.autoAdvanceEnabled.value"
-      v-model:summary-delay-seconds="host.summaryDelaySeconds.value"
-      v-model:rejoin-code-input="host.rejoinCodeInput.value"
       :auth-display-name="authStore.displayName"
-      :spotify-banner-success="host.spotifyBannerSuccess.value"
-      :spotify-banner-error="host.spotifyBannerError.value"
       :error-message="host.errorMessage.value"
-      :spotify-configured="host.spotifyConfigured.value"
-      :spotify-connected="host.spotifyConnected.value"
-      :spotify-drm-available="host.spotifyDrmAvailable.value"
-      :spotify-playlists="host.spotifyPlaylists.value"
-      :loading-spotify-playlists="host.loadingSpotifyPlaylists.value"
-      :disconnecting-spotify="host.disconnectingSpotify.value"
       :busy-action="host.busyAction.value"
-      :spotify-selection-missing="host.spotifySelectionMissing.value"
-      @create-room="host.handleCreateRoom"
+      @create-room="host.createGameRoom"
       @rejoin-room="host.rejoinOrRecoverRoom"
-      @dismiss-spotify-success="host.spotifyBannerSuccess.value = null"
-      @dismiss-spotify-error="host.spotifyBannerError.value = null"
-      @connect-spotify="host.handleConnectSpotify"
-      @disconnect-spotify="host.handleDisconnectSpotify"
-      @refresh-spotify-playlists="host.fetchSpotifyPlaylists"
+      @clear-error="host.errorMessage.value = null"
     />
 
-    <div v-else class="d-flex flex-column gap-3">
-      <!-- Top Header Bar -->
+    <template v-else>
       <section class="ms-card p-3 p-md-4">
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
-          <div class="d-flex align-items-center gap-3 flex-wrap">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+          <div class="d-flex flex-wrap align-items-center gap-3">
             <div>
-              <div class="small text-uppercase text-secondary fw-semibold">Room Code</div>
-              <div class="fs-2 ms-room-code text-warning lh-1">{{ host.roomCode.value }}</div>
+              <div class="small text-uppercase text-secondary">Room Code</div>
+              <div class="ms-room-code text-warning">{{ host.roomCode.value }}</div>
             </div>
-            <span class="badge px-3 py-2" :class="host.statusBadge.value.cls">
+            <div class="vr d-none d-sm-block"></div>
+            <div>
+              <div class="small text-uppercase text-secondary">Progress</div>
+              <div class="fs-5 fw-bold">
+                <template v-if="host.status.value === RoomStatus.Lobby">
+                  {{ host.totalRounds.value }} rounds &times; {{ host.songsPerRound.value }} songs
+                </template>
+                <template v-else>
+                  Round {{ host.gameRoundNumber.value || 1 }} of {{ host.totalRounds.value }}
+                  &middot; Song {{ host.songNumber.value || 1 }} of
+                  {{ host.effectiveSongsInRound.value }}
+                </template>
+              </div>
+              <div v-if="host.roundPlaylistName.value" class="small text-info">
+                <i class="bi bi-music-note-list me-1"></i>{{ host.roundPlaylistName.value }}
+              </div>
+            </div>
+            <span class="badge fs-6" :class="host.statusBadge.value.cls">
               {{ host.statusBadge.value.text }}
             </span>
             <span
-              v-if="host.gameRoundNumber.value > 0 || host.roundNumber.value > 0"
-              class="badge text-bg-dark border border-secondary px-3 py-2"
+              class="badge text-bg-dark border border-secondary-subtle"
+              :title="
+                host.scoringMode.value === ScoringMode.Relative
+                  ? 'Winner of each Round earns 1,000 Game pts'
+                  : 'Round points sum into Game total'
+              "
             >
-              Round {{ host.gameRoundNumber.value || host.roundNumber.value }} /
-              {{ host.totalRounds.value }}
-              <span class="text-info ms-1">
-                &middot; Song {{ host.songNumber.value || 1 }} /
-                {{ host.effectiveSongsInRound.value }}
-              </span>
+              {{ host.scoringMode.value === ScoringMode.Relative ? 'Relative Scoring' : 'Absolute Scoring' }}
             </span>
-            <span
-              v-if="host.roundPlaylistName.value"
-              class="badge text-bg-dark border border-secondary-subtle px-2 py-2 text-secondary"
-            >
-              <i class="bi bi-music-note-list me-1"></i>{{ host.roundPlaylistName.value }}
+            <span class="badge text-bg-dark border border-secondary-subtle">
+              <i class="bi bi-people-fill me-1"></i>{{ host.activePlayerCount.value }} players
             </span>
-            <span
-              v-if="host.currentRoundPlan.value?.isCappedToPlaylist"
-              class="badge text-bg-warning text-dark px-2 py-2"
-            >
-              <i class="bi bi-exclamation-triangle-fill me-1"></i>Capped to
-              {{ host.currentRoundPlan.value.effectiveSongsCount }} songs
-            </span>
-            <span class="badge text-bg-dark border border-secondary px-3 py-2">
-              <i class="bi bi-people-fill me-1 text-info"></i>{{ host.activePlayerCount.value }}
-              players
-            </span>
-          </div>
-
-          <div class="d-flex align-items-center gap-2 flex-wrap">
             <span v-if="host.reconnecting.value" class="badge text-bg-warning text-dark">
               <i class="bi bi-wifi-off me-1"></i>Reconnecting...
             </span>
+          </div>
+
+          <div class="d-flex flex-wrap gap-2">
             <button type="button" class="btn btn-sm btn-outline-light" @click="host.copyJoinLink">
               <i
-                class="bi me-1"
-                :class="host.copiedJoinLink.value ? 'bi-check-lg text-success' : 'bi-clipboard'"
+                class="bi"
+                :class="host.copiedJoinLink.value ? 'bi-check2' : 'bi-clipboard'"
               ></i>
               {{ host.copiedJoinLink.value ? 'Copied!' : 'Copy Join Link' }}
+            </button>
+            <button
+              v-if="
+                host.status.value !== RoomStatus.Lobby && host.status.value !== RoomStatus.Finished
+              "
+              type="button"
+              class="btn btn-sm btn-outline-danger"
+              :disabled="host.busyAction.value"
+              @click="host.handleFinishGame"
+            >
+              End Game
             </button>
           </div>
         </div>
 
-        <div
-          v-if="host.errorMessage.value"
-          class="alert alert-danger py-2 px-3 mt-3 mb-0 small"
-        >
+        <div v-if="host.errorMessage.value" class="alert alert-danger py-2 small mt-3 mb-0">
           <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ host.errorMessage.value }}
         </div>
-      </section>
-
-      <!-- Mid-Round Audio Resume / Gesture Prompt -->
-      <section
-        v-if="
-          host.needsAudioResume.value &&
-          (host.status.value === RoomStatus.Playing ||
-            host.status.value === RoomStatus.Paused ||
-            host.status.value === RoomStatus.Buffering)
-        "
-        class="alert alert-warning d-flex justify-content-between align-items-center flex-wrap gap-3 mb-0"
-      >
-        <div>
-          <div class="fw-bold">
-            <i class="bi bi-volume-up-fill me-2"></i>Audio Playback Needs User Interaction
-          </div>
-          <div class="small">
-            {{
-              host.audioErrorMessage.value ||
-              'Browsers require a click after refresh or pause to resume speaker audio.'
-            }}
-          </div>
-        </div>
-        <button
-          type="button"
-          class="btn btn-dark fw-bold"
-          :disabled="host.busyAction.value"
-          @click="host.handleResumeAudioClick"
+        <div
+          v-if="host.audioErrorMessage.value"
+          class="alert alert-warning py-2 small mt-3 mb-0 d-flex justify-content-between align-items-center"
         >
-          <i class="bi bi-play-fill me-1"></i>Click to Resume Audio
-        </button>
+          <span>
+            <i class="bi bi-volume-mute-fill me-2"></i>{{ host.audioErrorMessage.value }}
+          </span>
+          <button
+            v-if="host.needsAudioResume.value"
+            type="button"
+            class="btn btn-sm btn-warning fw-semibold text-dark"
+            @click="host.handleResumeAudioClick"
+          >
+            Click to Resume Audio
+          </button>
+        </div>
+
+        <div
+          v-if="
+            host.needsAudioResume.value &&
+            !host.audioErrorMessage.value &&
+            (host.status.value === RoomStatus.Paused || host.status.value === RoomStatus.Buffering)
+          "
+          class="alert alert-warning py-3 mt-3 mb-0 d-flex flex-wrap align-items-center justify-content-between gap-2"
+        >
+          <div>
+            <strong>
+              <i class="bi bi-volume-up-fill me-1"></i>Host audio playback requires a click.
+            </strong>
+            <div class="small">
+              The round timer is paused for all players until speaker playback begins.
+            </div>
+          </div>
+          <button
+            type="button"
+            class="btn btn-warning fw-bold text-dark"
+            :disabled="host.busyAction.value"
+            @click="host.handleResumeAudioClick"
+          >
+            <i class="bi bi-play-fill me-1"></i>Click to Resume Audio
+          </button>
+        </div>
       </section>
 
       <HostLobbyPanel
@@ -256,13 +216,8 @@ defineExpose({
         v-model:summary-delay-seconds="host.summaryDelaySeconds.value"
         :room-code="host.roomCode.value"
         :join-url="host.joinUrl.value"
-        :qr-code-data-url="host.qrCodeDataUrl.value"
         :busy-action="host.busyAction.value"
-        :players="
-          host.lobbyPlayersLoaded.value || host.lobbyPage.value > 1
-            ? host.lobbyPlayersPage.value
-            : host.topPlayers.value.slice(0, LOBBY_PAGE_SIZE)
-        "
+        :players="host.lobbyPlayersPage.value"
         :active-player-count="host.activePlayerCount.value"
         :page="host.lobbyPage.value"
         :total-pages="host.lobbyTotalPages.value"
@@ -287,7 +242,11 @@ defineExpose({
       />
 
       <HostSummaryPanel
-        v-else
+        v-else-if="
+          host.status.value === RoomStatus.SongSummary ||
+          host.status.value === RoomStatus.RoundSummary ||
+          host.status.value === RoomStatus.Finished
+        "
         v-model:auto-advance-enabled="host.autoAdvanceEnabled.value"
         v-model:summary-delay-seconds="host.summaryDelaySeconds.value"
         :status="host.status.value"
@@ -312,6 +271,6 @@ defineExpose({
         @play-again="host.handlePlayAgain"
         @reveal-complete="host.handleScoreboardRevealComplete"
       />
-    </div>
+    </template>
   </div>
 </template>

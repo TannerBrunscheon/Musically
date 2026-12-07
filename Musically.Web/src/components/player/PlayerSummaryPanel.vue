@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import { useRoute } from 'vue-router';
 import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
+import { useGuestClaim } from '@/composables/useGuestClaim';
+import { useAuthStore } from '@/stores/useAuthStore';
 import {
   type PlayerSolveOutcome,
   type PlayerSummaryDto,
@@ -7,7 +10,8 @@ import {
   type RoundSummaryInfo,
 } from '@/types/game';
 
-defineProps<{
+const props = defineProps<{
+  playerSessionId: string;
   status: RoomStatus;
   gameRoundNumber: number;
   roundNumber: number;
@@ -27,18 +31,18 @@ defineProps<{
   primaryBoardPlayers: PlayerSummaryDto[];
   secondaryBoardPlayers: PlayerSummaryDto[];
   joinedDisplayName: string;
-  isAuthenticated: boolean;
-  authDisplayName: string | null;
-  claimingStats: boolean;
-  claimResultMessage: string | null;
-  claimErrorMessage: string | null;
 }>();
 
 const emit = defineEmits<{
-  (e: 'sign-up-and-claim'): void;
-  (e: 'inline-claim'): void;
   (e: 'leave-room'): void;
+  (e: 'adopted-display-name', displayName: string): void;
 }>();
+
+const route = useRoute();
+const authStore = useAuthStore();
+const guestClaim = useGuestClaim(authStore, props.playerSessionId, (name) =>
+  emit('adopted-display-name', name),
+);
 </script>
 
 <template>
@@ -157,34 +161,41 @@ const emit = defineEmits<{
     </div>
 
     <div class="ms-subcard p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-      <template v-if="!isAuthenticated">
+      <template v-if="!authStore.isAuthenticated">
         <div class="small text-secondary">Save this game to your permanent Musically profile!</div>
-        <button type="button" class="btn btn-warning fw-bold text-dark" @click="emit('sign-up-and-claim')">
+        <button
+          type="button"
+          class="btn btn-warning fw-bold text-dark"
+          @click="guestClaim.startSignUpAndClaim(route.fullPath || '/play')"
+        >
           <i class="bi bi-trophy me-2"></i>Sign In &amp; Claim These Stats
         </button>
       </template>
       <template v-else>
         <div class="small text-secondary">
-          Signed in as <strong class="text-light">{{ authDisplayName }}</strong>. Link any guest
+          Signed in as <strong class="text-light">{{ authStore.displayName }}</strong>. Link any guest
           history from this browser:
         </div>
         <button
           type="button"
           class="btn btn-outline-warning fw-semibold"
-          :disabled="claimingStats"
-          @click="emit('inline-claim')"
+          :disabled="guestClaim.claimingStats.value"
+          @click="guestClaim.claimGuestStats(false)"
         >
-          <span v-if="claimingStats" class="spinner-border spinner-border-sm me-2"></span>
+          <span
+            v-if="guestClaim.claimingStats.value"
+            class="spinner-border spinner-border-sm me-2"
+          ></span>
           <i v-else class="bi bi-cloud-arrow-up me-1"></i>Claim These Stats
         </button>
       </template>
     </div>
 
-    <div v-if="claimResultMessage" class="alert alert-success py-2 small mb-0">
-      {{ claimResultMessage }}
+    <div v-if="guestClaim.claimResultMessage.value" class="alert alert-success py-2 small mb-0">
+      {{ guestClaim.claimResultMessage.value }}
     </div>
-    <div v-if="claimErrorMessage" class="alert alert-warning py-2 small mb-0">
-      {{ claimErrorMessage }}
+    <div v-if="guestClaim.claimErrorMessage.value" class="alert alert-warning py-2 small mb-0">
+      {{ guestClaim.claimErrorMessage.value }}
     </div>
 
     <LeaderboardPanel
