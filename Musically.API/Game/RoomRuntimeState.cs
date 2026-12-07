@@ -267,6 +267,8 @@ public sealed class RoomRuntimeState : IDisposable
     public bool IsStartingRound { get; set; }
     public bool AutoAdvanceEnabled { get; set; }
     public int SummaryDurationMs { get; set; } = DefaultSummaryDurationMs;
+    public bool EndSongEarlyEnabled { get; set; } = true;
+    public int ScoreboardRevealIntervalMs { get; set; } = ScoreCalculator.DefaultRevealStepIntervalMs;
     public DateTimeOffset? RoundSummaryEnteredAtUtc { get; set; }
     public bool ScoreboardRevealCompleted { get; set; }
     public DateTimeOffset? ScoreboardRevealCompletedAtUtc { get; set; }
@@ -733,6 +735,14 @@ public sealed class RoomRuntimeState : IDisposable
         return (preview, full);
     }
 
+    public RoomOptionsDto BuildRoomOptionsDto() =>
+        new(
+            ScoringMode,
+            EndSongEarlyEnabled,
+            AutoAdvanceEnabled,
+            SummaryDurationMs,
+            ScoreboardRevealIntervalMs);
+
     public RoomSyncSnapshotDto BuildSyncSnapshot(
         string? callerPlayerSessionId,
         bool includeHostPlayback,
@@ -816,7 +826,8 @@ public sealed class RoomRuntimeState : IDisposable
             roundPlanDtos,
             summaryDetails,
             includeHostPlayback ? BuildHostActiveSong() : null,
-            ScoreboardRevealCompleted);
+            ScoreboardRevealCompleted,
+            BuildRoomOptionsDto());
     }
 
     public void Dispose() => SyncLock.Dispose();

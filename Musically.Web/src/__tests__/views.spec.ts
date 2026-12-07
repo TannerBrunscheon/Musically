@@ -6,9 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '@/App.vue';
 import ChunkedLeaderboardReveal from '@/components/ChunkedLeaderboardReveal.vue';
 import HostAdminMonitorPanel from '@/components/host/HostAdminMonitorPanel.vue';
+import HostLobbyPanel from '@/components/host/HostLobbyPanel.vue';
 import HostModerationPanel from '@/components/host/HostModerationPanel.vue';
 import HostPerRoundPlaylists from '@/components/host/HostPerRoundPlaylists.vue';
 import HostQueueEditorPanel from '@/components/host/HostQueueEditorPanel.vue';
+import HostSettingsPanel from '@/components/host/HostSettingsPanel.vue';
 import HostSetupPanel from '@/components/host/HostSetupPanel.vue';
 import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
 import PaginatedLobbyRoster from '@/components/PaginatedLobbyRoster.vue';
@@ -814,7 +816,8 @@ describe('Card 014 paginated lobby roster and clean reveal-only playing screen',
     expect(html).toContain('Open Stage Display');
     expect(html).toContain('Copy Stage Link');
     expect(html).toContain('Regenerate Display Link');
-    expect(html).toContain('Managed by OS');
+    expect(html).toContain('Settings');
+    expect(html).not.toContain('Managed by OS');
     expect(html).toContain('Now Playing');
     expect(html).toContain('Midnight Skyline');
     expect(html).toContain('Sample Quartet');
@@ -853,6 +856,12 @@ describe('Card 014 paginated lobby roster and clean reveal-only playing screen',
     setupApp.use(r);
     const setupHtml = await renderToString(setupApp);
     expect(setupHtml).toContain('ms-choice-card');
+    expect(setupHtml).toContain('End Song Early When All Solve');
+    expect(setupHtml).toContain('Stage Leaderboard Reveal Speed');
+    expect(setupHtml).toContain('Instant');
+    expect(setupHtml).toContain('Fast (1s)');
+    expect(setupHtml).toContain('Normal (1.5s)');
+    expect(setupHtml).toContain('Dramatic (2s)');
     expect(setupHtml).not.toContain('btn-outline-warning');
     expect(setupHtml).not.toContain('btn-outline-light');
 
@@ -1311,6 +1320,9 @@ describe('Card 014 paginated lobby roster and clean reveal-only playing screen',
     expect(html).toContain('8/18');
     expect(html).toContain('5/10');
     expect(html).not.toContain('___rl_g__');
+    // Duplicate auto-advance toggle moved out to Settings; read-only status strip remains
+    expect(html).not.toContain('id="adminAutoAdvance"');
+    expect(html).toContain('Auto-Advance on (10s hold)');
   });
 
   it('renders HostQueueEditorPanel grouped by round with locked indicators, upcoming controls, and unstarted-round playlist select', async () => {
@@ -1548,5 +1560,185 @@ describe('Card 014 paginated lobby roster and clean reveal-only playing screen',
     const kickedHtml = await renderToString(kickedPlayerApp);
     expect(kickedHtml).toContain('Removed from room');
     expect(kickedHtml).toContain('Join Another Room');
+  });
+
+  it('renders HostSettingsPanel with preselected ms-choice-card--active states, auto-populated speaker default, dark-mode Lobby badge, and floating bottom-right Save bar on draft edit', async () => {
+    const lobbySettingsApp = createSSRApp({
+      render: () =>
+        h(HostSettingsPanel, {
+          status: RoomStatus.Lobby,
+          busyAction: false,
+          scoringMode: ScoringMode.Relative,
+          endSongEarlyEnabled: true,
+          autoAdvanceEnabled: true,
+          summaryDelaySeconds: 12,
+          scoreboardRevealIntervalMs: 0,
+          playbackProvider: 'local',
+          audioStatus: 'idle',
+          canSelectSpeaker: true,
+          outputDevices: [],
+          selectedOutputDeviceId: 'default',
+        }),
+    });
+
+    const lobbyHtml = await renderToString(lobbySettingsApp);
+    expect(lobbyHtml).toContain('Live Audio &amp; Pacing');
+    expect(lobbyHtml).toContain('System Default Speaker');
+    expect(lobbyHtml).toContain('End Song Early When All Solved');
+    expect(lobbyHtml).toContain('Auto-Advance Summary');
+    expect(lobbyHtml).toContain('Stage Leaderboard Reveal Speed');
+    expect(lobbyHtml).toContain('Instant');
+    expect(lobbyHtml).toContain('Dramatic (2s)');
+    expect(lobbyHtml).toContain('ms-choice-card--active');
+    expect(lobbyHtml).toContain('Game Rules');
+    expect(lobbyHtml).toContain('Editable in Lobby');
+    expect(lobbyHtml).not.toContain('text-success-emphasis');
+    expect(lobbyHtml).not.toContain('Per-Round Setup');
+    expect(lobbyHtml).not.toContain('Save Changes');
+
+    // Editing a draft shows the floating bottom-right Save bar
+    const dirtySettingsApp = createSSRApp({
+      render: () =>
+        h(HostSettingsPanel, {
+          status: RoomStatus.Lobby,
+          busyAction: false,
+          scoringMode: ScoringMode.Absolute,
+          endSongEarlyEnabled: true,
+          autoAdvanceEnabled: false,
+          summaryDelaySeconds: 10,
+          scoreboardRevealIntervalMs: 1500,
+          playbackProvider: 'local',
+          audioStatus: 'idle',
+          canSelectSpeaker: true,
+          outputDevices: [{ deviceId: 'hdmi-1', label: 'Living Room TV' }],
+          selectedOutputDeviceId: 'hdmi-1',
+        }),
+    });
+    dirtySettingsApp.mixin({
+      created(this: { $: ComponentInternalInstance }) {
+        const exposed = this.$.exposed as unknown as {
+          draftScoringMode?: { value: ScoringMode };
+          draftRevealIntervalMs?: { value: number };
+        };
+        if (exposed?.draftScoringMode && exposed?.draftRevealIntervalMs) {
+          exposed.draftScoringMode.value = ScoringMode.Relative;
+          exposed.draftRevealIntervalMs.value = 2000;
+        }
+      },
+    });
+    const dirtyHtml = await renderToString(dirtySettingsApp);
+    expect(dirtyHtml).toContain('position-fixed bottom-0 end-0');
+    expect(dirtyHtml).toContain('2 unsaved changes');
+    expect(dirtyHtml).toContain('Discard');
+    expect(dirtyHtml).toContain('Save Changes');
+
+    const liveSettingsApp = createSSRApp({
+      render: () =>
+        h(HostSettingsPanel, {
+          status: RoomStatus.Playing,
+          busyAction: false,
+          scoringMode: ScoringMode.Absolute,
+          endSongEarlyEnabled: false,
+          autoAdvanceEnabled: false,
+          summaryDelaySeconds: 10,
+          scoreboardRevealIntervalMs: 1500,
+          playbackProvider: 'spotify',
+          audioStatus: 'playing',
+          canSelectSpeaker: false,
+          outputDevices: [],
+          selectedOutputDeviceId: 'default',
+        }),
+    });
+
+    const liveHtml = await renderToString(liveSettingsApp);
+    expect(liveHtml).toContain('Locked once Round 1 begins');
+    expect(liveHtml).toContain('Managed by OS');
+    expect(liveHtml).toContain('Manual advance active');
+
+    const lobbyPanelHtml = await renderToString(
+      createSSRApp({
+        render: () =>
+          h(HostLobbyPanel, {
+            roomCode: 'SET1',
+            joinUrl: 'http://localhost:5173/play/SET1',
+            busyAction: false,
+            players: [],
+            activePlayerCount: 0,
+            page: 1,
+            totalPages: 1,
+            pageSize: 10,
+          }),
+      }),
+    );
+    expect(lobbyPanelHtml).not.toContain('id="lobbyAutoAdvance"');
+    expect(lobbyPanelHtml).toContain('Settings');
+  });
+
+  it('StageView renders full leaderboard rows immediately when scoreboardRevealIntervalMs is 0 (Instant)', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const router = createTestRouter('/stage/STG0?dt=tok');
+    await router.isReady();
+
+    const players: PlayerSummaryDto[] = Array.from({ length: 8 }, (_, idx) => ({
+      playerId: `p-${idx + 1}`,
+      displayName: `InstantPlayer_${idx + 1}`,
+      totalScore: (8 - idx) * 100,
+      lastRoundPoints: 100,
+      isRegistered: false,
+    }));
+
+    const stageApp = createSSRApp({ render: () => h(StageView) });
+    stageApp.use(pinia);
+    stageApp.use(router);
+    stageApp.mixin({
+      created(this: { $: ComponentInternalInstance }) {
+        if (this.$.type === StageView) {
+          const exposed = this.$.exposed as unknown as {
+            roomCode: { value: string | null };
+            connected: { value: boolean };
+            status: { value: RoomStatus };
+            scoreboardRevealed: { value: boolean };
+            scoreboardRevealIntervalMs: { value: number };
+            fullScoreboards: {
+              value: {
+                roundSummary: {
+                  title: string;
+                  artist: string;
+                  albumArtUrl: string | null;
+                  primaryTitle: string;
+                  secondaryTitle: string;
+                  primaryTop: PlayerSummaryDto[];
+                  secondaryTop: PlayerSummaryDto[];
+                } | null;
+              };
+            };
+          };
+          exposed.roomCode.value = 'STG0';
+          exposed.connected.value = true;
+          exposed.status.value = RoomStatus.SongSummary;
+          exposed.scoreboardRevealed.value = false;
+          exposed.scoreboardRevealIntervalMs.value = 0;
+          exposed.fullScoreboards.value = {
+            roomCode: 'STG0',
+            summaryKind: SummaryKind.Song,
+            gameRoundNumber: 1,
+            totalGameRounds: 3,
+            songNumber: 1,
+            effectiveSongsInRound: 5,
+            scoringMode: ScoringMode.Absolute,
+            primaryTitle: 'Song Results',
+            secondaryTitle: 'Overall Standings',
+            primaryLeaderboard: players,
+            secondaryLeaderboard: players,
+          } as unknown as typeof exposed.fullScoreboards.value;
+        }
+      },
+    });
+
+    const html = await renderToString(stageApp);
+    // All 8 players render immediately even with scoreboardRevealed=false because reveal speed is Instant (0ms)
+    expect(html).toContain('InstantPlayer_1');
+    expect(html).toContain('InstantPlayer_8');
   });
 });

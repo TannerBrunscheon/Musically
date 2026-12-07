@@ -782,6 +782,28 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
         }
     }
 
+    [Authorize]
+    public async Task<RoomOptionsDto> UpdateRoomOptions(
+        string roomCode,
+        string hostToken,
+        UpdateRoomOptionsInputDto options)
+    {
+        Guid hostUserId = RequireUserId();
+        try
+        {
+            return await roomEngine.UpdateRoomOptionsAsync(
+                roomCode,
+                hostUserId,
+                hostToken,
+                options,
+                Context.ConnectionAborted);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw new HubException(ex.Message);
+        }
+    }
+
     public async Task SubmitGuess(string roomCode, string playerSessionId, Guid roundId, string guessText)
     {
         try

@@ -17,6 +17,7 @@ import {
   DEFAULT_ROUND_DURATION_MS,
   DEFAULT_SONGS_PER_ROUND,
 } from '@/utils/maskUtils';
+import { clampRevealIntervalMs, DEFAULT_REVEAL_INTERVAL_MS } from '@/utils/scoreboardReveal';
 import { normalizeRoomCode } from '@/utils/sessionStorage';
 
 export const STAGE_LOBBY_PAGE_SIZE = 12;
@@ -53,6 +54,7 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
   const topPlayers = ref<PlayerSummaryDto[]>([]);
   const finalStandings = ref<PlayerSummaryDto[]>([]);
   const scoreboardRevealed = ref(false);
+  const scoreboardRevealIntervalMs = ref(DEFAULT_REVEAL_INTERVAL_MS);
 
   const lobbyPlayersPage = ref<PlayerSummaryDto[]>([]);
   const lobbyPage = shallowRef(1);
@@ -174,6 +176,11 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
     topPlayers.value = snapshot.topPlayers;
     activePlayerCount.value = Math.max(activePlayerCount.value, snapshot.topPlayers.length);
     scoreboardRevealed.value = Boolean(snapshot.scoreboardRevealCompleted);
+    if (snapshot.roomOptions) {
+      scoreboardRevealIntervalMs.value = clampRevealIntervalMs(
+        snapshot.roomOptions.scoreboardRevealIntervalMs,
+      );
+    }
     scoreboards.applySummaryDetails(snapshot.summaryDetails);
 
     if (snapshot.status === RoomStatus.Lobby) {
@@ -349,6 +356,9 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
         ScoreboardRevealCompleted: () => {
           scoreboardRevealed.value = true;
         },
+        RoomOptionsUpdated: (options) => {
+          scoreboardRevealIntervalMs.value = clampRevealIntervalMs(options.scoreboardRevealIntervalMs);
+        },
         GameEnded: (totalRoundsCount, finalLeaderboard) => {
           stopLobbyAutoScroll();
           stopUiTimer();
@@ -448,6 +458,7 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
     topPlayers,
     finalStandings,
     scoreboardRevealed,
+    scoreboardRevealIntervalMs,
     lobbyPlayersPage,
     lobbyPage,
     lobbyTotalPages,

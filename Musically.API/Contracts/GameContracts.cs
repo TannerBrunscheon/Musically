@@ -75,6 +75,26 @@ public sealed record DisplayTokenResultDto(
     string DisplayToken);
 
 /// <summary>
+/// Extensible room rules &amp; live pacing settings synchronized across Host, Stage, and DB recovery.
+/// </summary>
+public sealed record RoomOptionsDto(
+    ScoringMode ScoringMode = ScoringMode.Absolute,
+    bool EndSongEarlyEnabled = true,
+    bool AutoAdvanceEnabled = false,
+    int SummaryDurationMs = 5000,
+    int ScoreboardRevealIntervalMs = 1500);
+
+/// <summary>
+/// Partial-update payload for Host room/round option mutations (`null` fields preserve current value).
+/// </summary>
+public sealed record UpdateRoomOptionsInputDto(
+    ScoringMode? ScoringMode = null,
+    bool? EndSongEarlyEnabled = null,
+    bool? AutoAdvanceEnabled = null,
+    int? SummaryDurationMs = null,
+    int? ScoreboardRevealIntervalMs = null);
+
+/// <summary>
 /// Private active-song metadata delivered exclusively to the Host Admin Console (never Players or Stage).
 /// </summary>
 public sealed record HostActiveSongDto(
@@ -255,7 +275,8 @@ public sealed record RoomSyncSnapshotDto(
     IReadOnlyList<RoomRoundPlanDto>? RoundPlans = null,
     SummaryDetailsDto? SummaryDetails = null,
     HostActiveSongDto? HostActiveSong = null,
-    bool ScoreboardRevealCompleted = false)
+    bool ScoreboardRevealCompleted = false,
+    RoomOptionsDto? RoomOptions = null)
 {
     public bool HasSolvedCurrentRound => HasSolvedTitle && HasSolvedArtist;
     public string? CurrentMask => CurrentTitleMask;
@@ -296,6 +317,7 @@ public interface IGameClient
     Task StageSummaryUpdated(SummaryDetailsDto summary) => Task.CompletedTask;
     Task StandingsUpdated(SummaryDetailsDto? summary, IReadOnlyList<PlayerSummaryDto> topPlayers) => Task.CompletedTask;
     Task ScoreboardRevealCompleted() => Task.CompletedTask;
+    Task RoomOptionsUpdated(RoomOptionsDto options) => Task.CompletedTask;
     Task GameEnded(int totalRounds, IReadOnlyList<PlayerSummaryDto> finalLeaderboard);
 
     // Caller-specific responses

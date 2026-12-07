@@ -44,3 +44,6 @@
 
 ### GitHub Project Board (`Project #1`)
 - **Definition**: `TannerBrunscheon`'s GitHub Project V2 #1 ("Musically") tracking issues across `Todo`, `In Progress`, `In Test`, and `Done` columns synced with `status:*` labels.
+
+### Room Options (`RoomOptionsDto`)
+- **Definition**: The extensible room configuration contract grouping Lobby-locked rules (`ScoringMode`), live pacing controls (`EndSongEarlyEnabled`, `AutoAdvanceEnabled`, `SummaryDurationMs`, `ScoreboardRevealIntervalMs`), and per-round source/song-count settings (`GameRound` playlist & `songsPerRound`), plus client-side Host Speaker routing.

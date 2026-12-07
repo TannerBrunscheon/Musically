@@ -81,6 +81,8 @@ public sealed class RoomEngineDatabaseFixture : IAsyncLifetime
             Path.Combine(repoRoot, "Musically.Database", "migrations", "V8__round_queued_tracks.sql"));
         string v9Sql = await File.ReadAllTextAsync(
             Path.Combine(repoRoot, "Musically.Database", "migrations", "V9__room_moderation_and_blocklist.sql"));
+        string v10Sql = await File.ReadAllTextAsync(
+            Path.Combine(repoRoot, "Musically.Database", "migrations", "V10__room_options_and_reveal_speed.sql"));
 
         await using NpgsqlConnection schemaConn = await DataSource.OpenConnectionAsync();
         await using (NpgsqlCommand v2Cmd = new(v2Sql, schemaConn))
@@ -121,6 +123,11 @@ public sealed class RoomEngineDatabaseFixture : IAsyncLifetime
         await using (NpgsqlCommand v9Cmd = new(v9Sql, schemaConn))
         {
             await v9Cmd.ExecuteNonQueryAsync();
+        }
+
+        await using (NpgsqlCommand v10Cmd = new(v10Sql, schemaConn))
+        {
+            await v10Cmd.ExecuteNonQueryAsync();
         }
     }
 
@@ -248,6 +255,9 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
 
         public Task ScoreboardRevealCompleted()
             => Record("ScoreboardRevealCompleted");
+
+        public Task RoomOptionsUpdated(RoomOptionsDto options)
+            => Record("RoomOptionsUpdated", options);
 
         public Task GameEnded(int totalRounds, IReadOnlyList<PlayerSummaryDto> finalLeaderboard)
             => Record("GameEnded", totalRounds, finalLeaderboard);
@@ -2531,6 +2541,125 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
         Assert.Equal(1, recovered.RoundPlans[1].EffectiveSongsCount);
         Assert.Equal(1000, recovered.PlayersBySessionId[aliceSid].TotalScore);
         Assert.True(recovered.PlayersBySessionId[aliceSid].RoundScoresByRound.ContainsKey(1));
+    }
+
+    [Fact]
+    public async Task UpdateRoomOptions_EnforcesLobbyScoringModeLock_LiveEndSongEarly_RevealPresets_AndPostgresRecovery()
+    {
+        if (fixture.DataSource is null)
+        {
+            return;
+        }
+
+        await using NpgsqlConnection conn = await fixture.DataSource.OpenConnectionAsync();
+        Guid t1 = Guid.NewGuid();
+        Guid t2 = Guid.NewGuid();
+        await conn.ExecuteAsync("""
+            INSERT INTO tracks (track_id, provider_type, raw_title, clean_title, artist_name, audio_url, start_offset_ms, duration_ms, is_active)
+            VALUES
+                (@t1, 'local', 'Option Alpha', 'Option Alpha', 'Artist Alpha', '/media/opt1', 0, 30000, true),
+                (@t2, 'local', 'Option Beta', 'Option Beta', 'Artist Beta', '/media/opt2', 0, 30000, true);
+            """, new { t1, t2 });
+
+        ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 7, 13, 0, 0, TimeSpan.Zero));
+        PostgresRoomDirectoryService directory = new(fixture.DataSource);
+        PostgresRoomStateStore stateStore = new(fixture.DataSource);
+        FakeHubContext hub1 = new();
+        RoomEngineService node1 = new(directory, stateStore, new RecordingSolveEventSink(), hub1, NullLogger<RoomEngineService>.Instance, time, "opt-node-1");
+
+        Guid hostId = Guid.NewGuid();
+        await conn.ExecuteAsync("""
+            INSERT INTO users (user_id, logto_subject, email, display_name)
+            VALUES (@hostId, @sub, @email, 'HostOptions');
+            """, new { hostId, sub = $"opt-sub-{hostId:N}", email = $"opt-{hostId:N}@musically.test" });
+
+        CreateRoomResultDto room = await node1.CreateRoomAsync(
+            hostId,
+            "HostOptions",
+            totalRounds: 1,
+            connectionId: "conn-host-opt",
+            autoAdvance: false,
+            summaryDurationMs: 5000,
+            providerType: "local",
+            externalPlaylistId: null,
+            songsPerRound: 2,
+            roundConfigs: null,
+            scoringMode: ScoringMode.Absolute,
+            endSongEarlyEnabled: false,
+            scoreboardRevealIntervalMs: 2000);
+
+        // Snapshot exposes persisted room options in Lobby
+        RoomSyncSnapshotDto lobbySnap = await node1.JoinRoomAsHostAsync(room.RoomCode, room.HostToken, hostId, "conn-host-opt2");
+        Assert.NotNull(lobbySnap.RoomOptions);
+        Assert.Equal(ScoringMode.Absolute, lobbySnap.RoomOptions!.ScoringMode);
+        Assert.False(lobbySnap.RoomOptions.EndSongEarlyEnabled);
+        Assert.Equal(2000, lobbySnap.RoomOptions.ScoreboardRevealIntervalMs);
+
+        // Invalid reveal speed preset rejected with ArgumentException
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            node1.UpdateRoomOptionsAsync(room.RoomCode, hostId, room.HostToken, new UpdateRoomOptionsInputDto(ScoreboardRevealIntervalMs: 750)));
+
+        // Valid Lobby update: flip ScoringMode to Relative, turn AutoAdvance ON, set reveal speed Instant (0ms)
+        RoomOptionsDto lobbyUpdated = await node1.UpdateRoomOptionsAsync(
+            room.RoomCode,
+            hostId,
+            room.HostToken,
+            new UpdateRoomOptionsInputDto(
+                ScoringMode: ScoringMode.Relative,
+                AutoAdvanceEnabled: true,
+                SummaryDurationMs: 6000,
+                ScoreboardRevealIntervalMs: 0));
+        Assert.Equal(ScoringMode.Relative, lobbyUpdated.ScoringMode);
+        Assert.True(lobbyUpdated.AutoAdvanceEnabled);
+        Assert.Equal(6000, lobbyUpdated.SummaryDurationMs);
+        Assert.Equal(0, lobbyUpdated.ScoreboardRevealIntervalMs);
+        Assert.Single(hub1.GetByMethod("RoomOptionsUpdated"));
+
+        // Recompute hold for Instant preset (0ms) is 0
+        Assert.Equal(0, ScoreCalculator.ComputeScoreboardRevealHoldMs(15, 0));
+
+        string aliceSid = Guid.NewGuid().ToString("D");
+        await node1.JoinRoomAsPlayerAsync(room.RoomCode, aliceSid, null, "AliceOpt", "conn-alice-opt");
+
+        // Start Song 1 (with EndSongEarlyEnabled == false)
+        await node1.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+        Guid r1 = (Guid)hub1.GetByMethod("LoadTrack")[^1].Args[0]!;
+        await node1.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, r1);
+        Assert.True(node1.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
+
+        // Changing ScoringMode after game started MUST throw InvalidOperationException
+        InvalidOperationException lockEx = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            node1.UpdateRoomOptionsAsync(room.RoomCode, hostId, room.HostToken, new UpdateRoomOptionsInputDto(ScoringMode: ScoringMode.Absolute)));
+        Assert.Contains("Scoring mode", lockEx.Message);
+        Assert.Equal(ScoringMode.Relative, state!.ScoringMode);
+
+        // Alice solves both Title & Artist while EndSongEarlyEnabled == false -> next tick keeps Playing!
+        await node1.SubmitGuessAsync(room.RoomCode, aliceSid, r1, "Option Alpha", caller: null, connectionId: "conn-alice-opt");
+        await node1.SubmitGuessAsync(room.RoomCode, aliceSid, r1, "Artist Alpha", caller: null, connectionId: "conn-alice-opt");
+        await node1.ProcessTickAsync();
+        Assert.Equal(RoomStatus.Playing, state.Status);
+
+        // Host turns EndSongEarlyEnabled ON mid-song -> next tick completes Song 1 cleanly!
+        await node1.UpdateRoomOptionsAsync(
+            room.RoomCode,
+            hostId,
+            room.HostToken,
+            new UpdateRoomOptionsInputDto(EndSongEarlyEnabled: true, ScoreboardRevealIntervalMs: 1000));
+        await node1.ProcessTickAsync();
+        Assert.Equal(RoomStatus.SongSummary, state.Status);
+
+        // Crash & recover from Postgres -> verify all room options survived cleanly!
+        await conn.ExecuteAsync("UPDATE rooms SET heartbeat_utc = now() - interval '10 seconds' WHERE room_code = @RoomCode;", new { room.RoomCode });
+        FakeHubContext hub2 = new();
+        RoomEngineService node2 = new(directory, stateStore, new RecordingSolveEventSink(), hub2, NullLogger<RoomEngineService>.Instance, time, "opt-node-2");
+        await node2.ProcessHeartbeatAndRecoveryAsync();
+
+        Assert.True(node2.TryGetRoom(room.RoomCode, out RoomRuntimeState? recovered));
+        Assert.Equal(ScoringMode.Relative, recovered!.ScoringMode);
+        Assert.True(recovered.EndSongEarlyEnabled);
+        Assert.True(recovered.AutoAdvanceEnabled);
+        Assert.Equal(6000, recovered.SummaryDurationMs);
+        Assert.Equal(1000, recovered.ScoreboardRevealIntervalMs);
     }
 
     [Fact]

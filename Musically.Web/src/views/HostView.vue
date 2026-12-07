@@ -5,6 +5,9 @@ import HostAdminMonitorPanel from '@/components/host/HostAdminMonitorPanel.vue';
 import HostLobbyPanel from '@/components/host/HostLobbyPanel.vue';
 import HostModerationPanel from '@/components/host/HostModerationPanel.vue';
 import HostQueueEditorPanel from '@/components/host/HostQueueEditorPanel.vue';
+import HostSettingsPanel, {
+  type HostSettingsSavePayload,
+} from '@/components/host/HostSettingsPanel.vue';
 import HostSetupPanel from '@/components/host/HostSetupPanel.vue';
 import HostStageControlsBar from '@/components/host/HostStageControlsBar.vue';
 import { useHostGame } from '@/composables/useHostGame';
@@ -23,7 +26,8 @@ const router = useRouter();
 const authStore = useAuthStore();
 
 const host = useHostGame(route, router, authStore);
-const activeConsoleTab = ref<'console' | 'queue' | 'players'>('console');
+const activeConsoleTab = ref<'console' | 'queue' | 'players' | 'settings'>('console');
+const savingSettings = ref(false);
 const spotifyConnectedForQueue = ref(false);
 const spotifyPlaylistsForQueue = shallowRef<SpotifyPlaylistSummary[]>([]);
 let loadedQueuePlaylists = false;
@@ -48,7 +52,7 @@ async function ensureQueuePlaylistsLoaded(): Promise<void> {
   }
 }
 
-function selectConsoleTab(tab: 'console' | 'queue' | 'players'): void {
+function selectConsoleTab(tab: 'console' | 'queue' | 'players' | 'settings'): void {
   activeConsoleTab.value = tab;
   if (tab === 'queue') {
     if (!host.queue.value && !host.queueLoading.value) {
@@ -57,6 +61,22 @@ function selectConsoleTab(tab: 'console' | 'queue' | 'players'): void {
     void ensureQueuePlaylistsLoaded();
   } else if (tab === 'players') {
     void host.loadModerationRoster(host.moderationPage.value);
+  } else if (tab === 'settings') {
+    void host.refreshOutputDevices();
+  }
+}
+
+async function handleSaveSettings(payload: HostSettingsSavePayload): Promise<void> {
+  savingSettings.value = true;
+  try {
+    if (payload.speakerDeviceId) {
+      await host.setSpeakerDevice(payload.speakerDeviceId);
+    }
+    if (payload.options) {
+      await host.handleUpdateRoomOptions(payload.options);
+    }
+  } finally {
+    savingSettings.value = false;
   }
 }
 
@@ -106,6 +126,11 @@ defineExpose({
   loadLobbyPlayersPage: host.loadLobbyPlayersPage,
   queue: host.queue,
   moderationRoster: host.moderationRoster,
+  scoringMode: host.scoringMode,
+  endSongEarlyEnabled: host.endSongEarlyEnabled,
+  autoAdvanceEnabled: host.autoAdvanceEnabled,
+  summaryDelaySeconds: host.summaryDelaySeconds,
+  scoreboardRevealIntervalMs: host.scoreboardRevealIntervalMs,
   activeConsoleTab,
 });
 </script>
@@ -282,16 +307,9 @@ defineExpose({
         :stage-url="host.stageUrl.value"
         :copied-stage-link="host.copiedStageLink.value"
         :busy-action="host.busyAction.value"
-        :playback-provider="host.playbackProvider.value"
-        :audio-status="host.audioStatus.value"
-        :can-select-speaker="host.canSelectSpeaker.value"
-        :output-devices="host.outputDevices.value"
-        :selected-output-device-id="host.selectedOutputDeviceId.value"
         @open-stage="host.openStageDisplay"
         @copy-stage-link="host.copyStageLink"
         @regenerate-stage-link="host.handleRegenerateDisplayLink"
-        @select-speaker="host.setSpeakerDevice"
-        @refresh-speakers="host.refreshOutputDevices"
       />
 
       <!-- Console / Song Queue View Switcher -->
@@ -333,6 +351,16 @@ defineExpose({
               ({{ host.activePlayerCount.value }})
             </span>
           </button>
+          <button
+            type="button"
+            role="tab"
+            class="ms-tab-btn"
+            :class="{ 'ms-tab-btn--active': activeConsoleTab === 'settings' }"
+            :aria-selected="activeConsoleTab === 'settings'"
+            @click="selectConsoleTab('settings')"
+          >
+            <i class="bi bi-sliders me-1"></i>Settings
+          </button>
         </div>
       </div>
 
@@ -370,10 +398,26 @@ defineExpose({
         @kick-player="host.kickPlayer"
       />
 
+      <HostSettingsPanel
+        v-else-if="activeConsoleTab === 'settings'"
+        :status="host.status.value"
+        :busy-action="host.busyAction.value || savingSettings"
+        :scoring-mode="host.scoringMode.value"
+        :end-song-early-enabled="host.endSongEarlyEnabled.value"
+        :auto-advance-enabled="host.autoAdvanceEnabled.value"
+        :summary-delay-seconds="host.summaryDelaySeconds.value"
+        :scoreboard-reveal-interval-ms="host.scoreboardRevealIntervalMs.value"
+        :playback-provider="host.playbackProvider.value"
+        :audio-status="host.audioStatus.value"
+        :can-select-speaker="host.canSelectSpeaker.value"
+        :output-devices="host.outputDevices.value"
+        :selected-output-device-id="host.selectedOutputDeviceId.value"
+        @save-settings="handleSaveSettings"
+        @refresh-speakers="host.refreshOutputDevices"
+      />
+
       <HostLobbyPanel
         v-else-if="host.status.value === RoomStatus.Lobby"
-        v-model:auto-advance-enabled="host.autoAdvanceEnabled.value"
-        v-model:summary-delay-seconds="host.summaryDelaySeconds.value"
         :room-code="host.roomCode.value"
         :join-url="host.joinUrl.value"
         :busy-action="host.busyAction.value"
@@ -382,15 +426,12 @@ defineExpose({
         :page="host.lobbyPage.value"
         :total-pages="host.lobbyTotalPages.value"
         :page-size="LOBBY_PAGE_SIZE"
-        @auto-advance-change="host.handleAutoAdvanceChange"
         @start-round-one="host.handleEnableAudioAndStart"
         @update:page="host.loadLobbyPlayersPage"
       />
 
       <HostAdminMonitorPanel
         v-else
-        v-model:auto-advance-enabled="host.autoAdvanceEnabled.value"
-        v-model:summary-delay-seconds="host.summaryDelaySeconds.value"
         :status="host.status.value"
         :game-round-number="host.gameRoundNumber.value"
         :round-number="host.roundNumber.value"
@@ -414,6 +455,8 @@ defineExpose({
         :top-players="host.topPlayers.value"
         :summary-remaining-ms="host.summaryRemainingMs.value"
         :scoreboard-revealed="host.scoreboardRevealed.value"
+        :auto-advance-enabled="host.autoAdvanceEnabled.value"
+        :summary-delay-seconds="host.summaryDelaySeconds.value"
         :busy-action="host.busyAction.value"
         @pause-playback="host.handlePausePlayback"
         @resume-audio="host.handleResumeAudioClick"
@@ -423,7 +466,6 @@ defineExpose({
         @finish-game="host.handleFinishGame"
         @reveal-scoreboard="host.handleRevealScoreboard"
         @play-again="host.handlePlayAgain"
-        @auto-advance-change="host.handleAutoAdvanceChange"
       />
     </template>
   </div>

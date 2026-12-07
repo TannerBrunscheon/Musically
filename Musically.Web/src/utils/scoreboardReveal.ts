@@ -4,6 +4,26 @@ export const DEFAULT_REVEAL_INTERVAL_MS = 1500;
 export const REVEAL_CHUNK_SIZE = 5;
 export const TOP_SOLO_COUNT = 5;
 
+export interface RevealSpeedPreset {
+  intervalMs: number;
+  label: string;
+  description: string;
+}
+
+export const REVEAL_SPEED_PRESETS: readonly RevealSpeedPreset[] = [
+  { intervalMs: 0, label: 'Instant', description: 'Show the full leaderboard immediately' },
+  { intervalMs: 1000, label: 'Fast (1s)', description: 'Advance bottom-up chunks every 1 second' },
+  { intervalMs: 1500, label: 'Normal (1.5s)', description: 'Balanced 1.5 second bottom-up cadence' },
+  { intervalMs: 2000, label: 'Dramatic (2s)', description: 'Slower 2 second suspense reveal' },
+];
+
+export function clampRevealIntervalMs(intervalMs: number | null | undefined): number {
+  if (intervalMs !== null && intervalMs !== undefined && REVEAL_SPEED_PRESETS.some((p) => p.intervalMs === intervalMs)) {
+    return intervalMs;
+  }
+  return DEFAULT_REVEAL_INTERVAL_MS;
+}
+
 export interface RankedPlayerEntry {
   rank: number;
   player: PlayerSummaryDto;

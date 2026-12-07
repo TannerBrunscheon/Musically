@@ -7,9 +7,16 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
+| `#23 / #24 / #25` | 2026-12-02 | `.NET 11` API, `PostgreSignalR`, Logto OIDC BFF, game engine, Flyway `V2..V5`, and Vue 3 SPA | 4 |
 | `#22` | 2026-12-01 | Repository bootstrap, Docker Compose stack, Railway IaC, and health probes | 1 |
 
 ---
+
+## [#23 / #24 / #25] — 2026-12-02
+### Added
+- `.NET 11` API + `PostgreSignalR`, Logto OIDC BFF cookie auth + guest claiming, `RoomRuntimeState` engine + Damerau-Levenshtein matcher + decay scorer, Flyway `V2..V5`, and Vue 3 SPA.
+### Notes
+- Archived from `CHANGELOG.md` on 2026-12-07 by the Archivist when `#38` shipped.
 
 ## [#22] — 2026-12-01
 ### Added

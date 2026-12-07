@@ -12,6 +12,7 @@
 | ADR 4 | 2026-12-06 | Dual-Target Reveal & Game-Round-Song Hierarchy | Accepted | hot |
 | ADR 5 | 2026-12-06 | Library-First Engineering (LFE) & GitHub Project #1 Integration | Accepted | hot |
 | ADR 6 | 2026-12-06 | Read-Only Silent Stage Display, Within-Round Queue & Public-ID Moderation | Accepted | hot |
+| ADR 7 | 2026-12-07 | Extensible `RoomOptionsDto` Contract & Mutability-Tier Separation | Accepted | hot |
 
 ---
 
@@ -47,9 +48,15 @@
 
 ## ADR 6: Read-Only Silent Stage Display, Within-Round Queue & Public-ID Moderation
 **Status:** Accepted · **Date:** 2026-12-07
-- **Context:** Splitting Host (`/host`) and TV Stage (`/stage`) risks double audio playback, spoiler/token leaks, playlist drift across rounds, or auto-advance skipping before Stage finishes bottom-up reveals.
-- **Decision:** Play audio solely on `/host`; make `/stage/:roomCode?dt=<displayToken>` read-only and silent on `room:{roomCode}:display` (signaling `NotifyStageRevealCompleted` to start `SummaryDurationMs` hold, with Host `CompleteScoreboardReveal` override and calculated offline-Stage fallback); pre-materialize per-round `queued_track_ids` with within-round edits (`SetRoundSongCount`, `ShuffleRoundQueue`); key moderation RPCs by public `playerId` while persisting blocklists in `room_kicked_players`.
-- **Consequences:** Zero double-play or secret leakage, frame-aligned Stage-driven auto-advance holds, and clean display-link rotation without interrupting live gameplay.
+- **Context:** Splitting Host and TV Stage risks double-play, secret leaks, playlist drift, or premature auto-advance.
+- **Decision:** Play audio solely on `/host`; keep `/stage` silent (`NotifyStageRevealCompleted` / `CompleteScoreboardReveal`); keep `queued_track_ids` edits within-round; key moderation by public `playerId` + `room_kicked_players`.
+- **Consequences:** Zero double-play or secret leakage and frame-aligned Stage reveals without interrupting gameplay.
+
+## ADR 7: Extensible `RoomOptionsDto` Contract & Mutability-Tier Separation
+**Status:** Accepted · **Date:** 2026-12-07
+- **Context:** Adding room/pacing settings one RPC at a time fragments Hub contracts, scatters toggles across Host views, and obscures which rules lock once Round 1 begins.
+- **Decision:** Model settings in an extensible `RoomOptionsDto` (`UpdateRoomOptions` + `RoomOptionsUpdated` delta + `V10` persistence + `RoomSyncSnapshotDto`) backing one modular `HostSettingsPanel.vue` organized into **Live Pacing/Audio** and **Lobby-Locked Game Rules** (`ScoringMode`) with draft-and-save semantics, while per-round queue adjustments stay dedicated in `HostQueueEditorPanel.vue`.
+- **Consequences:** Adding future settings (duration, dynamic rounds `#48`, Stage reveal modes `#49`) extends one payload and panel without Hub/UI sprawl or inconsistent post-start mutations.
 
 ---
 

@@ -13,6 +13,7 @@ import {
   type LiveSolveFeedEntry,
   type MusicProviderType,
   type PlayerSummaryDto,
+  type RoomOptionsDto,
   type RoomRoundPlanDto,
   RoomStatus,
   type RoomSyncSnapshotDto,
@@ -20,6 +21,7 @@ import {
   ScoringMode,
   type SongContextDto,
   type SummaryDetailsDto,
+  type UpdateRoomOptionsInputDto,
 } from '@/types/game';
 import {
   applyRevealsToDualMasks,
@@ -31,6 +33,10 @@ import {
   DEFAULT_SONGS_PER_ROUND,
   DEFAULT_SUMMARY_DURATION_MS,
 } from '@/utils/maskUtils';
+import {
+  clampRevealIntervalMs,
+  DEFAULT_REVEAL_INTERVAL_MS,
+} from '@/utils/scoreboardReveal';
 import {
   buildStageDisplayUrl,
   clearDisplayToken,
@@ -54,6 +60,8 @@ export interface CreateGameRoomPayload {
   roundConfigs: RoundConfigInputDto[] | null;
   autoAdvance: boolean;
   summaryDurationMs: number;
+  endSongEarlyEnabled?: boolean;
+  scoreboardRevealIntervalMs?: number;
 }
 
 /**
@@ -94,6 +102,8 @@ export function useHostGame(
 
   const autoAdvanceEnabled = ref(false);
   const summaryDelaySeconds = ref(DEFAULT_SUMMARY_DURATION_MS / 1000);
+  const endSongEarlyEnabled = ref(true);
+  const scoreboardRevealIntervalMs = ref(DEFAULT_REVEAL_INTERVAL_MS);
   const copiedJoinLink = ref(false);
   const copiedStageLink = shallowRef(false);
   const busyAction = ref(false);
@@ -257,6 +267,9 @@ export function useHostGame(
     topPlayers.value = snapshot.topPlayers;
     activePlayerCount.value = Math.max(activePlayerCount.value, snapshot.topPlayers.length);
     scoreboardRevealed.value = Boolean(snapshot.scoreboardRevealCompleted);
+    if (snapshot.roomOptions) {
+      applyRoomOptions(snapshot.roomOptions);
+    }
 
     const cachedDisplayToken = getDisplayToken(snapshot.roomCode);
     if (cachedDisplayToken) {
@@ -366,8 +379,12 @@ export function useHostGame(
       const clampedRounds = clampGameRounds(payload.totalRounds);
       const clampedSongs = clampSongsPerRound(payload.songsPerRound);
       const clampedSummaryMs = clampSummaryDurationMs(payload.summaryDurationMs);
+      const nextEndSongEarly = payload.endSongEarlyEnabled ?? true;
+      const nextRevealIntervalMs = clampRevealIntervalMs(payload.scoreboardRevealIntervalMs);
       autoAdvanceEnabled.value = payload.autoAdvance;
       summaryDelaySeconds.value = Math.round(clampedSummaryMs / 1000);
+      endSongEarlyEnabled.value = nextEndSongEarly;
+      scoreboardRevealIntervalMs.value = nextRevealIntervalMs;
 
       const created = await gameHubClient.createGameRoom(
         payload.hostName,
@@ -410,13 +427,17 @@ export function useHostGame(
       void audio.refreshOutputDevices();
       void queueState.loadQueue();
 
-      if (payload.autoAdvance) {
-        await gameHubClient.setAutoAdvance(
-          created.roomCode,
-          created.hostToken,
-          true,
-          clampedSummaryMs,
-        );
+      if (
+        payload.autoAdvance ||
+        !nextEndSongEarly ||
+        nextRevealIntervalMs !== DEFAULT_REVEAL_INTERVAL_MS
+      ) {
+        await gameHubClient.updateRoomOptions(created.roomCode, created.hostToken, {
+          autoAdvanceEnabled: payload.autoAdvance,
+          summaryDurationMs: clampedSummaryMs,
+          endSongEarlyEnabled: nextEndSongEarly,
+          scoreboardRevealIntervalMs: nextRevealIntervalMs,
+        });
       }
 
       await router.replace({ name: 'host', params: { roomCode: created.roomCode } });
@@ -549,29 +570,50 @@ export function useHostGame(
     }
   }
 
+  function applyRoomOptions(options: RoomOptionsDto): void {
+    scoringMode.value = options.scoringMode;
+    endSongEarlyEnabled.value = options.endSongEarlyEnabled;
+    autoAdvanceEnabled.value = options.autoAdvanceEnabled;
+    summaryDelaySeconds.value = Math.round(clampSummaryDurationMs(options.summaryDurationMs) / 1000);
+    scoreboardRevealIntervalMs.value = clampRevealIntervalMs(options.scoreboardRevealIntervalMs);
+  }
+
+  async function handleUpdateRoomOptions(patch: UpdateRoomOptionsInputDto): Promise<boolean> {
+    if (!roomCode.value) {
+      return false;
+    }
+    errorMessage.value = null;
+    try {
+      const updated = await gameHubClient.updateRoomOptions(
+        roomCode.value,
+        requireHostToken(),
+        patch,
+      );
+      applyRoomOptions(updated);
+      if (isSummaryStage.value) {
+        if (!updated.autoAdvanceEnabled) {
+          stopSummaryTimer();
+        } else if (scoreboardRevealed.value) {
+          startSummaryCountdown(0);
+        }
+      }
+      return true;
+    } catch (err) {
+      errorMessage.value = err instanceof Error ? err.message : 'Failed to update room options.';
+      return false;
+    }
+  }
+
   async function handleAutoAdvanceChange(): Promise<void> {
     if (!roomCode.value) {
       return;
     }
     const clampedMs = summaryDurationMs.value;
     summaryDelaySeconds.value = Math.round(clampedMs / 1000);
-    try {
-      await gameHubClient.setAutoAdvance(
-        roomCode.value,
-        requireHostToken(),
-        autoAdvanceEnabled.value,
-        clampedMs,
-      );
-      if (isSummaryStage.value) {
-        if (scoreboardRevealed.value) {
-          startSummaryCountdown(0);
-        } else {
-          stopSummaryTimer();
-        }
-      }
-    } catch (err) {
-      errorMessage.value = err instanceof Error ? err.message : 'Failed to update auto-advance.';
-    }
+    await handleUpdateRoomOptions({
+      autoAdvanceEnabled: autoAdvanceEnabled.value,
+      summaryDurationMs: clampedMs,
+    });
   }
 
   async function advanceSummaryStage(isSongAdvance: boolean): Promise<void> {
@@ -873,6 +915,9 @@ export function useHostGame(
         ScoreboardRevealCompleted: () => {
           applyScoreboardRevealedLocally();
         },
+        RoomOptionsUpdated: (options: RoomOptionsDto) => {
+          applyRoomOptions(options);
+        },
         GameEnded: (totalRoundsCount, finalLeaderboard) => {
           stopAllTimers();
           if (status.value !== RoomStatus.Finished) {
@@ -956,6 +1001,8 @@ export function useHostGame(
     scoreboardRevealed,
     autoAdvanceEnabled,
     summaryDelaySeconds,
+    endSongEarlyEnabled,
+    scoreboardRevealIntervalMs,
     copiedJoinLink,
     copiedStageLink,
     busyAction,
@@ -982,6 +1029,7 @@ export function useHostGame(
     handleSkipCurrentSong,
     handleResumeAudioClick,
     handleAutoAdvanceChange,
+    handleUpdateRoomOptions,
     handleNextSong: () => advanceSummaryStage(true),
     handleNextRound: () => advanceSummaryStage(false),
     handleFinishGame,

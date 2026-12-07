@@ -1,6 +1,6 @@
 # Domain Knowledge — Musically
 
-Authoritative specification for Musically's game state machine, sanitization, progressive reveals, guess matching, and scoring math. All implementations in `Musically.API/Game/**` and tests in `Musically.Tests/**` must derive directly from these rules.
+Authoritative spec for Musically's state machine, sanitization, progressive reveals, guess matching, and scoring math. All code and tests derive directly from these rules.
 
 ## 1. Host-Led Paradigm & State Machine
 - **Single Audio Source:** Audio plays exclusively on the **Host** browser (`IHostAudioPlayer`). Player clients never stream audio or receive `playbackUri` / OAuth tokens.
@@ -9,7 +9,7 @@ Authoritative specification for Musically's game state machine, sanitization, pr
   - `Buffering (1)` → `Playing (2)` ONLY when Host invokes `ConfirmPlaybackStarted`.
   - `Playing (2)` → `Paused (3)` on Host `PausePlayback`, Host heartbeat miss (`> 6,000 ms`), or disconnect grace timeout (`3,000 ms`). Guesses are rejected (`RoomPaused`).
   - `Paused (3)` → `Playing (2)` on `ResumePlayback` (`PausedDurationMs` accumulates without resetting `StartedAtUtc` or masks).
-  - `Buffering (1)` / `Playing (2)` / `Paused (3)` → `SongSummary (6)` (when more songs remain in current `GameRound`) or `RoundSummary (4)` (final song of `GameRound`) on Host `SkipCurrentSong`, when `effectiveElapsedMs >= durationMs`, **or** `ActivePlayers.Count > 0 && ActivePlayers.All(solved both Title & Artist)`.
+  - `Buffering (1)` / `Playing (2)` / `Paused (3)` → `SongSummary (6)` or `RoundSummary (4)` on Host `SkipCurrentSong`, `effectiveElapsedMs >= durationMs`, or `EndSongEarlyEnabled && ActivePlayers.Count > 0 && ActivePlayers.All(solved both Title & Artist)`.
   - `SongSummary (6)` → `Buffering (1)` (`StartNextSong` or auto-advance).
   - `RoundSummary (4)` → `Buffering (1)` (`StartNextRound`) or `Finished (5)` (`FinishGame` / final song of final round).
 - **Audio Drift Sync:** Host sends `SyncPlaybackTime` every `2,000 ms` with round-relative `currentAudioPositionMs - startOffsetMs`. Server adjusts `DriftAdjustmentMs` when `|delta| > 400 ms`, deduplicating already-revealed character indices on backward drift.
@@ -36,9 +36,11 @@ Proportional to `durationMs` (default `60,000 ms`):
 - **Round-to-Game Rollup (`ScoringMode`):**
   - `Absolute (0)`: `GameScore += SongPoints` directly.
   - `Relative (1)`: Round top scorer(s) (`maxRoundScore > 0`) receive `1,000` Game pts; other players earn `round(playerRoundScore / maxRoundScore * 1000)` recalculated on `RoundSummary`.
-- Scoreboards are uncapped via `GetRoomScoreboards`, sorted descending; Stage Display reveals bottom-up in chunks and reports `NotifyStageRevealCompleted` (or Host triggers `CompleteScoreboardReveal`) before server starts `summaryDurationMs` auto-advance hold (calculated hold fallback when no Stage is connected).
+- Scoreboards are uncapped via `GetRoomScoreboards`, sorted descending; Stage reveals bottom-up at `ScoreboardRevealIntervalMs` (`0, 1000, 1500, 2000 ms`) and emits `NotifyStageRevealCompleted` (or Host invokes `CompleteScoreboardReveal`) before server starts `summaryDurationMs` hold (offline-Stage calculated fallback).
 
-## 6. Stage Display, Upcoming Queue & Moderation
+## 6. Stage, Queue, Room Options & Moderation
+- **Room Options Lifecycle:** Unified `RoomOptionsDto` separates **Lobby-locked** rules (`ScoringMode`, rejected server-side once `Status != Lobby`), **live controls** (`EndSongEarlyEnabled` applies immediately; `ScoreboardRevealIntervalMs` + `AutoAdvanceEnabled`/`SummaryDurationMs` sync via `RoomOptionsUpdated` and persist across recovery), and **per-round rules** (`SetRoundSongCount`, `UpdateRoundPlaylist` on unstarted rounds).
 - **Read-Only Silent Stage:** `/stage/:roomCode?dt=<displayToken>` authenticates via SHA-256 `display_token_hash` into `DisplayGroup`, receives display events only (zero audio/`playbackUri`/upcoming tracks), and makes zero room mutations; rotating `displayToken` disconnects stale tabs immediately.
 - **Within-Round Queue:** Each `GameRound` persists ordered `queued_track_ids` (avoiding cross-round duplicates where possible). Played/active slots lock; reorder, swap, `+1` add (max 50), song removal, `SetRoundSongCount`, and `ShuffleRoundQueue` stay strictly within that round's playlist; unstarted-round playlist changes replace that round's pool.
-- **Public-ID Moderation:** `AdjustPlayerScore` and `KickPlayer` accept public `playerId` (`Guid`), never `playerSessionId`: adjusts any started round's score (floor `>= 0`) and recomputes totals live, or evicts players (`"Removed from room"`), blocks via `room_kicked_players`, and updates rosters/solve gates.
+- **Score Adjustment:** Applies `+/- deltaPoints` to any started/current `gameRoundNumber` (floor `>= 0`), persists to Postgres, and recomputes `Absolute`/`Relative` totals live.
+- **Kick:** Evicts connections (`"Removed from room"`), persists `player_session_id` (`+ user_id`) in `room_kicked_players`, and removes player from active rosters/`HaveAllActivePlayersSolved()`.

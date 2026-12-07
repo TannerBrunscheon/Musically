@@ -99,11 +99,11 @@ function podiumLabel(rank: number): string {
         class="ms-leaderboard-row px-3 py-2 d-flex align-items-center justify-content-between gap-2"
         :class="{ 'ms-leaderboard-row--highlight': isHighlighted(player) }"
       >
-        <div class="d-flex align-items-center gap-2 min-w-0">
+        <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">
           <span
-            class="small font-monospace fw-bold"
+            class="small font-monospace fw-bold flex-shrink-0"
             :class="idx === 0 ? 'text-warning' : 'text-secondary'"
-            style="min-width: 2rem"
+            style="min-width: 1.75rem"
           >
             #{{ idx + 1 }}
           </span>
@@ -115,7 +115,7 @@ function podiumLabel(rank: number): string {
           ></i>
         </div>
 
-        <div class="d-flex align-items-center gap-3 flex-shrink-0">
+        <div class="d-flex align-items-center gap-2 flex-shrink-0">
           <span
             v-if="showLastRoundPoints && player.lastRoundPoints && player.lastRoundPoints > 0"
             class="small fw-semibold text-success font-monospace"
