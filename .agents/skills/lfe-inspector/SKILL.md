@@ -65,7 +65,7 @@ After running verification (Workflow steps 1–4):
 
    This step exists to make plan-critique a load-bearing artifact for downstream verification, not just a Builder gate signal.
 2. **Verify Logic**: Compare implementation logic against formulas in the project's domain documentation.
-3. **Verify Baselines**: If your project keeps validation snapshots in `.docs/quality/validation-baselines.md`, confirm the implementation matches them. (The file is a template; populated only when your project has reproducible golden outputs.)
+3. **Verify Baselines**: If your project keeps validation snapshots in `.docs/quality/validation-baselines.md`, confirm the implementation matches them. On the final slice of full-pipeline features touching backend hot paths (or periodically under `validation-baselines.md`), run `Musically.LoadTest` against the rebuilt local Compose stack and inspect p95 latency, SignalR payload budgets, DB solve parity, and error rates for degradation under load.
 4. **Verify TDD Report (or Protocol Debt entry)**: Read `.plans/tdd_report.md` and confirm test coverage matches the plan's requirements. If that file is absent because the work arrived via `LFE-FORCE`, follow Hard Rule #4's fallback: read the latest unresolved entry in `.docs/quality/PROTOCOL_DEBT.md` and verify the hotfix directly. Mark the verification's `source:` field accordingly.
 5. **Instrument** (mission path only): If verification fails AND `source: .plans/tdd_report.md`, consult the **Cycle Guard** (above) before invoking diagnose:
    - **Cycle 1 failure** → use `/lfe-diagnose` to build a repro loop and identify root cause.
