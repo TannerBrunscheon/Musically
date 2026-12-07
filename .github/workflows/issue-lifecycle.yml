@@ -186,8 +186,56 @@ jobs:
                   cmd.extend(["--remove-label", lbl])
               subprocess.run(cmd, check=False)
 
+          def load_native_statuses():
+              owner, _, name = repo.partition("/")
+              if not owner or not name:
+                  return {}
+              query = """
+              query($owner: String!, $name: String!) {
+                repository(owner: $owner, name: $name) {
+                  planningStatuses(first: 20) {
+                    nodes { id name }
+                  }
+                }
+              }
+              """
+              try:
+                  data = graphql(query, {"owner": owner, "name": name}, os.environ["GH_TOKEN"])
+              except Exception as exc:
+                  print(f"Unable to query native planningStatuses: {exc}")
+                  return {}
+              nodes = (((data.get("repository") or {}).get("planningStatuses") or {}).get("nodes")) or []
+              return {
+                  str(node["name"]).strip().lower(): str(node["id"])
+                  for node in nodes
+                  if node and node.get("name") and node.get("id")
+              }
+
+          def set_native_status(native_statuses, issue_node_id, target_native_name, issue_num):
+              status_id = native_statuses.get(target_native_name.strip().lower())
+              if not status_id or not issue_node_id:
+                  return
+              mut = """
+              mutation($issueId: ID!, $statusId: ID!) {
+                updateIssue(input: { id: $issueId, statusId: $statusId }) {
+                  issue { number status { name } }
+                }
+              }
+              """
+              try:
+                  graphql(
+                      mut,
+                      {"issueId": issue_node_id, "statusId": status_id},
+                      os.environ["GH_TOKEN"],
+                  )
+                  print(f"Updated native repo status for #{issue_num} -> {target_native_name}.")
+              except Exception as exc:
+                  print(f"Warning: unable to update native status for #{issue_num}: {exc}")
+
           project_meta = None
           project_loaded = False
+          native_statuses = None
+          native_loaded = False
 
           for num in issue_nums:
               try:
@@ -203,6 +251,9 @@ jobs:
               if not project_loaded:
                   project_meta = load_project_meta()
                   project_loaded = True
+              if not native_loaded:
+                  native_statuses = load_native_statuses()
+                  native_loaded = True
 
               state = issue.get("state", "open")
               node_id = issue.get("node_id")
@@ -212,12 +263,14 @@ jobs:
                       if state == "open":
                           set_status_label(num, "status:in-progress")
                           move_project_status(project_meta, node_id, "In Progress", num)
+                          set_native_status(native_statuses, node_id, "In progress", num)
                           print(f"Marked #{num} as status:in-progress.")
                   elif merged:
                       if state != "open":
                           subprocess.run(["gh", "issue", "reopen", num, "--repo", repo], check=True)
                       set_status_label(num, "status:in-test")
                       move_project_status(project_meta, node_id, "In Test", num)
+                      set_native_status(native_statuses, node_id, "In review", num)
                       print(f"Marked #{num} as status:in-test (open on develop).")
 
               elif base_ref == "main" and action == "closed" and merged:
@@ -237,5 +290,6 @@ jobs:
                           check=True,
                       )
                   move_project_status(project_meta, node_id, "Done", num)
+                  set_native_status(native_statuses, node_id, "Done", num)
                   print(f"Closed #{num} and moved Project status to Done (PR #{pr_number}).")
           PY
