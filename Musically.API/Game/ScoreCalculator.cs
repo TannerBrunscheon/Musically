@@ -1,7 +1,7 @@
 namespace Musically.API.Game;
 
 /// <summary>
-/// Pure decay score calculator for round solves.
+/// Pure decay score calculator, relative round normalization, and scoreboard reveal pacing helpers.
 /// </summary>
 public static class ScoreCalculator
 {
@@ -9,6 +9,7 @@ public static class ScoreCalculator
     public const int MinPoints = 150;
     public const int MaxPointsPerPart = 500;
     public const int MinPointsPerPart = 75;
+    public const int DefaultRevealStepIntervalMs = 1500;
 
     /// <summary>
     /// Computes points awarded for a single-target solve at <paramref name="effectiveElapsedMs"/>
@@ -23,6 +24,37 @@ public static class ScoreCalculator
     /// </summary>
     public static int CalculatePartPoints(int effectiveElapsedMs, int durationMs) =>
         CalculateLinearDecay(effectiveElapsedMs, durationMs, MaxPointsPerPart, MinPointsPerPart);
+
+    /// <summary>
+    /// Scales a player's round score into Overall Game points under <c>Relative</c> mode
+    /// (round winner(s) earn 1,000 Game pts; others scale proportionally; 0 if top score &lt;= 0).
+    /// </summary>
+    public static int CalculateRelativeGameScore(int playerRoundScore, int maxRoundScore)
+    {
+        if (maxRoundScore <= 0 || playerRoundScore <= 0)
+        {
+            return 0;
+        }
+
+        double normalized = playerRoundScore / (double)maxRoundScore * MaxPoints;
+        return (int)Math.Round(normalized, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Computes how long Auto-Advance must hold for the bottom-up chunked scoreboard reveal
+    /// (remainder-first chunks of 5 for #6..#N + top 5 one-by-one) at <paramref name="stepIntervalMs"/> per step.
+    /// </summary>
+    public static int ComputeScoreboardRevealHoldMs(int playerCount, int stepIntervalMs = DefaultRevealStepIntervalMs)
+    {
+        if (playerCount <= 0 || stepIntervalMs <= 0)
+        {
+            return 0;
+        }
+
+        int chunksBelowTop5 = playerCount > 5 ? (int)Math.Ceiling((playerCount - 5) / 5.0) : 0;
+        int topSteps = Math.Min(playerCount, 5);
+        return (chunksBelowTop5 + topSteps) * stepIntervalMs;
+    }
 
     private static int CalculateLinearDecay(int effectiveElapsedMs, int durationMs, int maxPoints, int minPoints)
     {

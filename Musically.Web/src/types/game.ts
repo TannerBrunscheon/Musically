@@ -5,6 +5,18 @@ export enum RoomStatus {
   Paused = 3,
   RoundSummary = 4,
   Finished = 5,
+  SongSummary = 6,
+}
+
+export enum ScoringMode {
+  Absolute = 0,
+  Relative = 1,
+}
+
+export enum SummaryKind {
+  Song = 0,
+  Round = 1,
+  Game = 2,
 }
 
 export enum RevealTarget {
@@ -40,6 +52,70 @@ export interface RoomPlayersPageDto {
   players: PlayerSummaryDto[];
 }
 
+export interface RoundConfigInputDto {
+  roundNumber: number;
+  providerType: MusicProviderType;
+  externalPlaylistId: string | null;
+  playlistName: string | null;
+  songsPerRound: number | null;
+}
+
+export interface RoomRoundPlanDto {
+  gameRoundNumber: number;
+  providerType: MusicProviderType;
+  externalPlaylistId: string | null;
+  playlistName: string | null;
+  configuredSongsCount: number;
+  effectiveSongsCount: number;
+  isCappedToPlaylist: boolean;
+  playedSongsCount: number;
+  isCompleted: boolean;
+}
+
+export interface SongContextDto {
+  roundId: string;
+  gameRoundNumber: number;
+  totalGameRounds: number;
+  songNumber: number;
+  effectiveSongsInRound: number;
+  roundPlaylistName: string | null;
+  scoringMode: ScoringMode;
+}
+
+export interface SummaryDetailsDto {
+  roundId: string;
+  summaryKind: SummaryKind;
+  status: RoomStatus;
+  gameRoundNumber: number;
+  totalGameRounds: number;
+  songNumber: number;
+  effectiveSongsInRound: number;
+  roundPlaylistName: string | null;
+  scoringMode: ScoringMode;
+  songTitle: string;
+  songArtist: string;
+  albumArtUrl: string | null;
+  primaryTitle: string;
+  secondaryTitle: string;
+  totalPlayerCount: number;
+  primaryTop: PlayerSummaryDto[];
+  secondaryTop: PlayerSummaryDto[];
+}
+
+export interface RoomScoreboardsDto {
+  roomCode: string;
+  summaryKind: SummaryKind;
+  gameRoundNumber: number;
+  totalGameRounds: number;
+  songNumber: number;
+  effectiveSongsInRound: number;
+  scoringMode: ScoringMode;
+  primaryTitle: string;
+  secondaryTitle: string;
+  primaryLeaderboard: PlayerSummaryDto[];
+  secondaryLeaderboard: PlayerSummaryDto[];
+}
+
 export interface RoomSyncSnapshotDto {
   roomCode: string;
   status: RoomStatus;
@@ -60,6 +136,16 @@ export interface RoomSyncSnapshotDto {
   hostStartOffsetMs: number | null;
   hostLastKnownAudioOffsetMs: number | null;
   topPlayers: PlayerSummaryDto[];
+  gameRoundNumber?: number;
+  songsPerRound?: number;
+  songNumber?: number;
+  effectiveSongsInRound?: number;
+  roundPlaylistName?: string | null;
+  scoringMode?: ScoringMode;
+  callerRoundScore?: number;
+  callerSongScore?: number;
+  roundPlans?: RoomRoundPlanDto[] | null;
+  summaryDetails?: SummaryDetailsDto | null;
 }
 
 export interface AuthUser {

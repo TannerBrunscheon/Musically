@@ -4,6 +4,12 @@ export const MIN_TOTAL_ROUNDS = 5;
 export const MAX_TOTAL_ROUNDS = 20;
 export const DEFAULT_TOTAL_ROUNDS = 10;
 
+export const MIN_GAME_ROUNDS = 1;
+export const DEFAULT_GAME_ROUNDS = 3;
+export const MIN_SONGS_PER_ROUND = 1;
+export const MAX_SONGS_PER_ROUND = 50;
+export const DEFAULT_SONGS_PER_ROUND = 5;
+
 export const DEFAULT_ROUND_DURATION_MS = 60000;
 export const MIN_SUMMARY_DURATION_MS = 3000;
 export const MAX_SUMMARY_DURATION_MS = 30000;
@@ -82,6 +88,28 @@ export function clampTotalRounds(totalRounds: number): number {
   }
 
   return Math.min(MAX_TOTAL_ROUNDS, Math.max(MIN_TOTAL_ROUNDS, Math.round(totalRounds)));
+}
+
+/**
+ * Clamps configurable Game rounds to `[1, 20]`.
+ */
+export function clampGameRounds(totalRounds: number): number {
+  if (!Number.isFinite(totalRounds)) {
+    return DEFAULT_GAME_ROUNDS;
+  }
+
+  return Math.min(MAX_TOTAL_ROUNDS, Math.max(MIN_GAME_ROUNDS, Math.round(totalRounds)));
+}
+
+/**
+ * Clamps configurable songs per round to `[1, 50]`.
+ */
+export function clampSongsPerRound(songsPerRound: number): number {
+  if (!Number.isFinite(songsPerRound)) {
+    return DEFAULT_SONGS_PER_ROUND;
+  }
+
+  return Math.min(MAX_SONGS_PER_ROUND, Math.max(MIN_SONGS_PER_ROUND, Math.round(songsPerRound)));
 }
 
 /**

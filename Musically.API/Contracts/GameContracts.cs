@@ -7,7 +7,27 @@ public enum RoomStatus
     Playing = 2,
     Paused = 3,
     RoundSummary = 4,
-    Finished = 5
+    Finished = 5,
+    SongSummary = 6
+}
+
+/// <summary>
+/// Controls how Round scores roll up into Overall Game score.
+/// </summary>
+public enum ScoringMode
+{
+    Absolute = 0,
+    Relative = 1
+}
+
+/// <summary>
+/// Identifies the summary stage represented by dual scoreboards.
+/// </summary>
+public enum SummaryKind
+{
+    Song = 0,
+    Round = 1,
+    Game = 2
 }
 
 /// <summary>
@@ -47,6 +67,80 @@ public sealed record PlayerSummaryDto(
 
 public sealed record CreateRoomResultDto(string RoomCode, string HostToken);
 
+/// <summary>
+/// Optional per-round playlist and song count configuration supplied by the host on CreateRoom.
+/// </summary>
+public sealed record RoundConfigInputDto(
+    int RoundNumber,
+    string ProviderType = "local",
+    string? ExternalPlaylistId = null,
+    string? PlaylistName = null,
+    int? SongsPerRound = null);
+
+/// <summary>
+/// Server-resolved round configuration including playlist short-cap status and progress.
+/// </summary>
+public sealed record RoomRoundPlanDto(
+    int GameRoundNumber,
+    string ProviderType,
+    string? ExternalPlaylistId,
+    string? PlaylistName,
+    int ConfiguredSongsCount,
+    int EffectiveSongsCount,
+    bool IsCappedToPlaylist,
+    int PlayedSongsCount,
+    bool IsCompleted);
+
+/// <summary>
+/// Compact hierarchy progress metadata broadcast alongside RoundStarted.
+/// </summary>
+public sealed record SongContextDto(
+    Guid RoundId,
+    int GameRoundNumber,
+    int TotalGameRounds,
+    int SongNumber,
+    int EffectiveSongsInRound,
+    string? RoundPlaylistName,
+    ScoringMode ScoringMode);
+
+/// <summary>
+/// Compact (< 4 KB) dual-scoreboard summary preview pushed on SongSummary, RoundSummary, and Finished.
+/// </summary>
+public sealed record SummaryDetailsDto(
+    Guid RoundId,
+    SummaryKind SummaryKind,
+    RoomStatus Status,
+    int GameRoundNumber,
+    int TotalGameRounds,
+    int SongNumber,
+    int EffectiveSongsInRound,
+    string? RoundPlaylistName,
+    ScoringMode ScoringMode,
+    string SongTitle,
+    string SongArtist,
+    string? AlbumArtUrl,
+    string PrimaryTitle,
+    string SecondaryTitle,
+    int TotalPlayerCount,
+    IReadOnlyList<PlayerSummaryDto> PrimaryTop,
+    IReadOnlyList<PlayerSummaryDto> SecondaryTop);
+
+/// <summary>
+/// Full uncapped dual scoreboards returned directly to Caller on GetRoomScoreboards (never crossing PostgreSignalR).
+/// </summary>
+public sealed record RoomScoreboardsDto(
+    string RoomCode,
+    SummaryKind SummaryKind,
+    int GameRoundNumber,
+    int TotalGameRounds,
+    int SongNumber,
+    int EffectiveSongsInRound,
+    ScoringMode ScoringMode,
+    string PrimaryTitle,
+    string SecondaryTitle,
+    IReadOnlyList<PlayerSummaryDto> PrimaryLeaderboard,
+    IReadOnlyList<PlayerSummaryDto> SecondaryLeaderboard);
+
 public sealed record RoomPlayersPageDto(
     string RoomCode,
     int TotalCount,
@@ -72,7 +166,17 @@ public sealed record RoomSyncSnapshotDto(
     string? HostPlaybackUri,
     int? HostStartOffsetMs,
     int? HostLastKnownAudioOffsetMs,
-    IReadOnlyList<PlayerSummaryDto> TopPlayers)
+    IReadOnlyList<PlayerSummaryDto> TopPlayers,
+    int GameRoundNumber = 0,
+    int SongsPerRound = 1,
+    int SongNumber = 0,
+    int EffectiveSongsInRound = 1,
+    string? RoundPlaylistName = null,
+    ScoringMode ScoringMode = ScoringMode.Absolute,
+    int CallerRoundScore = 0,
+    int CallerSongScore = 0,
+    IReadOnlyList<RoomRoundPlanDto>? RoundPlans = null,
+    SummaryDetailsDto? SummaryDetails = null)
 {
     public bool HasSolvedCurrentRound => HasSolvedTitle && HasSolvedArtist;
     public string? CurrentMask => CurrentTitleMask;
@@ -103,10 +207,12 @@ public interface IGameClient
         string initialTitleMask,
         string initialArtistMask,
         int durationMs);
+    Task SongContextUpdated(SongContextDto context) => Task.CompletedTask;
     Task RevealCharacters(Guid roundId, IReadOnlyList<CharRevealDto> reveals);
     Task RoundPaused(Guid roundId, int elapsedMs);
     Task RoundResumed(Guid roundId, int elapsedMs);
     Task RoundEnded(Guid roundId, string title, string artist, string? albumArtUrl, IReadOnlyList<PlayerSummaryDto> leaderboard);
+    Task StageSummaryUpdated(SummaryDetailsDto summary) => Task.CompletedTask;
     Task GameEnded(int totalRounds, IReadOnlyList<PlayerSummaryDto> finalLeaderboard);
 
     // Caller-specific responses

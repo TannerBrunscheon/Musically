@@ -18,12 +18,15 @@ import { RoomStatus, RevealTarget } from '@/types/game';
 import {
   applyRevealsToDualMasks,
   applyRevealsToMask,
+  clampGameRounds,
+  clampSongsPerRound,
   clampSummaryDurationMs,
   clampTotalRounds,
   DEFAULT_ROUND_DURATION_MS,
   formatDurationMs,
   splitMaskWords,
 } from '@/utils/maskUtils';
+import { buildBottomUpRevealSteps } from '@/utils/scoreboardReveal';
 import {
   clearHostToken,
   fetchJson,
@@ -730,5 +733,115 @@ describe('HostAudioPlayer', () => {
     expect(startRemotePlayback).toHaveBeenNthCalledWith(3, 'dev-fresh-3', 'spotify-token', 'spotify:track:abc', 0);
 
     spotifyPlayer.dispose();
+  });
+});
+
+describe('scoreboardReveal & hierarchy helpers', () => {
+  function makePlayers(count: number) {
+    return Array.from({ length: count }, (_, idx) => ({
+      playerId: `p-${idx + 1}`,
+      displayName: `Player_${idx + 1}`,
+      totalScore: (count - idx) * 100,
+      lastRoundPoints: 100,
+      isRegistered: false,
+    }));
+  }
+
+  it('chunks ranks #6..#N in remainder-first bottom-up groups of 5 followed by #5..#1 individually', () => {
+    const steps23 = buildBottomUpRevealSteps(makePlayers(23));
+    expect(steps23.map((s) => s.label)).toEqual([
+      '#21–#23',
+      '#16–#20',
+      '#11–#15',
+      '#6–#10',
+      '#5',
+      '#4',
+      '#3',
+      '#2',
+      '#1',
+    ]);
+    expect(steps23[0]!.entries.map((e) => e.rank)).toEqual([21, 22, 23]);
+    expect(steps23[4]!.isTopFiveSolo).toBe(true);
+
+    const steps7 = buildBottomUpRevealSteps(makePlayers(7));
+    expect(steps7.map((s) => s.label)).toEqual(['#6–#7', '#5', '#4', '#3', '#2', '#1']);
+
+    const steps3 = buildBottomUpRevealSteps(makePlayers(3));
+    expect(steps3.map((s) => s.label)).toEqual(['#3', '#2', '#1']);
+    expect(buildBottomUpRevealSteps([])).toEqual([]);
+  });
+
+  it('clamps configurable game rounds and songs per round to contract bounds', () => {
+    expect(clampGameRounds(0)).toBe(1);
+    expect(clampGameRounds(3)).toBe(3);
+    expect(clampGameRounds(99)).toBe(20);
+    expect(clampSongsPerRound(0)).toBe(1);
+    expect(clampSongsPerRound(5)).toBe(5);
+    expect(clampSongsPerRound(200)).toBe(50);
+  });
+
+  it('invokes createGameRoom, startNextSong, completeScoreboardReveal, getRoomScoreboards and delivers SongContextUpdated / StageSummaryUpdated', async () => {
+    const invoked: Array<{ method: string; args: unknown[] }> = [];
+    const handlers = new Map<string, (...args: unknown[]) => void>();
+    const fakeConn = {
+      state: HubConnectionState.Connected,
+      connectionId: 'conn-hier',
+      start: vi.fn(async () => {}),
+      stop: vi.fn(async () => {}),
+      on: vi.fn((event: string, fn: (...args: unknown[]) => void) => {
+        handlers.set(event, fn);
+      }),
+      off: vi.fn((event: string) => {
+        handlers.delete(event);
+      }),
+      onreconnected: vi.fn(),
+      onreconnecting: vi.fn(),
+      onclose: vi.fn(),
+      invoke: vi.fn(async (method: string, ...args: unknown[]) => {
+        invoked.push({ method, args });
+        if (method === 'GetRoomScoreboards') {
+          return { roomCode: 'ABCD', primaryLeaderboard: [], secondaryLeaderboard: [] };
+        }
+        return { roomCode: 'ABCD', hostToken: 'tok' };
+      }),
+    } as unknown as HubConnection;
+
+    const client = new GameHubClient(() => fakeConn);
+    const contextSpy = vi.fn();
+    const summarySpy = vi.fn();
+    client.setHandlers({
+      SongContextUpdated: contextSpy,
+      StageSummaryUpdated: summarySpy,
+    });
+
+    await client.createGameRoom('Host', 3, 5, 'local', null, null, 0);
+    await client.startNextSong('ABCD', 'tok');
+    await client.completeScoreboardReveal('ABCD', 'tok');
+    await client.getRoomScoreboards('ABCD');
+
+    expect(invoked.map((x) => x.method)).toEqual([
+      'CreateGameRoom',
+      'StartNextSong',
+      'CompleteScoreboardReveal',
+      'GetRoomScoreboards',
+    ]);
+
+    handlers.get('SongContextUpdated')?.({
+      roundId: 'r-1',
+      gameRoundNumber: 1,
+      totalGameRounds: 3,
+      songNumber: 2,
+      effectiveSongsInRound: 5,
+      roundPlaylistName: 'Demo Pack',
+      scoringMode: 0,
+    });
+    expect(contextSpy).toHaveBeenCalledWith(expect.objectContaining({ gameRoundNumber: 1, songNumber: 2 }));
+
+    handlers.get('StageSummaryUpdated')?.({
+      roundId: 'r-1',
+      summaryKind: 0,
+      status: 6,
+    });
+    expect(summarySpy).toHaveBeenCalledWith(expect.objectContaining({ summaryKind: 0, status: 6 }));
   });
 });

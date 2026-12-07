@@ -49,10 +49,12 @@ public interface IGameClient
 
     // Shared Host + Player delta events
     Task RoundStarted(Guid roundId, int roundNumber, int totalRounds, string initialTitleMask, string initialArtistMask, int durationMs);
+    Task SongContextUpdated(SongContextDto context);
     Task RevealCharacters(Guid roundId, IReadOnlyList<CharRevealDto> reveals);
     Task RoundPaused(Guid roundId, int elapsedMs);
     Task RoundResumed(Guid roundId, int elapsedMs);
     Task RoundEnded(Guid roundId, string title, string artist, string? albumArtUrl, IReadOnlyList<PlayerSummaryDto> leaderboard); // Capped to Top 15
+    Task StageSummaryUpdated(SummaryDetailsDto summary); // Dual preview capped <= 8 per board (< 4 KB)
     Task GameEnded(int totalRounds, IReadOnlyList<PlayerSummaryDto> finalLeaderboard); // Capped to Top 15
 
     // Caller-specific responses
@@ -72,7 +74,21 @@ public enum RoomStatus
     Playing = 2,
     Paused = 3,
     RoundSummary = 4,
-    Finished = 5
+    Finished = 5,
+    SongSummary = 6
+}
+
+public enum ScoringMode
+{
+    Absolute = 0,
+    Relative = 1
+}
+
+public enum SummaryKind
+{
+    Song = 0,
+    Round = 1,
+    Game = 2
 }
 
 public enum RevealTarget
@@ -119,11 +135,14 @@ public sealed record RoomSyncSnapshotDto(
 
 | Method | Auth Required | Behavior |
 | :--- | :--- | :--- |
-| `CreateRoom(string hostName, int totalRounds = 10, string providerType = "local", string? externalPlaylistId = null)` | **Auth Cookie (`[Authorize]`)** | Clamps `totalRounds` (`5–20`), resolves track pool via `IMusicProvider` (`local` demo seeds or Host's `spotify` playlist), creates room + `hostToken`, adds caller to `room:{roomCode}:host`, returns `CreateRoomResultDto`. |
+| `CreateRoom(string hostName, int totalRounds = 10, string providerType = "local", string? externalPlaylistId = null)` | **Auth Cookie (`[Authorize]`)** | Backward-compatible single-tier room creation (`SongsPerRound = 1`); resolves track pool via `IMusicProvider`, creates room + `hostToken`, adds caller to `room:{roomCode}:host`, returns `CreateRoomResultDto`. |
+| `CreateGameRoom(string hostName, int totalRounds = 10, int songsPerRound = 5, string providerType = "local", string? externalPlaylistId = null, IReadOnlyList<RoundConfigInputDto>? roundConfigs = null, ScoringMode scoringMode = ScoringMode.Absolute)` | **Auth Cookie (`[Authorize]`)** | Multi-tier `Game -> Rounds -> Songs` room creation (`1–20` rounds, `1–50` songs/round), optional per-round playlist overrides with automatic short-playlist capping (`IsCappedToPlaylist`), and `Absolute` / `Relative` rollup scoring. |
 | `JoinRoomAsHost(string roomCode, string hostToken)` | **Auth Cookie (`[Authorize]`) + `hostToken`** | Validates `hostToken` against `host_token_hash` and `host_user_id`, adds connection to `:host`, sends `FullStateSync`. |
 | `RecoverHostToken(string roomCode)` | **Auth Cookie (`[Authorize]`)** | Verifies `rooms.host_user_id == callerUserId` when tab `sessionStorage` was lost; rotates/reissues a fresh `hostToken` and sends `FullStateSync`. |
 | `JoinRoomAsPlayer(string roomCode, string playerSessionId, string displayName)` | Guest or Auth Cookie | Validates CSPRNG UUIDv4 `playerSessionId`, reads optional `user_id` from `Context.User`, upserts `room_players` with `public_player_id`, adds connection to `:players`, sends `FullStateSync`, notifies Host via `RoomRosterUpdated` (Top 15). |
-| `StartNextRound(string roomCode, string hostToken)` | **Auth Cookie (`[Authorize]`) + `hostToken`** | Validates `hostToken`, picks next track, pre-computes `RevealSchedule`, sets status `Buffering`, invokes `LoadTrack` on `:host`. |
+| `StartNextRound(string roomCode, string hostToken)` / `StartNextSong(string roomCode, string hostToken)` | **Auth Cookie (`[Authorize]`) + `hostToken`** | Validates `hostToken`, picks next unused track from current round's playlist, pre-computes `RevealSchedule`, sets status `Buffering`, invokes `LoadTrack` on `:host`. |
+| `CompleteScoreboardReveal(string roomCode, string hostToken)` | **Auth Cookie (`[Authorize]`) + `hostToken`** | Marks bottom-up chunked scoreboard reveal complete so Auto-Advance can transition without waiting for the full reveal hold window. |
+| `GetRoomScoreboards(string roomCode)` | Guest or Auth Cookie | Direct `Clients.Caller` RPC returning uncapped sorted dual leaderboards (`RoomScoreboardsDto`) for the current `SongSummary`, `RoundSummary`, or `Finished` screen without crossing `PostgreSignalR`. |
 | `ConfirmPlaybackStarted(string roomCode, string hostToken, Guid roundId)` | **Auth Cookie (`[Authorize]`) + `hostToken`** | Fired on `<audio>` `playing` event when `Status == Buffering`; sets `StartedAtUtc`, transitions to `Playing`, broadcasts `RoundStarted` to `:host` and `:players`. |
 | `ResumePlayback(string roomCode, string hostToken, Guid roundId, int audioCurrentTimeMs)` | **Auth Cookie (`[Authorize]`) + `hostToken`** | Fired after Host user-gesture resume when `Status == Paused`; accumulates `PausedDurationMs` without resetting `StartedAtUtc` or wiping masks, transitions to `Playing`, and broadcasts `RoundResumed`. |
 | `SyncPlaybackTime(string roomCode, string hostToken, Guid roundId, int audioCurrentTimeMs)` | **Auth Cookie (`[Authorize]`) + `hostToken`** | Receives **round-relative** `audioCurrentTimeMs` (`position_ms - startOffsetMs`); adjusts `DriftAdjustmentMs` if `|audioCurrentTimeMs - serverElapsedMs| > 400 ms` and updates `lastKnownAudioOffsetMs`. |

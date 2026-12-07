@@ -7,6 +7,7 @@ import {
   isSpotifyDrmSupported,
   type IHostAudioPlayer,
 } from '@/audio/HostAudioPlayer';
+import ChunkedLeaderboardReveal from '@/components/ChunkedLeaderboardReveal.vue';
 import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
 import PaginatedLobbyRoster from '@/components/PaginatedLobbyRoster.vue';
 import RevealBoard from '@/components/RevealBoard.vue';
@@ -17,23 +18,34 @@ import {
   type MusicProviderInfo,
   type MusicProviderType,
   type PlayerSummaryDto,
+  type RoomRoundPlanDto,
+  type RoomScoreboardsDto,
   RoomStatus,
   type RoomSyncSnapshotDto,
+  type RoundConfigInputDto,
   type RoundSummaryInfo,
+  ScoringMode,
+  type SongContextDto,
   type SpotifyPlaylistSummary,
+  type SummaryDetailsDto,
+  SummaryKind,
 } from '@/types/game';
 import {
   applyRevealsToDualMasks,
+  clampGameRounds,
+  clampSongsPerRound,
   clampSummaryDurationMs,
-  clampTotalRounds,
+  DEFAULT_GAME_ROUNDS,
   DEFAULT_ROUND_DURATION_MS,
+  DEFAULT_SONGS_PER_ROUND,
   DEFAULT_SUMMARY_DURATION_MS,
-  DEFAULT_TOTAL_ROUNDS,
   formatDurationMs,
+  MAX_SONGS_PER_ROUND,
   MAX_SUMMARY_DURATION_MS,
   MAX_TOTAL_ROUNDS,
+  MIN_GAME_ROUNDS,
+  MIN_SONGS_PER_ROUND,
   MIN_SUMMARY_DURATION_MS,
-  MIN_TOTAL_ROUNDS,
 } from '@/utils/maskUtils';
 import {
   clearHostToken,
@@ -54,9 +66,18 @@ const router = useRouter();
 const authStore = useAuthStore();
 
 // Create / Rejoin form state
+interface PerRoundSourceConfig {
+  providerType: MusicProviderType;
+  externalPlaylistId: string;
+}
+
 const hostDisplayName = ref('Host');
-const totalRoundsInput = ref(DEFAULT_TOTAL_ROUNDS);
+const totalRoundsInput = ref(DEFAULT_GAME_ROUNDS);
+const songsPerRoundInput = ref(DEFAULT_SONGS_PER_ROUND);
+const scoringModeInput = ref<ScoringMode>(ScoringMode.Absolute);
 const providerTypeInput = ref<MusicProviderType>('local');
+const customizePerRound = ref(false);
+const perRoundOverrides = ref<Record<number, PerRoundSourceConfig>>({});
 const autoAdvanceEnabled = ref(false);
 const summaryDelaySeconds = ref(DEFAULT_SUMMARY_DURATION_MS / 1000);
 const rejoinCodeInput = ref('');
@@ -75,7 +96,14 @@ const roomCode = ref<string | null>(null);
 const hostToken = ref<string | null>(null);
 const status = ref<RoomStatus>(RoomStatus.Lobby);
 const roundNumber = ref(0);
-const totalRounds = ref(DEFAULT_TOTAL_ROUNDS);
+const totalRounds = ref(DEFAULT_GAME_ROUNDS);
+const gameRoundNumber = ref(0);
+const songsPerRound = ref(DEFAULT_SONGS_PER_ROUND);
+const songNumber = ref(0);
+const effectiveSongsInRound = ref(DEFAULT_SONGS_PER_ROUND);
+const roundPlaylistName = ref<string | null>(null);
+const scoringMode = ref<ScoringMode>(ScoringMode.Absolute);
+const roundPlans = ref<RoomRoundPlanDto[]>([]);
 const currentRoundId = ref<string | null>(null);
 const currentTitleMask = ref('');
 const currentArtistMask = ref('');
@@ -88,6 +116,8 @@ const lobbyPage = ref(1);
 const lobbyTotalPages = ref(1);
 const lobbyPlayersLoaded = ref(false);
 const roundSummary = ref<RoundSummaryInfo | null>(null);
+const stageSummary = ref<SummaryDetailsDto | null>(null);
+const fullScoreboards = ref<RoomScoreboardsDto | null>(null);
 const finalStandings = ref<PlayerSummaryDto[]>([]);
 
 // Audio & playback state
@@ -139,7 +169,54 @@ const progressPercent = computed(() => {
 
 const summaryDurationMs = computed(() => clampSummaryDurationMs(summaryDelaySeconds.value * 1000));
 
-const isFinalRound = computed(() => roundNumber.value >= totalRounds.value && totalRounds.value > 0);
+const currentRoundPlan = computed(
+  () => roundPlans.value.find((p) => p.gameRoundNumber === (gameRoundNumber.value || 1)) ?? null,
+);
+
+const isSummaryStage = computed(
+  () => status.value === RoomStatus.SongSummary || status.value === RoomStatus.RoundSummary,
+);
+
+const hasMoreSongsInRound = computed(
+  () => songNumber.value > 0 && songNumber.value < effectiveSongsInRound.value,
+);
+
+const isFinalRound = computed(
+  () => gameRoundNumber.value >= totalRounds.value && totalRounds.value > 0 && !hasMoreSongsInRound.value,
+);
+
+const primaryBoardTitle = computed(
+  () =>
+    fullScoreboards.value?.primaryTitle ??
+    stageSummary.value?.primaryTitle ??
+    (status.value === RoomStatus.SongSummary
+      ? `Song ${songNumber.value || 1} Results`
+      : `Round ${gameRoundNumber.value || roundNumber.value} Results`),
+);
+
+const secondaryBoardTitle = computed(
+  () =>
+    fullScoreboards.value?.secondaryTitle ??
+    stageSummary.value?.secondaryTitle ??
+    (status.value === RoomStatus.SongSummary
+      ? `Round ${gameRoundNumber.value || 1} Standings`
+      : 'Overall Game Standings'),
+);
+
+const primaryBoardPlayers = computed<PlayerSummaryDto[]>(
+  () =>
+    fullScoreboards.value?.primaryLeaderboard ??
+    stageSummary.value?.primaryTop ??
+    roundSummary.value?.leaderboard ??
+    topPlayers.value,
+);
+
+const secondaryBoardPlayers = computed<PlayerSummaryDto[]>(
+  () =>
+    fullScoreboards.value?.secondaryLeaderboard ??
+    stageSummary.value?.secondaryTop ??
+    (finalStandings.value.length > 0 ? finalStandings.value : topPlayers.value),
+);
 
 const spotifySelectionMissing = computed(
   () =>
@@ -157,6 +234,8 @@ const statusBadge = computed(() => {
       return { text: 'Playing', cls: 'text-bg-success' };
     case RoomStatus.Paused:
       return { text: 'Paused', cls: 'text-bg-warning text-dark' };
+    case RoomStatus.SongSummary:
+      return { text: 'Song Summary', cls: 'text-bg-primary' };
     case RoomStatus.RoundSummary:
       return { text: 'Round Summary', cls: 'text-bg-primary' };
     case RoomStatus.Finished:
@@ -270,7 +349,7 @@ function startSummaryCountdown(): void {
   summaryRemainingMs.value = summaryDurationMs.value;
   lastSummaryTickAtMs = Date.now();
   summaryTimerId = setInterval(() => {
-    if (status.value !== RoomStatus.RoundSummary || !autoAdvanceEnabled.value) {
+    if (!isSummaryStage.value || !autoAdvanceEnabled.value) {
       stopSummaryTimer();
       return;
     }
@@ -279,6 +358,28 @@ function startSummaryCountdown(): void {
     lastSummaryTickAtMs = now;
     summaryRemainingMs.value = Math.max(0, summaryRemainingMs.value - delta);
   }, UI_TICK_MS);
+}
+
+async function fetchFullScoreboards(): Promise<void> {
+  if (!roomCode.value) {
+    return;
+  }
+  try {
+    fullScoreboards.value = await gameHubClient.getRoomScoreboards(roomCode.value);
+  } catch {
+    // Keep compact broadcast preview if direct scoreboard RPC fails briefly.
+  }
+}
+
+async function handleScoreboardRevealComplete(): Promise<void> {
+  if (!roomCode.value || !autoAdvanceEnabled.value || !isSummaryStage.value) {
+    return;
+  }
+  try {
+    await gameHubClient.completeScoreboardReveal(roomCode.value, requireHostToken());
+  } catch {
+    // Ignore benign reveal-complete races during round transitions.
+  }
 }
 
 async function generateQrCode(): Promise<void> {
@@ -364,6 +465,25 @@ function applySnapshot(snapshot: RoomSyncSnapshotDto): void {
   status.value = snapshot.status;
   roundNumber.value = snapshot.roundNumber;
   totalRounds.value = snapshot.totalRounds;
+  gameRoundNumber.value = snapshot.gameRoundNumber ?? (snapshot.roundNumber || 0);
+  songsPerRound.value = snapshot.songsPerRound ?? DEFAULT_SONGS_PER_ROUND;
+  songNumber.value = snapshot.songNumber ?? (snapshot.roundNumber > 0 ? 1 : 0);
+  effectiveSongsInRound.value = snapshot.effectiveSongsInRound ?? songsPerRound.value;
+  roundPlaylistName.value = snapshot.roundPlaylistName ?? null;
+  scoringMode.value = snapshot.scoringMode ?? ScoringMode.Absolute;
+  if (snapshot.roundPlans) {
+    roundPlans.value = snapshot.roundPlans;
+  }
+  if (snapshot.summaryDetails) {
+    stageSummary.value = snapshot.summaryDetails;
+    roundSummary.value = {
+      roundId: snapshot.summaryDetails.roundId,
+      title: snapshot.summaryDetails.songTitle,
+      artist: snapshot.summaryDetails.songArtist,
+      albumArtUrl: snapshot.summaryDetails.albumArtUrl,
+      leaderboard: snapshot.summaryDetails.primaryTop,
+    };
+  }
   currentRoundId.value = snapshot.currentRoundId;
   currentTitleMask.value = snapshot.currentTitleMask ?? snapshot.currentMask ?? '';
   currentArtistMask.value = snapshot.currentArtistMask ?? '';
@@ -401,14 +521,16 @@ function applySnapshot(snapshot: RoomSyncSnapshotDto): void {
       needsAudioResume.value = true;
       audioStatus.value = 'unlock-required';
     }
-  } else if (snapshot.status === RoomStatus.RoundSummary) {
+  } else if (snapshot.status === RoomStatus.SongSummary || snapshot.status === RoomStatus.RoundSummary) {
     stopSyncInterval();
     stopUiTimer();
     needsAudioResume.value = false;
+    void fetchFullScoreboards();
   } else if (snapshot.status === RoomStatus.Finished) {
     stopAllTimers();
     finalStandings.value = snapshot.topPlayers;
     needsAudioResume.value = false;
+    void fetchFullScoreboards();
     fadeAndStopAudioOnGameEnd();
   }
 }
@@ -471,6 +593,8 @@ function registerHubListeners(): void {
         durationMs.value = trackDurationMs || DEFAULT_ROUND_DURATION_MS;
         hostLastKnownAudioOffsetMs.value = 0;
         roundSummary.value = null;
+        stageSummary.value = null;
+        fullScoreboards.value = null;
         confirmedRoundId = null;
         audioErrorMessage.value = null;
         audioStatus.value = 'loading';
@@ -495,10 +619,20 @@ function registerHubListeners(): void {
         elapsedMs.value = 0;
         durationMs.value = roundDurationMs || DEFAULT_ROUND_DURATION_MS;
         roundSummary.value = null;
+        stageSummary.value = null;
+        fullScoreboards.value = null;
         needsAudioResume.value = false;
 
         startUiTimer();
         startSyncInterval();
+      },
+      SongContextUpdated: (context: SongContextDto) => {
+        gameRoundNumber.value = context.gameRoundNumber;
+        totalRounds.value = context.totalGameRounds;
+        songNumber.value = context.songNumber;
+        effectiveSongsInRound.value = context.effectiveSongsInRound;
+        roundPlaylistName.value = context.roundPlaylistName;
+        scoringMode.value = context.scoringMode;
       },
       RevealCharacters: (roundId, reveals) => {
         if (roundId === currentRoundId.value) {
@@ -529,14 +663,45 @@ function registerHubListeners(): void {
         }
       },
       RoundEnded: (roundId, title, artist, albumArtUrl, leaderboard) => {
-        // Keep current track playing during RoundSummary!
+        // Keep current track playing during SongSummary / RoundSummary!
         stopSyncInterval();
         stopUiTimer();
-        status.value = RoomStatus.RoundSummary;
+        if (status.value !== RoomStatus.Finished && status.value !== RoomStatus.SongSummary) {
+          status.value = RoomStatus.RoundSummary;
+        }
         roundSummary.value = { roundId, title, artist, albumArtUrl, leaderboard };
         topPlayers.value = leaderboard;
         needsAudioResume.value = false;
         startSummaryCountdown();
+      },
+      StageSummaryUpdated: (summary: SummaryDetailsDto) => {
+        stopSyncInterval();
+        stopUiTimer();
+        status.value = summary.status;
+        gameRoundNumber.value = summary.gameRoundNumber;
+        totalRounds.value = summary.totalGameRounds;
+        songNumber.value = summary.songNumber;
+        effectiveSongsInRound.value = summary.effectiveSongsInRound;
+        roundPlaylistName.value = summary.roundPlaylistName;
+        scoringMode.value = summary.scoringMode;
+        stageSummary.value = summary;
+        roundSummary.value = {
+          roundId: summary.roundId,
+          title: summary.songTitle,
+          artist: summary.songArtist,
+          albumArtUrl: summary.albumArtUrl,
+          leaderboard: summary.primaryTop,
+        };
+        topPlayers.value = summary.secondaryTop;
+        needsAudioResume.value = false;
+        if (summary.status === RoomStatus.Finished) {
+          stopSummaryTimer();
+          finalStandings.value = summary.secondaryTop;
+          fadeAndStopAudioOnGameEnd();
+        } else {
+          startSummaryCountdown();
+        }
+        void fetchFullScoreboards();
       },
       GameEnded: (totalRoundsCount, finalLeaderboard) => {
         stopAllTimers();
@@ -545,6 +710,7 @@ function registerHubListeners(): void {
         finalStandings.value = finalLeaderboard;
         topPlayers.value = finalLeaderboard;
         needsAudioResume.value = false;
+        void fetchFullScoreboards();
         fadeAndStopAudioOnGameEnd();
       },
     }),
@@ -594,17 +760,45 @@ async function handleCreateRoom(): Promise<void> {
   errorMessage.value = null;
 
   try {
-    const clampedRounds = clampTotalRounds(totalRoundsInput.value);
+    const clampedRounds = clampGameRounds(totalRoundsInput.value);
+    const clampedSongs = clampSongsPerRound(songsPerRoundInput.value);
     totalRoundsInput.value = clampedRounds;
+    songsPerRoundInput.value = clampedSongs;
     const hostName = hostDisplayName.value.trim() || authStore.displayName || 'Host';
     const externalPlaylistId =
       providerTypeInput.value === 'spotify' ? selectedSpotifyPlaylistId.value : null;
 
-    const created = await gameHubClient.createRoom(
+    const roundConfigs: RoundConfigInputDto[] | null = customizePerRound.value
+      ? Array.from({ length: clampedRounds }, (_, idx) => {
+          const roundIdx = idx + 1;
+          const override = perRoundOverrides.value[roundIdx];
+          const pType = override?.providerType ?? providerTypeInput.value;
+          const pId =
+            pType === 'spotify'
+              ? override?.externalPlaylistId || selectedSpotifyPlaylistId.value || null
+              : null;
+          const pName =
+            pType === 'spotify'
+              ? (spotifyPlaylists.value.find((pl) => pl.id === pId)?.name ?? null)
+              : 'Built-in Demo Pack';
+          return {
+            roundNumber: roundIdx,
+            providerType: pType,
+            externalPlaylistId: pId,
+            playlistName: pName,
+            songsPerRound: clampedSongs,
+          };
+        })
+      : null;
+
+    const created = await gameHubClient.createGameRoom(
       hostName,
       clampedRounds,
+      clampedSongs,
       providerTypeInput.value,
       externalPlaylistId,
+      roundConfigs,
+      scoringModeInput.value,
     );
 
     setHostToken(created.roomCode, created.hostToken);
@@ -613,6 +807,11 @@ async function handleCreateRoom(): Promise<void> {
     status.value = RoomStatus.Lobby;
     roundNumber.value = 0;
     totalRounds.value = clampedRounds;
+    gameRoundNumber.value = 0;
+    songsPerRound.value = clampedSongs;
+    songNumber.value = 0;
+    effectiveSongsInRound.value = clampedSongs;
+    scoringMode.value = scoringModeInput.value;
     playbackProvider.value = providerTypeInput.value;
     topPlayers.value = [];
     lobbyPlayersPage.value = [];
@@ -621,6 +820,8 @@ async function handleCreateRoom(): Promise<void> {
     lobbyPlayersLoaded.value = false;
     activePlayerCount.value = 0;
     roundSummary.value = null;
+    stageSummary.value = null;
+    fullScoreboards.value = null;
     finalStandings.value = [];
 
     if (autoAdvanceEnabled.value) {
@@ -772,7 +973,7 @@ async function handleAutoAdvanceChange(): Promise<void> {
       autoAdvanceEnabled.value,
       clampedMs,
     );
-    if (status.value === RoomStatus.RoundSummary) {
+    if (isSummaryStage.value) {
       startSummaryCountdown();
     }
   } catch (err) {
@@ -780,7 +981,7 @@ async function handleAutoAdvanceChange(): Promise<void> {
   }
 }
 
-async function handleNextRound(): Promise<void> {
+async function advanceSummaryStage(isSongAdvance: boolean): Promise<void> {
   if (!roomCode.value) {
     return;
   }
@@ -793,15 +994,27 @@ async function handleNextRound(): Promise<void> {
       audioStatus.value = 'fading';
       await audioPlayer.fadeOutToStop(SUMMARY_FADE_OUT_MS);
     }
-    if ((status.value as RoomStatus) !== RoomStatus.RoundSummary) {
+    if (!isSummaryStage.value) {
       return;
     }
-    await gameHubClient.startNextRound(roomCode.value, requireHostToken());
+    if (isSongAdvance) {
+      await gameHubClient.startNextSong(roomCode.value, requireHostToken());
+    } else {
+      await gameHubClient.startNextRound(roomCode.value, requireHostToken());
+    }
   } catch (err) {
-    errorMessage.value = err instanceof Error ? err.message : 'Failed to start next round.';
+    errorMessage.value = err instanceof Error ? err.message : 'Failed to start next track.';
   } finally {
     busyAction.value = false;
   }
+}
+
+function handleNextSong(): Promise<void> {
+  return advanceSummaryStage(true);
+}
+
+function handleNextRound(): Promise<void> {
+  return advanceSummaryStage(false);
 }
 
 async function handleFinishGame(): Promise<void> {
@@ -817,7 +1030,7 @@ async function handleFinishGame(): Promise<void> {
       audioStatus.value = 'fading';
       await audioPlayer.fadeOutToStop(SUMMARY_FADE_OUT_MS);
     }
-    if ((status.value as RoomStatus) !== RoomStatus.RoundSummary) {
+    if (!isSummaryStage.value) {
       return;
     }
     await gameHubClient.finishGame(roomCode.value, requireHostToken());
@@ -826,6 +1039,47 @@ async function handleFinishGame(): Promise<void> {
   } finally {
     busyAction.value = false;
   }
+}
+
+function setPerRoundProvider(roundIdx: number, provider: MusicProviderType): void {
+  const existing = perRoundOverrides.value[roundIdx];
+  perRoundOverrides.value = {
+    ...perRoundOverrides.value,
+    [roundIdx]: {
+      providerType: provider,
+      externalPlaylistId:
+        provider === 'spotify'
+          ? (existing?.externalPlaylistId || selectedSpotifyPlaylistId.value || spotifyPlaylists.value[0]?.id || '')
+          : '',
+    },
+  };
+}
+
+function setPerRoundPlaylist(roundIdx: number, playlistId: string): void {
+  const existing = perRoundOverrides.value[roundIdx];
+  perRoundOverrides.value = {
+    ...perRoundOverrides.value,
+    [roundIdx]: {
+      providerType: existing?.providerType ?? 'spotify',
+      externalPlaylistId: playlistId,
+    },
+  };
+}
+
+function getPerRoundConfig(roundIdx: number): PerRoundSourceConfig {
+  return (
+    perRoundOverrides.value[roundIdx] ?? {
+      providerType: providerTypeInput.value,
+      externalPlaylistId: selectedSpotifyPlaylistId.value,
+    }
+  );
+}
+
+function getPlaylistTrackCount(config: PerRoundSourceConfig): number | null {
+  if (config.providerType !== 'spotify' || !config.externalPlaylistId) {
+    return null;
+  }
+  return spotifyPlaylists.value.find((p) => p.id === config.externalPlaylistId)?.trackCount ?? null;
 }
 
 function handlePlayAgain(): void {
@@ -843,6 +1097,9 @@ function handlePlayAgain(): void {
   hostToken.value = null;
   status.value = RoomStatus.Lobby;
   roundNumber.value = 0;
+  gameRoundNumber.value = 0;
+  songNumber.value = 0;
+  roundPlans.value = [];
   currentRoundId.value = null;
   currentTitleMask.value = '';
   currentArtistMask.value = '';
@@ -854,6 +1111,8 @@ function handlePlayAgain(): void {
   lobbyPlayersLoaded.value = false;
   activePlayerCount.value = 0;
   roundSummary.value = null;
+  stageSummary.value = null;
+  fullScoreboards.value = null;
   finalStandings.value = [];
   qrCodeDataUrl.value = null;
   audioUnlocked.value = false;
@@ -1068,12 +1327,23 @@ onUnmounted(() => {
 
 defineExpose({
   providerTypeInput,
+  totalRoundsInput,
+  songsPerRoundInput,
+  scoringModeInput,
+  customizePerRound,
   spotifyConfigured,
   spotifyConnected,
   spotifyPlaylists,
   selectedSpotifyPlaylistId,
   roomCode,
   status,
+  gameRoundNumber,
+  songsPerRound,
+  songNumber,
+  effectiveSongsInRound,
+  roundPlans,
+  stageSummary,
+  fullScoreboards,
   currentTitleMask,
   currentArtistMask,
   lobbyPlayersPage,
@@ -1083,6 +1353,10 @@ defineExpose({
   probeMusicProviders,
   fetchSpotifyPlaylists,
   handleCreateRoom,
+  handleNextSong,
+  handleNextRound,
+  handleFinishGame,
+  handleScoreboardRevealComplete,
   handleDisconnectSpotify,
   handleConnectSpotify,
 });
@@ -1184,25 +1458,89 @@ defineExpose({
               />
             </div>
 
-            <div>
-              <div class="d-flex justify-content-between align-items-center mb-1">
-                <label for="totalRoundsRange" class="form-label small text-secondary fw-semibold mb-0">
-                  Total Rounds
-                </label>
-                <span class="badge text-bg-warning text-dark">{{ totalRoundsInput }} rounds</span>
+            <div class="row g-3">
+              <div class="col-12 col-sm-6">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                  <label for="totalRoundsRange" class="form-label small text-secondary fw-semibold mb-0">
+                    Game Rounds
+                  </label>
+                  <span class="badge text-bg-warning text-dark">{{ totalRoundsInput }} rounds</span>
+                </div>
+                <input
+                  id="totalRoundsRange"
+                  v-model.number="totalRoundsInput"
+                  type="range"
+                  :min="MIN_GAME_ROUNDS"
+                  :max="MAX_TOTAL_ROUNDS"
+                  step="1"
+                  class="form-range"
+                />
+                <div class="d-flex justify-content-between text-secondary small">
+                  <span>{{ MIN_GAME_ROUNDS }}</span>
+                  <span>{{ MAX_TOTAL_ROUNDS }}</span>
+                </div>
               </div>
-              <input
-                id="totalRoundsRange"
-                v-model.number="totalRoundsInput"
-                type="range"
-                :min="MIN_TOTAL_ROUNDS"
-                :max="MAX_TOTAL_ROUNDS"
-                step="1"
-                class="form-range"
-              />
-              <div class="d-flex justify-content-between text-secondary small">
-                <span>{{ MIN_TOTAL_ROUNDS }}</span>
-                <span>{{ MAX_TOTAL_ROUNDS }}</span>
+
+              <div class="col-12 col-sm-6">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                  <label for="songsPerRoundRange" class="form-label small text-secondary fw-semibold mb-0">
+                    Songs per Round
+                  </label>
+                  <span class="badge text-bg-info text-dark">{{ songsPerRoundInput }} songs</span>
+                </div>
+                <input
+                  id="songsPerRoundRange"
+                  v-model.number="songsPerRoundInput"
+                  type="range"
+                  :min="MIN_SONGS_PER_ROUND"
+                  :max="MAX_SONGS_PER_ROUND"
+                  step="1"
+                  class="form-range"
+                />
+                <div class="d-flex justify-content-between text-secondary small">
+                  <span>{{ MIN_SONGS_PER_ROUND }}</span>
+                  <span>{{ MAX_SONGS_PER_ROUND }}</span>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label class="form-label small text-secondary fw-semibold">Scoring Rollup Mode</label>
+              <div class="row g-2">
+                <div class="col-12 col-sm-6">
+                  <button
+                    type="button"
+                    class="btn w-100 text-start p-2 px-3 border"
+                    :class="
+                      scoringModeInput === ScoringMode.Absolute
+                        ? 'btn-outline-warning border-warning bg-warning bg-opacity-10 text-light'
+                        : 'btn-outline-secondary text-light'
+                    "
+                    @click="scoringModeInput = ScoringMode.Absolute"
+                  >
+                    <div class="fw-semibold small">Absolute Score</div>
+                    <div class="text-secondary" style="font-size: 0.78rem">
+                      Sum all Round points directly into Game total
+                    </div>
+                  </button>
+                </div>
+                <div class="col-12 col-sm-6">
+                  <button
+                    type="button"
+                    class="btn w-100 text-start p-2 px-3 border"
+                    :class="
+                      scoringModeInput === ScoringMode.Relative
+                        ? 'btn-outline-info border-info bg-info bg-opacity-10 text-light'
+                        : 'btn-outline-secondary text-light'
+                    "
+                    @click="scoringModeInput = ScoringMode.Relative"
+                  >
+                    <div class="fw-semibold small">Relative (1,000 pts / Round)</div>
+                    <div class="text-secondary" style="font-size: 0.78rem">
+                      Round winners earn 1,000 Game pts; others scale
+                    </div>
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -1356,6 +1694,82 @@ defineExpose({
             <div class="ms-subcard p-3">
               <div class="form-check form-switch">
                 <input
+                  id="setupCustomizePerRound"
+                  v-model="customizePerRound"
+                  class="form-check-input"
+                  type="checkbox"
+                  role="switch"
+                />
+                <label class="form-check-label fw-semibold" for="setupCustomizePerRound">
+                  Customize Playlist per Round
+                </label>
+              </div>
+              <div class="small text-secondary mt-1">
+                Assign different providers or Spotify playlists to each Game Round.
+              </div>
+
+              <div v-if="customizePerRound" class="d-flex flex-column gap-2 mt-3">
+                <div
+                  v-for="rIdx in totalRoundsInput"
+                  :key="rIdx"
+                  class="p-2 rounded border border-secondary-subtle bg-dark bg-opacity-50 d-flex flex-column gap-2"
+                >
+                  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <span class="fw-semibold small text-warning">Round {{ rIdx }}</span>
+                    <div class="btn-group btn-group-sm">
+                      <button
+                        type="button"
+                        class="btn"
+                        :class="getPerRoundConfig(rIdx).providerType === 'local' ? 'btn-warning text-dark fw-semibold' : 'btn-outline-secondary'"
+                        @click="setPerRoundProvider(rIdx, 'local')"
+                      >
+                        Demo Pack
+                      </button>
+                      <button
+                        v-if="spotifyConnected"
+                        type="button"
+                        class="btn"
+                        :class="getPerRoundConfig(rIdx).providerType === 'spotify' ? 'btn-success fw-semibold' : 'btn-outline-secondary'"
+                        @click="setPerRoundProvider(rIdx, 'spotify')"
+                      >
+                        Spotify
+                      </button>
+                    </div>
+                  </div>
+
+                  <div v-if="getPerRoundConfig(rIdx).providerType === 'spotify' && spotifyPlaylists.length > 0">
+                    <select
+                      :value="getPerRoundConfig(rIdx).externalPlaylistId"
+                      class="form-select form-select-sm bg-dark text-light border-secondary"
+                      @change="setPerRoundPlaylist(rIdx, ($event.target as HTMLSelectElement).value)"
+                    >
+                      <option
+                        v-for="pl in spotifyPlaylists"
+                        :key="pl.id"
+                        :value="pl.id"
+                      >
+                        {{ pl.name }} ({{ pl.trackCount }} tracks)
+                      </option>
+                    </select>
+                  </div>
+
+                  <div
+                    v-if="
+                      getPlaylistTrackCount(getPerRoundConfig(rIdx)) !== null &&
+                      getPlaylistTrackCount(getPerRoundConfig(rIdx))! < songsPerRoundInput
+                    "
+                    class="small text-warning"
+                  >
+                    <i class="bi bi-info-circle me-1"></i>
+                    Playlist has {{ getPlaylistTrackCount(getPerRoundConfig(rIdx)) }} songs; Round {{ rIdx }} will cap cleanly to {{ getPlaylistTrackCount(getPerRoundConfig(rIdx)) }} songs.
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="ms-subcard p-3">
+              <div class="form-check form-switch">
+                <input
                   id="setupAutoAdvance"
                   v-model="autoAdvanceEnabled"
                   class="form-check-input"
@@ -1442,8 +1856,18 @@ defineExpose({
               <div class="fs-2 ms-room-code text-warning lh-1">{{ roomCode }}</div>
             </div>
             <span class="badge px-3 py-2" :class="statusBadge.cls">{{ statusBadge.text }}</span>
-            <span v-if="roundNumber > 0" class="badge text-bg-dark border border-secondary px-3 py-2">
-              Round {{ roundNumber }} / {{ totalRounds }}
+            <span v-if="gameRoundNumber > 0 || roundNumber > 0" class="badge text-bg-dark border border-secondary px-3 py-2">
+              Round {{ gameRoundNumber || roundNumber }} / {{ totalRounds }}
+              <span class="text-info ms-1">&middot; Song {{ songNumber || 1 }} / {{ effectiveSongsInRound }}</span>
+            </span>
+            <span v-if="roundPlaylistName" class="badge text-bg-dark border border-secondary-subtle px-2 py-2 text-secondary">
+              <i class="bi bi-music-note-list me-1"></i>{{ roundPlaylistName }}
+            </span>
+            <span
+              v-if="currentRoundPlan?.isCappedToPlaylist"
+              class="badge text-bg-warning text-dark px-2 py-2"
+            >
+              <i class="bi bi-exclamation-triangle-fill me-1"></i>Capped to {{ currentRoundPlan.effectiveSongsCount }} songs
             </span>
             <span class="badge text-bg-dark border border-secondary px-3 py-2">
               <i class="bi bi-people-fill me-1 text-info"></i>{{ activePlayerCount }} players
@@ -1649,12 +2073,16 @@ defineExpose({
         </section>
       </div>
 
-      <!-- ROUND SUMMARY -->
-      <div v-else-if="status === RoomStatus.RoundSummary" class="row g-3">
+      <!-- SONG SUMMARY / ROUND SUMMARY -->
+      <div v-else-if="status === RoomStatus.SongSummary || status === RoomStatus.RoundSummary" class="row g-3">
         <div class="col-12 col-lg-5 d-flex flex-column gap-3">
           <section class="ms-card p-4">
             <div class="small text-uppercase text-warning fw-semibold mb-2">
-              Now Playing — Round {{ roundNumber }} Answer
+              {{
+                status === RoomStatus.SongSummary
+                  ? `Now Playing — Round ${gameRoundNumber || 1}, Song ${songNumber || 1} Answer`
+                  : `Now Playing — Round ${gameRoundNumber || roundNumber} Final Song Answer`
+              }}
             </div>
             <div class="d-flex align-items-center gap-3 mb-3">
               <img
@@ -1688,7 +2116,7 @@ defineExpose({
               </div>
               <div v-if="autoAdvanceEnabled" class="mt-2 small text-info">
                 <i class="bi bi-hourglass-split me-1"></i>
-                Advancing automatically in {{ Math.ceil(summaryRemainingMs / 1000) }}s...
+                Advancing automatically in {{ Math.ceil(summaryRemainingMs / 1000) }}s (holds until reveal finishes)...
               </div>
               <div v-if="autoAdvanceEnabled" class="mt-2">
                 <input
@@ -1705,14 +2133,24 @@ defineExpose({
 
             <div class="d-flex flex-column gap-2">
               <button
-                v-if="!isFinalRound"
+                v-if="hasMoreSongsInRound"
+                type="button"
+                class="btn btn-warning btn-lg fw-bold text-dark"
+                :disabled="busyAction"
+                @click="handleNextSong"
+              >
+                <span v-if="busyAction" class="spinner-border spinner-border-sm me-2"></span>
+                <i v-else class="bi bi-skip-forward-fill me-2"></i>Next Song ({{ songNumber + 1 }} / {{ effectiveSongsInRound }})
+              </button>
+              <button
+                v-else-if="!isFinalRound"
                 type="button"
                 class="btn btn-warning btn-lg fw-bold text-dark"
                 :disabled="busyAction"
                 @click="handleNextRound"
               >
                 <span v-if="busyAction" class="spinner-border spinner-border-sm me-2"></span>
-                <i v-else class="bi bi-skip-forward-fill me-2"></i>Next Round ({{ roundNumber + 1 }} / {{ totalRounds }})
+                <i v-else class="bi bi-skip-forward-fill me-2"></i>Next Round ({{ (gameRoundNumber || roundNumber) + 1 }} / {{ totalRounds }})
               </button>
               <button
                 type="button"
@@ -1725,37 +2163,64 @@ defineExpose({
               </button>
             </div>
           </section>
+
+          <section class="ms-card p-4">
+            <LeaderboardPanel
+              :players="primaryBoardPlayers"
+              :title="primaryBoardTitle"
+              :max-entries="Math.max(15, primaryBoardPlayers.length)"
+              show-last-round-points
+            />
+          </section>
         </div>
 
         <div class="col-12 col-lg-7">
           <section class="ms-card p-4 h-100">
-            <LeaderboardPanel
-              :players="roundSummary?.leaderboard ?? topPlayers"
-              title="Cumulative Standings"
-              show-last-round-points
+            <ChunkedLeaderboardReveal
+              :players="secondaryBoardPlayers"
+              :title="secondaryBoardTitle"
+              @reveal-complete="handleScoreboardRevealComplete"
             />
           </section>
         </div>
       </div>
 
       <!-- FINISHED -->
-      <section v-else-if="status === RoomStatus.Finished" class="ms-card p-4 p-md-5">
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+      <section v-else-if="status === RoomStatus.Finished" class="ms-card p-4 p-md-5 d-flex flex-column gap-4">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
           <div>
             <span class="badge text-bg-warning text-dark mb-2">Game Complete</span>
-            <h2 class="h3 fw-bold mb-0">Final Standings ({{ totalRounds }} Rounds)</h2>
+            <h2 class="h3 fw-bold mb-0">
+              Final Standings ({{ totalRounds }} Round{{ totalRounds === 1 ? '' : 's' }})
+            </h2>
           </div>
           <button type="button" class="btn btn-warning fw-bold text-dark px-4" @click="handlePlayAgain">
             <i class="bi bi-arrow-counterclockwise me-2"></i>Play Again
           </button>
         </div>
 
-        <LeaderboardPanel
-          :players="finalStandings.length > 0 ? finalStandings : topPlayers"
-          title="Final Top 15"
-          show-podium
-          empty-text="No players scored in this game."
-        />
+        <div class="row g-3">
+          <div class="col-12 col-lg-5">
+            <div class="ms-subcard p-3 h-100">
+              <LeaderboardPanel
+                :players="primaryBoardPlayers"
+                :title="primaryBoardTitle"
+                :max-entries="Math.max(15, primaryBoardPlayers.length)"
+                show-last-round-points
+              />
+            </div>
+          </div>
+          <div class="col-12 col-lg-7">
+            <div class="ms-subcard p-3 h-100">
+              <ChunkedLeaderboardReveal
+                :players="secondaryBoardPlayers"
+                :title="secondaryBoardTitle"
+                show-podium-on-complete
+                empty-text="No players scored in this game."
+              />
+            </div>
+          </div>
+        </div>
       </section>
     </div>
   </div>

@@ -9,9 +9,13 @@ import {
   type GuessRejectedFeedback,
   type PlayerSolveOutcome,
   type PlayerSummaryDto,
+  type RoomScoreboardsDto,
   RoomStatus,
   type RoomSyncSnapshotDto,
   type RoundSummaryInfo,
+  ScoringMode,
+  type SongContextDto,
+  type SummaryDetailsDto,
 } from '@/types/game';
 import { fetchSuggestedGuestUsername, generateLocalMusicGuestName } from '@/utils/guestNames';
 import { applyRevealsToDualMasks, DEFAULT_ROUND_DURATION_MS, formatDurationMs } from '@/utils/maskUtils';
@@ -52,6 +56,12 @@ const joinedDisplayName = ref('');
 const status = ref<RoomStatus>(RoomStatus.Lobby);
 const roundNumber = ref(0);
 const totalRounds = ref(10);
+const gameRoundNumber = ref(0);
+const songsPerRound = ref(1);
+const songNumber = ref(0);
+const effectiveSongsInRound = ref(1);
+const roundPlaylistName = ref<string | null>(null);
+const scoringMode = ref<ScoringMode>(ScoringMode.Absolute);
 const currentRoundId = ref<string | null>(null);
 const currentTitleMask = ref('');
 const currentArtistMask = ref('');
@@ -61,8 +71,12 @@ const hasSolvedTitle = ref(false);
 const hasSolvedArtist = ref(false);
 const hasSolvedCurrentRound = computed(() => hasSolvedTitle.value && hasSolvedArtist.value);
 const callerTotalScore = ref(0);
+const callerRoundScore = ref(0);
+const callerSongScore = ref(0);
 const topPlayers = ref<PlayerSummaryDto[]>([]);
 const roundSummary = ref<RoundSummaryInfo | null>(null);
+const stageSummary = ref<SummaryDetailsDto | null>(null);
+const fullScoreboards = ref<RoomScoreboardsDto | null>(null);
 const finalStandings = ref<PlayerSummaryDto[]>([]);
 
 // Round & Guess feedback
@@ -140,13 +154,66 @@ const rejectedMessage = computed(() => {
   return reason;
 });
 
-const finalRank = computed(() => {
-  const list = finalStandings.value.length > 0 ? finalStandings.value : topPlayers.value;
-  const idx = list.findIndex(
-    (p) => p.displayName.trim().toLowerCase() === joinedDisplayName.value.trim().toLowerCase(),
-  );
+const primaryBoardTitle = computed(
+  () =>
+    fullScoreboards.value?.primaryTitle ??
+    stageSummary.value?.primaryTitle ??
+    (status.value === RoomStatus.SongSummary
+      ? `Song ${songNumber.value || 1} Results`
+      : `Round ${gameRoundNumber.value || roundNumber.value} Results`),
+);
+
+const secondaryBoardTitle = computed(
+  () =>
+    fullScoreboards.value?.secondaryTitle ??
+    stageSummary.value?.secondaryTitle ??
+    (status.value === RoomStatus.SongSummary
+      ? `Round ${gameRoundNumber.value || 1} Standings`
+      : 'Overall Game Standings'),
+);
+
+const primaryBoardPlayers = computed<PlayerSummaryDto[]>(
+  () =>
+    fullScoreboards.value?.primaryLeaderboard ??
+    stageSummary.value?.primaryTop ??
+    roundSummary.value?.leaderboard ??
+    topPlayers.value,
+);
+
+const secondaryBoardPlayers = computed<PlayerSummaryDto[]>(
+  () =>
+    fullScoreboards.value?.secondaryLeaderboard ??
+    stageSummary.value?.secondaryTop ??
+    (finalStandings.value.length > 0 ? finalStandings.value : topPlayers.value),
+);
+
+function findPlayerRank(list: readonly PlayerSummaryDto[]): number | null {
+  const target = joinedDisplayName.value.trim().toLowerCase();
+  if (!target) {
+    return null;
+  }
+  const idx = list.findIndex((p) => p.displayName.trim().toLowerCase() === target);
   return idx >= 0 ? idx + 1 : null;
+}
+
+const primaryPlacementRank = computed(() => findPlayerRank(primaryBoardPlayers.value));
+const secondaryPlacementRank = computed(() => findPlayerRank(secondaryBoardPlayers.value));
+
+const finalRank = computed(() => {
+  const list = secondaryBoardPlayers.value.length > 0 ? secondaryBoardPlayers.value : topPlayers.value;
+  return findPlayerRank(list);
 });
+
+async function fetchFullScoreboards(): Promise<void> {
+  if (!joinedRoomCode.value) {
+    return;
+  }
+  try {
+    fullScoreboards.value = await gameHubClient.getRoomScoreboards(joinedRoomCode.value);
+  } catch {
+    // Keep broadcast top preview if direct fetch transiently fails.
+  }
+}
 
 function readSavedActiveRoom(): SavedActiveRoom | null {
   try {
@@ -237,6 +304,12 @@ function applySnapshot(snapshot: RoomSyncSnapshotDto): void {
   status.value = snapshot.status;
   roundNumber.value = snapshot.roundNumber;
   totalRounds.value = snapshot.totalRounds;
+  gameRoundNumber.value = snapshot.gameRoundNumber ?? (snapshot.roundNumber || 0);
+  songsPerRound.value = snapshot.songsPerRound ?? 1;
+  songNumber.value = snapshot.songNumber ?? (snapshot.roundNumber > 0 ? 1 : 0);
+  effectiveSongsInRound.value = snapshot.effectiveSongsInRound ?? songsPerRound.value;
+  roundPlaylistName.value = snapshot.roundPlaylistName ?? null;
+  scoringMode.value = snapshot.scoringMode ?? ScoringMode.Absolute;
   currentRoundId.value = snapshot.currentRoundId;
   currentTitleMask.value = snapshot.currentTitleMask ?? snapshot.currentMask ?? '';
   currentArtistMask.value = snapshot.currentArtistMask ?? '';
@@ -245,7 +318,19 @@ function applySnapshot(snapshot: RoomSyncSnapshotDto): void {
   hasSolvedTitle.value = snapshot.hasSolvedTitle ?? snapshot.hasSolvedCurrentRound;
   hasSolvedArtist.value = snapshot.hasSolvedArtist ?? snapshot.hasSolvedCurrentRound;
   callerTotalScore.value = snapshot.callerTotalScore;
+  callerRoundScore.value = snapshot.callerRoundScore ?? snapshot.callerTotalScore;
+  callerSongScore.value = snapshot.callerSongScore ?? 0;
   topPlayers.value = snapshot.topPlayers;
+  if (snapshot.summaryDetails) {
+    stageSummary.value = snapshot.summaryDetails;
+    roundSummary.value = {
+      roundId: snapshot.summaryDetails.roundId,
+      title: snapshot.summaryDetails.songTitle,
+      artist: snapshot.summaryDetails.songArtist,
+      albumArtUrl: snapshot.summaryDetails.albumArtUrl,
+      leaderboard: snapshot.summaryDetails.primaryTop,
+    };
+  }
 
   if ((hasSolvedTitle.value || hasSolvedArtist.value) && snapshot.currentRoundId) {
     solvedRoundIds.add(snapshot.currentRoundId);
@@ -258,8 +343,13 @@ function applySnapshot(snapshot: RoomSyncSnapshotDto): void {
     stopUiTimer();
   }
 
+  if (snapshot.status === RoomStatus.SongSummary || snapshot.status === RoomStatus.RoundSummary) {
+    void fetchFullScoreboards();
+  }
+
   if (snapshot.status === RoomStatus.Finished) {
     finalStandings.value = snapshot.topPlayers;
+    void fetchFullScoreboards();
   }
 }
 
@@ -283,9 +373,23 @@ function registerHubListeners(): void {
         personalOutcome.value = null;
         rejectedFeedback.value = null;
         roundSummary.value = null;
+        stageSummary.value = null;
+        fullScoreboards.value = null;
+        callerSongScore.value = 0;
         guessInput.value = '';
         stopCooldownTimer();
         startUiTimer();
+      },
+      SongContextUpdated: (context: SongContextDto) => {
+        gameRoundNumber.value = context.gameRoundNumber;
+        totalRounds.value = context.totalGameRounds;
+        songNumber.value = context.songNumber;
+        effectiveSongsInRound.value = context.effectiveSongsInRound;
+        roundPlaylistName.value = context.roundPlaylistName;
+        scoringMode.value = context.scoringMode;
+        if (context.songNumber === 1) {
+          callerRoundScore.value = callerSongScore.value;
+        }
       },
       RevealCharacters: (roundId, reveals) => {
         if (roundId === currentRoundId.value) {
@@ -327,6 +431,8 @@ function registerHubListeners(): void {
           normalizedTarget === 'artist' ? { pointsAwarded, rankInRound } : (prev?.artistSolve ?? null);
 
         callerTotalScore.value = totalScore;
+        callerSongScore.value += pointsAwarded;
+        callerRoundScore.value += pointsAwarded;
         personalOutcome.value = {
           roundId,
           titleSolve,
@@ -354,9 +460,35 @@ function registerHubListeners(): void {
       RoundEnded: (roundId, title, artist, albumArtUrl, leaderboard) => {
         stopUiTimer();
         stopCooldownTimer();
-        status.value = RoomStatus.RoundSummary;
+        if (status.value !== RoomStatus.Finished && status.value !== RoomStatus.SongSummary) {
+          status.value = RoomStatus.RoundSummary;
+        }
         roundSummary.value = { roundId, title, artist, albumArtUrl, leaderboard };
         topPlayers.value = leaderboard;
+      },
+      StageSummaryUpdated: (summary: SummaryDetailsDto) => {
+        stopUiTimer();
+        stopCooldownTimer();
+        status.value = summary.status;
+        gameRoundNumber.value = summary.gameRoundNumber;
+        totalRounds.value = summary.totalGameRounds;
+        songNumber.value = summary.songNumber;
+        effectiveSongsInRound.value = summary.effectiveSongsInRound;
+        roundPlaylistName.value = summary.roundPlaylistName;
+        scoringMode.value = summary.scoringMode;
+        stageSummary.value = summary;
+        roundSummary.value = {
+          roundId: summary.roundId,
+          title: summary.songTitle,
+          artist: summary.songArtist,
+          albumArtUrl: summary.albumArtUrl,
+          leaderboard: summary.primaryTop,
+        };
+        topPlayers.value = summary.secondaryTop;
+        if (summary.status === RoomStatus.Finished) {
+          finalStandings.value = summary.secondaryTop;
+        }
+        void fetchFullScoreboards();
       },
       GameEnded: (totalRoundsCount, finalLeaderboard) => {
         stopUiTimer();
@@ -365,6 +497,7 @@ function registerHubListeners(): void {
         totalRounds.value = totalRoundsCount;
         finalStandings.value = finalLeaderboard;
         topPlayers.value = finalLeaderboard;
+        void fetchFullScoreboards();
       },
     }),
   );
@@ -523,13 +656,20 @@ function handleLeaveRoom(): void {
   currentRoundId.value = null;
   currentTitleMask.value = '';
   currentArtistMask.value = '';
+  roundNumber.value = 0;
+  gameRoundNumber.value = 0;
+  songNumber.value = 0;
   roundSummary.value = null;
+  stageSummary.value = null;
+  fullScoreboards.value = null;
   finalStandings.value = [];
   personalOutcome.value = null;
   rejectedFeedback.value = null;
   hasSolvedTitle.value = false;
   hasSolvedArtist.value = false;
   callerTotalScore.value = 0;
+  callerRoundScore.value = 0;
+  callerSongScore.value = 0;
   roundsSolvedCount.value = 0;
   solvedRoundIds.clear();
   claimResultMessage.value = null;
@@ -639,6 +779,18 @@ onUnmounted(() => {
   }
   unsubscribers.length = 0;
 });
+
+defineExpose({
+  joinedRoomCode,
+  joinedDisplayName,
+  status,
+  gameRoundNumber,
+  songNumber,
+  effectiveSongsInRound,
+  fullScoreboards,
+  primaryPlacementRank,
+  secondaryPlacementRank,
+});
 </script>
 
 <template>
@@ -745,8 +897,12 @@ onUnmounted(() => {
               {{ joinedRoomCode }}
             </span>
             <span class="fw-semibold">{{ joinedDisplayName }}</span>
-            <span v-if="roundNumber > 0" class="badge text-bg-dark border border-secondary">
-              Round {{ roundNumber }}/{{ totalRounds }}
+            <span v-if="gameRoundNumber > 0 || roundNumber > 0" class="badge text-bg-dark border border-secondary">
+              Round {{ gameRoundNumber || roundNumber }}/{{ totalRounds }}
+              <span class="text-info ms-1">&middot; Song {{ songNumber || 1 }}/{{ effectiveSongsInRound }}</span>
+            </span>
+            <span v-if="roundPlaylistName" class="badge text-bg-dark border border-secondary-subtle text-secondary">
+              {{ roundPlaylistName }}
             </span>
           </div>
 
@@ -917,8 +1073,11 @@ onUnmounted(() => {
         </section>
       </template>
 
-      <!-- ROUND SUMMARY -->
-      <section v-else-if="status === RoomStatus.RoundSummary" class="ms-card p-4 d-flex flex-column gap-4">
+      <!-- SONG SUMMARY / ROUND SUMMARY (Immediate dual leaderboards + placement) -->
+      <section
+        v-else-if="status === RoomStatus.SongSummary || status === RoomStatus.RoundSummary"
+        class="ms-card p-4 d-flex flex-column gap-4"
+      >
         <div class="d-flex align-items-center gap-3">
           <img
             v-if="roundSummary?.albumArtUrl"
@@ -930,64 +1089,75 @@ onUnmounted(() => {
             <i class="bi bi-music-note-beamed fs-2 text-warning"></i>
           </div>
           <div class="min-w-0">
-            <div class="small text-uppercase text-warning fw-semibold">Round {{ roundNumber }} Track</div>
+            <div class="small text-uppercase text-warning fw-semibold">
+              {{
+                status === RoomStatus.SongSummary
+                  ? `Round ${gameRoundNumber || 1} · Song ${songNumber || 1} Answer`
+                  : `Round ${gameRoundNumber || roundNumber} Final Song`
+              }}
+            </div>
             <h2 class="h4 fw-bold mb-1 text-truncate">{{ roundSummary?.title || 'Round Complete' }}</h2>
             <div class="text-secondary text-truncate">{{ roundSummary?.artist || '' }}</div>
           </div>
         </div>
 
-        <div
-          class="ms-subcard p-3 d-flex justify-content-between align-items-center flex-wrap gap-2"
-        >
-          <template v-if="personalOutcome">
-            <div class="d-flex align-items-center gap-2 flex-wrap">
-              <span
-                class="badge"
-                :class="personalOutcome.fullySolved ? 'text-bg-success' : 'text-bg-info'"
-              >
-                {{
-                  personalOutcome.fullySolved
-                    ? 'Solved Title & Artist'
-                    : personalOutcome.titleSolve
-                      ? 'Solved Title'
-                      : 'Solved Artist'
-                }}
-              </span>
-              <span class="fw-semibold">
-                <template v-if="personalOutcome.titleSolve && personalOutcome.artistSolve">
-                  Title #{{ personalOutcome.titleSolve.rankInRound }} &middot; Artist #{{
-                    personalOutcome.artistSolve.rankInRound
-                  }}
-                </template>
-                <template v-else>Rank #{{ personalOutcome.rankInRound }}</template>
-              </span>
+        <div class="ms-subcard p-3">
+          <div class="row text-center g-2">
+            <div class="col-4">
+              <div class="small text-secondary">{{ status === RoomStatus.SongSummary ? 'Song Rank' : 'Round Rank' }}</div>
+              <div class="fs-5 fw-bold text-info">
+                {{ primaryPlacementRank ? `#${primaryPlacementRank}` : '—' }}
+              </div>
             </div>
-            <div class="fw-bold text-success">+{{ personalOutcome.pointsAwarded }} pts</div>
-          </template>
-          <template v-else-if="hasSolvedCurrentRound">
-            <div>
-              <span class="badge text-bg-success me-2">Solved</span>
-              <span class="fw-semibold">You nailed this round!</span>
+            <div class="col-4">
+              <div class="small text-secondary">{{ status === RoomStatus.SongSummary ? 'Round Rank' : 'Game Rank' }}</div>
+              <div class="fs-5 fw-bold text-warning">
+                {{ secondaryPlacementRank ? `#${secondaryPlacementRank}` : '—' }}
+              </div>
             </div>
-            <span class="fw-semibold">{{ callerTotalScore.toLocaleString() }} pts total</span>
-          </template>
-          <template v-else>
-            <span class="text-secondary small">
-              <i class="bi bi-clock-history me-1"></i>Missed this one — next round starts soon!
-            </span>
-            <span class="fw-semibold">{{ callerTotalScore.toLocaleString() }} pts total</span>
-          </template>
+            <div class="col-4">
+              <div class="small text-secondary">Total Score</div>
+              <div class="fs-5 fw-bold">{{ callerTotalScore.toLocaleString() }}</div>
+            </div>
+          </div>
+          <div class="text-center mt-2 pt-2 border-top border-secondary-subtle small">
+            <template v-if="personalOutcome">
+              <span class="badge me-2" :class="personalOutcome.fullySolved ? 'text-bg-success' : 'text-bg-info'">
+                +{{ personalOutcome.pointsAwarded }} song pts
+              </span>
+              <span class="text-secondary">
+                Round: {{ callerRoundScore.toLocaleString() }} pts
+              </span>
+            </template>
+            <template v-else-if="hasSolvedCurrentRound">
+              <span class="text-success fw-semibold">You nailed that track!</span>
+            </template>
+            <template v-else>
+              <span class="text-secondary">
+                Next {{ status === RoomStatus.SongSummary ? 'song' : 'round' }} starting soon...
+              </span>
+            </template>
+          </div>
         </div>
 
         <LeaderboardPanel
-          :players="roundSummary?.leaderboard ?? topPlayers"
-          title="Top 15 Standings"
+          :players="primaryBoardPlayers"
+          :title="primaryBoardTitle"
+          :max-entries="Math.max(15, primaryBoardPlayers.length)"
+          show-last-round-points
+          :highlight-display-name="joinedDisplayName"
+        />
+
+        <LeaderboardPanel
+          :players="secondaryBoardPlayers"
+          :title="secondaryBoardTitle"
+          :max-entries="Math.max(15, secondaryBoardPlayers.length)"
           show-last-round-points
           :highlight-display-name="joinedDisplayName"
         />
       </section>
 
-      <!-- FINISHED -->
+      <!-- FINISHED (Immediate dual leaderboards + final rank) -->
       <section v-else-if="status === RoomStatus.Finished" class="ms-card p-4 d-flex flex-column gap-4">
         <div class="text-center">
           <span class="badge text-bg-warning text-dark mb-2">Final Results</span>
@@ -1004,12 +1174,12 @@ onUnmounted(() => {
               </div>
             </div>
             <div class="col-4">
-              <div class="small text-secondary">Total Score</div>
+              <div class="small text-secondary">Game Score</div>
               <div class="fs-4 fw-bold">{{ callerTotalScore.toLocaleString() }}</div>
             </div>
             <div class="col-4">
-              <div class="small text-secondary">Solved</div>
-              <div class="fs-4 fw-bold">{{ roundsSolvedCount }}/{{ totalRounds }}</div>
+              <div class="small text-secondary">Songs Solved</div>
+              <div class="fs-4 fw-bold">{{ roundsSolvedCount }}</div>
             </div>
           </div>
         </div>
@@ -1052,8 +1222,17 @@ onUnmounted(() => {
         </div>
 
         <LeaderboardPanel
-          :players="finalStandings.length > 0 ? finalStandings : topPlayers"
-          title="Final Top 15"
+          :players="primaryBoardPlayers"
+          :title="primaryBoardTitle"
+          :max-entries="Math.max(15, primaryBoardPlayers.length)"
+          show-last-round-points
+          :highlight-display-name="joinedDisplayName"
+        />
+
+        <LeaderboardPanel
+          :players="secondaryBoardPlayers"
+          :title="secondaryBoardTitle"
+          :max-entries="Math.max(15, secondaryBoardPlayers.length)"
           show-podium
           :highlight-display-name="joinedDisplayName"
         />

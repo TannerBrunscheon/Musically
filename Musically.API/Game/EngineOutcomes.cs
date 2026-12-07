@@ -30,7 +30,11 @@ public sealed record EndRoundTickAction(
     string CleanTitle,
     string ArtistName,
     string? AlbumArtUrl,
-    IReadOnlyList<PlayerSummaryDto> Leaderboard);
+    SummaryDetailsDto Summary,
+    bool IsGameFinished,
+    int TotalRounds,
+    IReadOnlyList<PlayerScoreSnapshotRecord>? PlayerSnapshots = null,
+    IReadOnlyList<PlayerSummaryDto>? RoundLeaderboardTop15 = null);
 
 /// <summary>
 /// Discriminated union representing the mutually exclusive transition produced by a 250ms room tick.
@@ -48,7 +52,7 @@ public sealed record FinishGameSummaryAction(Guid HostUserId);
 public sealed record AdvanceRoundSummaryAction(Guid HostUserId);
 
 /// <summary>
-/// Discriminated union representing the transition decision on a RoundSummary auto-advance tick.
+/// Discriminated union representing the transition decision on a SongSummary / RoundSummary auto-advance tick.
 /// </summary>
 public union SummaryTickOutcome(
     DeferSummaryAction,

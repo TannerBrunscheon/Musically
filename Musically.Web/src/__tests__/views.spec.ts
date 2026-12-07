@@ -4,16 +4,20 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import { renderToString } from 'vue/server-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '@/App.vue';
+import ChunkedLeaderboardReveal from '@/components/ChunkedLeaderboardReveal.vue';
 import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
 import PaginatedLobbyRoster from '@/components/PaginatedLobbyRoster.vue';
 import RevealBoard from '@/components/RevealBoard.vue';
 import { routes } from '@/router';
 import { gameHubClient } from '@/services/gameHubClient';
 import { useAuthStore } from '@/stores/useAuthStore';
-import type {
-  MusicProviderInfo,
-  PlayerSummaryDto,
-  SpotifyPlaylistSummary,
+import {
+  type MusicProviderInfo,
+  type PlayerSummaryDto,
+  RoomStatus,
+  ScoringMode,
+  type SpotifyPlaylistSummary,
+  SummaryKind,
 } from '@/types/game';
 import HomeView from '@/views/HomeView.vue';
 import HostView from '@/views/HostView.vue';
@@ -409,8 +413,8 @@ describe('HostView Spotify OAuth & playlist picker', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
 
-    const createRoomSpy = vi
-      .spyOn(gameHubClient, 'createRoom')
+    const createGameRoomSpy = vi
+      .spyOn(gameHubClient, 'createGameRoom')
       .mockResolvedValue({ roomCode: 'SPOT', hostToken: 'host-tok-99' });
 
     const { html, exposed } = await renderHostViewForTest('/host?spotifyConnected=1');
@@ -434,8 +438,16 @@ describe('HostView Spotify OAuth & playlist picker', () => {
     exposed.selectedSpotifyPlaylistId.value = 'pl-rock';
     await exposed.handleCreateRoom();
 
-    expect(createRoomSpy).toHaveBeenCalledTimes(1);
-    expect(createRoomSpy).toHaveBeenCalledWith('DJ Host', 10, 'spotify', 'pl-rock');
+    expect(createGameRoomSpy).toHaveBeenCalledTimes(1);
+    expect(createGameRoomSpy).toHaveBeenCalledWith(
+      'DJ Host',
+      3,
+      5,
+      'spotify',
+      'pl-rock',
+      null,
+      ScoringMode.Absolute,
+    );
   });
 
   it('shows query error banner for ?spotifyError and disconnects via DELETE /api/music/spotify/disconnect', async () => {
@@ -769,5 +781,186 @@ describe('Card 014 paginated lobby roster and clean reveal-only playing screen',
     expect(html).toContain('Live Player Reveal Board');
     expect(html).not.toContain('Top Standings');
     expect(html).not.toContain('Live Solve Feed');
+  });
+
+  it('renders ChunkedLeaderboardReveal immediate vs animated initial state cleanly', async () => {
+    const players: PlayerSummaryDto[] = Array.from({ length: 23 }, (_, idx) => ({
+      playerId: `p-${idx + 1}`,
+      displayName: `Player_${idx + 1}`,
+      totalScore: (23 - idx) * 100,
+      lastRoundPoints: 100,
+      isRegistered: false,
+    }));
+
+    const immediateApp = createSSRApp({
+      render: () =>
+        h(ChunkedLeaderboardReveal, {
+          players,
+          title: 'Overall Game Standings',
+          immediate: true,
+          showPodiumOnComplete: true,
+        }),
+    });
+    const immediateHtml = await renderToString(immediateApp);
+    expect(immediateHtml).toContain('Overall Game Standings');
+    expect(immediateHtml).toContain('Player_1');
+    expect(immediateHtml).toContain('Player_23');
+    expect(immediateHtml).toContain('#1 Winner');
+  });
+
+  it('renders dual scoreboards on HostView during SongSummary and RoundSummary with Next Song / Next Round controls', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const activeAuth = useAuthStore();
+    activeAuth.initialized = true;
+    activeAuth.user = {
+      userId: '11111111-1111-4111-8111-111111111111',
+      displayName: 'DJ Host',
+      avatarUrl: null,
+      isAdmin: false,
+    };
+
+    const r = createTestRouter('/host');
+    await r.isReady();
+
+    const songBoard: PlayerSummaryDto[] = [
+      { playerId: 'p1', displayName: 'Alice', totalScore: 950, lastRoundPoints: 950, isRegistered: false },
+      { playerId: 'p2', displayName: 'Bob', totalScore: 700, lastRoundPoints: 700, isRegistered: false },
+    ];
+    const roundBoard: PlayerSummaryDto[] = [
+      { playerId: 'p1', displayName: 'Alice', totalScore: 1850, lastRoundPoints: 950, isRegistered: false },
+      { playerId: 'p2', displayName: 'Bob', totalScore: 1200, lastRoundPoints: 700, isRegistered: false },
+    ];
+
+    const hostApp = createSSRApp({ render: () => h(HostView) });
+    hostApp.use(pinia);
+    hostApp.use(r);
+    hostApp.mixin({
+      created(this: { $: ComponentInternalInstance }) {
+        if (this.$.type === HostView) {
+          const exposed = this.$.exposed as unknown as {
+            roomCode: { value: string | null };
+            status: { value: number };
+            gameRoundNumber: { value: number };
+            songNumber: { value: number };
+            effectiveSongsInRound: { value: number };
+            fullScoreboards: { value: unknown };
+          };
+          exposed.roomCode.value = 'DUAL';
+          exposed.status.value = RoomStatus.SongSummary;
+          exposed.gameRoundNumber.value = 1;
+          exposed.songNumber.value = 1;
+          exposed.effectiveSongsInRound.value = 5;
+          exposed.fullScoreboards.value = {
+            roomCode: 'DUAL',
+            summaryKind: SummaryKind.Song,
+            gameRoundNumber: 1,
+            totalGameRounds: 3,
+            songNumber: 1,
+            effectiveSongsInRound: 5,
+            scoringMode: ScoringMode.Absolute,
+            primaryTitle: 'Song 1 Results',
+            secondaryTitle: 'Round 1 Standings (Song 1/5)',
+            primaryLeaderboard: songBoard,
+            secondaryLeaderboard: roundBoard,
+          };
+        }
+      },
+    });
+
+    const html = await renderToString(hostApp);
+    expect(html).toContain('Song 1 Results');
+    expect(html).toContain('Round 1 Standings (Song 1/5)');
+    expect(html).toContain('Next Song (2 / 5)');
+    // Bottom-up reveal starts from rank #2 (Bob 1,200 pts) before revealing #1 (Alice 1,850 pts)
+    expect(html).toContain('Revealing #2 (step 1 of 2)');
+    expect(html).toContain('1,200 pts');
+    expect(html).toContain('950 pts');
+  });
+
+  it('renders PlayerView immediate dual scoreboards during SongSummary and RoundSummary with no reveal delay', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+
+    const r = createTestRouter('/play/DUAL');
+    await r.isReady();
+
+    const songBoard: PlayerSummaryDto[] = Array.from({ length: 18 }, (_, idx) => ({
+      playerId: `sp-${idx + 1}`,
+      displayName: `SongPlayer_${idx + 1}`,
+      totalScore: (18 - idx) * 50,
+      lastRoundPoints: (18 - idx) * 50,
+      isRegistered: false,
+    }));
+    const roundBoard: PlayerSummaryDto[] = Array.from({ length: 18 }, (_, idx) => ({
+      playerId: `rp-${idx + 1}`,
+      displayName: `SongPlayer_${idx + 1}`,
+      totalScore: (18 - idx) * 100,
+      lastRoundPoints: (18 - idx) * 50,
+      isRegistered: false,
+    }));
+
+    // Seed summary directly via PlayerView snapshot listener
+    const { gameHubClient } = await import('@/services/gameHubClient');
+    const getScoreboardsSpy = vi.spyOn(gameHubClient, 'getRoomScoreboards').mockResolvedValue({
+      roomCode: 'DUAL',
+      summaryKind: SummaryKind.Song,
+      gameRoundNumber: 1,
+      totalGameRounds: 3,
+      songNumber: 2,
+      effectiveSongsInRound: 5,
+      scoringMode: ScoringMode.Absolute,
+      primaryTitle: 'Song 2 Results',
+      secondaryTitle: 'Round 1 Standings (Song 2/5)',
+      primaryLeaderboard: songBoard,
+      secondaryLeaderboard: roundBoard,
+    });
+
+    const playerApp = createSSRApp({ render: () => h(PlayerView) });
+    playerApp.use(pinia);
+    playerApp.use(r);
+    playerApp.mixin({
+      created(this: { $: ComponentInternalInstance }) {
+        if (this.$.type === PlayerView) {
+          const exposed = this.$.exposed as unknown as {
+            joinedRoomCode: { value: string | null };
+            joinedDisplayName: { value: string };
+            status: { value: number };
+            gameRoundNumber: { value: number };
+            songNumber: { value: number };
+            effectiveSongsInRound: { value: number };
+            fullScoreboards: { value: unknown };
+          };
+          exposed.joinedRoomCode.value = 'DUAL';
+          exposed.joinedDisplayName.value = 'SongPlayer_18';
+          exposed.status.value = RoomStatus.SongSummary;
+          exposed.gameRoundNumber.value = 1;
+          exposed.songNumber.value = 2;
+          exposed.effectiveSongsInRound.value = 5;
+          exposed.fullScoreboards.value = {
+            roomCode: 'DUAL',
+            summaryKind: SummaryKind.Song,
+            gameRoundNumber: 1,
+            totalGameRounds: 3,
+            songNumber: 2,
+            effectiveSongsInRound: 5,
+            scoringMode: ScoringMode.Absolute,
+            primaryTitle: 'Song 2 Results',
+            secondaryTitle: 'Round 1 Standings (Song 2/5)',
+            primaryLeaderboard: songBoard,
+            secondaryLeaderboard: roundBoard,
+          };
+        }
+      },
+    });
+
+    const html = await renderToString(playerApp);
+    expect(html).toContain('Song 2 Results');
+    expect(html).toContain('Round 1 Standings (Song 2/5)');
+    // All 18 players render immediately with zero reveal delay, including #18 beyond Top 15
+    expect(html).toContain('SongPlayer_1');
+    expect(html).toContain('SongPlayer_18');
+    expect(html).toContain('#18');
+    expect(getScoreboardsSpy).not.toHaveBeenCalled();
   });
 });

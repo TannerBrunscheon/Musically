@@ -78,6 +78,8 @@ public sealed class MusicProvidersDatabaseFixture : IAsyncLifetime
             Path.Combine(repoRoot, "Musically.Database", "migrations", "V4__sixty_second_rounds_and_dual_solve.sql"));
         string v5Sql = await File.ReadAllTextAsync(
             Path.Combine(repoRoot, "Musically.Database", "migrations", "V5__unique_usernames.sql"));
+        string v6Sql = await File.ReadAllTextAsync(
+            Path.Combine(repoRoot, "Musically.Database", "migrations", "V6__rounds_and_songs_hierarchy.sql"));
 
         await using NpgsqlConnection schemaConn = await DataSource.OpenConnectionAsync();
         await using (NpgsqlCommand v2Cmd = new(v2Sql, schemaConn))
@@ -98,6 +100,11 @@ public sealed class MusicProvidersDatabaseFixture : IAsyncLifetime
         await using (NpgsqlCommand v5Cmd = new(v5Sql, schemaConn))
         {
             await v5Cmd.ExecuteNonQueryAsync();
+        }
+
+        await using (NpgsqlCommand v6Cmd = new(v6Sql, schemaConn))
+        {
+            await v6Cmd.ExecuteNonQueryAsync();
         }
     }
 
@@ -924,6 +931,64 @@ public sealed class MusicProvidersAndControllersTests(MusicProvidersDatabaseFixt
         Assert.StartsWith("spotify:track:", spUri, StringComparison.Ordinal);
         Assert.True(spOffset >= 0);
         Assert.True(spDuration > 0);
+    }
+
+    [Fact]
+    public async Task GameHub_CreateGameRoom_ShortPlaylistPerRound_CapsEffectiveSongsCountWithoutDuplicatingTracks()
+    {
+        TestUserContext userContext = new() { IsAuthenticated = true };
+        FakeSpotifyHttpHandler spotifyHandler = new();
+        MockR2MusicProvider mockR2Provider = new();
+        await using WebApplicationFactory<Program> factory = CreateFactory(
+            userContext,
+            spotifyHandler,
+            extraProvider: mockR2Provider);
+
+        await using HubConnection hostConn = CreateWsConnection(factory);
+        TaskCompletionSource<RoomSyncSnapshotDto> hostSyncTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        hostConn.On<RoomSyncSnapshotDto>("FullStateSync", snap => hostSyncTcs.TrySetResult(snap));
+        await hostConn.StartAsync();
+
+        RoundConfigInputDto[] configs =
+        [
+            new(1, "local", null, "Demo Pack", 5),
+            new(2, "mock_r2", "short-playlist", "Short R2 Pack", 5),
+        ];
+
+        CreateRoomResultDto room = await hostConn.InvokeAsync<CreateRoomResultDto>(
+            "CreateGameRoom",
+            "HierarchyHost",
+            2,
+            5,
+            "local",
+            null,
+            configs,
+            ScoringMode.Relative);
+
+        await hostConn.InvokeAsync("JoinRoomAsHost", room.RoomCode, room.HostToken);
+        RoomSyncSnapshotDto snapshot = await hostSyncTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(2, snapshot.TotalRounds);
+        Assert.Equal(5, snapshot.SongsPerRound);
+        Assert.Equal(ScoringMode.Relative, snapshot.ScoringMode);
+        Assert.NotNull(snapshot.RoundPlans);
+        Assert.Equal(2, snapshot.RoundPlans!.Count);
+
+        RoomRoundPlanDto r1Plan = snapshot.RoundPlans[0];
+        RoomRoundPlanDto r2Plan = snapshot.RoundPlans[1];
+        Assert.Equal("local", r1Plan.ProviderType);
+        Assert.False(r1Plan.IsCappedToPlaylist);
+        Assert.Equal(5, r1Plan.EffectiveSongsCount);
+
+        Assert.Equal("mock_r2", r2Plan.ProviderType);
+        Assert.Equal("Short R2 Pack", r2Plan.PlaylistName);
+        Assert.Equal(5, r2Plan.ConfiguredSongsCount);
+        Assert.True(r2Plan.EffectiveSongsCount < 5);
+        Assert.True(r2Plan.IsCappedToPlaylist);
+
+        RoomScoreboardsDto boards = await hostConn.InvokeAsync<RoomScoreboardsDto>("GetRoomScoreboards", room.RoomCode);
+        Assert.Equal(room.RoomCode, boards.RoomCode);
+        Assert.Empty(boards.PrimaryLeaderboard);
     }
 
     [Fact]

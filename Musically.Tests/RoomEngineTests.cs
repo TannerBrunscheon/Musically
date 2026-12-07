@@ -72,6 +72,8 @@ public sealed class RoomEngineDatabaseFixture : IAsyncLifetime
             Path.Combine(repoRoot, "Musically.Database", "migrations", "V4__sixty_second_rounds_and_dual_solve.sql"));
         string v5Sql = await File.ReadAllTextAsync(
             Path.Combine(repoRoot, "Musically.Database", "migrations", "V5__unique_usernames.sql"));
+        string v6Sql = await File.ReadAllTextAsync(
+            Path.Combine(repoRoot, "Musically.Database", "migrations", "V6__rounds_and_songs_hierarchy.sql"));
 
         await using NpgsqlConnection schemaConn = await DataSource.OpenConnectionAsync();
         await using (NpgsqlCommand v2Cmd = new(v2Sql, schemaConn))
@@ -92,6 +94,11 @@ public sealed class RoomEngineDatabaseFixture : IAsyncLifetime
         await using (NpgsqlCommand v5Cmd = new(v5Sql, schemaConn))
         {
             await v5Cmd.ExecuteNonQueryAsync();
+        }
+
+        await using (NpgsqlCommand v6Cmd = new(v6Sql, schemaConn))
+        {
+            await v6Cmd.ExecuteNonQueryAsync();
         }
     }
 
@@ -208,6 +215,12 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
         public Task RoundEnded(Guid roundId, string title, string artist, string? albumArtUrl, IReadOnlyList<PlayerSummaryDto> leaderboard)
             => Record("RoundEnded", roundId, title, artist, albumArtUrl, leaderboard);
 
+        public Task SongContextUpdated(SongContextDto context)
+            => Record("SongContextUpdated", context);
+
+        public Task StageSummaryUpdated(SummaryDetailsDto summary)
+            => Record("StageSummaryUpdated", summary);
+
         public Task GameEnded(int totalRounds, IReadOnlyList<PlayerSummaryDto> finalLeaderboard)
             => Record("GameEnded", totalRounds, finalLeaderboard);
 
@@ -312,6 +325,12 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
             return inner.StartRoundAsync(roomCode, hostUserId, hostToken, roundNumber, maskedInitial, providerType, allowedTrackIds, cancellationToken);
         }
 
+        public Task<StartedRoundRecord> StartRoundAsync(string roomCode, Guid hostUserId, string hostToken, int roundNumber, int gameRoundNumber, int songNumber, string maskedInitial, string? providerType, IReadOnlyCollection<Guid>? allowedTrackIds, CancellationToken cancellationToken = default)
+        {
+            CheckGuard(nameof(StartRoundAsync));
+            return inner.StartRoundAsync(roomCode, hostUserId, hostToken, roundNumber, gameRoundNumber, songNumber, maskedInitial, providerType, allowedTrackIds, cancellationToken);
+        }
+
         public Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(string roomCode, Guid hostUserId, int roundNumber, string maskedInitial, CancellationToken cancellationToken = default)
         {
             CheckGuard(nameof(StartRoundForAutoAdvanceAsync));
@@ -322,6 +341,12 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
         {
             CheckGuard(nameof(StartRoundForAutoAdvanceAsync));
             return inner.StartRoundForAutoAdvanceAsync(roomCode, hostUserId, roundNumber, maskedInitial, providerType, allowedTrackIds, cancellationToken);
+        }
+
+        public Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(string roomCode, Guid hostUserId, int roundNumber, int gameRoundNumber, int songNumber, string maskedInitial, string? providerType, IReadOnlyCollection<Guid>? allowedTrackIds, CancellationToken cancellationToken = default)
+        {
+            CheckGuard(nameof(StartRoundForAutoAdvanceAsync));
+            return inner.StartRoundForAutoAdvanceAsync(roomCode, hostUserId, roundNumber, gameRoundNumber, songNumber, maskedInitial, providerType, allowedTrackIds, cancellationToken);
         }
 
         public Task MarkPlaybackStartedAsync(string roomCode, Guid roundId, DateTimeOffset startedAtUtc, CancellationToken cancellationToken = default)
@@ -352,6 +377,12 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
         {
             CheckGuard(nameof(CompleteRoundAsync));
             return inner.CompleteRoundAsync(roomCode, roundId, endedAtUtc, cancellationToken);
+        }
+
+        public Task CompleteRoundAsync(string roomCode, Guid roundId, DateTimeOffset endedAtUtc, CompleteRoundPersistenceOptions options, CancellationToken cancellationToken = default)
+        {
+            CheckGuard(nameof(CompleteRoundAsync));
+            return inner.CompleteRoundAsync(roomCode, roundId, endedAtUtc, options, cancellationToken);
         }
 
         public Task FinishRoomAsync(string roomCode, CancellationToken cancellationToken = default)
@@ -898,6 +929,11 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
             topPlayers = top15
         });
         Assert.True(rosterBytes < 4096, $"RoomRosterUpdated payload exceeded 4 KB: {rosterBytes} bytes");
+
+        RecordedBroadcast stageSummary = Assert.Single(hub.GetByMethod("StageSummaryUpdated"));
+        SummaryDetailsDto summaryDto = Assert.IsType<SummaryDetailsDto>(stageSummary.Args[0]);
+        int summaryBytes = MeasureJsonBytes(summaryDto);
+        Assert.True(summaryBytes < 4096, $"StageSummaryUpdated payload exceeded 4 KB: {summaryBytes} bytes");
     }
 
     [Fact]
@@ -1279,6 +1315,23 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
             return result;
         }
 
+        public async Task<StartedRoundRecord> StartRoundAsync(
+            string roomCode,
+            Guid hostUserId,
+            string hostToken,
+            int roundNumber,
+            int gameRoundNumber,
+            int songNumber,
+            string maskedInitial,
+            string? providerType,
+            IReadOnlyCollection<Guid>? allowedTrackIds,
+            CancellationToken cancellationToken = default)
+        {
+            StartedRoundRecord result = await inner.StartRoundAsync(roomCode, hostUserId, hostToken, roundNumber, gameRoundNumber, songNumber, maskedInitial, providerType, allowedTrackIds, cancellationToken);
+            cts.Cancel();
+            return result;
+        }
+
         public Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(
             string roomCode,
             Guid hostUserId,
@@ -1412,6 +1465,11 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
             => onCompleteRound is not null
                 ? onCompleteRound(roomCode, roundId, endedAtUtc, cancellationToken)
                 : inner.CompleteRoundAsync(roomCode, roundId, endedAtUtc, cancellationToken);
+
+        public Task CompleteRoundAsync(string roomCode, Guid roundId, DateTimeOffset endedAtUtc, CompleteRoundPersistenceOptions options, CancellationToken cancellationToken = default)
+            => onCompleteRound is not null
+                ? onCompleteRound(roomCode, roundId, endedAtUtc, cancellationToken)
+                : inner.CompleteRoundAsync(roomCode, roundId, endedAtUtc, options, cancellationToken);
 
         public Task FinishRoomAsync(string roomCode, CancellationToken cancellationToken = default)
             => inner.FinishRoomAsync(roomCode, cancellationToken);
@@ -1774,13 +1832,12 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
             await engine.SubmitGuessAsync(room.RoomCode, sid, roundId, "Midnight Skyline", connectionId: "conn-p1");
             await engine.SubmitGuessAsync(room.RoomCode, sid, roundId, "Sample Quartet", connectionId: "conn-p1");
             await engine.ProcessTickAsync();
-            Assert.Equal(RoomStatus.RoundSummary, state.Status);
-
-            time.Advance(TimeSpan.FromMilliseconds(30000));
-            await engine.ProcessTickAsync();
 
             if (r < 5)
             {
+                Assert.Equal(RoomStatus.RoundSummary, state.Status);
+                time.Advance(TimeSpan.FromMilliseconds(30000));
+                await engine.ProcessTickAsync();
                 Assert.Equal(RoomStatus.Buffering, state.Status);
                 Assert.Equal(r + 1, state.CurrentRoundNumber);
             }
@@ -1963,6 +2020,332 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
         Assert.Equal(1, afterDisconnect.TotalPages);
         Assert.Equal(1, afterDisconnect.Page);
         Assert.Equal(9, afterDisconnect.Players.Count);
+    }
+
+    [Fact]
+    public async Task RoundsAndSongsHierarchy_PlaysMultipleSongsPerRound_TransitionsSongRoundAndFinished_AndEmitsDualScoreboards()
+    {
+        SelectedTrack[] catalogTracks =
+        [
+            new(Guid.Parse("11111111-1111-4111-8111-111111111111"), "Song One", "Song One", "Artist One", null, "local", "/media/1", 0, 30000),
+            new(Guid.Parse("22222222-2222-4222-8222-222222222222"), "Song Two", "Song Two", "Artist Two", null, "local", "/media/2", 0, 30000),
+            new(Guid.Parse("33333333-3333-4333-8333-333333333333"), "Song Three", "Song Three", "Artist Three", null, "local", "/media/3", 0, 30000),
+            new(Guid.Parse("44444444-4444-4444-8444-444444444444"), "Song Four", "Song Four", "Artist Four", null, "local", "/media/4", 0, 30000),
+        ];
+
+        (RoomEngineService engine, FakeHubContext hub, _, _, ManualTimeProvider time) = CreateEngine(catalogTracks);
+        Guid hostId = Guid.NewGuid();
+        CreateRoomResultDto room = await engine.CreateRoomAsync(
+            hostId,
+            "Host",
+            totalRounds: 2,
+            connectionId: "conn-host",
+            autoAdvance: false,
+            summaryDurationMs: RoomRuntimeState.DefaultSummaryDurationMs,
+            providerType: "local",
+            externalPlaylistId: null,
+            songsPerRound: 2,
+            roundConfigs: null,
+            scoringMode: ScoringMode.Absolute);
+
+        string aliceSid = Guid.NewGuid().ToString("D");
+        string bobSid = Guid.NewGuid().ToString("D");
+        await engine.JoinRoomAsPlayerAsync(room.RoomCode, aliceSid, null, "Alice", "conn-alice");
+        await engine.JoinRoomAsPlayerAsync(room.RoomCode, bobSid, null, "Bob", "conn-bob");
+
+        Assert.True(engine.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
+        Dictionary<Guid, SelectedTrack> tracksById = catalogTracks.ToDictionary(t => t.TrackId);
+        List<RoomStatus> observedStatuses = [];
+
+        for (int step = 1; step <= 4; step++)
+        {
+            if (step % 2 == 1)
+            {
+                await engine.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+            }
+            else
+            {
+                await engine.StartNextSongAsync(room.RoomCode, hostId, room.HostToken);
+            }
+
+            Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[^1].Args[0]!;
+            await engine.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
+            SongContextDto context = Assert.IsType<SongContextDto>(hub.GetByMethod("SongContextUpdated")[^1].Args[0]);
+            Assert.Equal(step <= 2 ? 1 : 2, context.GameRoundNumber);
+            Assert.Equal(2, context.TotalGameRounds);
+            Assert.Equal(step % 2 == 1 ? 1 : 2, context.SongNumber);
+            Assert.Equal(2, context.EffectiveSongsInRound);
+
+            SelectedTrack activeTrack = tracksById[state!.CurrentRound!.TrackId];
+            await engine.SubmitGuessAsync(room.RoomCode, aliceSid, roundId, activeTrack.CleanTitle, connectionId: "conn-alice");
+            await engine.SubmitGuessAsync(room.RoomCode, aliceSid, roundId, activeTrack.ArtistName, connectionId: "conn-alice");
+            time.Advance(TimeSpan.FromSeconds(5));
+            await engine.SubmitGuessAsync(room.RoomCode, bobSid, roundId, activeTrack.CleanTitle, connectionId: "conn-bob");
+            await engine.SubmitGuessAsync(room.RoomCode, bobSid, roundId, activeTrack.ArtistName, connectionId: "conn-bob");
+            await engine.ProcessTickAsync();
+
+            observedStatuses.Add(state.Status);
+            SummaryDetailsDto summary = Assert.IsType<SummaryDetailsDto>(hub.GetByMethod("StageSummaryUpdated")[^1].Args[0]);
+            Assert.True(MeasureJsonBytes(summary) < 4096);
+            Assert.Equal(2, summary.PrimaryTop.Count);
+            Assert.Equal(2, summary.SecondaryTop.Count);
+
+            if (step is 1 or 3)
+            {
+                Assert.Equal(RoomStatus.SongSummary, state.Status);
+                Assert.Equal(SummaryKind.Song, summary.SummaryKind);
+            }
+            else if (step == 2)
+            {
+                Assert.Equal(RoomStatus.RoundSummary, state.Status);
+                Assert.Equal(SummaryKind.Round, summary.SummaryKind);
+            }
+            else
+            {
+                Assert.Equal(RoomStatus.Finished, state.Status);
+                Assert.Equal(SummaryKind.Game, summary.SummaryKind);
+            }
+        }
+
+        Assert.Equal([RoomStatus.SongSummary, RoomStatus.RoundSummary, RoomStatus.SongSummary, RoomStatus.Finished], observedStatuses);
+        Assert.Single(hub.GetByMethod("GameEnded"));
+        Assert.True(state!.PlayersBySessionId[aliceSid].TotalScore > state.PlayersBySessionId[bobSid].TotalScore);
+    }
+
+    [Fact]
+    public async Task RelativeScoringMode_NormalizesEachCompletedRoundToOneThousandGamePoints_IncludingTies()
+    {
+        SelectedTrack[] tracks =
+        [
+            new(Guid.Parse("11111111-1111-4111-8111-111111111111"), "Track Alpha", "Track Alpha", "Band Alpha", null, "local", "/media/a", 0, 30000),
+            new(Guid.Parse("22222222-2222-4222-8222-222222222222"), "Track Beta", "Track Beta", "Band Beta", null, "local", "/media/b", 0, 30000),
+        ];
+
+        (RoomEngineService engine, FakeHubContext hub, _, _, ManualTimeProvider time) = CreateEngine(tracks);
+        Guid hostId = Guid.NewGuid();
+        CreateRoomResultDto room = await engine.CreateRoomAsync(
+            hostId,
+            "Host",
+            totalRounds: 2,
+            connectionId: "conn-host",
+            autoAdvance: false,
+            summaryDurationMs: RoomRuntimeState.DefaultSummaryDurationMs,
+            providerType: "local",
+            externalPlaylistId: null,
+            songsPerRound: 1,
+            roundConfigs: null,
+            scoringMode: ScoringMode.Relative);
+
+        string aliceSid = Guid.NewGuid().ToString("D");
+        string bobSid = Guid.NewGuid().ToString("D");
+        string carolSid = Guid.NewGuid().ToString("D");
+        await engine.JoinRoomAsPlayerAsync(room.RoomCode, aliceSid, null, "Alice", "conn-a");
+        await engine.JoinRoomAsPlayerAsync(room.RoomCode, bobSid, null, "Bob", "conn-b");
+        await engine.JoinRoomAsPlayerAsync(room.RoomCode, carolSid, null, "Carol", "conn-c");
+
+        Assert.True(engine.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
+        Dictionary<Guid, SelectedTrack> byId = tracks.ToDictionary(t => t.TrackId);
+
+        // Round 1: Alice solves at 0s (1000 round pts -> 1000 game pts), Bob at ~17.6s (500 round pts -> 500 game pts), Carol misses (0 pts)
+        await engine.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+        Guid r1 = (Guid)hub.GetByMethod("LoadTrack")[^1].Args[0]!;
+        await engine.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, r1);
+        SelectedTrack t1 = byId[state!.CurrentRound!.TrackId];
+        await engine.SubmitGuessAsync(room.RoomCode, aliceSid, r1, t1.CleanTitle, connectionId: "conn-a");
+        await engine.SubmitGuessAsync(room.RoomCode, aliceSid, r1, t1.ArtistName, connectionId: "conn-a");
+        time.Advance(TimeSpan.FromMilliseconds(17647));
+        await engine.SubmitGuessAsync(room.RoomCode, bobSid, r1, t1.CleanTitle, connectionId: "conn-b");
+        await engine.SubmitGuessAsync(room.RoomCode, bobSid, r1, t1.ArtistName, connectionId: "conn-b");
+        for (int s = 5; s <= 15; s += 5)
+        {
+            time.Advance(TimeSpan.FromSeconds(5));
+            await engine.SyncPlaybackTimeAsync(room.RoomCode, hostId, room.HostToken, r1, 17647 + s * 1000);
+        }
+        await engine.ProcessTickAsync();
+        Assert.Equal(RoomStatus.RoundSummary, state.Status);
+        Assert.Equal(1000, state.PlayersBySessionId[aliceSid].TotalScore);
+        int bobAfterR1 = state.PlayersBySessionId[bobSid].TotalScore;
+        int expectedBobR1Game = ScoreCalculator.CalculateRelativeGameScore(state.PlayersBySessionId[bobSid].RoundScoresByRound[1], 1000);
+        Assert.Equal(expectedBobR1Game, bobAfterR1);
+        Assert.Equal(0, state.PlayersBySessionId[carolSid].TotalScore);
+
+        // Round 2: Bob and Carol tie for 1st at 0s -> BOTH earn 1000 game pts!
+        await engine.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+        Guid r2 = (Guid)hub.GetByMethod("LoadTrack")[^1].Args[0]!;
+        await engine.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, r2);
+        SelectedTrack t2 = byId[state.CurrentRound!.TrackId];
+        await engine.SubmitGuessAsync(room.RoomCode, bobSid, r2, t2.CleanTitle, connectionId: "conn-b");
+        await engine.SubmitGuessAsync(room.RoomCode, bobSid, r2, t2.ArtistName, connectionId: "conn-b");
+        await engine.SubmitGuessAsync(room.RoomCode, carolSid, r2, t2.CleanTitle, connectionId: "conn-c");
+        await engine.SubmitGuessAsync(room.RoomCode, carolSid, r2, t2.ArtistName, connectionId: "conn-c");
+        for (int s = 5; s <= 30; s += 5)
+        {
+            time.Advance(TimeSpan.FromSeconds(5));
+            await engine.SyncPlaybackTimeAsync(room.RoomCode, hostId, room.HostToken, r2, s * 1000);
+        }
+        await engine.ProcessTickAsync();
+
+        Assert.Equal(RoomStatus.Finished, state.Status);
+        Assert.Equal(1000, state.PlayersBySessionId[aliceSid].TotalScore);
+        Assert.Equal(expectedBobR1Game + 1000, state.PlayersBySessionId[bobSid].TotalScore);
+        Assert.Equal(1000, state.PlayersBySessionId[carolSid].TotalScore);
+    }
+
+    [Fact]
+    public async Task AutoAdvance_HoldsDuringBottomUpReveal_UntilHoldExpiresOrHostCompletesReveal_AndReturnsUncappedScoreboards()
+    {
+        SelectedTrack[] tracks =
+        [
+            new(Guid.Parse("11111111-1111-4111-8111-111111111111"), "Song Alpha", "Song Alpha", "Band Alpha", null, "local", "/media/1", 0, 30000),
+            new(Guid.Parse("22222222-2222-4222-8222-222222222222"), "Song Beta", "Song Beta", "Band Beta", null, "local", "/media/2", 0, 30000),
+        ];
+
+        (RoomEngineService engine, FakeHubContext hub, _, _, ManualTimeProvider time) = CreateEngine(tracks);
+        Guid hostId = Guid.NewGuid();
+        CreateRoomResultDto room = await engine.CreateRoomAsync(
+            hostId,
+            "Host",
+            totalRounds: 1,
+            connectionId: "conn-host",
+            autoAdvance: true,
+            summaryDurationMs: RoomRuntimeState.MinSummaryDurationMs,
+            providerType: "local",
+            externalPlaylistId: null,
+            songsPerRound: 2,
+            roundConfigs: null,
+            scoringMode: ScoringMode.Absolute);
+
+        for (int i = 1; i <= 23; i++)
+        {
+            await engine.JoinRoomAsPlayerAsync(room.RoomCode, Guid.NewGuid().ToString("D"), null, $"Player_{i:D2}", $"conn-{i}");
+        }
+
+        await engine.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+        Guid r1 = (Guid)hub.GetByMethod("LoadTrack")[^1].Args[0]!;
+        await engine.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, r1);
+        Assert.True(engine.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
+
+        // Let the round timer expire to enter SongSummary (keeping host audio heartbeat alive every 5s)
+        for (int s = 5; s <= 30; s += 5)
+        {
+            time.Advance(TimeSpan.FromSeconds(5));
+            await engine.SyncPlaybackTimeAsync(room.RoomCode, hostId, room.HostToken, r1, s * 1000);
+        }
+        await engine.ProcessTickAsync();
+        Assert.Equal(RoomStatus.SongSummary, state!.Status);
+
+        // Broadcast stays capped at 10 per board (< 4 KB PostgreSignalR budget) while GetRoomScoreboardsAsync returns all 23!
+        SummaryDetailsDto summary = Assert.IsType<SummaryDetailsDto>(hub.GetByMethod("StageSummaryUpdated")[^1].Args[0]);
+        Assert.Equal(23, summary.TotalPlayerCount);
+        Assert.Equal(GameGroupNames.MaxSummaryPreviewEntries, summary.PrimaryTop.Count);
+        Assert.Equal(GameGroupNames.MaxSummaryPreviewEntries, summary.SecondaryTop.Count);
+        Assert.True(MeasureJsonBytes(summary) < 4096);
+
+        RoomScoreboardsDto fullBoards = await engine.GetRoomScoreboardsAsync(room.RoomCode);
+        Assert.Equal(23, fullBoards.PrimaryLeaderboard.Count);
+        Assert.Equal(23, fullBoards.SecondaryLeaderboard.Count);
+
+        // With 23 players, reveal hold = (4 + 5) * 1.5s = 13.5s -> 10s > 3s summaryDurationMs must STILL hold!
+        time.Advance(TimeSpan.FromSeconds(10));
+        await engine.ProcessTickAsync();
+        Assert.Equal(RoomStatus.SongSummary, state.Status);
+
+        // Host clicks Reveal All -> completes reveal -> next tick advances to Song 2 immediately!
+        await engine.CompleteScoreboardRevealAsync(room.RoomCode, hostId, room.HostToken);
+        await engine.ProcessTickAsync();
+        Assert.Equal(RoomStatus.Buffering, state.Status);
+        Assert.Equal(2, state.CurrentSongNumber);
+    }
+
+    [Fact]
+    public async Task PostgresHierarchyAndRecovery_PersistsRoundPlansPerRoundScoresAndRecoversState()
+    {
+        if (fixture.DataSource is null)
+        {
+            return;
+        }
+
+        await using NpgsqlConnection conn = await fixture.DataSource.OpenConnectionAsync();
+        Guid t1 = Guid.NewGuid();
+        Guid t2 = Guid.NewGuid();
+        Guid t3 = Guid.NewGuid();
+        await conn.ExecuteAsync("""
+            INSERT INTO tracks (track_id, provider_type, raw_title, clean_title, artist_name, audio_url, start_offset_ms, duration_ms, is_active)
+            VALUES
+                (@t1, 'local', 'PG Song One', 'PG Song One', 'PG Band One', '/media/pg1', 0, 30000, true),
+                (@t2, 'local', 'PG Song Two', 'PG Song Two', 'PG Band Two', '/media/pg2', 0, 30000, true),
+                (@t3, 'local', 'PG Song Three', 'PG Song Three', 'PG Band Three', '/media/pg3', 0, 30000, true);
+            """, new { t1, t2, t3 });
+
+        PostgresRoomDirectoryService directory = new(fixture.DataSource);
+        PostgresRoomStateStore stateStore = new(fixture.DataSource);
+        ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 2, 18, 0, 0, TimeSpan.Zero));
+        FakeHubContext hub1 = new();
+        RoomEngineService node1 = new(directory, stateStore, new RecordingSolveEventSink(), hub1, NullLogger<RoomEngineService>.Instance, time, "pg-node-1");
+
+        Guid hostId = Guid.NewGuid();
+        await conn.ExecuteAsync("""
+            INSERT INTO users (user_id, logto_subject, email, display_name)
+            VALUES (@hostId, @sub, @email, 'PG Host');
+            """, new { hostId, sub = $"pg-sub-{hostId:N}", email = $"pg-{hostId:N}@musically.test" });
+
+        CreateRoomHierarchyOptions hierarchy = new(
+            SongsPerRound: 2,
+            ScoringMode: ScoringMode.Relative,
+            RoundPlans:
+            [
+                new RoomRoundPlanSpec(1, "local", "pl-1", "90s Rock", 2, 2, false, [t1, t2]),
+                new RoomRoundPlanSpec(2, "local", "pl-2", "2000s Pop", 2, 1, true, [t3]),
+            ]);
+
+        CreateRoomResultDto room = await directory.CreateRoomAsync(
+            hostId,
+            "PG Host",
+            totalRounds: 2,
+            ownerInstanceId: "pg-node-1",
+            providerType: "local",
+            externalPlaylistId: "pl-1",
+            playlistTrackIds: [t1, t2],
+            hierarchyOptions: hierarchy);
+
+        await node1.JoinRoomAsHostAsync(room.RoomCode, room.HostToken, hostId, "conn-host-1");
+        string aliceSid = Guid.NewGuid().ToString("D");
+        await node1.JoinRoomAsPlayerAsync(room.RoomCode, aliceSid, null, "AlicePG", "conn-alice");
+
+        // Play Round 1 (2 songs) on Node 1 -> completes Round 1 & persists game_round_player_scores
+        for (int s = 1; s <= 2; s++)
+        {
+            await node1.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+            Guid roundId = (Guid)hub1.GetByMethod("LoadTrack")[^1].Args[0]!;
+            await node1.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
+            Assert.True(node1.TryGetRoom(room.RoomCode, out RoomRuntimeState? s1));
+            string title = s1!.CurrentRound!.CleanTitle;
+            string artist = s1.CurrentRound.ArtistName;
+            await node1.SubmitGuessAsync(room.RoomCode, aliceSid, roundId, title, connectionId: "conn-alice");
+            await node1.SubmitGuessAsync(room.RoomCode, aliceSid, roundId, artist, connectionId: "conn-alice");
+            await node1.ProcessTickAsync();
+        }
+
+        // Start Round 2 Song 1 on Node 1, then simulate Node 1 crash (> 6s stale heartbeat)
+        await node1.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+        Guid r2s1 = (Guid)hub1.GetByMethod("LoadTrack")[^1].Args[0]!;
+        await node1.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, r2s1);
+        await conn.ExecuteAsync("UPDATE rooms SET heartbeat_utc = now() - interval '10 seconds' WHERE room_code = @RoomCode;", new { room.RoomCode });
+
+        // Node 2 claims & reconstructs full hierarchy state + round_plans + RoundScoresByRound[1]
+        FakeHubContext hub2 = new();
+        RoomEngineService node2 = new(directory, stateStore, new RecordingSolveEventSink(), hub2, NullLogger<RoomEngineService>.Instance, time, "pg-node-2");
+        await node2.ProcessHeartbeatAndRecoveryAsync();
+
+        Assert.True(node2.TryGetRoom(room.RoomCode, out RoomRuntimeState? recovered));
+        Assert.Equal(2, recovered!.CurrentGameRoundNumber);
+        Assert.Equal(1, recovered.CurrentSongNumber);
+        Assert.Equal(ScoringMode.Relative, recovered.ScoringMode);
+        Assert.Equal(2, recovered.RoundPlans.Count);
+        Assert.True(recovered.RoundPlans[1].IsCappedToPlaylist);
+        Assert.Equal(1, recovered.RoundPlans[1].EffectiveSongsCount);
+        Assert.Equal(1000, recovered.PlayersBySessionId[aliceSid].TotalScore);
+        Assert.True(recovered.PlayersBySessionId[aliceSid].RoundScoresByRound.ContainsKey(1));
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition, TimeSpan timeout)

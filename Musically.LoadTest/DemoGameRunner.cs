@@ -468,9 +468,13 @@ public static class DemoGameRunner
                 }
             }
 
-            if (!cancellationToken.IsCancellationRequested)
+            if (!cancellationToken.IsCancellationRequested && !gameEndedTcs.Task.IsCompleted)
             {
                 await hostConn.InvokeAsync("FinishGame", room.RoomCode, room.HostToken, cancellationToken);
+            }
+
+            if (!cancellationToken.IsCancellationRequested)
+            {
                 (int totalPlayedRounds, IReadOnlyList<PlayerSummaryDto> finalLeaderboard) =
                     await gameEndedTcs.Task.WaitAsync(TimeSpan.FromMilliseconds(options.OperationTimeoutMs), cancellationToken);
 
