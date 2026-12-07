@@ -23,8 +23,8 @@ All plans, proposals, active work, and shipped milestones are tracked in **GitHu
 * **Lifecycle Labels:** `status:todo` (proposed) | `status:in-progress` (active PR targeting `develop`) | `status:in-test` (merged to `develop` / live in Railway `test`) | Closed (`Done` / promoted to `main`).
 * **Area Labels:** `area:api`, `area:web`, `area:db`, `area:infra`, `area:loadtest`.
 * **Every PR must reference an Issue:**
-  * **PR $\rightarrow$ `develop` (Test):** Include `Refs #<issue>` (never `Closes #<issue>`, because `develop` is the default branch and `status:in-test` issues must stay open until promoted to `main`). `.github/workflows/issue-lifecycle.yml` automatically sets `status:in-progress` while open and `status:in-test` on merge.
-  * **PR $\rightarrow$ `main` (Prod):** Include `Closes #<issue>` (or `Refs #<issue>`) in the release PR body so shipped issues are closed automatically on merge.
+  * **PR $\rightarrow$ `develop` (Test):** Include `Refs #<issue>` (never `Closes #<issue>`, because `develop` is the default branch and `status:in-test` issues must stay open until promoted to `main`). `.github/workflows/issue-lifecycle.yml` automatically sets `status:in-progress` while open, switches to `status:in-test` on merge, and moves the card on GitHub Project #1.
+  * **PR $\rightarrow$ `main` (Prod):** Include `Closes #<issue>` (or `Refs #<issue>`) in the release PR body so shipped issues are closed and moved to `Done` on Project #1 automatically on merge.
 * **Agent Inspection:** Use `gh issue list --repo TannerBrunscheon/Musically` and `gh issue view <num>` to load scope and acceptance criteria.
 
 ## Orientation
