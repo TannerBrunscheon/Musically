@@ -1,0 +1,49 @@
+# Architectural Decision Records (ADRs)
+
+> Captures hard-to-reverse architectural trade-offs cleanly in one canonical hot file (max `accepted`/`proposed` + last 15 sessions of `superseded`/`deprecated`). Format defined in `.agents/skills/lfe-grill-with-docs/ADR-FORMAT.md`.
+
+## ADR Index
+
+| ID | Date | Title | Status | Location |
+| :--- | :--- | :--- | :--- | :--- |
+| ADR 1 | 2026-12-01 | Host-Led Audio & In-Memory Hot-Path Isolation | Accepted | hot |
+| ADR 2 | 2026-12-01 | Single-Replica v1 & Shared-Channel PostgreSignalR | Accepted | hot |
+| ADR 3 | 2026-12-01 | Logto OIDC BFF Cookie Auth & Guest-First Claiming | Accepted | hot |
+| ADR 4 | 2026-12-06 | Dual-Target Reveal & Game-Round-Song Hierarchy | Accepted | hot |
+| ADR 5 | 2026-12-06 | Library-First Engineering (LFE) & GitHub Project #1 Integration | Accepted | hot |
+
+---
+
+## ADR 1: Host-Led Audio & In-Memory Hot-Path Isolation
+**Status:** Accepted · **Date:** 2026-12-01
+- **Context:** Live 100-player trivia rooms suffer audio drift and DB contention if players stream tracks or hits lock Postgres per tick/guess.
+- **Decision:** Play audio solely on the Host client (`IHostAudioPlayer`); run reveal schedules, matching, and scoring 100% in memory (`RoomRuntimeState` + `SemaphoreSlim(1,1)`), persisting solves asynchronously via `Channel<RoundSolveEvent>`.
+- **Consequences:** Zero client audio desync and sub-100ms guess latency; requires explicit Host playback unlock and periodic 2s sync heartbeats.
+
+## ADR 2: Single-Replica v1 & Shared-Channel PostgreSignalR
+**Status:** Accepted · **Date:** 2026-12-01
+- **Context:** `PostgreSignalR` fans out server->client broadcasts across instances, not client->server Hub invocations to owning replicas; `PerTarget` routing churns Postgres `LISTEN`/`UNLISTEN`.
+- **Decision:** Pin `ChannelRouting.Shared`, single `NpgsqlDataSource`, and `numReplicas = 1` in v1 with Postgres `rounds`/`owner_instance_id` crash recovery.
+- **Consequences:** Clean failover & `< 1 KB` `NOTIFY` compliance; horizontal scaling (`numReplicas > 1`) requires adding an owner-forwarding RPC layer first.
+
+## ADR 3: Logto OIDC BFF Cookie Auth & Guest-First Claiming
+**Status:** Accepted · **Date:** 2026-12-01
+- **Context:** Party players need zero login friction, while Hosts and returning users need secure auth backed by shared `Identity` Logto SSO.
+- **Decision:** Keep `.NET 11` as a server-side OIDC BFF (`HttpOnly` `musically.auth` + Postgres `data_protection_keys`) and track guests via UUIDv4 `playerSessionId` claimable post-game via `/api/profile/claim-guest`.
+- **Consequences:** Zero JWTs or auth SDKs in `Musically.Web`; CSWSH Origin + CSRF checks protect `/hubs/*` and `/api/*`.
+
+## ADR 4: Dual-Target Reveal & Game-Round-Song Hierarchy
+**Status:** Accepted · **Date:** 2026-12-06
+- **Context:** Players want multi-song playlists per round and independent `Title`/`Artist` solving without capping live summary scoreboards.
+- **Decision:** Model `Game -> GameRound -> Song` (`V6__rounds_and_songs_hierarchy.sql`), support `Absolute` and `Relative` (1,000 top) scoring, and fetch uncapped leaderboards via direct `GetRoomScoreboards` RPC (`StageSummaryUpdated` carries compact summaries `< 4 KB`).
+- **Consequences:** Clean uncapped dual scoreboards without exceeding Postgres `NOTIFY` limits; Host/Player panels decomposed into single-purpose Vue components.
+
+## ADR 5: Library-First Engineering (LFE) & GitHub Project #1 Integration
+**Status:** Accepted · **Date:** 2026-12-06
+- **Context:** Chat-history decay led to monolithic UI components and fragmented docs; work tracking lives in GitHub Issues + Project #1.
+- **Decision:** Adopt LFE (`.docs/`, `.plans/`, `.agents/skills/lfe-*`, `pipeline_status.md`) with atomic `< 6,000` char docs, integrated with GitHub Project V2 #1 via `.agents/scripts/gh_project.py`.
+- **Consequences:** Predictable Architect -> Builder -> Inspector -> Archivist workflow backed by live GitHub Project #1 columns (`Todo`, `In Progress`, `In Test`, `Done`).
+
+---
+
+**Archive:** Older entries are in [archive/architecture-decisions-history.md](../archive/architecture-decisions-history.md). Last archive sweep: session 0.
