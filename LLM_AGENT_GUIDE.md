@@ -163,6 +163,18 @@ The framework relies on **agent discipline**, not a runtime sandbox. A family of
 - **GitHub Project #1 Integration:** Active work items live on **`TannerBrunscheon`'s Project #1 ("Musically")** (`Todo`, `In Progress`, `In Test`, `Done`). Use `python3 .agents/scripts/gh_project.py` (`board`, `view`, `move`, `create`, `sync-slices`) so missions start from real Project #1 issues, move to `In Progress` when building, transition via `Refs #<issue>` (PR -> `develop` = `In Test`) and `Closes #<issue>` (PR -> `main` = `Done`) in [`.github/workflows/issue-lifecycle.yml`](.github/workflows/issue-lifecycle.yml).
 - **Production Isolation & Safety Hook:** All dev/verification runs in local Docker Compose (`build/docker-compose.yaml`) or Railway `test`. Never mutate Railway `production` without explicit human confirmation. [`.agents/hooks.json`](.agents/hooks.json) enforces [`.agents/scripts/pre-tool-guard.py`](.agents/scripts/pre-tool-guard.py).
 
+### Stack-Specific Global Skill Bindings (`~/.agents/skills/`)
+
+When a slice or task touches the paths below, load and apply the corresponding global specialist skill (`~/.agents/skills/<name>/SKILL.md`) alongside LFE's workflow skills:
+
+| Scope / Trigger | Required Global Skill | Applied By |
+| :--- | :--- | :--- |
+| `Musically.Web/src/**/*.vue`, `composables/*.ts` | `vue-best-practices` *(+ core references)* | Architect, Builder, Inspector |
+| `Musically.API/**`, `Musically.Tests/**` | `dotnet-backend` | Architect, Builder, Inspector |
+| `Musically.Database/migrations/**` | `postgres-best-practices` | Architect, Builder |
+| `lfe-visual-check` / browser verification | `webapp-testing`, `playwright-skill` | Inspector |
+| `lfe-diagnose` *(1st inspection failure)* | `systematic-debugging` | Diagnose / Builder |
+
 ### Enforcement bindings
 
 - **Authorized Scope (mission-aware write lane).** While a mission is IN-FLIGHT, the `pipeline_status.md` entrance card may carry an `Authorized Scope` row naming extra path globs a persona may write outside its normal lane. The Archivist resets it to `(none)` at mission close. An `Authorized Scope` never grants a non-Builder persona write access to product code (`Musically.API/**`, `Musically.Web/**`, `Musically.Database/**`) — `LFE-FORCE` remains the only path to patch product code outside Builder. Honest ceiling: see Discipline Gates in [`GOVERNANCE.md`](.docs/protocol/GOVERNANCE.md).

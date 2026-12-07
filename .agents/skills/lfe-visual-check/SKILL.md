@@ -33,7 +33,7 @@ Read `active_plan.md` for a `## UI Surface` field (a localhost preview URL or a 
 
 ### Step 2: Render (preferred → browser → manual)
 - **2a — preferred renderer**: render the target with an available in-context preview/render tool. Capture a single in-context render and reason over it.
-- **2b — browser renderer**: when the preferred renderer is unavailable, render the route with a browser-automation tool and reason over the in-context result.
+- **2b — browser renderer**: when the preferred renderer is unavailable, render the route with a browser-automation tool (using `~/.agents/skills/webapp-testing/SKILL.md` or `~/.agents/skills/playwright-skill/SKILL.md` when available) and reason over the in-context result. For `.vue` changes, also verify component-boundary hygiene against `vue-best-practices`.
 - **2c — manual fallback**: when no renderer or no preview target is available, name the exact screen for the human to inspect and describe what to look for. The human looks; their report is the visual signal.
 
 In every path: save no image files.
