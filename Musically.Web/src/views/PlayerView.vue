@@ -86,6 +86,7 @@ defineExpose({
   playerSessionId: player.playerSessionId,
   joinedRoomCode: player.joinedRoomCode,
   joinedDisplayName: player.joinedDisplayName,
+  kickedMessage: player.kickedMessage,
   status: player.status,
   roundNumber: player.roundNumber,
   totalRounds: player.totalRounds,
@@ -101,8 +102,25 @@ defineExpose({
 
 <template>
   <div class="mx-auto" style="max-width: 44rem">
+    <section
+      v-if="player.kickedMessage.value && !player.joinedRoomCode.value"
+      class="ms-card p-4 p-md-5 text-center my-4"
+    >
+      <h1 class="h4 fw-bold text-warning mb-2">{{ player.kickedMessage.value }}</h1>
+      <p class="text-secondary small mb-3">
+        The host removed you from this room. You can join a different room below.
+      </p>
+      <button
+        type="button"
+        class="btn btn-sm ms-btn-ghost"
+        @click="player.kickedMessage.value = null; player.joinError.value = null"
+      >
+        Join Another Room
+      </button>
+    </section>
+
     <PlayerJoinForm
-      v-if="!player.joinedRoomCode.value"
+      v-else-if="!player.joinedRoomCode.value"
       :joining="player.joining.value"
       :join-error="player.joinError.value"
       @join-room="player.joinRoom($event.roomCode, $event.displayName)"

@@ -22,6 +22,8 @@ public sealed class SpotifyMusicProvider : IMusicProvider
     public const string HttpClientName = nameof(SpotifyMusicProvider);
     public const string RefreshTokenProtectorPurpose = "Musically.MusicConnection.RefreshToken.v1";
     public const string OAuthStateProtectorPurpose = "Musically.MusicConnection.SpotifyOAuthState.v1";
+    public const int MaxPlaylistListPages = 20;
+    public const int MaxPlaylistTrackPages = 20;
 
     private static readonly Uri AccountsAuthorizeEndpoint = new("https://accounts.spotify.com/authorize");
     private static readonly Uri AccountsTokenEndpoint = new("https://accounts.spotify.com/api/token");
@@ -98,6 +100,9 @@ public sealed class SpotifyMusicProvider : IMusicProvider
     {
         [JsonPropertyName("items")]
         public List<SpotifyPlaylistApiItem>? Items { get; init; }
+
+        [JsonPropertyName("next")]
+        public string? Next { get; init; }
     }
 
     private sealed class SpotifyArtistApiObject
@@ -475,34 +480,53 @@ public sealed class SpotifyMusicProvider : IMusicProvider
         CancellationToken cancellationToken)
     {
         HttpClient client = _httpClientFactory.CreateClient(HttpClientName);
-        using HttpRequestMessage request = new(HttpMethod.Get, "https://api.spotify.com/v1/me/playlists?limit=50");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-
-        using HttpResponseMessage response = await client.SendAsync(request, cancellationToken);
-        if (!response.IsSuccessStatusCode)
-        {
-            return new SpotifyPlaylistsUpstreamError(
-                $"Spotify playlist listing failed with status {(int)response.StatusCode}.");
-        }
-
-        SpotifyPlaylistsApiResponse? body = await ReadJsonAsync<SpotifyPlaylistsApiResponse>(response, cancellationToken);
+        string? nextUrl = "https://api.spotify.com/v1/me/playlists?limit=50";
         List<SpotifyPlaylistSummary> playlists = [];
-        if (body?.Items is not null)
-        {
-            foreach (SpotifyPlaylistApiItem item in body.Items)
-            {
-                if (string.IsNullOrWhiteSpace(item.Id) || string.IsNullOrWhiteSpace(item.Name))
-                {
-                    continue;
-                }
+        HashSet<string> seenIds = new(StringComparer.Ordinal);
 
-                playlists.Add(new SpotifyPlaylistSummary(
-                    item.Id.Trim(),
-                    item.Name.Trim(),
-                    Math.Max(0, item.Items?.Total ?? item.Tracks?.Total ?? 0),
-                    item.Images?.FirstOrDefault(i => !string.IsNullOrWhiteSpace(i.Url))?.Url,
-                    string.IsNullOrWhiteSpace(item.Owner?.DisplayName) ? null : item.Owner.DisplayName.Trim()));
+        for (int page = 0; page < MaxPlaylistListPages && !string.IsNullOrWhiteSpace(nextUrl); page++)
+        {
+            if (!IsValidSpotifyApiPageUri(nextUrl, out Uri? pageUri))
+            {
+                break;
             }
+
+            using HttpRequestMessage request = new(HttpMethod.Get, pageUri);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+
+            using HttpResponseMessage response = await client.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                return new SpotifyPlaylistsUpstreamError(
+                    $"Spotify playlist listing failed with status {(int)response.StatusCode}.");
+            }
+
+            SpotifyPlaylistsApiResponse? body = await ReadJsonAsync<SpotifyPlaylistsApiResponse>(response, cancellationToken);
+            if (body?.Items is not null)
+            {
+                foreach (SpotifyPlaylistApiItem item in body.Items)
+                {
+                    if (string.IsNullOrWhiteSpace(item.Id) || string.IsNullOrWhiteSpace(item.Name))
+                    {
+                        continue;
+                    }
+
+                    string playlistId = item.Id.Trim();
+                    if (!seenIds.Add(playlistId))
+                    {
+                        continue;
+                    }
+
+                    playlists.Add(new SpotifyPlaylistSummary(
+                        playlistId,
+                        item.Name.Trim(),
+                        Math.Max(0, item.Items?.Total ?? item.Tracks?.Total ?? 0),
+                        item.Images?.FirstOrDefault(i => !string.IsNullOrWhiteSpace(i.Url))?.Url,
+                        string.IsNullOrWhiteSpace(item.Owner?.DisplayName) ? null : item.Owner.DisplayName.Trim()));
+                }
+            }
+
+            nextUrl = body?.Next;
         }
 
         return new SpotifyPlaylistsSuccess(playlists);
@@ -545,11 +569,9 @@ public sealed class SpotifyMusicProvider : IMusicProvider
         string? nextUrl = $"https://api.spotify.com/v1/playlists/{Uri.EscapeDataString(normalizedPlaylistId)}/items?limit=100";
         Dictionary<string, UpsertExternalTrackInput> deduplicated = new(StringComparer.Ordinal);
 
-        for (int page = 0; page < 5 && !string.IsNullOrWhiteSpace(nextUrl); page++)
+        for (int page = 0; page < MaxPlaylistTrackPages && !string.IsNullOrWhiteSpace(nextUrl); page++)
         {
-            if (!Uri.TryCreate(nextUrl, UriKind.Absolute, out Uri? pageUri) ||
-                !string.Equals(pageUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
-                !string.Equals(pageUri.Host, "api.spotify.com", StringComparison.OrdinalIgnoreCase))
+            if (!IsValidSpotifyApiPageUri(nextUrl, out Uri? pageUri))
             {
                 break;
             }
@@ -737,6 +759,20 @@ public sealed class SpotifyMusicProvider : IMusicProvider
 
         normalizedPlaylistId = candidate;
         return true;
+    }
+
+    private static bool IsValidSpotifyApiPageUri(string? nextUrl, out Uri? pageUri)
+    {
+        if (Uri.TryCreate(nextUrl, UriKind.Absolute, out Uri? parsed) &&
+            string.Equals(parsed.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(parsed.Host, "api.spotify.com", StringComparison.OrdinalIgnoreCase))
+        {
+            pageUri = parsed;
+            return true;
+        }
+
+        pageUri = null;
+        return false;
     }
 
     private static HttpRequestMessage CreateTokenRequest(

@@ -23,6 +23,7 @@ public sealed record LoadTestOptions
     public int Rooms { get; init; } = 20;
     public int PlayersPerRoom { get; init; } = 50;
     public int Rounds { get; init; } = 2;
+    public int SongsPerRound { get; init; } = 1;
     public int GuessBurstWindowMs { get; init; } = 2000;
     public int WrongGuessPercent { get; init; } = 60;
     public int ReconnectStormPercent { get; init; } = 10;
@@ -120,6 +121,7 @@ public sealed record LoadTestOptions
             Rooms = Math.Clamp(GetInt(map, "rooms", 20), 1, 100),
             PlayersPerRoom = Math.Clamp(GetInt(map, "players-per-room", 50), 1, 500),
             Rounds = Math.Clamp(GetInt(map, "rounds", defaultRounds), 1, 20),
+            SongsPerRound = Math.Clamp(GetInt(map, "songs-per-round", 1), 1, 50),
             GuessBurstWindowMs = Math.Clamp(GetInt(map, "burst-window-ms", 2000), 0, 20000),
             WrongGuessPercent = Math.Clamp(GetInt(map, "wrong-guess-pct", 60), 0, 100),
             ReconnectStormPercent = Math.Clamp(GetInt(map, "reconnect-pct", 10), 0, 100),

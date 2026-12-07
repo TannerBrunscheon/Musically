@@ -13,11 +13,14 @@ import {
   type SpotifySdkPlayer,
 } from '@/audio/HostAudioPlayer';
 import { GameHubClient } from '@/services/gameHubClient';
+import { useHostModeration } from '@/composables/useHostModeration';
+import { computeWithinRoundUpcomingOrder, useHostQueue } from '@/composables/useHostQueue';
 import { normalizeLocalReturnUrl, useAuthStore } from '@/stores/useAuthStore';
-import { RoomStatus, RevealTarget } from '@/types/game';
+import { RoomStatus, RevealTarget, ScoringMode, type RoomQueueDto } from '@/types/game';
 import {
   applyRevealsToDualMasks,
   applyRevealsToMask,
+  buildHostRevealRow,
   clampGameRounds,
   clampSongsPerRound,
   clampSummaryDurationMs,
@@ -26,15 +29,19 @@ import {
   formatDurationMs,
   splitMaskWords,
 } from '@/utils/maskUtils';
-import { buildBottomUpRevealSteps } from '@/utils/scoreboardReveal';
+import { buildBottomUpRevealSteps, computeScoreboardRevealDurationMs } from '@/utils/scoreboardReveal';
 import {
+  buildStageDisplayUrl,
+  clearDisplayToken,
   clearHostToken,
   fetchJson,
+  getDisplayToken,
   getHostToken,
   getOrCreatePlayerSessionId,
   HttpError,
   isValidUuidV4,
   PLAYER_SESSION_STORAGE_KEY,
+  setDisplayToken,
   setHostToken,
 } from '@/utils/sessionStorage';
 
@@ -179,6 +186,147 @@ describe('maskUtils', () => {
     expect(formatDurationMs(30000)).toBe('0:30');
     expect(formatDurationMs(65400)).toBe('1:05');
     expect(formatDurationMs(Number.NaN)).toBe('0:00');
+  });
+
+  it('builds aligned host reveal words with revealed letters, ghosted hidden letters, and punctuation', () => {
+    const row = buildHostRevealRow('___rl_g__ B_ul_v__d', 'Starlight Boulevard');
+    expect(row.words).toHaveLength(2);
+    expect(row.totalLetters).toBe(18);
+    expect(row.revealedLetters).toBe(8);
+    expect(row.words[0]?.[0]).toEqual({ char: 'S', state: 'hidden' });
+    expect(row.words[0]?.[3]).toEqual({ char: 'r', state: 'revealed' });
+    expect(row.words[1]?.[0]).toEqual({ char: 'B', state: 'revealed' });
+    expect(row.words[1]?.[1]).toEqual({ char: 'o', state: 'hidden' });
+
+    const punctRow = buildHostRevealRow("_'m _k!", "I'm Ok!");
+    expect(punctRow.totalLetters).toBe(4);
+    expect(punctRow.revealedLetters).toBe(2);
+    expect(punctRow.words[0]?.[1]).toEqual({ char: "'", state: 'punct' });
+    expect(punctRow.words[1]?.[2]).toEqual({ char: '!', state: 'punct' });
+
+    // Falls back gracefully when answer is absent or mismatched length
+    const fallbackRow = buildHostRevealRow('_ch_ V_l__y', null);
+    expect(fallbackRow.words).toHaveLength(2);
+    expect(fallbackRow.words[0]?.[0]).toEqual({ char: '', state: 'hidden' });
+    expect(fallbackRow.words[0]?.[1]).toEqual({ char: 'c', state: 'revealed' });
+  });
+
+  it('computes within-round upcoming track order while ignoring locked slots and completed rounds', async () => {
+    const sampleQueue: RoomQueueDto = {
+      roomCode: 'QUE1',
+      currentGameRoundNumber: 1,
+      currentSongNumber: 1,
+      rounds: [
+        {
+          gameRoundNumber: 1,
+          providerType: 'local',
+          externalPlaylistId: null,
+          playlistName: 'Built-in Demo Pack',
+          configuredSongsCount: 3,
+          effectiveSongsCount: 3,
+          isCappedToPlaylist: false,
+          isStarted: true,
+          isCompleted: false,
+          remainingPoolTracksCount: 3,
+          songs: [
+            { songNumber: 1, trackId: 't1', cleanTitle: 'One', artistName: 'A1', albumArtUrl: null, status: 'playing' },
+            { songNumber: 2, trackId: 't2', cleanTitle: 'Two', artistName: 'A2', albumArtUrl: null, status: 'upcoming' },
+            { songNumber: 3, trackId: 't3', cleanTitle: 'Three', artistName: 'A3', albumArtUrl: null, status: 'upcoming' },
+          ],
+        },
+        {
+          gameRoundNumber: 2,
+          providerType: 'local',
+          externalPlaylistId: null,
+          playlistName: 'Built-in Demo Pack',
+          configuredSongsCount: 1,
+          effectiveSongsCount: 1,
+          isCappedToPlaylist: false,
+          isStarted: true,
+          isCompleted: true,
+          remainingPoolTracksCount: 0,
+          songs: [
+            { songNumber: 1, trackId: 't4', cleanTitle: 'Four', artistName: 'A4', albumArtUrl: null, status: 'played' },
+          ],
+        },
+      ],
+    };
+
+    // Moving locked song #1 returns null
+    expect(computeWithinRoundUpcomingOrder(sampleQueue, 1, 1, 2)).toBeNull();
+    // Moving upcoming song #2 -> #3 swaps upcoming slice cleanly
+    expect(computeWithinRoundUpcomingOrder(sampleQueue, 1, 2, 3)).toEqual(['t3', 't2']);
+    // Completed round returns null
+    expect(computeWithinRoundUpcomingOrder(sampleQueue, 2, 1, 1)).toBeNull();
+
+    const { ref } = await import('vue');
+    const roomCode = ref<string | null>('QUE1');
+    const queueComposable = useHostQueue({ roomCode, requireHostToken: () => 'host-tok' });
+    queueComposable.applyQueueUpdate(sampleQueue);
+    expect(queueComposable.upcomingSongCount.value).toBe(2);
+    queueComposable.resetQueue();
+    expect(queueComposable.queue.value).toBeNull();
+    expect(queueComposable.upcomingSongCount.value).toBe(0);
+  });
+
+  it('loads moderation roster, adjusts score, and kicks players strictly by public playerId in useHostModeration', async () => {
+    const { ref } = await import('vue');
+    const { gameHubClient } = await import('@/services/gameHubClient');
+
+    const getRosterSpy = vi.spyOn(gameHubClient, 'getModerationRoster').mockResolvedValue({
+      roomCode: 'MOD1',
+      currentGameRoundNumber: 2,
+      scoringMode: ScoringMode.Relative,
+      totalCount: 1,
+      page: 1,
+      pageSize: 20,
+      totalPages: 1,
+      players: [
+        {
+          playerId: 'pub-1',
+          displayName: 'AliceMod',
+          isRegistered: true,
+          isConnected: true,
+          currentSongScore: 300,
+          currentRoundScore: 800,
+          totalScore: 1000,
+          hasSolvedTitle: true,
+          hasSolvedArtist: false,
+          roundScores: { '1': 900, '2': 800 },
+        },
+      ],
+    });
+    const adjustSpy = vi.spyOn(gameHubClient, 'adjustPlayerScore').mockResolvedValue({
+      playerId: 'pub-1',
+      displayName: 'AliceMod',
+      isRegistered: true,
+      isConnected: true,
+      currentSongScore: 300,
+      currentRoundScore: 950,
+      totalScore: 1000,
+      hasSolvedTitle: true,
+      hasSolvedArtist: false,
+      roundScores: { '1': 900, '2': 950 },
+    });
+    const kickSpy = vi.spyOn(gameHubClient, 'kickPlayer').mockResolvedValue();
+
+    const roomCode = ref<string | null>('MOD1');
+    const mod = useHostModeration({ roomCode, requireHostToken: () => 'host-tok' });
+
+    await mod.loadModerationRoster(1, 'alice');
+    expect(getRosterSpy).toHaveBeenCalledWith('MOD1', 'host-tok', 'alice', 1, 20);
+    expect(mod.moderationRoster.value?.players[0]?.playerId).toBe('pub-1');
+
+    const adjusted = await mod.adjustPlayerScore('pub-1', 2, 150, 'Bonus');
+    expect(adjusted).toBe(true);
+    expect(adjustSpy).toHaveBeenCalledWith('MOD1', 'host-tok', 'pub-1', 2, 150, 'Bonus');
+
+    const kicked = await mod.kickPlayer('pub-1', null);
+    expect(kicked).toBe(true);
+    expect(kickSpy).toHaveBeenCalledWith('MOD1', 'host-tok', 'pub-1', null);
+
+    mod.resetModeration();
+    expect(mod.moderationRoster.value).toBeNull();
   });
 });
 
@@ -769,6 +917,11 @@ describe('scoreboardReveal & hierarchy helpers', () => {
     const steps3 = buildBottomUpRevealSteps(makePlayers(3));
     expect(steps3.map((s) => s.label)).toEqual(['#3', '#2', '#1']);
     expect(buildBottomUpRevealSteps([])).toEqual([]);
+
+    expect(computeScoreboardRevealDurationMs(0)).toBe(0);
+    expect(computeScoreboardRevealDurationMs(1)).toBe(0);
+    expect(computeScoreboardRevealDurationMs(2)).toBe(1500);
+    expect(computeScoreboardRevealDurationMs(23)).toBe(8 * 1500);
   });
 
   it('clamps configurable game rounds and songs per round to contract bounds', () => {
@@ -809,20 +962,24 @@ describe('scoreboardReveal & hierarchy helpers', () => {
     const client = new GameHubClient(() => fakeConn);
     const contextSpy = vi.fn();
     const summarySpy = vi.fn();
+    const revealCompleteSpy = vi.fn();
     client.setHandlers({
       SongContextUpdated: contextSpy,
       StageSummaryUpdated: summarySpy,
+      ScoreboardRevealCompleted: revealCompleteSpy,
     });
 
     await client.createGameRoom('Host', 3, 5, 'local', null, null, 0);
     await client.startNextSong('ABCD', 'tok');
     await client.completeScoreboardReveal('ABCD', 'tok');
+    await client.notifyStageRevealCompleted('ABCD', 'dt-1');
     await client.getRoomScoreboards('ABCD');
 
     expect(invoked.map((x) => x.method)).toEqual([
       'CreateGameRoom',
       'StartNextSong',
       'CompleteScoreboardReveal',
+      'NotifyStageRevealCompleted',
       'GetRoomScoreboards',
     ]);
 
@@ -843,5 +1000,120 @@ describe('scoreboardReveal & hierarchy helpers', () => {
       status: 6,
     });
     expect(summarySpy).toHaveBeenCalledWith(expect.objectContaining({ summaryKind: 0, status: 6 }));
+
+    handlers.get('ScoreboardRevealCompleted')?.();
+    expect(revealCompleteSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('stores/clears display tokens, builds Stage Display URLs, routes setSinkId, and wires Slice 1 Hub calls', async () => {
+    const sessionStore = new MemoryStorage();
+    vi.stubGlobal('sessionStorage', sessionStore);
+
+    setDisplayToken(' ab12 ', 'dt-secret-1');
+    expect(getDisplayToken('AB12')).toBe('dt-secret-1');
+    expect(buildStageDisplayUrl('https://musically.test/', 'ab12', 'dt-secret-1')).toBe(
+      'https://musically.test/stage/AB12?dt=dt-secret-1',
+    );
+    expect(buildStageDisplayUrl('https://musically.test', 'AB12', '')).toBe('');
+    clearDisplayToken('ab12');
+    expect(getDisplayToken('AB12')).toBeNull();
+
+    // Verify Html5AudioPlayer.setSinkId forwards to HTMLAudioElement.setSinkId
+    const setSinkIdSpy = vi.fn(async () => {});
+    const listeners = new Map<string, Set<() => void>>();
+    const fakeAudio = {
+      src: '',
+      muted: false,
+      paused: true,
+      volume: 1,
+      currentTime: 0,
+      readyState: 1,
+      preload: 'auto',
+      getAttribute: () => fakeAudio.src,
+      removeAttribute: () => {
+        fakeAudio.src = '';
+      },
+      load: vi.fn(),
+      pause: vi.fn(() => {
+        fakeAudio.paused = true;
+      }),
+      play: vi.fn(async () => {
+        fakeAudio.paused = false;
+      }),
+      setSinkId: setSinkIdSpy,
+      addEventListener: vi.fn((evt: string, cb: () => void) => {
+        let set = listeners.get(evt);
+        if (!set) {
+          set = new Set();
+          listeners.set(evt, set);
+        }
+        set.add(cb);
+      }),
+      removeEventListener: vi.fn(),
+    } as unknown as HTMLAudioElement;
+
+    const player = new Html5AudioPlayer(() => fakeAudio);
+    await player.setSinkId('speaker-hdmi-1');
+    await player.unlockFromGesture();
+    expect(setSinkIdSpy).toHaveBeenCalledWith('speaker-hdmi-1');
+    await player.setSinkId('speaker-usb-2');
+    expect(setSinkIdSpy).toHaveBeenCalledWith('speaker-usb-2');
+    player.dispose();
+
+    // Verify Slice 1 GameHubClient methods and events
+    const handlers = new Map<string, (...args: unknown[]) => void>();
+    const invoked: Array<{ method: string; args: unknown[] }> = [];
+    const fakeConn = {
+      state: HubConnectionState.Connected,
+      connectionId: 'conn-slice1',
+      start: vi.fn(async () => {}),
+      stop: vi.fn(async () => {}),
+      on: vi.fn((name: string, fn: (...args: unknown[]) => void) => {
+        handlers.set(name, fn);
+      }),
+      off: vi.fn(),
+      onreconnected: vi.fn(),
+      onreconnecting: vi.fn(),
+      onclose: vi.fn(),
+      invoke: vi.fn(async (method: string, ...args: unknown[]) => {
+        invoked.push({ method, args });
+        if (method === 'GetDisplayToken' || method === 'RegenerateDisplayToken') {
+          return { roomCode: 'ABCD', displayToken: 'dt-new' };
+        }
+        if (method === 'GetDisplayPlayersPage') {
+          return { roomCode: 'ABCD', totalCount: 1, page: 1, pageSize: 12, totalPages: 1, players: [] };
+        }
+        return undefined;
+      }),
+    } as unknown as HubConnection;
+
+    const client = new GameHubClient(() => fakeConn);
+    const metaSpy = vi.fn();
+    const revokedSpy = vi.fn();
+    client.setHandlers({
+      HostSongMetadataUpdated: metaSpy,
+      DisplayTokenRevoked: revokedSpy,
+    });
+
+    await client.getDisplayToken('ABCD', 'ht');
+    await client.regenerateDisplayToken('ABCD', 'ht');
+    await client.joinRoomAsDisplay('ABCD', 'dt-new');
+    await client.getDisplayPlayersPage('ABCD', 'dt-new', 2, 12);
+    await client.pausePlayback('ABCD', 'ht', 'r-1');
+    await client.skipCurrentSong('ABCD', 'ht', 'r-1');
+
+    expect(invoked.map((x) => x.method)).toEqual([
+      'GetDisplayToken',
+      'RegenerateDisplayToken',
+      'JoinRoomAsDisplay',
+      'GetDisplayPlayersPage',
+      'PausePlayback',
+      'SkipCurrentSong',
+    ]);
+
+    handlers.get('HostSongMetadataUpdated')?.({ roundId: 'r-1', cleanTitle: 'Midnight Skyline' });
+    expect(metaSpy).toHaveBeenCalledWith(expect.objectContaining({ cleanTitle: 'Midnight Skyline' }));
+    handlers.get('DisplayTokenRevoked')?.('ABCD');
+    expect(revokedSpy).toHaveBeenCalledWith('ABCD');
   });
 });

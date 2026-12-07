@@ -2,6 +2,16 @@
 
 > **Retention policy:** 7 most recent milestones live in this hot file; older entries roll to [`archive/changelog-history.md`](../archive/changelog-history.md) — see [`RETENTION_RUNBOOK.md`](RETENTION_RUNBOOK.md). Maintained by the Archivist at mission close.
 
+## [#37] — 2026-12-07
+### Added
+- **Slice 1 (Stage & Host Split):** Silent, strictly read-only `/stage/:roomCode?dt=<displayToken>` display surface (`V7__stage_display_token.sql`, `DisplayGroup`, token lifecycle, `PausePlayback`/`SkipCurrentSong`) and private `/host/:roomCode` Admin Console (`HostStageControlsBar`, `HostAdminMonitorPanel`, HTML5 `setSinkId` speaker selector, host-perspective reveal preview).
+- **Slice 2 (Within-Round Queue Editor):** Pre-materialized within-round song queues (`V8__round_queued_tracks.sql`), full Spotify playlist pagination (up to 20 pages), Queue RPCs (`GetUpcomingQueue`, `SearchRoundPlaylistTracks`, `ReorderRoundQueue`, `ReplaceQueuedTrack`, `AddTrackToRoundQueue`, `RemoveQueuedTrack`, `SetRoundSongCount` dropdown, `ShuffleRoundQueue`, `UpdateRoundPlaylist`), within-round duplicate guards, trash-icon removal (`HostQueueEditorPanel.vue`), and `DemoGameRunner` Stage URL parity.
+- **Slice 3 (Live Moderation & Reveal Coordination):** Public-ID player moderation (`V9__room_moderation_and_blocklist.sql`, `GetModerationRoster`, `AdjustPlayerScore`, `KickPlayer`, `StandingsUpdated`, `KickedFromRoom`, `HostModerationPanel.vue` with round selector + `step="1"` amount + `-`/`+` actions, `/play` `"Removed from room"` notice), Host-side **Reveal All** (`CompleteScoreboardReveal`), and Stage-to-Host reveal completion signaling (`NotifyStageRevealCompleted` -> `ScoreboardRevealCompleted`) before server `SummaryDurationMs` auto-advance hold.
+### Changed
+- Kept `Skip Song` audio playing until `Next Song` / `Next Round` / `Finish Game` fades out, stripped pill/button clutter so Stage `/stage` stays 100% read-only, removed white button hover flashes, and deferred Reveal Speed + Speaker Settings relocation (`#38`), dynamic round add/remove (`#48`), and stateless passive-receiver Stage refactor (`#49`).
+### Verified
+- `dotnet test Musically.sln` (`205/205` pass on Postgres 17 + Flyway `V9`), `oxlint` (`0` warnings/errors on 47 files), `vue-tsc --build`, `vite build`, and Vitest (`50/50` pass: `core.spec.ts` 23, `views.spec.ts` 27); Brain visual sign-off recorded across Slices 1–3.
+
 ## [#36 / PR #45] — 2026-12-06
 ### Added
 - `Game -> GameRound -> Song` hierarchy (`V6__rounds_and_songs_hierarchy.sql`), per-round playlists, `Absolute` vs `Relative` (1,000 top) scoring rollup, uncapped `GetRoomScoreboards` RPC, and bottom-up chunked Host scoreboard reveal.
@@ -30,10 +40,6 @@
 ### Added
 - `.NET 11` API + `PostgreSignalR`, Logto OIDC BFF cookie auth + guest claiming, `RoomRuntimeState` engine + Damerau-Levenshtein matcher + decay scorer, Flyway `V2..V5`, and Vue 3 SPA.
 
-## [#22] — 2026-12-01
-### Added
-- Repository bootstrap (`develop`/`main` GitHub rulesets), Docker Compose stack, Railway IaC (`.railway/railway.ts`), and health probes.
-
 ---
 
-**Archive:** Older entries are in [archive/changelog-history.md](../archive/changelog-history.md). Last archive sweep: session 0.
+**Archive:** Older entries are in [archive/changelog-history.md](../archive/changelog-history.md). Last archive sweep: session 1.

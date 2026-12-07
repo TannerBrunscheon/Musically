@@ -158,8 +158,90 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
                 Context.ConnectionAborted);
 
             await Clients.Caller.FullStateSync(result.Snapshot);
-            await Clients.Group(GameGroupNames.HostGroup(result.Snapshot.RoomCode))
+            await Clients.Groups(
+                    GameGroupNames.HostGroup(result.Snapshot.RoomCode),
+                    GameGroupNames.DisplayGroup(result.Snapshot.RoomCode))
                 .RoomRosterUpdated(result.ActivePlayerCount, result.TopPlayers);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw new HubException(ex.Message);
+        }
+    }
+
+    public async Task JoinRoomAsDisplay(string roomCode, string displayToken)
+    {
+        try
+        {
+            RoomSyncSnapshotDto snapshot = await roomEngine.JoinRoomAsDisplayAsync(
+                roomCode,
+                displayToken,
+                Context.ConnectionId,
+                Context.ConnectionAborted);
+
+            await Groups.AddToGroupAsync(
+                Context.ConnectionId,
+                GameGroupNames.DisplayGroup(snapshot.RoomCode),
+                Context.ConnectionAborted);
+
+            await Clients.Caller.FullStateSync(snapshot);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw new HubException(ex.Message);
+        }
+    }
+
+    public async Task<RoomPlayersPageDto> GetDisplayPlayersPage(
+        string roomCode,
+        string displayToken,
+        int page = 1,
+        int pageSize = 10)
+    {
+        try
+        {
+            return await roomEngine.GetDisplayPlayersPageAsync(
+                roomCode,
+                displayToken,
+                page,
+                pageSize,
+                Context.ConnectionAborted);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw new HubException(ex.Message);
+        }
+    }
+
+    [Authorize]
+    public async Task<DisplayTokenResultDto> GetDisplayToken(string roomCode, string hostToken)
+    {
+        Guid hostUserId = RequireUserId();
+        try
+        {
+            return await roomEngine.GetDisplayTokenAsync(
+                roomCode,
+                hostUserId,
+                hostToken,
+                Context.ConnectionAborted);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw new HubException(ex.Message);
+        }
+    }
+
+    [Authorize]
+    public async Task<DisplayTokenResultDto> RegenerateDisplayToken(string roomCode, string hostToken)
+    {
+        Guid hostUserId = RequireUserId();
+        try
+        {
+            return await roomEngine.RegenerateDisplayTokenAsync(
+                roomCode,
+                hostUserId,
+                hostToken,
+                Context.ConnectionAborted);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
@@ -240,6 +322,21 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
         }
     }
 
+    public async Task NotifyStageRevealCompleted(string roomCode, string displayToken)
+    {
+        try
+        {
+            await roomEngine.NotifyStageRevealCompletedAsync(
+                roomCode,
+                displayToken,
+                Context.ConnectionAborted);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw new HubException(ex.Message);
+        }
+    }
+
     public async Task<RoomScoreboardsDto> GetRoomScoreboards(string roomCode)
     {
         try
@@ -263,6 +360,338 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
                 hostUserId,
                 hostToken,
                 roundId,
+                Context.ConnectionAborted);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw new HubException(ex.Message);
+        }
+    }
+
+    [Authorize]
+    public async Task PausePlayback(string roomCode, string hostToken, Guid roundId)
+    {
+        Guid hostUserId = RequireUserId();
+        try
+        {
+            await roomEngine.PausePlaybackAsync(
+                roomCode,
+                hostUserId,
+                hostToken,
+                roundId,
+                Context.ConnectionAborted);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw new HubException(ex.Message);
+        }
+    }
+
+    [Authorize]
+    public async Task SkipCurrentSong(string roomCode, string hostToken, Guid roundId)
+    {
+        Guid hostUserId = RequireUserId();
+        try
+        {
+            await roomEngine.SkipCurrentSongAsync(
+                roomCode,
+                hostUserId,
+                hostToken,
+                roundId,
+                Context.ConnectionAborted);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw new HubException(ex.Message);
+        }
+    }
+
+    [Authorize]
+    public async Task<RoomQueueDto> GetUpcomingQueue(string roomCode, string hostToken)
+    {
+        Guid hostUserId = RequireUserId();
+        try
+        {
+            return await roomEngine.GetUpcomingQueueAsync(
+                roomCode,
+                hostUserId,
+                hostToken,
+                Context.ConnectionAborted);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw new HubException(ex.Message);
+        }
+    }
+
+    [Authorize]
+    public async Task<IReadOnlyList<PlaylistTrackOptionDto>> SearchRoundPlaylistTracks(
+        string roomCode,
+        string hostToken,
+        int gameRoundNumber,
+        string? query = null,
+        int limit = 25)
+    {
+        Guid hostUserId = RequireUserId();
+        try
+        {
+            return await roomEngine.SearchRoundPlaylistTracksAsync(
+                roomCode,
+                hostUserId,
+                hostToken,
+                gameRoundNumber,
+                query,
+                limit,
+                Context.ConnectionAborted);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw new HubException(ex.Message);
+        }
+    }
+
+    [Authorize]
+    public async Task<RoomQueueDto> ReorderRoundQueue(
+        string roomCode,
+        string hostToken,
+        int gameRoundNumber,
+        IReadOnlyList<Guid> orderedUpcomingTrackIds)
+    {
+        Guid hostUserId = RequireUserId();
+        try
+        {
+            return await roomEngine.ReorderRoundQueueAsync(
+                roomCode,
+                hostUserId,
+                hostToken,
+                gameRoundNumber,
+                orderedUpcomingTrackIds,
+                Context.ConnectionAborted);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw new HubException(ex.Message);
+        }
+    }
+
+    [Authorize]
+    public async Task<RoomQueueDto> ReplaceQueuedTrack(
+        string roomCode,
+        string hostToken,
+        int gameRoundNumber,
+        int songNumber,
+        Guid replacementTrackId)
+    {
+        Guid hostUserId = RequireUserId();
+        try
+        {
+            return await roomEngine.ReplaceQueuedTrackAsync(
+                roomCode,
+                hostUserId,
+                hostToken,
+                gameRoundNumber,
+                songNumber,
+                replacementTrackId,
+                Context.ConnectionAborted);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw new HubException(ex.Message);
+        }
+    }
+
+    [Authorize]
+    public async Task<RoomQueueDto> AddTrackToRoundQueue(
+        string roomCode,
+        string hostToken,
+        int gameRoundNumber,
+        Guid trackId)
+    {
+        Guid hostUserId = RequireUserId();
+        try
+        {
+            return await roomEngine.AddTrackToRoundQueueAsync(
+                roomCode,
+                hostUserId,
+                hostToken,
+                gameRoundNumber,
+                trackId,
+                Context.ConnectionAborted);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw new HubException(ex.Message);
+        }
+    }
+
+    [Authorize]
+    public async Task<RoomQueueDto> RemoveQueuedTrack(
+        string roomCode,
+        string hostToken,
+        int gameRoundNumber,
+        int songNumber)
+    {
+        Guid hostUserId = RequireUserId();
+        try
+        {
+            return await roomEngine.RemoveQueuedTrackAsync(
+                roomCode,
+                hostUserId,
+                hostToken,
+                gameRoundNumber,
+                songNumber,
+                Context.ConnectionAborted);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw new HubException(ex.Message);
+        }
+    }
+
+    [Authorize]
+    public async Task<RoomQueueDto> SetRoundSongCount(
+        string roomCode,
+        string hostToken,
+        int gameRoundNumber,
+        int targetSongCount)
+    {
+        Guid hostUserId = RequireUserId();
+        try
+        {
+            return await roomEngine.SetRoundSongCountAsync(
+                roomCode,
+                hostUserId,
+                hostToken,
+                gameRoundNumber,
+                targetSongCount,
+                Context.ConnectionAborted);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw new HubException(ex.Message);
+        }
+    }
+
+    [Authorize]
+    public async Task<RoomQueueDto> ShuffleRoundQueue(
+        string roomCode,
+        string hostToken,
+        int gameRoundNumber)
+    {
+        Guid hostUserId = RequireUserId();
+        try
+        {
+            return await roomEngine.ShuffleRoundQueueAsync(
+                roomCode,
+                hostUserId,
+                hostToken,
+                gameRoundNumber,
+                Context.ConnectionAborted);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw new HubException(ex.Message);
+        }
+    }
+
+    [Authorize]
+    public async Task<RoomQueueDto> UpdateRoundPlaylist(
+        string roomCode,
+        string hostToken,
+        int gameRoundNumber,
+        string providerType,
+        string? externalPlaylistId,
+        string? playlistName)
+    {
+        Guid hostUserId = RequireUserId();
+        try
+        {
+            return await roomEngine.UpdateRoundPlaylistAsync(
+                roomCode,
+                hostUserId,
+                hostToken,
+                gameRoundNumber,
+                providerType,
+                externalPlaylistId,
+                playlistName,
+                Context.ConnectionAborted);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw new HubException(ex.Message);
+        }
+    }
+
+    [Authorize]
+    public async Task<ModerationRosterPageDto> GetModerationRoster(
+        string roomCode,
+        string hostToken,
+        string? search = null,
+        int page = 1,
+        int pageSize = 20)
+    {
+        Guid hostUserId = RequireUserId();
+        try
+        {
+            return await roomEngine.GetModerationRosterAsync(
+                roomCode,
+                hostUserId,
+                hostToken,
+                search,
+                page,
+                pageSize,
+                Context.ConnectionAborted);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw new HubException(ex.Message);
+        }
+    }
+
+    [Authorize]
+    public async Task<ModerationPlayerDto> AdjustPlayerScore(
+        string roomCode,
+        string hostToken,
+        Guid playerId,
+        int gameRoundNumber,
+        int deltaPoints,
+        string? reason = null)
+    {
+        Guid hostUserId = RequireUserId();
+        try
+        {
+            return await roomEngine.AdjustPlayerScoreAsync(
+                roomCode,
+                hostUserId,
+                hostToken,
+                playerId,
+                gameRoundNumber,
+                deltaPoints,
+                reason,
+                Context.ConnectionAborted);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            throw new HubException(ex.Message);
+        }
+    }
+
+    [Authorize]
+    public async Task KickPlayer(
+        string roomCode,
+        string hostToken,
+        Guid playerId,
+        string? reason = null)
+    {
+        Guid hostUserId = RequireUserId();
+        try
+        {
+            await roomEngine.KickPlayerAsync(
+                roomCode,
+                hostUserId,
+                hostToken,
+                playerId,
+                reason,
                 Context.ConnectionAborted);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)

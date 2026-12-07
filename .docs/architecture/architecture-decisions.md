@@ -11,6 +11,7 @@
 | ADR 3 | 2026-12-01 | Logto OIDC BFF Cookie Auth & Guest-First Claiming | Accepted | hot |
 | ADR 4 | 2026-12-06 | Dual-Target Reveal & Game-Round-Song Hierarchy | Accepted | hot |
 | ADR 5 | 2026-12-06 | Library-First Engineering (LFE) & GitHub Project #1 Integration | Accepted | hot |
+| ADR 6 | 2026-12-06 | Read-Only Silent Stage Display, Within-Round Queue & Public-ID Moderation | Accepted | hot |
 
 ---
 
@@ -43,6 +44,12 @@
 - **Context:** Chat-history decay led to monolithic UI components and fragmented docs; work tracking lives in GitHub Issues + Project #1.
 - **Decision:** Adopt LFE (`.docs/`, `.plans/`, `.agents/skills/lfe-*`, `pipeline_status.md`) with atomic `< 6,000` char docs, integrated with GitHub Project V2 #1 via `.agents/scripts/gh_project.py`.
 - **Consequences:** Predictable Architect -> Builder -> Inspector -> Archivist workflow backed by live GitHub Project #1 columns (`Todo`, `In Progress`, `In Test`, `Done`).
+
+## ADR 6: Read-Only Silent Stage Display, Within-Round Queue & Public-ID Moderation
+**Status:** Accepted · **Date:** 2026-12-07
+- **Context:** Splitting Host (`/host`) and TV Stage (`/stage`) risks double audio playback, spoiler/token leaks, playlist drift across rounds, or auto-advance skipping before Stage finishes bottom-up reveals.
+- **Decision:** Play audio solely on `/host`; make `/stage/:roomCode?dt=<displayToken>` read-only and silent on `room:{roomCode}:display` (signaling `NotifyStageRevealCompleted` to start `SummaryDurationMs` hold, with Host `CompleteScoreboardReveal` override and calculated offline-Stage fallback); pre-materialize per-round `queued_track_ids` with within-round edits (`SetRoundSongCount`, `ShuffleRoundQueue`); key moderation RPCs by public `playerId` while persisting blocklists in `room_kicked_players`.
+- **Consequences:** Zero double-play or secret leakage, frame-aligned Stage-driven auto-advance holds, and clean display-link rotation without interrupting live gameplay.
 
 ---
 

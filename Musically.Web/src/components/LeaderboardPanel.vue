@@ -56,11 +56,9 @@ function podiumLabel(rank: number): string {
 
 <template>
   <div class="d-flex flex-column gap-3">
-    <div v-if="title" class="d-flex justify-content-between align-items-center">
-      <h2 class="h6 text-uppercase text-secondary fw-semibold mb-0 ls-1">
-        <i class="bi bi-trophy me-2 text-warning"></i>{{ title }}
-      </h2>
-      <span class="badge text-bg-dark border border-secondary-subtle">
+    <div v-if="title" class="d-flex justify-content-between align-items-baseline">
+      <h2 class="h6 text-secondary fw-semibold mb-0">{{ title }}</h2>
+      <span class="small text-secondary">
         Top {{ Math.min(maxEntries, Math.max(rankedPlayers.length, 15)) }}
       </span>
     </div>
@@ -103,8 +101,9 @@ function podiumLabel(rank: number): string {
       >
         <div class="d-flex align-items-center gap-2 min-w-0">
           <span
-            class="badge rounded-pill"
-            :class="idx === 0 ? 'text-bg-warning' : 'text-bg-secondary'"
+            class="small font-monospace fw-bold"
+            :class="idx === 0 ? 'text-warning' : 'text-secondary'"
+            style="min-width: 2rem"
           >
             #{{ idx + 1 }}
           </span>
@@ -116,14 +115,14 @@ function podiumLabel(rank: number): string {
           ></i>
         </div>
 
-        <div class="d-flex align-items-center gap-2 flex-shrink-0">
+        <div class="d-flex align-items-center gap-3 flex-shrink-0">
           <span
             v-if="showLastRoundPoints && player.lastRoundPoints && player.lastRoundPoints > 0"
-            class="badge text-bg-success"
+            class="small fw-semibold text-success font-monospace"
           >
             +{{ player.lastRoundPoints }}
           </span>
-          <span class="fw-bold text-light">{{ player.totalScore.toLocaleString() }} pts</span>
+          <span class="fw-bold text-light font-monospace">{{ player.totalScore.toLocaleString() }} pts</span>
         </div>
       </div>
     </div>

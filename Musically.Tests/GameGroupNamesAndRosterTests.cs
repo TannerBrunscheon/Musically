@@ -9,6 +9,7 @@ public sealed class GameGroupNamesAndRosterTests
     public void GroupNames_NormalizeRoomCode()
     {
         Assert.Equal("room:AB12CD:host", GameGroupNames.HostGroup(" ab12cd "));
+        Assert.Equal("room:AB12CD:display", GameGroupNames.DisplayGroup(" ab12cd "));
         Assert.Equal("room:AB12CD:players", GameGroupNames.PlayersGroup("ab12cd"));
     }
 
@@ -76,5 +77,37 @@ public sealed class GameGroupNamesAndRosterTests
         Assert.Single(join.TopPlayers);
         Assert.NotEqual(Guid.Parse(sessionId), join.TopPlayers[0].PlayerId);
         Assert.False(join.TopPlayers[0].IsRegistered);
+
+        // Display token minted on CreateRoom authorizes read-only Stage join & pagination
+        Assert.False(string.IsNullOrWhiteSpace(created.DisplayToken));
+        (RoomSyncSnapshotDto displaySnap, _) = await directory.JoinRoomAsDisplayWithMetadataAsync(
+            created.RoomCode,
+            created.DisplayToken!);
+        Assert.Null(displaySnap.HostPlaybackProvider);
+        Assert.Null(displaySnap.HostPlaybackUri);
+        Assert.Null(displaySnap.HostActiveSong);
+
+        RoomPlayersPageDto displayPage = await directory.GetDisplayPlayersPageAsync(
+            created.RoomCode,
+            created.DisplayToken!,
+            page: 1,
+            pageSize: 10);
+        Assert.Equal(1, displayPage.TotalCount);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            directory.JoinRoomAsDisplayWithMetadataAsync(created.RoomCode, "bad-display-token"));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            directory.GetDisplayPlayersPageAsync(created.RoomCode, "bad-display-token"));
+
+        string nextDisplayToken = Musically.API.Security.SecurityGuards.GenerateHostToken();
+        await directory.UpdateDisplayTokenHashAsync(
+            created.RoomCode,
+            Musically.API.Security.SecurityGuards.HashHostToken(nextDisplayToken));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            directory.JoinRoomAsDisplayWithMetadataAsync(created.RoomCode, created.DisplayToken!));
+        (RoomSyncSnapshotDto rotatedDisplaySnap, _) = await directory.JoinRoomAsDisplayWithMetadataAsync(
+            created.RoomCode,
+            nextDisplayToken);
+        Assert.Equal(created.RoomCode, rotatedDisplaySnap.RoomCode);
     }
 }

@@ -41,19 +41,20 @@ public static class ScoreCalculator
     }
 
     /// <summary>
-    /// Computes how long Auto-Advance must hold for the bottom-up chunked scoreboard reveal
-    /// (remainder-first chunks of 5 for #6..#N + top 5 one-by-one) at <paramref name="stepIntervalMs"/> per step.
+    /// Computes how long the bottom-up chunked scoreboard takes to finish revealing
+    /// (step 1 renders immediately at t = 0; remaining chunks of 5 for #6..#N + top 5 one-by-one step at <paramref name="stepIntervalMs"/>).
     /// </summary>
     public static int ComputeScoreboardRevealHoldMs(int playerCount, int stepIntervalMs = DefaultRevealStepIntervalMs)
     {
-        if (playerCount <= 0 || stepIntervalMs <= 0)
+        if (playerCount <= 1 || stepIntervalMs <= 0)
         {
             return 0;
         }
 
         int chunksBelowTop5 = playerCount > 5 ? (int)Math.Ceiling((playerCount - 5) / 5.0) : 0;
         int topSteps = Math.Min(playerCount, 5);
-        return (chunksBelowTop5 + topSteps) * stepIntervalMs;
+        int totalSteps = chunksBelowTop5 + topSteps;
+        return Math.Max(0, totalSteps - 1) * stepIntervalMs;
     }
 
     private static int CalculateLinearDecay(int effectiveElapsedMs, int durationMs, int maxPoints, int minPoints)

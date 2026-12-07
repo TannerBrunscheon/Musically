@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import type { MusicProviderType, SpotifyPlaylistSummary } from '@/types/game';
 
-defineProps<{
+const props = defineProps<{
   spotifyConfigured: boolean | null;
   spotifyConnected: boolean | null;
   spotifyDrmAvailable: boolean | null;
@@ -21,6 +22,16 @@ const providerTypeInput = defineModel<MusicProviderType>('providerTypeInput', { 
 const selectedSpotifyPlaylistId = defineModel<string>('selectedSpotifyPlaylistId', {
   required: true,
 });
+
+const spotifyCardSubtitle = computed(() => {
+  if (props.spotifyConfigured === false) {
+    return 'Not configured on server';
+  }
+  if (props.spotifyConnected) {
+    return 'Connected · Desktop Web Playback';
+  }
+  return 'Connect your Spotify account';
+});
 </script>
 
 <template>
@@ -30,35 +41,32 @@ const selectedSpotifyPlaylistId = defineModel<string>('selectedSpotifyPlaylistId
       <div class="col-12 col-sm-6">
         <button
           type="button"
-          class="btn w-100 text-start p-3 border"
-          :class="
-            providerTypeInput === 'local'
-              ? 'btn-outline-warning border-warning bg-warning bg-opacity-10 text-light'
-              : 'btn-outline-secondary text-light'
-          "
+          class="ms-choice-card"
+          :class="{ 'ms-choice-card--active': providerTypeInput === 'local' }"
+          :aria-pressed="providerTypeInput === 'local'"
           @click="providerTypeInput = 'local'"
         >
-          <div class="fw-semibold">
-            <i class="bi bi-disc me-2 text-warning"></i>Built-in Demo Pack
+          <div class="fw-semibold small">Built-in Demo Pack</div>
+          <div class="text-secondary mt-1" style="font-size: 0.78rem">
+            Instant MP3 tracks via /media
           </div>
-          <div class="small text-secondary mt-1">Instant MP3 tracks via /media</div>
         </button>
       </div>
       <div class="col-12 col-sm-6">
         <button
           type="button"
-          class="btn w-100 text-start p-3 border"
-          :class="
-            providerTypeInput === 'spotify'
-              ? 'btn-outline-success border-success bg-success bg-opacity-10 text-light'
-              : 'btn-outline-secondary text-light'
-          "
+          class="ms-choice-card"
+          :class="{
+            'ms-choice-card--active-success': providerTypeInput === 'spotify',
+            'ms-choice-card--muted': spotifyConfigured === false,
+          }"
+          :aria-pressed="providerTypeInput === 'spotify'"
           @click="providerTypeInput = 'spotify'"
         >
-          <div class="fw-semibold">
-            <i class="bi bi-spotify me-2 text-success"></i>Spotify Premium
+          <div class="fw-semibold small">Spotify Premium</div>
+          <div class="text-secondary mt-1" style="font-size: 0.78rem">
+            {{ spotifyCardSubtitle }}
           </div>
-          <div class="small text-secondary mt-1">Desktop browser Web Playback</div>
         </button>
       </div>
     </div>
@@ -66,8 +74,8 @@ const selectedSpotifyPlaylistId = defineModel<string>('selectedSpotifyPlaylistId
     <div v-if="providerTypeInput === 'spotify'" class="ms-subcard p-3 mt-2">
       <div v-if="spotifyConnected" class="d-flex flex-column gap-3">
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-          <span class="badge text-bg-success px-2 py-1">
-            <i class="bi bi-check-circle-fill me-1"></i>Spotify Connected
+          <span class="small fw-semibold text-success d-inline-flex align-items-center gap-2">
+            <span class="ms-status-dot bg-success"></span>Spotify Connected
           </span>
           <button
             type="button"
@@ -76,7 +84,7 @@ const selectedSpotifyPlaylistId = defineModel<string>('selectedSpotifyPlaylistId
             @click="emit('disconnect-spotify')"
           >
             <span v-if="disconnectingSpotify" class="spinner-border spinner-border-sm me-1"></span>
-            <i v-else class="bi bi-link-45deg me-1"></i>Disconnect
+            Disconnect
           </button>
         </div>
 
@@ -84,7 +92,6 @@ const selectedSpotifyPlaylistId = defineModel<string>('selectedSpotifyPlaylistId
           v-if="spotifyDrmAvailable === false"
           class="alert alert-warning py-2 px-3 mb-0 small"
         >
-          <i class="bi bi-exclamation-triangle-fill me-1"></i>
           Widevine DRM (EME) was not detected in this browser. Spotify Web Playback requires a
           supported desktop browser with DRM enabled.
         </div>
@@ -99,7 +106,7 @@ const selectedSpotifyPlaylistId = defineModel<string>('selectedSpotifyPlaylistId
             </label>
             <button
               type="button"
-              class="btn btn-sm btn-outline-light py-0 px-2"
+              class="btn btn-sm ms-btn-ghost py-0 px-2"
               :disabled="loadingSpotifyPlaylists || busyAction"
               @click="emit('refresh-spotify-playlists')"
             >
@@ -107,7 +114,7 @@ const selectedSpotifyPlaylistId = defineModel<string>('selectedSpotifyPlaylistId
                 v-if="loadingSpotifyPlaylists"
                 class="spinner-border spinner-border-sm me-1"
               ></span>
-              <i v-else class="bi bi-arrow-clockwise me-1"></i>Refresh
+              Refresh
             </button>
           </div>
 
@@ -133,7 +140,9 @@ const selectedSpotifyPlaylistId = defineModel<string>('selectedSpotifyPlaylistId
       <div v-else class="d-flex flex-column gap-2">
         <div class="small text-secondary">
           <template v-if="spotifyConfigured === false">
-            Spotify integration is not configured on this server yet.
+            Spotify OAuth is not configured on this server (set <code>SPOTIFY_CLIENT_ID</code> /
+            <code>SPOTIFY_CLIENT_SECRET</code> and open via <code>http://127.0.0.1:8080</code> for
+            local Spotify callbacks).
           </template>
           <template v-else>
             Connect your Spotify Premium account to host rooms using your playlists.
@@ -143,11 +152,11 @@ const selectedSpotifyPlaylistId = defineModel<string>('selectedSpotifyPlaylistId
         <div>
           <button
             type="button"
-            class="btn btn-success fw-semibold"
+            class="btn btn-success btn-sm fw-semibold"
             :disabled="busyAction || spotifyConfigured === false"
             @click="emit('connect-spotify')"
           >
-            <i class="bi bi-spotify me-2"></i>Connect Spotify Premium
+            Connect Spotify Premium
           </button>
         </div>
       </div>

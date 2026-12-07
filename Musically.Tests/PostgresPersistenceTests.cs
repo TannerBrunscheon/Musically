@@ -14,6 +14,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Musically.API.Auth;
 using Musically.API.Contracts;
+using Musically.API.Game;
 using Musically.API.Hubs;
 using Npgsql;
 using OpenTelemetry;
@@ -43,6 +44,9 @@ public sealed class PostgresDatabaseFixture : IAsyncLifetime
         string v4Sql = await File.ReadAllTextAsync(Path.Combine(repoRoot, "Musically.Database", "migrations", "V4__sixty_second_rounds_and_dual_solve.sql"));
         string v5Sql = await File.ReadAllTextAsync(Path.Combine(repoRoot, "Musically.Database", "migrations", "V5__unique_usernames.sql"));
         string v6Sql = await File.ReadAllTextAsync(Path.Combine(repoRoot, "Musically.Database", "migrations", "V6__rounds_and_songs_hierarchy.sql"));
+        string v7Sql = await File.ReadAllTextAsync(Path.Combine(repoRoot, "Musically.Database", "migrations", "V7__stage_display_token.sql"));
+        string v8Sql = await File.ReadAllTextAsync(Path.Combine(repoRoot, "Musically.Database", "migrations", "V8__round_queued_tracks.sql"));
+        string v9Sql = await File.ReadAllTextAsync(Path.Combine(repoRoot, "Musically.Database", "migrations", "V9__room_moderation_and_blocklist.sql"));
 
         await using NpgsqlConnection conn = await DataSource.OpenConnectionAsync();
         bool alreadyMigrated = await TableExistsAsync(conn, "room_players");
@@ -82,6 +86,21 @@ public sealed class PostgresDatabaseFixture : IAsyncLifetime
         await using (NpgsqlCommand v6Cmd = new(v6Sql, conn))
         {
             await v6Cmd.ExecuteNonQueryAsync();
+        }
+
+        await using (NpgsqlCommand v7Cmd = new(v7Sql, conn))
+        {
+            await v7Cmd.ExecuteNonQueryAsync();
+        }
+
+        await using (NpgsqlCommand v8Cmd = new(v8Sql, conn))
+        {
+            await v8Cmd.ExecuteNonQueryAsync();
+        }
+
+        await using (NpgsqlCommand v9Cmd = new(v9Sql, conn))
+        {
+            await v9Cmd.ExecuteNonQueryAsync();
         }
     }
 
@@ -711,6 +730,80 @@ public sealed class PostgresPersistenceTests(PostgresDatabaseFixture fixture)
             a => a.Kind == ActivityKind.Client &&
                  string.Equals(a.TraceId.ToHexString(), expectedTraceId, StringComparison.OrdinalIgnoreCase) &&
                  a.Source.Name.Contains("Npgsql", StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Fact]
+    public async Task StageDisplayToken_PersistsRotatesAndSurvivesRoomRecovery()
+    {
+        if (fixture.DataSource is null)
+        {
+            return;
+        }
+
+        IOptions<AuthOptions> options = Options.Create(new AuthOptions());
+        UserSyncService userSync = new(fixture.DataSource, options);
+        UserRecord host = await userSync.UpsertUserFromPrincipalAsync(
+            BuildOidcPrincipal("stage-host-sub", "stage-host@musically.test", "Stage Host"),
+            CancellationToken.None);
+
+        PostgresRoomDirectoryService directory = new(fixture.DataSource);
+        PostgresRoomStateStore stateStore = new(fixture.DataSource);
+
+        CreateRoomResultDto created = await directory.CreateRoomAsync(
+            host.UserId,
+            "Stage Host",
+            totalRounds: 2,
+            ownerInstanceId: "stage-node-1",
+            CancellationToken.None);
+        Assert.False(string.IsNullOrWhiteSpace(created.DisplayToken));
+
+        string guestSid = Guid.NewGuid().ToString("D").ToLowerInvariant();
+        await directory.JoinRoomAsPlayerAsync(created.RoomCode, guestSid, null, "Stage Guest", CancellationToken.None);
+
+        (RoomSyncSnapshotDto displaySnap, RoomMusicSourceMetadata meta) =
+            await directory.JoinRoomAsDisplayWithMetadataAsync(created.RoomCode, created.DisplayToken!, CancellationToken.None);
+        Assert.Equal(created.RoomCode, displaySnap.RoomCode);
+        Assert.Null(displaySnap.HostPlaybackUri);
+        Assert.Null(displaySnap.HostActiveSong);
+        Assert.False(string.IsNullOrWhiteSpace(meta.DisplayTokenHash));
+
+        RoomPlayersPageDto page = await directory.GetDisplayPlayersPageAsync(
+            created.RoomCode,
+            created.DisplayToken!,
+            page: 1,
+            pageSize: 10,
+            CancellationToken.None);
+        Assert.Equal(1, page.TotalCount);
+        Assert.Equal("Stage Guest", page.Players[0].DisplayName);
+
+        // Rotate display token hash and verify old token is rejected while new token succeeds
+        string rotatedToken = Musically.API.Security.SecurityGuards.GenerateHostToken();
+        string rotatedHash = Musically.API.Security.SecurityGuards.HashHostToken(rotatedToken);
+        await stateStore.UpdateDisplayTokenHashAsync(created.RoomCode, rotatedHash, CancellationToken.None);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            directory.JoinRoomAsDisplayWithMetadataAsync(created.RoomCode, created.DisplayToken!, CancellationToken.None));
+
+        (RoomSyncSnapshotDto rotatedSnap, _) =
+            await directory.JoinRoomAsDisplayWithMetadataAsync(created.RoomCode, rotatedToken, CancellationToken.None);
+        Assert.Equal(created.RoomCode, rotatedSnap.RoomCode);
+
+        // Seed a track, start a round, mark heartbeat stale, and verify ClaimAbandonedActiveRoomsAsync recovers DisplayTokenHash
+        await using NpgsqlConnection conn = await fixture.DataSource.OpenConnectionAsync();
+        await conn.ExecuteAsync(
+            "INSERT INTO tracks (raw_title, clean_title, artist_name, provider_type, audio_url, is_active) VALUES ('Stage Song', 'Stage Song', 'Stage Artist', 'local', '/media/test', true);");
+        await stateStore.StartRoundAsync(created.RoomCode, host.UserId, created.HostToken, 1, "____", CancellationToken.None);
+        await conn.ExecuteAsync(
+            "UPDATE rooms SET heartbeat_utc = now() - interval '15 seconds' WHERE room_code = @RoomCode;",
+            new { created.RoomCode });
+
+        IReadOnlyList<RecoveredRoomRecord> recovered = await stateStore.ClaimAbandonedActiveRoomsAsync(
+            "stage-node-2",
+            TimeSpan.FromSeconds(5),
+            CancellationToken.None);
+        RecoveredRoomRecord? match = recovered.FirstOrDefault(r => r.RoomCode == created.RoomCode);
+        Assert.NotNull(match);
+        Assert.Equal(rotatedHash, match!.DisplayTokenHash);
     }
 
     private sealed class InMemoryPostgresActivityExporter(ConcurrentQueue<Activity> exported) : BaseExporter<Activity>

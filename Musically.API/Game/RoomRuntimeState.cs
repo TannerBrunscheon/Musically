@@ -35,11 +35,23 @@ public sealed class RoomRoundPlanState
     public string? ExternalPlaylistId { get; set; }
     public string? PlaylistName { get; set; }
     public IReadOnlyList<Guid>? PlaylistTrackIds { get; set; }
+    public List<Guid> QueuedTrackIds { get; set; } = [];
     public int ConfiguredSongsCount { get; set; } = 1;
     public int EffectiveSongsCount { get; set; } = 1;
     public bool IsCappedToPlaylist { get; set; }
     public int PlayedSongsCount { get; set; }
     public bool IsCompleted { get; set; }
+
+    public RoomRoundPlanSpec ToSpec() => new(
+        GameRoundNumber,
+        ProviderType,
+        ExternalPlaylistId,
+        PlaylistName,
+        ConfiguredSongsCount,
+        EffectiveSongsCount,
+        IsCappedToPlaylist,
+        PlaylistTrackIds,
+        QueuedTrackIds.Count > 0 ? [.. QueuedTrackIds] : null);
 
     public RoomRoundPlanDto ToDto() => new(
         GameRoundNumber,
@@ -51,6 +63,86 @@ public sealed class RoomRoundPlanState
         IsCappedToPlaylist,
         PlayedSongsCount,
         IsCompleted);
+}
+
+/// <summary>
+/// Pure helper for materializing ordered per-round track queues from a round's playlist pool while
+/// avoiding cross-round duplicates wherever the pool size permits.
+/// </summary>
+public static class RoomQueuePlanner
+{
+    public static List<Guid> MaterializeRoundQueue(
+        IReadOnlyList<Guid> poolTrackIds,
+        int targetCount,
+        ISet<Guid>? usedAcrossRounds = null,
+        Random? rng = null)
+    {
+        if (poolTrackIds is null || poolTrackIds.Count == 0 || targetCount <= 0)
+        {
+            return [];
+        }
+
+        Random random = rng ?? Random.Shared;
+        List<Guid> distinctPool = poolTrackIds.Distinct().ToList();
+        int desired = Math.Min(targetCount, distinctPool.Count);
+
+        List<Guid> fresh = [];
+        List<Guid> reused = [];
+        foreach (Guid id in distinctPool)
+        {
+            if (usedAcrossRounds is not null && usedAcrossRounds.Contains(id))
+            {
+                reused.Add(id);
+            }
+            else
+            {
+                fresh.Add(id);
+            }
+        }
+
+        Shuffle(fresh, random);
+        Shuffle(reused, random);
+
+        List<Guid> selected = new(desired);
+        foreach (Guid id in fresh)
+        {
+            if (selected.Count >= desired)
+            {
+                break;
+            }
+
+            selected.Add(id);
+        }
+
+        foreach (Guid id in reused)
+        {
+            if (selected.Count >= desired)
+            {
+                break;
+            }
+
+            selected.Add(id);
+        }
+
+        if (usedAcrossRounds is not null)
+        {
+            foreach (Guid id in selected)
+            {
+                usedAcrossRounds.Add(id);
+            }
+        }
+
+        return selected;
+    }
+
+    private static void Shuffle(List<Guid> items, Random rng)
+    {
+        for (int i = items.Count - 1; i > 0; i--)
+        {
+            int j = rng.Next(i + 1);
+            (items[i], items[j]) = (items[j], items[i]);
+        }
+    }
 }
 
 /// <summary>
@@ -143,6 +235,8 @@ public sealed class RoomRuntimeState : IDisposable
     public Guid HostUserId { get; internal set; }
     public string HostName { get; }
     public string HostTokenHash { get; set; }
+    public string? DisplayToken { get; set; }
+    public string? DisplayTokenHash { get; set; }
     public int TotalRounds { get; }
     public int SongsPerRound { get; set; }
     public ScoringMode ScoringMode { get; set; }
@@ -150,6 +244,7 @@ public sealed class RoomRuntimeState : IDisposable
     public string? ExternalPlaylistId { get; set; }
     public IReadOnlyList<Guid>? PlaylistTrackIds { get; set; }
     public List<RoomRoundPlanState> RoundPlans { get; } = [];
+    public Dictionary<Guid, SelectedTrack> TrackMetadataById { get; } = [];
     public DateTimeOffset CreatedAtUtc { get; }
 
     public RoomStatus Status { get; set; } = RoomStatus.Lobby;
@@ -174,6 +269,7 @@ public sealed class RoomRuntimeState : IDisposable
     public int SummaryDurationMs { get; set; } = DefaultSummaryDurationMs;
     public DateTimeOffset? RoundSummaryEnteredAtUtc { get; set; }
     public bool ScoreboardRevealCompleted { get; set; }
+    public DateTimeOffset? ScoreboardRevealCompletedAtUtc { get; set; }
     public bool IsAutoAdvancing { get; set; }
 
     // Reveal tracking (dedupes backward drift so characters never un-reveal or re-emit)
@@ -186,7 +282,47 @@ public sealed class RoomRuntimeState : IDisposable
     public Dictionary<string, RoundSolveRecord> SolvedArtistPlayers { get; } = new(StringComparer.Ordinal);
     public Dictionary<string, RoundSolveRecord> SolvedPlayers => SolvedTitlePlayers;
     public Dictionary<string, DateTimeOffset> WrongGuessLastAttemptUtc { get; } = new(StringComparer.Ordinal);
+    public HashSet<string> KickedSessionIds { get; } = new(StringComparer.Ordinal);
+    public HashSet<Guid> KickedUserIds { get; } = [];
     public HashSet<string> HostConnectionIds { get; } = new(StringComparer.Ordinal);
+    public HashSet<string> DisplayConnectionIds { get; } = new(StringComparer.Ordinal);
+
+    public bool IsPlayerKicked(string normalizedSessionId, Guid? userId) =>
+        KickedSessionIds.Contains(normalizedSessionId) ||
+        (userId.HasValue && KickedUserIds.Contains(userId.Value));
+
+    public RoomPlayerState? FindPlayerByPublicId(Guid publicPlayerId)
+    {
+        foreach (RoomPlayerState player in PlayersBySessionId.Values)
+        {
+            if (player.PublicPlayerId == publicPlayerId)
+            {
+                return player;
+            }
+        }
+
+        return null;
+    }
+
+    public HostActiveSongDto? BuildHostActiveSong()
+    {
+        if (CurrentRound is null)
+        {
+            return null;
+        }
+
+        int activeGameRound = Math.Max(1, CurrentRound.GameRoundNumber);
+        return new HostActiveSongDto(
+            CurrentRound.RoundId,
+            CurrentRound.CleanTitle,
+            CurrentRound.RawTitle,
+            CurrentRound.ArtistName,
+            CurrentRound.AlbumArtUrl,
+            CurrentRound.ProviderType,
+            activeGameRound,
+            Math.Max(1, CurrentRound.SongNumber),
+            GetEffectiveSongsInRound(activeGameRound));
+    }
 
     public string? GetCurrentMask() => GetCurrentTitleMask();
 
@@ -235,6 +371,7 @@ public sealed class RoomRuntimeState : IDisposable
         RoundEndDispatched = false;
         RoundSummaryEnteredAtUtc = null;
         ScoreboardRevealCompleted = false;
+        ScoreboardRevealCompletedAtUtc = null;
         IsAutoAdvancing = false;
         LastSummaryDetails = null;
 
@@ -677,7 +814,9 @@ public sealed class RoomRuntimeState : IDisposable
             callerRoundScore,
             callerSongScore,
             roundPlanDtos,
-            summaryDetails);
+            summaryDetails,
+            includeHostPlayback ? BuildHostActiveSong() : null,
+            ScoreboardRevealCompleted);
     }
 
     public void Dispose() => SyncLock.Dispose();

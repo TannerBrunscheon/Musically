@@ -26,7 +26,21 @@
 - **Definition**: How `GameRound` points roll up into overall `Game` standings: `Absolute` sums round totals directly; `Relative` awards 1,000 Game pts to the round winner(s) and scales other players proportionally.
 
 ### Player Identity (`playerSessionId` vs `public_player_id` / `playerId`)
-- **Definition**: `playerSessionId` is a secret CSPRNG UUIDv4 stored in browser `localStorage` and **never broadcast**; `playerId` (`public_player_id`) is the public `Guid` included in DTOs and leaderboards. Optional registered profile `userId` (`users.user_id`) links via Logto BFF cookie or `POST /api/profile/claim-guest`.
+- **Definition**: `playerSessionId` is a secret CSPRNG UUIDv4 stored in browser `localStorage` and **never broadcast** (even to the Host); `playerId` (`public_player_id`) is the public `Guid` included in DTOs, leaderboards, and Host moderation commands (`AdjustPlayerScore`, `KickPlayer`). Optional registered profile `userId` (`users.user_id`) links via Logto BFF cookie or `POST /api/profile/claim-guest`.
+
+### Host Admin Console (`/host/:roomCode?`)
+- **Definition**: The private authenticated Host workspace where the Host creates rooms, plays audio exclusively (`IHostAudioPlayer` + Chromium `setSinkId` speaker selector), monitors the live song/answers/solve feed, controls transport (`Pause`/`Resume`/`Skip`/`Next`/`End`), edits upcoming per-round queues, and moderates players.
+- **Synonyms**: Host View, Control Deck (AVOID `Stage` for the admin console).
+
+### Stage Display (`/stage/:roomCode?dt=<displayToken>`)
+- **Definition**: A strictly read-only, silent big-screen presentation page authorized by `roomCode` + `displayToken` (`DisplayGroup`), driven purely by SignalR server events (Lobby Room Code/QR/roster, Active Play letter masks + timer, Summary/Finished answer + dual chunked scoreboards) with zero audio, zero `playbackUri`, zero upcoming spoilers, and zero write mutations.
+- **Synonyms**: Projector View, TV Screen (AVOID `Host View`).
+
+### Display Token (`displayToken` / `display_token_hash`)
+- **Definition**: A scoped per-room random bearer secret (SHA-256 hashed in Postgres `rooms.display_token_hash`) authorizing read-only `DisplayGroup` access; rotating it immediately disconnects prior Stage Display sessions without interrupting gameplay.
+
+### Upcoming Song Queue (`QueuedTracks`)
+- **Definition**: The server-materialized, persisted ordered list of `TrackId`s scheduled per `GameRound`. Played and active song slots are locked; unlocked upcoming slots support within-round drag reorder, swap, and search-and-add (`+1` song) from that round's assigned playlist.
 
 ### GitHub Project Board (`Project #1`)
 - **Definition**: `TannerBrunscheon`'s GitHub Project V2 #1 ("Musically") tracking issues across `Todo`, `In Progress`, `In Test`, and `Done` columns synced with `status:*` labels.

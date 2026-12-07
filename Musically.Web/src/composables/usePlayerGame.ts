@@ -71,6 +71,7 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
 
   const joining = ref(false);
   const joinError = ref<string | null>(null);
+  const kickedMessage = ref<string | null>(null);
   const joinedRoomCode = ref<string | null>(null);
   const joinedDisplayName = ref('');
 
@@ -202,6 +203,7 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
 
     joining.value = true;
     joinError.value = null;
+    kickedMessage.value = null;
 
     try {
       await gameHubClient.joinRoomAsPlayer(normalizedCode, playerSessionId, trimmedName);
@@ -342,6 +344,43 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
           }
           void scoreboards.fetchFullScoreboards();
         },
+        StandingsUpdated: (summary, updatedTopPlayers) => {
+          topPlayers.value = updatedTopPlayers;
+          const selfMatch = updatedTopPlayers.find(
+            (p) =>
+              p.displayName.trim().toLowerCase() === joinedDisplayName.value.trim().toLowerCase(),
+          );
+          if (selfMatch) {
+            callerTotalScore.value = selfMatch.totalScore;
+          }
+          if (summary) {
+            scoreboards.applySummaryDetails(summary);
+            if (summary.status === RoomStatus.Finished) {
+              finalStandings.value = summary.secondaryTop;
+            }
+          }
+          if (
+            status.value === RoomStatus.SongSummary ||
+            status.value === RoomStatus.RoundSummary ||
+            status.value === RoomStatus.Finished
+          ) {
+            void scoreboards.fetchFullScoreboards();
+          }
+        },
+        KickedFromRoom: (_kickedRoomCode, reason) => {
+          stopUiTimer();
+          clearSavedActiveRoom();
+          joinedRoomCode.value = null;
+          currentRoundId.value = null;
+          currentTitleMask.value = '';
+          currentArtistMask.value = '';
+          scoreboards.clearScoreboards();
+          topPlayers.value = [];
+          finalStandings.value = [];
+          personalOutcome.value = null;
+          kickedMessage.value = reason || 'Removed from room';
+          joinError.value = reason || 'Removed from room';
+        },
         GameEnded: (totalRoundsCount, finalLeaderboard) => {
           stopUiTimer();
           status.value = RoomStatus.Finished;
@@ -366,7 +405,7 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
     unsubscribers.push(
       gameHubClient.onReconnected(async () => {
         reconnecting.value = false;
-        if (!joinedRoomCode.value || !joinedDisplayName.value) {
+        if (kickedMessage.value || !joinedRoomCode.value || !joinedDisplayName.value) {
           return;
         }
         try {
@@ -430,6 +469,7 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
     playerSessionId,
     joining,
     joinError,
+    kickedMessage,
     joinedRoomCode,
     joinedDisplayName,
     status,

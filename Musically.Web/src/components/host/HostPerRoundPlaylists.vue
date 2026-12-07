@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import type { MusicProviderType, PerRoundSourceConfig, SpotifyPlaylistSummary } from '@/types/game';
+import { clampSongsPerRound, MAX_SONGS_PER_ROUND, MIN_SONGS_PER_ROUND } from '@/utils/maskUtils';
+
+const LOCAL_SOURCE_VALUE = 'local:';
 
 const props = defineProps<{
   totalRoundsCount: number;
   songsPerRoundCount: number;
   defaultProvider: MusicProviderType;
   defaultPlaylistId: string;
+  spotifyConfigured?: boolean | null;
   spotifyConnected: boolean | null;
   spotifyPlaylists: SpotifyPlaylistSummary[];
 }>();
@@ -15,45 +19,73 @@ const perRoundOverrides = defineModel<Record<number, PerRoundSourceConfig>>('per
   required: true,
 });
 
-function setPerRoundProvider(roundIdx: number, provider: MusicProviderType): void {
-  const existing = perRoundOverrides.value[roundIdx];
-  perRoundOverrides.value = {
-    ...perRoundOverrides.value,
-    [roundIdx]: {
-      providerType: provider,
-      externalPlaylistId:
-        provider === 'spotify'
-          ? existing?.externalPlaylistId ||
-            props.defaultPlaylistId ||
-            props.spotifyPlaylists[0]?.id ||
-            ''
-          : '',
-    },
-  };
-}
-
-function handlePlaylistSelectChange(roundIdx: number, event: Event): void {
-  const target = event.target;
-  if (!(target instanceof HTMLSelectElement)) {
-    return;
-  }
-  const existing = perRoundOverrides.value[roundIdx];
-  perRoundOverrides.value = {
-    ...perRoundOverrides.value,
-    [roundIdx]: {
-      providerType: existing?.providerType ?? 'spotify',
-      externalPlaylistId: target.value,
-    },
-  };
-}
-
 function getPerRoundConfig(roundIdx: number): PerRoundSourceConfig {
   return (
     perRoundOverrides.value[roundIdx] ?? {
       providerType: props.defaultProvider,
       externalPlaylistId: props.defaultPlaylistId,
+      songsPerRound: props.songsPerRoundCount,
     }
   );
+}
+
+function getSourceSelectValue(roundIdx: number): string {
+  const cfg = getPerRoundConfig(roundIdx);
+  if (cfg.providerType === 'spotify' && cfg.externalPlaylistId) {
+    return `spotify:${cfg.externalPlaylistId}`;
+  }
+  return LOCAL_SOURCE_VALUE;
+}
+
+function handleSourceChange(roundIdx: number, event: Event): void {
+  const target = event.target;
+  if (!(target instanceof HTMLSelectElement)) {
+    return;
+  }
+
+  const existing = getPerRoundConfig(roundIdx);
+  const raw = target.value;
+  if (raw.startsWith('spotify:')) {
+    perRoundOverrides.value = {
+      ...perRoundOverrides.value,
+      [roundIdx]: {
+        providerType: 'spotify',
+        externalPlaylistId: raw.slice('spotify:'.length),
+        songsPerRound: existing.songsPerRound,
+      },
+    };
+    return;
+  }
+
+  perRoundOverrides.value = {
+    ...perRoundOverrides.value,
+    [roundIdx]: {
+      providerType: 'local',
+      externalPlaylistId: '',
+      songsPerRound: existing.songsPerRound,
+    },
+  };
+}
+
+function handleSongsChange(roundIdx: number, event: Event): void {
+  const target = event.target;
+  if (!(target instanceof HTMLInputElement)) {
+    return;
+  }
+
+  const parsed = Number.parseInt(target.value, 10);
+  if (Number.isNaN(parsed)) {
+    return;
+  }
+
+  const existing = getPerRoundConfig(roundIdx);
+  perRoundOverrides.value = {
+    ...perRoundOverrides.value,
+    [roundIdx]: {
+      ...existing,
+      songsPerRound: clampSongsPerRound(parsed),
+    },
+  };
 }
 
 function getPlaylistTrackCount(config: PerRoundSourceConfig): number | null {
@@ -61,6 +93,10 @@ function getPlaylistTrackCount(config: PerRoundSourceConfig): number | null {
     return null;
   }
   return props.spotifyPlaylists.find((p) => p.id === config.externalPlaylistId)?.trackCount ?? null;
+}
+
+function getRoundSongsCount(roundIdx: number): number {
+  return getPerRoundConfig(roundIdx).songsPerRound ?? props.songsPerRoundCount;
 }
 </script>
 
@@ -75,74 +111,76 @@ function getPlaylistTrackCount(config: PerRoundSourceConfig): number | null {
         role="switch"
       />
       <label class="form-check-label fw-semibold" for="setupCustomizePerRound">
-        Customize Playlist per Round
+        Customize per Round
       </label>
     </div>
     <div class="small text-secondary mt-1">
-      Assign different providers or Spotify playlists to each Game Round.
+      Override song counts and playlists individually for each round.
     </div>
 
     <div v-if="customizePerRound" class="d-flex flex-column gap-2 mt-3">
+      <div v-if="!spotifyConnected" class="small text-secondary">
+        <template v-if="spotifyConfigured === false">
+          Only Built-in Demo Pack is available on this server. You can still customize songs per
+          round below.
+        </template>
+        <template v-else>
+          Connect Spotify Premium above to assign different Spotify playlists per round. You can
+          still customize songs per round below.
+        </template>
+      </div>
+
       <div
         v-for="rIdx in totalRoundsCount"
         :key="rIdx"
         class="p-2 rounded border border-secondary-subtle bg-dark bg-opacity-50 d-flex flex-column gap-2"
       >
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-          <span class="fw-semibold small text-warning">Round {{ rIdx }}</span>
-          <div class="btn-group btn-group-sm">
-            <button
-              type="button"
-              class="btn"
-              :class="
-                getPerRoundConfig(rIdx).providerType === 'local'
-                  ? 'btn-warning text-dark fw-semibold'
-                  : 'btn-outline-secondary'
-              "
-              @click="setPerRoundProvider(rIdx, 'local')"
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+          <span class="fw-semibold small text-light" style="min-width: 4.5rem">
+            Round {{ rIdx }}
+          </span>
+
+          <select
+            :aria-label="`Round ${rIdx} playlist`"
+            :value="getSourceSelectValue(rIdx)"
+            :disabled="!spotifyConnected || spotifyPlaylists.length === 0"
+            class="form-select form-select-sm bg-dark text-light border-secondary flex-grow-1"
+            style="min-width: 11rem"
+            @change="handleSourceChange(rIdx, $event)"
+          >
+            <option :value="LOCAL_SOURCE_VALUE">Built-in Demo Pack</option>
+            <optgroup
+              v-if="spotifyConnected && spotifyPlaylists.length > 0"
+              label="Spotify Playlists"
             >
-              Demo Pack
-            </button>
-            <button
-              v-if="spotifyConnected"
-              type="button"
-              class="btn"
-              :class="
-                getPerRoundConfig(rIdx).providerType === 'spotify'
-                  ? 'btn-success fw-semibold'
-                  : 'btn-outline-secondary'
-              "
-              @click="setPerRoundProvider(rIdx, 'spotify')"
-            >
-              Spotify
-            </button>
+              <option v-for="pl in spotifyPlaylists" :key="pl.id" :value="`spotify:${pl.id}`">
+                {{ pl.name }} ({{ pl.trackCount }} tracks)
+              </option>
+            </optgroup>
+          </select>
+
+          <div class="d-flex align-items-center gap-1">
+            <label :for="`roundSongs-${rIdx}`" class="small text-secondary mb-0">Songs</label>
+            <input
+              :id="`roundSongs-${rIdx}`"
+              type="number"
+              :min="MIN_SONGS_PER_ROUND"
+              :max="MAX_SONGS_PER_ROUND"
+              :value="getRoundSongsCount(rIdx)"
+              class="form-control form-control-sm bg-dark text-light border-secondary text-center font-monospace"
+              style="width: 4.25rem"
+              @change="handleSongsChange(rIdx, $event)"
+            />
           </div>
         </div>
 
         <div
           v-if="
-            getPerRoundConfig(rIdx).providerType === 'spotify' && spotifyPlaylists.length > 0
-          "
-        >
-          <select
-            :value="getPerRoundConfig(rIdx).externalPlaylistId"
-            class="form-select form-select-sm bg-dark text-light border-secondary"
-            @change="handlePlaylistSelectChange(rIdx, $event)"
-          >
-            <option v-for="pl in spotifyPlaylists" :key="pl.id" :value="pl.id">
-              {{ pl.name }} ({{ pl.trackCount }} tracks)
-            </option>
-          </select>
-        </div>
-
-        <div
-          v-if="
             getPlaylistTrackCount(getPerRoundConfig(rIdx)) !== null &&
-            getPlaylistTrackCount(getPerRoundConfig(rIdx))! < songsPerRoundCount
+            getPlaylistTrackCount(getPerRoundConfig(rIdx))! < getRoundSongsCount(rIdx)
           "
           class="small text-warning"
         >
-          <i class="bi bi-info-circle me-1"></i>
           Playlist has {{ getPlaylistTrackCount(getPerRoundConfig(rIdx)) }} songs; Round
           {{ rIdx }} will cap cleanly to {{ getPlaylistTrackCount(getPerRoundConfig(rIdx)) }}
           songs.

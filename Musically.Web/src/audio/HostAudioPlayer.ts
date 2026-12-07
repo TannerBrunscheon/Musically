@@ -1,5 +1,45 @@
-import type { MusicProviderType } from '@/types/game';
+import type { AudioOutputDeviceOption, MusicProviderType } from '@/types/game';
 import { fetchJson } from '@/utils/sessionStorage';
+
+type SinkSelectableAudioElement = {
+  setSinkId?: (sinkId: string) => Promise<void>;
+};
+
+/**
+ * Returns true when the current browser supports `HTMLMediaElement.setSinkId` hardware speaker routing.
+ */
+export function supportsHtml5AudioOutputSelection(): boolean {
+  if (typeof HTMLMediaElement === 'undefined') {
+    return false;
+  }
+  return typeof (HTMLMediaElement.prototype as unknown as SinkSelectableAudioElement).setSinkId === 'function';
+}
+
+/**
+ * Enumerates available audio output devices on supported browsers, returning an empty list when unavailable.
+ */
+export async function enumerateAudioOutputDevices(): Promise<AudioOutputDeviceOption[]> {
+  if (
+    !supportsHtml5AudioOutputSelection() ||
+    typeof navigator === 'undefined' ||
+    typeof navigator.mediaDevices?.enumerateDevices !== 'function'
+  ) {
+    return [];
+  }
+
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const outputs = devices.filter((device) => device.kind === 'audiooutput');
+    return outputs.map((device, index) => ({
+      deviceId: device.deviceId || 'default',
+      label:
+        device.label?.trim() ||
+        (device.deviceId === 'default' || index === 0 ? 'System Default Speaker' : `Speaker ${index + 1}`),
+    }));
+  } catch {
+    return [];
+  }
+}
 
 export interface HostAudioCallbacks {
   onPlaying: () => void;
@@ -21,6 +61,7 @@ export interface IHostAudioPlayer {
     startOffsetMs?: number,
   ): Promise<void>;
   fadeOutToStop(durationMs?: number): Promise<void>;
+  setSinkId?(sinkId: string): Promise<void>;
   getCurrentElapsedMs(): number;
   dispose(): void;
 }
@@ -46,6 +87,7 @@ function defaultCreateAudioElement(): HTMLAudioElement {
 export class Html5AudioPlayer implements IHostAudioPlayer {
   private readonly createAudioElement: () => HTMLAudioElement;
   private audio: HTMLAudioElement | null = null;
+  private preferredSinkId: string | null = null;
   private startOffsetMs = 0;
   private activePlaybackToken = 0;
   private cleanupListeners: (() => void) | null = null;
@@ -145,6 +187,18 @@ export class Html5AudioPlayer implements IHostAudioPlayer {
     });
   }
 
+  async setSinkId(sinkId: string): Promise<void> {
+    this.preferredSinkId = sinkId;
+    if (!this.audio) {
+      return;
+    }
+
+    const selectable = this.audio as unknown as SinkSelectableAudioElement;
+    if (typeof selectable.setSinkId === 'function') {
+      await selectable.setSinkId(sinkId);
+    }
+  }
+
   getCurrentElapsedMs(): number {
     if (!this.audio) {
       return 0;
@@ -171,6 +225,14 @@ export class Html5AudioPlayer implements IHostAudioPlayer {
   private ensureAudioElement(): HTMLAudioElement {
     if (!this.audio) {
       this.audio = this.createAudioElement();
+      if (this.preferredSinkId) {
+        const selectable = this.audio as unknown as SinkSelectableAudioElement;
+        if (typeof selectable.setSinkId === 'function') {
+          void selectable.setSinkId(this.preferredSinkId).catch(() => {
+            // Ignore sink reassignment errors for disconnected devices; browser falls back to OS default.
+          });
+        }
+      }
     }
     return this.audio;
   }

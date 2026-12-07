@@ -7,9 +7,15 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
-| _(No entries yet)_ | — | — | — |
+| `#22` | 2026-12-01 | Repository bootstrap, Docker Compose stack, Railway IaC, and health probes | 1 |
 
 ---
+
+## [#22] — 2026-12-01
+### Added
+- Repository bootstrap (`develop`/`main` GitHub rulesets), Docker Compose stack, Railway IaC (`.railway/railway.ts`), and health probes.
+### Notes
+- Archived from `CHANGELOG.md` on 2026-12-07 by the Archivist when `#37` Slice 1 shipped.
 
 <!--
 Example archived entry (for LLM format guidance — the Archivist moves entries here when CHANGELOG.md exceeds 7 milestones):

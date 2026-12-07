@@ -73,6 +73,36 @@ public sealed record RecoveredRoundPlayerScore(
 	int RoundScore,
 	int GamePointsAwarded);
 
+public sealed record RecoveredKickedPlayer(
+	string PlayerSessionId,
+	Guid PublicPlayerId,
+	Guid? UserId);
+
+public sealed record ScoreAdjustmentPersistenceRequest(
+	string RoomCode,
+	string TargetPlayerSessionId,
+	Guid TargetPublicPlayerId,
+	int GameRoundNumber,
+	int DeltaPoints,
+	int ResultingRoundScore,
+	string? Reason,
+	Guid AdjustedByUserId,
+	bool UpdateActiveRoundScore,
+	bool PersistRoundSummaryScores,
+	IReadOnlyList<PlayerScoreSnapshotRecord> AllPlayerScores);
+
+public sealed record KickPlayerPersistenceRequest(
+	string RoomCode,
+	string TargetPlayerSessionId,
+	Guid TargetPublicPlayerId,
+	Guid? TargetUserId,
+	string TargetDisplayName,
+	Guid KickedByUserId,
+	string? Reason,
+	IReadOnlyList<int> RecomputedCompletedRounds,
+	IReadOnlyList<(int GameRoundNumber, PlayerScoreSnapshotRecord Snapshot)> RemainingRoundSnapshots,
+	IReadOnlyList<(string PlayerSessionId, int TotalScore)> RemainingTotalScores);
+
 public sealed record PlayerScoreSnapshotRecord(
 	string PlayerSessionId,
 	int CurrentSongScore,
@@ -109,7 +139,9 @@ public sealed record RecoveredRoomRecord(
 	int CurrentGameRoundNumber = 0,
 	int CurrentSongNumber = 0,
 	IReadOnlyList<RoomRoundPlanSpec>? RoundPlans = null,
-	IReadOnlyList<RecoveredRoundPlayerScore>? RoundPlayerScores = null);
+	IReadOnlyList<RecoveredRoundPlayerScore>? RoundPlayerScores = null,
+	string? DisplayTokenHash = null,
+	IReadOnlyList<RecoveredKickedPlayer>? KickedPlayers = null);
 
 /// <summary>
 /// Persistence store for round lifecycle transitions, track selection, player connection state,
@@ -163,6 +195,30 @@ public interface IRoomStateStore
 				allowedTrackIds,
 				cancellationToken);
 
+	Task<StartedRoundRecord> StartRoundAsync(
+		string roomCode,
+		Guid hostUserId,
+		string hostToken,
+		int roundNumber,
+		int gameRoundNumber,
+		int songNumber,
+		string maskedInitial,
+		string? providerType,
+		IReadOnlyCollection<Guid>? allowedTrackIds,
+		Guid? preferredTrackId,
+		CancellationToken cancellationToken = default) =>
+		StartRoundAsync(
+			roomCode,
+			hostUserId,
+			hostToken,
+			roundNumber,
+			gameRoundNumber,
+			songNumber,
+			maskedInitial,
+			providerType,
+			allowedTrackIds,
+			cancellationToken);
+
 	Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(
 		string roomCode,
 		Guid hostUserId,
@@ -200,6 +256,39 @@ public interface IRoomStateStore
 				providerType ?? "local",
 				allowedTrackIds,
 				cancellationToken);
+
+	Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(
+		string roomCode,
+		Guid hostUserId,
+		int roundNumber,
+		int gameRoundNumber,
+		int songNumber,
+		string maskedInitial,
+		string? providerType,
+		IReadOnlyCollection<Guid>? allowedTrackIds,
+		Guid? preferredTrackId,
+		CancellationToken cancellationToken = default) =>
+		StartRoundForAutoAdvanceAsync(
+			roomCode,
+			hostUserId,
+			roundNumber,
+			gameRoundNumber,
+			songNumber,
+			maskedInitial,
+			providerType,
+			allowedTrackIds,
+			cancellationToken);
+
+	Task UpdateRoundPlanConfigAsync(
+		string roomCode,
+		RoomRoundPlanSpec updatedPlan,
+		CancellationToken cancellationToken = default) =>
+		Task.CompletedTask;
+
+	Task<IReadOnlyList<SelectedTrack>> GetTracksByIdsAsync(
+		IReadOnlyCollection<Guid> trackIds,
+		CancellationToken cancellationToken = default) =>
+		Task.FromResult<IReadOnlyList<SelectedTrack>>([]);
 
 	Task MarkPlaybackStartedAsync(
 		string roomCode,
@@ -250,6 +339,22 @@ public interface IRoomStateStore
 		string roomCode,
 		string ownerInstanceId,
 		CancellationToken cancellationToken = default);
+
+	Task UpdateDisplayTokenHashAsync(
+		string roomCode,
+		string displayTokenHash,
+		CancellationToken cancellationToken = default) =>
+		Task.CompletedTask;
+
+	Task PersistScoreAdjustmentAsync(
+		ScoreAdjustmentPersistenceRequest request,
+		CancellationToken cancellationToken = default) =>
+		Task.CompletedTask;
+
+	Task PersistPlayerKickAsync(
+		KickPlayerPersistenceRequest request,
+		CancellationToken cancellationToken = default) =>
+		Task.CompletedTask;
 
 	Task UpdateHeartbeatsAsync(
 		IReadOnlyCollection<string> roomCodes,
@@ -307,6 +412,7 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 		public int EffectiveSongsCount { get; init; }
 		public bool IsCappedToPlaylist { get; init; }
 		public Guid[]? PlaylistTrackIds { get; init; }
+		public Guid[]? QueuedTrackIds { get; init; }
 	}
 
 	private sealed class ClaimedRoomRow
@@ -315,6 +421,7 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 		public Guid HostUserId { get; init; }
 		public string HostName { get; init; } = string.Empty;
 		public string HostTokenHash { get; init; } = string.Empty;
+		public string? DisplayTokenHash { get; init; }
 		public string Status { get; init; } = string.Empty;
 		public int CurrentRoundNumber { get; init; }
 		public int TotalRounds { get; init; }
@@ -376,6 +483,7 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 		public int EffectiveSongsCount { get; init; }
 		public bool IsCappedToPlaylist { get; init; }
 		public Guid[]? PlaylistTrackIds { get; init; }
+		public Guid[]? QueuedTrackIds { get; init; }
 	}
 
 	private sealed record RecoveredRoundPlayerScoreDbRow(
@@ -385,6 +493,12 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 		int RoundScore,
 		int GamePointsAwarded);
 
+	private sealed record RecoveredKickedPlayerDbRow(
+		string RoomCode,
+		string PlayerSessionId,
+		Guid PublicPlayerId,
+		Guid? UserId);
+
 	private sealed record RecoveredSolveDbRow(
 		Guid RoundId,
 		string PlayerSessionId,
@@ -393,6 +507,38 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 		int SolveTimeMs,
 		DateTime CreatedAtUtc,
 		string SolveTarget);
+
+	private const string SelectTrackByIdSql = """
+		SELECT
+		    t.track_id AS TrackId,
+		    t.raw_title AS RawTitle,
+		    t.clean_title AS CleanTitle,
+		    t.artist_name AS ArtistName,
+		    t.album_art_url AS AlbumArtUrl,
+		    t.provider_type AS ProviderType,
+		    COALESCE(NULLIF(t.audio_url, ''), NULLIF(t.external_track_id, ''), '') AS PlaybackUri,
+		    t.start_offset_ms AS StartOffsetMs,
+		    t.duration_ms AS DurationMs
+		FROM tracks t
+		WHERE t.track_id = @TrackId
+		  AND t.is_active = true
+		LIMIT 1;
+		""";
+
+	private const string SelectTracksByIdsSql = """
+		SELECT
+		    t.track_id AS TrackId,
+		    t.raw_title AS RawTitle,
+		    t.clean_title AS CleanTitle,
+		    t.artist_name AS ArtistName,
+		    t.album_art_url AS AlbumArtUrl,
+		    t.provider_type AS ProviderType,
+		    COALESCE(NULLIF(t.audio_url, ''), NULLIF(t.external_track_id, ''), '') AS PlaybackUri,
+		    t.start_offset_ms AS StartOffsetMs,
+		    t.duration_ms AS DurationMs
+		FROM tracks t
+		WHERE t.track_id = ANY(@TrackIds);
+		""";
 
 	private const string SelectNextTrackSql = """
 		SELECT
@@ -474,7 +620,7 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 		int roundNumber,
 		string maskedInitial,
 		CancellationToken cancellationToken = default) =>
-		StartRoundCoreAsync(roomCode, hostUserId, hostToken, verifyHostToken: true, roundNumber, requestedGameRoundNumber: 0, requestedSongNumber: 0, maskedInitial, providerType: null, allowedTrackIds: null, cancellationToken);
+		StartRoundCoreAsync(roomCode, hostUserId, hostToken, verifyHostToken: true, roundNumber, requestedGameRoundNumber: 0, requestedSongNumber: 0, maskedInitial, providerType: null, allowedTrackIds: null, preferredTrackId: null, cancellationToken);
 
 	public Task<StartedRoundRecord> StartRoundAsync(
 		string roomCode,
@@ -485,7 +631,7 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 		string providerType,
 		IReadOnlyCollection<Guid>? allowedTrackIds,
 		CancellationToken cancellationToken = default) =>
-		StartRoundCoreAsync(roomCode, hostUserId, hostToken, verifyHostToken: true, roundNumber, requestedGameRoundNumber: 0, requestedSongNumber: 0, maskedInitial, providerType, allowedTrackIds, cancellationToken);
+		StartRoundCoreAsync(roomCode, hostUserId, hostToken, verifyHostToken: true, roundNumber, requestedGameRoundNumber: 0, requestedSongNumber: 0, maskedInitial, providerType, allowedTrackIds, preferredTrackId: null, cancellationToken);
 
 	public Task<StartedRoundRecord> StartRoundAsync(
 		string roomCode,
@@ -498,7 +644,21 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 		string? providerType,
 		IReadOnlyCollection<Guid>? allowedTrackIds,
 		CancellationToken cancellationToken = default) =>
-		StartRoundCoreAsync(roomCode, hostUserId, hostToken, verifyHostToken: true, roundNumber, gameRoundNumber, songNumber, maskedInitial, providerType, allowedTrackIds, cancellationToken);
+		StartRoundCoreAsync(roomCode, hostUserId, hostToken, verifyHostToken: true, roundNumber, gameRoundNumber, songNumber, maskedInitial, providerType, allowedTrackIds, preferredTrackId: null, cancellationToken);
+
+	public Task<StartedRoundRecord> StartRoundAsync(
+		string roomCode,
+		Guid hostUserId,
+		string hostToken,
+		int roundNumber,
+		int gameRoundNumber,
+		int songNumber,
+		string maskedInitial,
+		string? providerType,
+		IReadOnlyCollection<Guid>? allowedTrackIds,
+		Guid? preferredTrackId,
+		CancellationToken cancellationToken = default) =>
+		StartRoundCoreAsync(roomCode, hostUserId, hostToken, verifyHostToken: true, roundNumber, gameRoundNumber, songNumber, maskedInitial, providerType, allowedTrackIds, preferredTrackId, cancellationToken);
 
 	public Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(
 		string roomCode,
@@ -506,7 +666,7 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 		int roundNumber,
 		string maskedInitial,
 		CancellationToken cancellationToken = default) =>
-		StartRoundCoreAsync(roomCode, hostUserId, hostToken: null, verifyHostToken: false, roundNumber, requestedGameRoundNumber: 0, requestedSongNumber: 0, maskedInitial, providerType: null, allowedTrackIds: null, cancellationToken);
+		StartRoundCoreAsync(roomCode, hostUserId, hostToken: null, verifyHostToken: false, roundNumber, requestedGameRoundNumber: 0, requestedSongNumber: 0, maskedInitial, providerType: null, allowedTrackIds: null, preferredTrackId: null, cancellationToken);
 
 	public Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(
 		string roomCode,
@@ -516,7 +676,7 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 		string providerType,
 		IReadOnlyCollection<Guid>? allowedTrackIds,
 		CancellationToken cancellationToken = default) =>
-		StartRoundCoreAsync(roomCode, hostUserId, hostToken: null, verifyHostToken: false, roundNumber, requestedGameRoundNumber: 0, requestedSongNumber: 0, maskedInitial, providerType, allowedTrackIds, cancellationToken);
+		StartRoundCoreAsync(roomCode, hostUserId, hostToken: null, verifyHostToken: false, roundNumber, requestedGameRoundNumber: 0, requestedSongNumber: 0, maskedInitial, providerType, allowedTrackIds, preferredTrackId: null, cancellationToken);
 
 	public Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(
 		string roomCode,
@@ -528,7 +688,93 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 		string? providerType,
 		IReadOnlyCollection<Guid>? allowedTrackIds,
 		CancellationToken cancellationToken = default) =>
-		StartRoundCoreAsync(roomCode, hostUserId, hostToken: null, verifyHostToken: false, roundNumber, gameRoundNumber, songNumber, maskedInitial, providerType, allowedTrackIds, cancellationToken);
+		StartRoundCoreAsync(roomCode, hostUserId, hostToken: null, verifyHostToken: false, roundNumber, gameRoundNumber, songNumber, maskedInitial, providerType, allowedTrackIds, preferredTrackId: null, cancellationToken);
+
+	public Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(
+		string roomCode,
+		Guid hostUserId,
+		int roundNumber,
+		int gameRoundNumber,
+		int songNumber,
+		string maskedInitial,
+		string? providerType,
+		IReadOnlyCollection<Guid>? allowedTrackIds,
+		Guid? preferredTrackId,
+		CancellationToken cancellationToken = default) =>
+		StartRoundCoreAsync(roomCode, hostUserId, hostToken: null, verifyHostToken: false, roundNumber, gameRoundNumber, songNumber, maskedInitial, providerType, allowedTrackIds, preferredTrackId, cancellationToken);
+
+	public async Task UpdateRoundPlanConfigAsync(
+		string roomCode,
+		RoomRoundPlanSpec updatedPlan,
+		CancellationToken cancellationToken = default)
+	{
+		ArgumentNullException.ThrowIfNull(updatedPlan);
+		string normalizedCode = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(roomCode);
+
+		const string sql = """
+			INSERT INTO game_round_configs (
+			    room_code, game_round_number, provider_type, external_playlist_id,
+			    playlist_name, configured_songs_count, effective_songs_count,
+			    is_capped_to_playlist, playlist_track_ids, queued_track_ids
+			) VALUES (
+			    @RoomCode, @GameRoundNumber, @ProviderType, @ExternalPlaylistId,
+			    @PlaylistName, @ConfiguredSongsCount, @EffectiveSongsCount,
+			    @IsCappedToPlaylist, @PlaylistTrackIds, @QueuedTrackIds
+			)
+			ON CONFLICT (room_code, game_round_number) DO UPDATE
+			SET provider_type = EXCLUDED.provider_type,
+			    external_playlist_id = EXCLUDED.external_playlist_id,
+			    playlist_name = EXCLUDED.playlist_name,
+			    configured_songs_count = EXCLUDED.configured_songs_count,
+			    effective_songs_count = EXCLUDED.effective_songs_count,
+			    is_capped_to_playlist = EXCLUDED.is_capped_to_playlist,
+			    playlist_track_ids = EXCLUDED.playlist_track_ids,
+			    queued_track_ids = EXCLUDED.queued_track_ids;
+			""";
+
+		await ExecuteInTransactionAsync(
+			sql,
+			new
+			{
+				RoomCode = normalizedCode,
+				updatedPlan.GameRoundNumber,
+				ProviderType = string.IsNullOrWhiteSpace(updatedPlan.ProviderType)
+					? "local"
+					: updatedPlan.ProviderType.Trim().ToLowerInvariant(),
+				ExternalPlaylistId = string.IsNullOrWhiteSpace(updatedPlan.ExternalPlaylistId)
+					? null
+					: updatedPlan.ExternalPlaylistId.Trim(),
+				PlaylistName = string.IsNullOrWhiteSpace(updatedPlan.PlaylistName)
+					? null
+					: updatedPlan.PlaylistName.Trim(),
+				updatedPlan.ConfiguredSongsCount,
+				updatedPlan.EffectiveSongsCount,
+				updatedPlan.IsCappedToPlaylist,
+				PlaylistTrackIds = updatedPlan.PlaylistTrackIds is { Count: > 0 }
+					? updatedPlan.PlaylistTrackIds.Distinct().ToArray()
+					: null,
+				QueuedTrackIds = updatedPlan.QueuedTrackIds is { Count: > 0 }
+					? updatedPlan.QueuedTrackIds.ToArray()
+					: null
+			},
+			cancellationToken);
+	}
+
+	public async Task<IReadOnlyList<SelectedTrack>> GetTracksByIdsAsync(
+		IReadOnlyCollection<Guid> trackIds,
+		CancellationToken cancellationToken = default)
+	{
+		if (trackIds is null || trackIds.Count == 0)
+		{
+			return [];
+		}
+
+		Guid[] distinctIds = trackIds.Distinct().ToArray();
+		await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
+		IEnumerable<SelectedTrack> rows = await connection.QueryAsync<SelectedTrack>(
+			new CommandDefinition(SelectTracksByIdsSql, new { TrackIds = distinctIds }, cancellationToken: cancellationToken));
+		return rows.ToArray();
+	}
 
 	private async Task<StartedRoundRecord> StartRoundCoreAsync(
 		string roomCode,
@@ -541,6 +787,7 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 		string maskedInitial,
 		string? providerType,
 		IReadOnlyCollection<Guid>? allowedTrackIds,
+		Guid? preferredTrackId,
 		CancellationToken cancellationToken)
 	{
 		string normalizedCode = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(roomCode);
@@ -614,7 +861,8 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 			    configured_songs_count AS ConfiguredSongsCount,
 			    effective_songs_count AS EffectiveSongsCount,
 			    is_capped_to_playlist AS IsCappedToPlaylist,
-			    playlist_track_ids AS PlaylistTrackIds
+			    playlist_track_ids AS PlaylistTrackIds,
+			    queued_track_ids AS QueuedTrackIds
 			FROM game_round_configs
 			WHERE room_code = @RoomCode
 			  AND game_round_number = @GameRoundNumber
@@ -646,19 +894,42 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 				? roundConfig.PlaylistTrackIds
 				: (room.PlaylistTrackIds is { Length: > 0 } ? room.PlaylistTrackIds : null));
 
-		SelectedTrack? track = allowedArray is { Length: > 0 }
-			? await connection.QuerySingleOrDefaultAsync<SelectedTrack>(
+		Guid? resolvedPreferredId = preferredTrackId;
+		if (!resolvedPreferredId.HasValue &&
+		    roundConfig?.QueuedTrackIds is { Length: > 0 } queuedIds &&
+		    songNumber - 1 >= 0 &&
+		    songNumber - 1 < queuedIds.Length)
+		{
+			resolvedPreferredId = queuedIds[songNumber - 1];
+		}
+
+		SelectedTrack? track = null;
+		if (resolvedPreferredId.HasValue)
+		{
+			track = await connection.QuerySingleOrDefaultAsync<SelectedTrack>(
 				new CommandDefinition(
-					SelectNextTrackFromPlaylistSql,
-					new { RoomCode = normalizedCode, ProviderType = effectiveProvider, AllowedTrackIds = allowedArray },
-					transaction: transaction,
-					cancellationToken: cancellationToken))
-			: await connection.QuerySingleOrDefaultAsync<SelectedTrack>(
-				new CommandDefinition(
-					SelectNextTrackSql,
-					new { RoomCode = normalizedCode, ProviderType = effectiveProvider },
+					SelectTrackByIdSql,
+					new { TrackId = resolvedPreferredId.Value },
 					transaction: transaction,
 					cancellationToken: cancellationToken));
+		}
+
+		if (track is null)
+		{
+			track = allowedArray is { Length: > 0 }
+				? await connection.QuerySingleOrDefaultAsync<SelectedTrack>(
+					new CommandDefinition(
+						SelectNextTrackFromPlaylistSql,
+						new { RoomCode = normalizedCode, ProviderType = effectiveProvider, AllowedTrackIds = allowedArray },
+						transaction: transaction,
+						cancellationToken: cancellationToken))
+				: await connection.QuerySingleOrDefaultAsync<SelectedTrack>(
+					new CommandDefinition(
+						SelectNextTrackSql,
+						new { RoomCode = normalizedCode, ProviderType = effectiveProvider },
+						transaction: transaction,
+						cancellationToken: cancellationToken));
+		}
 
 		if (track is null)
 		{
@@ -1069,6 +1340,246 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 				cancellationToken: cancellationToken));
 	}
 
+	public async Task UpdateDisplayTokenHashAsync(
+		string roomCode,
+		string displayTokenHash,
+		CancellationToken cancellationToken = default)
+	{
+		string normalizedCode = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(roomCode);
+		ArgumentException.ThrowIfNullOrWhiteSpace(displayTokenHash);
+
+		const string sql = """
+			UPDATE rooms
+			SET display_token_hash = @DisplayTokenHash,
+			    heartbeat_utc = now()
+			WHERE room_code = @RoomCode;
+			""";
+
+		await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
+		await connection.ExecuteAsync(
+			new CommandDefinition(
+				sql,
+				new
+				{
+					RoomCode = normalizedCode,
+					DisplayTokenHash = displayTokenHash
+				},
+				cancellationToken: cancellationToken));
+	}
+
+	public async Task PersistScoreAdjustmentAsync(
+		ScoreAdjustmentPersistenceRequest request,
+		CancellationToken cancellationToken = default)
+	{
+		ArgumentNullException.ThrowIfNull(request);
+		string normalizedCode = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(request.RoomCode);
+
+		await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
+		await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+		const string insertAuditSql = """
+			INSERT INTO room_score_adjustments (
+			    room_code, player_session_id, public_player_id, game_round_number,
+			    delta_points, resulting_round_score, reason, adjusted_by_user_id
+			) VALUES (
+			    @RoomCode, @PlayerSessionId, @PublicPlayerId, @GameRoundNumber,
+			    @DeltaPoints, @ResultingRoundScore, @Reason, @AdjustedByUserId
+			);
+			""";
+
+		await connection.ExecuteAsync(
+			new CommandDefinition(
+				insertAuditSql,
+				new
+				{
+					RoomCode = normalizedCode,
+					PlayerSessionId = request.TargetPlayerSessionId,
+					PublicPlayerId = request.TargetPublicPlayerId,
+					request.GameRoundNumber,
+					request.DeltaPoints,
+					request.ResultingRoundScore,
+					request.Reason,
+					request.AdjustedByUserId
+				},
+				transaction: transaction,
+				cancellationToken: cancellationToken));
+
+		if (request.UpdateActiveRoundScore)
+		{
+			const string updateActiveRoundSql = """
+				UPDATE room_players
+				SET current_round_score = @ResultingRoundScore,
+				    last_seen_utc = now()
+				WHERE room_code = @RoomCode
+				  AND player_session_id = @PlayerSessionId;
+				""";
+
+			await connection.ExecuteAsync(
+				new CommandDefinition(
+					updateActiveRoundSql,
+					new
+					{
+						RoomCode = normalizedCode,
+						PlayerSessionId = request.TargetPlayerSessionId,
+						request.ResultingRoundScore
+					},
+					transaction: transaction,
+					cancellationToken: cancellationToken));
+		}
+
+		const string updateTotalSql = """
+			UPDATE room_players
+			SET total_score = @TotalScore
+			WHERE room_code = @RoomCode
+			  AND player_session_id = @PlayerSessionId;
+			""";
+
+		const string upsertRoundScoreSql = """
+			INSERT INTO game_round_player_scores (
+			    room_code, game_round_number, player_session_id, round_score, game_points_awarded
+			) VALUES (
+			    @RoomCode, @GameRoundNumber, @PlayerSessionId, @RoundScore, @GamePointsAwarded
+			)
+			ON CONFLICT (room_code, game_round_number, player_session_id) DO UPDATE
+			SET round_score = EXCLUDED.round_score,
+			    game_points_awarded = EXCLUDED.game_points_awarded;
+			""";
+
+		foreach (PlayerScoreSnapshotRecord snap in request.AllPlayerScores)
+		{
+			await connection.ExecuteAsync(
+				new CommandDefinition(
+					updateTotalSql,
+					new { RoomCode = normalizedCode, snap.PlayerSessionId, snap.TotalScore },
+					transaction: transaction,
+					cancellationToken: cancellationToken));
+
+			if (request.PersistRoundSummaryScores)
+			{
+				await connection.ExecuteAsync(
+					new CommandDefinition(
+						upsertRoundScoreSql,
+						new
+						{
+							RoomCode = normalizedCode,
+							request.GameRoundNumber,
+							snap.PlayerSessionId,
+							RoundScore = snap.CurrentRoundScore,
+							snap.GamePointsAwarded
+						},
+						transaction: transaction,
+						cancellationToken: cancellationToken));
+			}
+		}
+
+		await transaction.CommitAsync(cancellationToken);
+	}
+
+	public async Task PersistPlayerKickAsync(
+		KickPlayerPersistenceRequest request,
+		CancellationToken cancellationToken = default)
+	{
+		ArgumentNullException.ThrowIfNull(request);
+		string normalizedCode = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(request.RoomCode);
+
+		await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
+		await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+		const string upsertKickSql = """
+			INSERT INTO room_kicked_players (
+			    room_code, player_session_id, public_player_id, user_id,
+			    display_name, kicked_by_user_id, reason
+			) VALUES (
+			    @RoomCode, @PlayerSessionId, @PublicPlayerId, @UserId,
+			    @DisplayName, @KickedByUserId, @Reason
+			)
+			ON CONFLICT (room_code, player_session_id) DO UPDATE
+			SET user_id = COALESCE(room_kicked_players.user_id, EXCLUDED.user_id),
+			    reason = EXCLUDED.reason,
+			    kicked_at_utc = now();
+			""";
+
+		await connection.ExecuteAsync(
+			new CommandDefinition(
+				upsertKickSql,
+				new
+				{
+					RoomCode = normalizedCode,
+					PlayerSessionId = request.TargetPlayerSessionId,
+					PublicPlayerId = request.TargetPublicPlayerId,
+					UserId = request.TargetUserId,
+					DisplayName = request.TargetDisplayName,
+					request.KickedByUserId,
+					request.Reason
+				},
+				transaction: transaction,
+				cancellationToken: cancellationToken));
+
+		const string deletePlayerSql = """
+			DELETE FROM room_players
+			WHERE room_code = @RoomCode
+			  AND player_session_id = @PlayerSessionId;
+
+			DELETE FROM game_round_player_scores
+			WHERE room_code = @RoomCode
+			  AND player_session_id = @PlayerSessionId;
+			""";
+
+		await connection.ExecuteAsync(
+			new CommandDefinition(
+				deletePlayerSql,
+				new { RoomCode = normalizedCode, PlayerSessionId = request.TargetPlayerSessionId },
+				transaction: transaction,
+				cancellationToken: cancellationToken));
+
+		const string updateTotalSql = """
+			UPDATE room_players
+			SET total_score = @TotalScore
+			WHERE room_code = @RoomCode
+			  AND player_session_id = @PlayerSessionId;
+			""";
+
+		foreach ((string sid, int totalScore) in request.RemainingTotalScores)
+		{
+			await connection.ExecuteAsync(
+				new CommandDefinition(
+					updateTotalSql,
+					new { RoomCode = normalizedCode, PlayerSessionId = sid, TotalScore = totalScore },
+					transaction: transaction,
+					cancellationToken: cancellationToken));
+		}
+
+		const string upsertRoundScoreSql = """
+			INSERT INTO game_round_player_scores (
+			    room_code, game_round_number, player_session_id, round_score, game_points_awarded
+			) VALUES (
+			    @RoomCode, @GameRoundNumber, @PlayerSessionId, @RoundScore, @GamePointsAwarded
+			)
+			ON CONFLICT (room_code, game_round_number, player_session_id) DO UPDATE
+			SET round_score = EXCLUDED.round_score,
+			    game_points_awarded = EXCLUDED.game_points_awarded;
+			""";
+
+		foreach ((int roundNum, PlayerScoreSnapshotRecord snap) in request.RemainingRoundSnapshots)
+		{
+			await connection.ExecuteAsync(
+				new CommandDefinition(
+					upsertRoundScoreSql,
+					new
+					{
+						RoomCode = normalizedCode,
+						GameRoundNumber = roundNum,
+						snap.PlayerSessionId,
+						RoundScore = snap.CurrentRoundScore,
+						snap.GamePointsAwarded
+					},
+					transaction: transaction,
+					cancellationToken: cancellationToken));
+		}
+
+		await transaction.CommitAsync(cancellationToken);
+	}
+
 	public async Task UpdateHeartbeatsAsync(
 		IReadOnlyCollection<string> roomCodes,
 		string ownerInstanceId,
@@ -1165,6 +1676,7 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 			        host_user_id AS HostUserId,
 			        host_name AS HostName,
 			        host_token_hash AS HostTokenHash,
+			        display_token_hash AS DisplayTokenHash,
 			        status AS Status,
 			        current_round_number AS CurrentRoundNumber,
 			        total_rounds AS TotalRounds,
@@ -1183,6 +1695,7 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 			    HostUserId,
 			    HostName,
 			    HostTokenHash,
+			    DisplayTokenHash,
 			    Status,
 			    CurrentRoundNumber,
 			    TotalRounds,
@@ -1288,7 +1801,8 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 			    configured_songs_count AS ConfiguredSongsCount,
 			    effective_songs_count AS EffectiveSongsCount,
 			    is_capped_to_playlist AS IsCappedToPlaylist,
-			    playlist_track_ids AS PlaylistTrackIds
+			    playlist_track_ids AS PlaylistTrackIds,
+			    queued_track_ids AS QueuedTrackIds
 			FROM game_round_configs
 			WHERE room_code = ANY(@RoomCodes)
 			ORDER BY room_code ASC, game_round_number ASC;
@@ -1312,6 +1826,20 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 
 		List<RecoveredRoundPlayerScoreDbRow> roundPlayerScoreRows = (await connection.QueryAsync<RecoveredRoundPlayerScoreDbRow>(
 			new CommandDefinition(roundPlayerScoresSql, new { RoomCodes = roomCodes }, transaction: transaction, cancellationToken: cancellationToken)))
+			.ToList();
+
+		const string kickedPlayersSql = """
+			SELECT
+			    room_code AS RoomCode,
+			    player_session_id AS PlayerSessionId,
+			    public_player_id AS PublicPlayerId,
+			    user_id AS UserId
+			FROM room_kicked_players
+			WHERE room_code = ANY(@RoomCodes);
+			""";
+
+		List<RecoveredKickedPlayerDbRow> kickedPlayerRows = (await connection.QueryAsync<RecoveredKickedPlayerDbRow>(
+			new CommandDefinition(kickedPlayersSql, new { RoomCodes = roomCodes }, transaction: transaction, cancellationToken: cancellationToken)))
 			.ToList();
 
 		Guid[] roundIds = roundRows.Select(r => r.RoundId).Distinct().ToArray();
@@ -1343,6 +1871,7 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 		ILookup<string, RecoveredPlayerDbRow> playersByRoom = playerRows.ToLookup(p => p.RoomCode, StringComparer.Ordinal);
 		ILookup<string, RecoveredRoundConfigDbRow> configsByRoom = roundConfigRows.ToLookup(c => c.RoomCode, StringComparer.Ordinal);
 		ILookup<string, RecoveredRoundPlayerScoreDbRow> roundScoresByRoom = roundPlayerScoreRows.ToLookup(s => s.RoomCode, StringComparer.Ordinal);
+		ILookup<string, RecoveredKickedPlayerDbRow> kickedByRoom = kickedPlayerRows.ToLookup(k => k.RoomCode, StringComparer.Ordinal);
 		ILookup<Guid, RecoveredSolveDbRow> solvesByRound = solveRows.ToLookup(s => s.RoundId);
 
 		List<RecoveredRoomRecord> recovered = new(claimedRooms.Count);
@@ -1411,7 +1940,8 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 					c.ConfiguredSongsCount,
 					c.EffectiveSongsCount,
 					c.IsCappedToPlaylist,
-					c.PlaylistTrackIds is { Length: > 0 } ? c.PlaylistTrackIds : null))
+					c.PlaylistTrackIds is { Length: > 0 } ? c.PlaylistTrackIds : null,
+					c.QueuedTrackIds is { Length: > 0 } ? c.QueuedTrackIds : null))
 				.ToArray();
 
 			IReadOnlyList<RecoveredRoundPlayerScore>? roundPlayerScores = roundScoresByRoom[room.RoomCode]
@@ -1425,6 +1955,10 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 			ScoringMode parsedScoringMode = Enum.TryParse(room.ScoringMode, ignoreCase: true, out ScoringMode sm)
 				? sm
 				: ScoringMode.Absolute;
+
+			IReadOnlyList<RecoveredKickedPlayer>? kickedPlayers = kickedByRoom[room.RoomCode]
+				.Select(k => new RecoveredKickedPlayer(k.PlayerSessionId, k.PublicPlayerId, k.UserId))
+				.ToArray();
 
 			recovered.Add(new RecoveredRoomRecord(
 				room.RoomCode,
@@ -1447,7 +1981,9 @@ public sealed class PostgresRoomStateStore(NpgsqlDataSource dataSource) : IRoomS
 				room.CurrentGameRoundNumber,
 				room.CurrentSongNumber,
 				roundPlans is { Count: > 0 } ? roundPlans : null,
-				roundPlayerScores is { Count: > 0 } ? roundPlayerScores : null));
+				roundPlayerScores is { Count: > 0 } ? roundPlayerScores : null,
+				room.DisplayTokenHash,
+				kickedPlayers is { Count: > 0 } ? kickedPlayers : null));
 		}
 
 		return recovered;
@@ -1484,6 +2020,7 @@ public sealed class InMemoryRoomStateStore : IRoomStateStore
 		public required string RoomCode { get; init; }
 		public required Guid HostUserId { get; init; }
 		public required string HostTokenHash { get; set; }
+		public string? DisplayTokenHash { get; set; }
 		public required int TotalRounds { get; init; }
 		public string OwnerInstanceId { get; set; } = string.Empty;
 		public string ProviderType { get; init; } = "local";
@@ -1785,7 +2322,7 @@ public sealed class InMemoryRoomStateStore : IRoomStateStore
 		int roundNumber,
 		string maskedInitial,
 		CancellationToken cancellationToken = default) =>
-		StartRoundCoreAsync(roomCode, hostUserId, hostToken, verifyHostToken: true, roundNumber, requestedGameRoundNumber: 0, requestedSongNumber: 0, maskedInitial, providerType: null, allowedTrackIds: null, cancellationToken);
+		StartRoundCoreAsync(roomCode, hostUserId, hostToken, verifyHostToken: true, roundNumber, requestedGameRoundNumber: 0, requestedSongNumber: 0, maskedInitial, providerType: null, allowedTrackIds: null, preferredTrackId: null, cancellationToken);
 
 	public Task<StartedRoundRecord> StartRoundAsync(
 		string roomCode,
@@ -1796,7 +2333,7 @@ public sealed class InMemoryRoomStateStore : IRoomStateStore
 		string providerType,
 		IReadOnlyCollection<Guid>? allowedTrackIds,
 		CancellationToken cancellationToken = default) =>
-		StartRoundCoreAsync(roomCode, hostUserId, hostToken, verifyHostToken: true, roundNumber, requestedGameRoundNumber: 0, requestedSongNumber: 0, maskedInitial, providerType, allowedTrackIds, cancellationToken);
+		StartRoundCoreAsync(roomCode, hostUserId, hostToken, verifyHostToken: true, roundNumber, requestedGameRoundNumber: 0, requestedSongNumber: 0, maskedInitial, providerType, allowedTrackIds, preferredTrackId: null, cancellationToken);
 
 	public Task<StartedRoundRecord> StartRoundAsync(
 		string roomCode,
@@ -1809,7 +2346,21 @@ public sealed class InMemoryRoomStateStore : IRoomStateStore
 		string? providerType,
 		IReadOnlyCollection<Guid>? allowedTrackIds,
 		CancellationToken cancellationToken = default) =>
-		StartRoundCoreAsync(roomCode, hostUserId, hostToken, verifyHostToken: true, roundNumber, gameRoundNumber, songNumber, maskedInitial, providerType, allowedTrackIds, cancellationToken);
+		StartRoundCoreAsync(roomCode, hostUserId, hostToken, verifyHostToken: true, roundNumber, gameRoundNumber, songNumber, maskedInitial, providerType, allowedTrackIds, preferredTrackId: null, cancellationToken);
+
+	public Task<StartedRoundRecord> StartRoundAsync(
+		string roomCode,
+		Guid hostUserId,
+		string hostToken,
+		int roundNumber,
+		int gameRoundNumber,
+		int songNumber,
+		string maskedInitial,
+		string? providerType,
+		IReadOnlyCollection<Guid>? allowedTrackIds,
+		Guid? preferredTrackId,
+		CancellationToken cancellationToken = default) =>
+		StartRoundCoreAsync(roomCode, hostUserId, hostToken, verifyHostToken: true, roundNumber, gameRoundNumber, songNumber, maskedInitial, providerType, allowedTrackIds, preferredTrackId, cancellationToken);
 
 	public Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(
 		string roomCode,
@@ -1817,7 +2368,7 @@ public sealed class InMemoryRoomStateStore : IRoomStateStore
 		int roundNumber,
 		string maskedInitial,
 		CancellationToken cancellationToken = default) =>
-		StartRoundCoreAsync(roomCode, hostUserId, hostToken: null, verifyHostToken: false, roundNumber, requestedGameRoundNumber: 0, requestedSongNumber: 0, maskedInitial, providerType: null, allowedTrackIds: null, cancellationToken);
+		StartRoundCoreAsync(roomCode, hostUserId, hostToken: null, verifyHostToken: false, roundNumber, requestedGameRoundNumber: 0, requestedSongNumber: 0, maskedInitial, providerType: null, allowedTrackIds: null, preferredTrackId: null, cancellationToken);
 
 	public Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(
 		string roomCode,
@@ -1827,7 +2378,7 @@ public sealed class InMemoryRoomStateStore : IRoomStateStore
 		string providerType,
 		IReadOnlyCollection<Guid>? allowedTrackIds,
 		CancellationToken cancellationToken = default) =>
-		StartRoundCoreAsync(roomCode, hostUserId, hostToken: null, verifyHostToken: false, roundNumber, requestedGameRoundNumber: 0, requestedSongNumber: 0, maskedInitial, providerType, allowedTrackIds, cancellationToken);
+		StartRoundCoreAsync(roomCode, hostUserId, hostToken: null, verifyHostToken: false, roundNumber, requestedGameRoundNumber: 0, requestedSongNumber: 0, maskedInitial, providerType, allowedTrackIds, preferredTrackId: null, cancellationToken);
 
 	public Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(
 		string roomCode,
@@ -1839,7 +2390,74 @@ public sealed class InMemoryRoomStateStore : IRoomStateStore
 		string? providerType,
 		IReadOnlyCollection<Guid>? allowedTrackIds,
 		CancellationToken cancellationToken = default) =>
-		StartRoundCoreAsync(roomCode, hostUserId, hostToken: null, verifyHostToken: false, roundNumber, gameRoundNumber, songNumber, maskedInitial, providerType, allowedTrackIds, cancellationToken);
+		StartRoundCoreAsync(roomCode, hostUserId, hostToken: null, verifyHostToken: false, roundNumber, gameRoundNumber, songNumber, maskedInitial, providerType, allowedTrackIds, preferredTrackId: null, cancellationToken);
+
+	public Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(
+		string roomCode,
+		Guid hostUserId,
+		int roundNumber,
+		int gameRoundNumber,
+		int songNumber,
+		string maskedInitial,
+		string? providerType,
+		IReadOnlyCollection<Guid>? allowedTrackIds,
+		Guid? preferredTrackId,
+		CancellationToken cancellationToken = default) =>
+		StartRoundCoreAsync(roomCode, hostUserId, hostToken: null, verifyHostToken: false, roundNumber, gameRoundNumber, songNumber, maskedInitial, providerType, allowedTrackIds, preferredTrackId, cancellationToken);
+
+	public Task UpdateRoundPlanConfigAsync(
+		string roomCode,
+		RoomRoundPlanSpec updatedPlan,
+		CancellationToken cancellationToken = default)
+	{
+		ArgumentNullException.ThrowIfNull(updatedPlan);
+		cancellationToken.ThrowIfCancellationRequested();
+		string normalizedCode = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(roomCode);
+		if (_rooms.TryGetValue(normalizedCode, out RoomStateEntry? room))
+		{
+			lock (room)
+			{
+				room.RoundPlans[updatedPlan.GameRoundNumber] = updatedPlan;
+			}
+		}
+
+		return Task.CompletedTask;
+	}
+
+	public Task<IReadOnlyList<SelectedTrack>> GetTracksByIdsAsync(
+		IReadOnlyCollection<Guid> trackIds,
+		CancellationToken cancellationToken = default)
+	{
+		cancellationToken.ThrowIfCancellationRequested();
+		if (trackIds is null || trackIds.Count == 0)
+		{
+			return Task.FromResult<IReadOnlyList<SelectedTrack>>([]);
+		}
+
+		HashSet<Guid> wanted = [.. trackIds];
+		List<SelectedTrack> found = [];
+		lock (_tracksLock)
+		{
+			foreach (CatalogTrackRecord t in _tracks)
+			{
+				if (wanted.Contains(t.TrackId))
+				{
+					found.Add(new SelectedTrack(
+						t.TrackId,
+						t.RawTitle,
+						t.CleanTitle,
+						t.ArtistName,
+						t.AlbumArtUrl,
+						t.ProviderType,
+						!string.IsNullOrWhiteSpace(t.AudioUrl) ? t.AudioUrl : t.ExternalTrackId ?? string.Empty,
+						t.StartOffsetMs,
+						t.DurationMs));
+				}
+			}
+		}
+
+		return Task.FromResult<IReadOnlyList<SelectedTrack>>(found);
+	}
 
 	private Task<StartedRoundRecord> StartRoundCoreAsync(
 		string roomCode,
@@ -1852,6 +2470,7 @@ public sealed class InMemoryRoomStateStore : IRoomStateStore
 		string maskedInitial,
 		string? providerType,
 		IReadOnlyCollection<Guid>? allowedTrackIds,
+		Guid? preferredTrackId,
 		CancellationToken cancellationToken)
 	{
 		cancellationToken.ThrowIfCancellationRequested();
@@ -1906,7 +2525,16 @@ public sealed class InMemoryRoomStateStore : IRoomStateStore
 				? allowedTrackIds
 				: plan?.PlaylistTrackIds;
 
-			SelectedTrack track = SelectTrackCore(room, effectiveProvider, effectiveAllowed);
+			Guid? resolvedPreferredId = preferredTrackId;
+			if (!resolvedPreferredId.HasValue &&
+			    plan?.QueuedTrackIds is { Count: > 0 } queuedIds &&
+			    songNumber - 1 >= 0 &&
+			    songNumber - 1 < queuedIds.Count)
+			{
+				resolvedPreferredId = queuedIds[songNumber - 1];
+			}
+
+			SelectedTrack track = SelectTrackCore(room, effectiveProvider, effectiveAllowed, resolvedPreferredId);
 			room.UsedTrackIds.Add(track.TrackId);
 			room.CurrentRoundNumber = roundNumber;
 			room.CurrentGameRoundNumber = gameRoundNumber;
@@ -2030,6 +2658,24 @@ public sealed class InMemoryRoomStateStore : IRoomStateStore
 		return Task.CompletedTask;
 	}
 
+	public Task UpdateDisplayTokenHashAsync(
+		string roomCode,
+		string displayTokenHash,
+		CancellationToken cancellationToken = default)
+	{
+		cancellationToken.ThrowIfCancellationRequested();
+		string normalizedCode = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(roomCode);
+		if (_rooms.TryGetValue(normalizedCode, out RoomStateEntry? room))
+		{
+			lock (room)
+			{
+				room.DisplayTokenHash = displayTokenHash;
+			}
+		}
+
+		return Task.CompletedTask;
+	}
+
 	public Task UpdateHeartbeatAsync(
 		string roomCode,
 		string ownerInstanceId,
@@ -2120,8 +2766,38 @@ public sealed class InMemoryRoomStateStore : IRoomStateStore
 	private SelectedTrack SelectTrackCore(
 		RoomStateEntry? room,
 		string? providerTypeOverride,
-		IReadOnlyCollection<Guid>? allowedTrackIds)
+		IReadOnlyCollection<Guid>? allowedTrackIds,
+		Guid? preferredTrackId = null)
 	{
+		if (preferredTrackId.HasValue)
+		{
+			if (room?.PlaylistTracks is { Count: > 0 } roomPlaylist)
+			{
+				SelectedTrack? playlistMatch = roomPlaylist.FirstOrDefault(t => t.TrackId == preferredTrackId.Value);
+				if (playlistMatch is not null)
+				{
+					return playlistMatch;
+				}
+			}
+
+			lock (_tracksLock)
+			{
+				CatalogTrackRecord? catalogMatch = _tracks.FirstOrDefault(t => t.IsActive && t.TrackId == preferredTrackId.Value);
+				if (catalogMatch is not null)
+				{
+					return new SelectedTrack(
+						catalogMatch.TrackId,
+						catalogMatch.RawTitle,
+						catalogMatch.CleanTitle,
+						catalogMatch.ArtistName,
+						catalogMatch.AlbumArtUrl,
+						catalogMatch.ProviderType,
+						!string.IsNullOrWhiteSpace(catalogMatch.AudioUrl) ? catalogMatch.AudioUrl : catalogMatch.ExternalTrackId ?? string.Empty,
+						catalogMatch.StartOffsetMs,
+						catalogMatch.DurationMs);
+				}
+			}
+		}
 		string effectiveProvider = !string.IsNullOrWhiteSpace(providerTypeOverride)
 			? providerTypeOverride.Trim().ToLowerInvariant()
 			: (!string.IsNullOrWhiteSpace(room?.ProviderType) ? room.ProviderType.Trim().ToLowerInvariant() : "local");

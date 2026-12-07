@@ -8,6 +8,7 @@ import HomeView from '@/views/HomeView.vue';
 import HostView from '@/views/HostView.vue';
 import PlayerView from '@/views/PlayerView.vue';
 import ProfileView from '@/views/ProfileView.vue';
+import StageView from '@/views/StageView.vue';
 
 export const routes: RouteRecordRaw[] = [
   {
@@ -19,6 +20,12 @@ export const routes: RouteRecordRaw[] = [
     path: '/host/:roomCode?',
     name: 'host',
     component: HostView,
+  },
+  {
+    path: '/stage/:roomCode',
+    name: 'stage',
+    component: StageView,
+    meta: { hideNavbar: true },
   },
   {
     path: '/play/:roomCode?',

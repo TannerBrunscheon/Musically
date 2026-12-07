@@ -116,7 +116,7 @@ function buildRoundConfigs(
       providerType: pType,
       externalPlaylistId: pId,
       playlistName: pName,
-      songsPerRound: clampedSongs,
+      songsPerRound: clampSongsPerRound(override?.songsPerRound ?? clampedSongs),
     };
   });
 }
@@ -180,13 +180,9 @@ defineExpose({
   <div class="row g-4 align-items-start">
     <div class="col-12 col-lg-7">
       <section class="ms-card p-4">
-        <div class="d-flex justify-content-between align-items-center mb-3">
-          <h1 class="h4 fw-bold mb-0">
-            <i class="bi bi-plus-circle-fill text-warning me-2"></i>Create a Game Room
-          </h1>
-          <span class="badge text-bg-dark border border-secondary-subtle">
-            Host: {{ authDisplayName || 'Host' }}
-          </span>
+        <div class="d-flex justify-content-between align-items-baseline mb-3">
+          <h1 class="h4 fw-bold mb-0">Create a Game Room</h1>
+          <span class="small text-secondary">{{ authDisplayName || 'Host' }}</span>
         </div>
 
         <div
@@ -247,7 +243,7 @@ defineExpose({
                 >
                   Game Rounds
                 </label>
-                <span class="badge text-bg-warning text-dark">{{ totalRoundsInput }} rounds</span>
+                <span class="small fw-semibold text-light font-monospace">{{ totalRoundsInput }}</span>
               </div>
               <input
                 id="totalRoundsRange"
@@ -272,7 +268,7 @@ defineExpose({
                 >
                   Songs per Round
                 </label>
-                <span class="badge text-bg-info text-dark">{{ songsPerRoundInput }} songs</span>
+                <span class="small fw-semibold text-light font-monospace">{{ songsPerRoundInput }}</span>
               </div>
               <input
                 id="songsPerRoundRange"
@@ -296,16 +292,13 @@ defineExpose({
               <div class="col-12 col-sm-6">
                 <button
                   type="button"
-                  class="btn w-100 text-start p-2 px-3 border"
-                  :class="
-                    scoringModeInput === ScoringMode.Absolute
-                      ? 'btn-outline-warning border-warning bg-warning bg-opacity-10 text-light'
-                      : 'btn-outline-secondary text-light'
-                  "
+                  class="ms-choice-card"
+                  :class="{ 'ms-choice-card--active': scoringModeInput === ScoringMode.Absolute }"
+                  :aria-pressed="scoringModeInput === ScoringMode.Absolute"
                   @click="scoringModeInput = ScoringMode.Absolute"
                 >
                   <div class="fw-semibold small">Absolute Score</div>
-                  <div class="text-secondary" style="font-size: 0.78rem">
+                  <div class="text-secondary mt-1" style="font-size: 0.78rem">
                     Sum all Round points directly into Game total
                   </div>
                 </button>
@@ -313,16 +306,13 @@ defineExpose({
               <div class="col-12 col-sm-6">
                 <button
                   type="button"
-                  class="btn w-100 text-start p-2 px-3 border"
-                  :class="
-                    scoringModeInput === ScoringMode.Relative
-                      ? 'btn-outline-info border-info bg-info bg-opacity-10 text-light'
-                      : 'btn-outline-secondary text-light'
-                  "
+                  class="ms-choice-card"
+                  :class="{ 'ms-choice-card--active-info': scoringModeInput === ScoringMode.Relative }"
+                  :aria-pressed="scoringModeInput === ScoringMode.Relative"
                   @click="scoringModeInput = ScoringMode.Relative"
                 >
                   <div class="fw-semibold small">Relative (1,000 pts / Round)</div>
-                  <div class="text-secondary" style="font-size: 0.78rem">
+                  <div class="text-secondary mt-1" style="font-size: 0.78rem">
                     Round winners earn 1,000 Game pts; others scale
                   </div>
                 </button>
@@ -352,6 +342,7 @@ defineExpose({
             :songs-per-round-count="songsPerRoundInput"
             :default-provider="providerTypeInput"
             :default-playlist-id="spotify.selectedSpotifyPlaylistId.value"
+            :spotify-configured="spotify.spotifyConfigured.value"
             :spotify-connected="spotify.spotifyConnected.value"
             :spotify-playlists="spotify.spotifyPlaylists.value"
           />
@@ -395,7 +386,7 @@ defineExpose({
             :disabled="busyAction || spotifySelectionMissing"
           >
             <span v-if="busyAction" class="spinner-border spinner-border-sm me-2"></span>
-            <i v-else class="bi bi-rocket-takeoff me-2"></i>Create Room
+            Create Room
           </button>
         </form>
       </section>
@@ -403,9 +394,7 @@ defineExpose({
 
     <div class="col-12 col-lg-5">
       <section class="ms-card p-4">
-        <h2 class="h5 fw-bold mb-2">
-          <i class="bi bi-arrow-repeat text-info me-2"></i>Rejoin Existing Room
-        </h2>
+        <h2 class="h5 fw-bold mb-2">Rejoin Existing Room</h2>
         <p class="text-secondary small mb-3">
           Lost your tab or refreshed? Enter your room code to recover host control using your
           authenticated account.
@@ -421,10 +410,10 @@ defineExpose({
           />
           <button
             type="submit"
-            class="btn btn-outline-info fw-semibold"
+            class="btn ms-btn-ghost fw-semibold"
             :disabled="busyAction || !rejoinCodeInput.trim()"
           >
-            <i class="bi bi-box-arrow-in-right me-2"></i>Rejoin / Recover Host
+            Rejoin / Recover Host
           </button>
         </form>
       </section>

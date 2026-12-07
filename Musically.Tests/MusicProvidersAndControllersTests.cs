@@ -80,6 +80,12 @@ public sealed class MusicProvidersDatabaseFixture : IAsyncLifetime
             Path.Combine(repoRoot, "Musically.Database", "migrations", "V5__unique_usernames.sql"));
         string v6Sql = await File.ReadAllTextAsync(
             Path.Combine(repoRoot, "Musically.Database", "migrations", "V6__rounds_and_songs_hierarchy.sql"));
+        string v7Sql = await File.ReadAllTextAsync(
+            Path.Combine(repoRoot, "Musically.Database", "migrations", "V7__stage_display_token.sql"));
+        string v8Sql = await File.ReadAllTextAsync(
+            Path.Combine(repoRoot, "Musically.Database", "migrations", "V8__round_queued_tracks.sql"));
+        string v9Sql = await File.ReadAllTextAsync(
+            Path.Combine(repoRoot, "Musically.Database", "migrations", "V9__room_moderation_and_blocklist.sql"));
 
         await using NpgsqlConnection schemaConn = await DataSource.OpenConnectionAsync();
         await using (NpgsqlCommand v2Cmd = new(v2Sql, schemaConn))
@@ -105,6 +111,21 @@ public sealed class MusicProvidersDatabaseFixture : IAsyncLifetime
         await using (NpgsqlCommand v6Cmd = new(v6Sql, schemaConn))
         {
             await v6Cmd.ExecuteNonQueryAsync();
+        }
+
+        await using (NpgsqlCommand v7Cmd = new(v7Sql, schemaConn))
+        {
+            await v7Cmd.ExecuteNonQueryAsync();
+        }
+
+        await using (NpgsqlCommand v8Cmd = new(v8Sql, schemaConn))
+        {
+            await v8Cmd.ExecuteNonQueryAsync();
+        }
+
+        await using (NpgsqlCommand v9Cmd = new(v9Sql, schemaConn))
+        {
+            await v9Cmd.ExecuteNonQueryAsync();
         }
     }
 
@@ -1315,6 +1336,164 @@ public sealed class MusicProvidersAndControllersTests(MusicProvidersDatabaseFixt
         request.Content = JsonContent.Create(body);
         return request;
     }
+
+    [Fact]
+    public async Task SpotifyMusicProvider_GetPlaylistsAsync_PaginatesBeyond50DeduplicatesAndStopsOnUntrustedNextUrl()
+    {
+        ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 7, 12, 0, 0, TimeSpan.Zero));
+        IDataProtectionProvider dp = DataProtectionProvider.Create("MusicallySpotifyPaginationTest");
+        InMemoryMusicConnectionStore connectionStore = new();
+        InMemoryTrackCatalogService catalogService = new(new InMemoryRoomStateStore([]));
+        IOptions<SpotifyOptions> options = Options.Create(new SpotifyOptions
+        {
+            ClientId = "cid",
+            ClientSecret = "csecret"
+        });
+
+        Guid userId = Guid.NewGuid();
+        string encryptedRefresh = dp.CreateProtector(SpotifyMusicProvider.RefreshTokenProtectorPurpose).Protect("refresh-1");
+        await connectionStore.UpsertConnectionAsync(userId, SpotifyMusicProvider.ProviderId, "sp-user", encryptedRefresh, "playlist-read-private");
+
+        int requestedPages = 0;
+        using HttpClient httpClient = new(new DelegateHttpMessageHandler(req =>
+        {
+            if (req.RequestUri!.AbsoluteUri == "https://accounts.spotify.com/api/token")
+            {
+                return JsonOk(new { access_token = "tok-1", expires_in = 3600 });
+            }
+
+            if (req.RequestUri.AbsoluteUri.StartsWith("https://api.spotify.com/v1/me/playlists", StringComparison.Ordinal))
+            {
+                requestedPages++;
+                if (requestedPages == 1)
+                {
+                    object[] items = Enumerable.Range(1, 50)
+                        .Select(i => (object)new { id = $"pl-{i}", name = $"Playlist {i}", tracks = new { total = i } })
+                        .ToArray();
+                    return JsonOk(new { items, next = "https://api.spotify.com/v1/me/playlists?offset=50&limit=50" });
+                }
+
+                if (requestedPages == 2)
+                {
+                    object[] items = Enumerable.Range(50, 50) // pl-50 intentionally duplicated across pages
+                        .Select(i => (object)new { id = $"pl-{i}", name = $"Playlist {i}", tracks = new { total = i } })
+                        .ToArray();
+                    return JsonOk(new { items, next = "https://api.spotify.com/v1/me/playlists?offset=100&limit=50" });
+                }
+
+                // Page 3 includes an untrusted non-Spotify next URL that must be ignored
+                object[] finalItems = Enumerable.Range(100, 5)
+                    .Select(i => (object)new { id = $"pl-{i}", name = $"Playlist {i}", tracks = new { total = i } })
+                    .ToArray();
+                return JsonOk(new { items = finalItems, next = "https://evil.example/v1/me/playlists?offset=150" });
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }));
+
+        SpotifyMusicProvider provider = SpotifyMusicProvider.CreateWithHttpClient(
+            httpClient, options, dp, connectionStore, catalogService, time);
+
+        SpotifyPlaylistsOutcome outcome = await provider.GetPlaylistsAsync(userId);
+        SpotifyPlaylistsSuccess success = Assert.IsType<SpotifyPlaylistsSuccess>(outcome.Value);
+        Assert.Equal(3, requestedPages);
+        Assert.Equal(104, success.Playlists.Count); // 1..104 unique IDs
+        Assert.Contains(success.Playlists, p => p.Id == "pl-1");
+        Assert.Contains(success.Playlists, p => p.Id == "pl-104");
+    }
+
+    [Fact]
+    public async Task SpotifyMusicProvider_ResolvePlaylistTracksAsync_PaginatesBeyondFivePages()
+    {
+        ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 7, 12, 0, 0, TimeSpan.Zero));
+        IDataProtectionProvider dp = DataProtectionProvider.Create("MusicallySpotifyTrackPagesTest");
+        InMemoryMusicConnectionStore connectionStore = new();
+        InMemoryTrackCatalogService catalogService = new(new InMemoryRoomStateStore([]));
+        IOptions<SpotifyOptions> options = Options.Create(new SpotifyOptions
+        {
+            ClientId = "cid",
+            ClientSecret = "csecret"
+        });
+
+        Guid userId = Guid.NewGuid();
+        string encryptedRefresh = dp.CreateProtector(SpotifyMusicProvider.RefreshTokenProtectorPurpose).Protect("refresh-2");
+        await connectionStore.UpsertConnectionAsync(userId, SpotifyMusicProvider.ProviderId, "sp-user", encryptedRefresh, "playlist-read-private");
+
+        const int totalPages = 7;
+        int requestedPages = 0;
+        using HttpClient httpClient = new(new DelegateHttpMessageHandler(req =>
+        {
+            if (req.RequestUri!.AbsoluteUri == "https://accounts.spotify.com/api/token")
+            {
+                return JsonOk(new { access_token = "tok-2", expires_in = 3600 });
+            }
+
+            if (req.RequestUri.AbsoluteUri.StartsWith("https://api.spotify.com/v1/playlists/bigplaylist/items", StringComparison.Ordinal))
+            {
+                requestedPages++;
+                int baseNum = (requestedPages - 1) * 2;
+                object[] items =
+                [
+                    new
+                    {
+                        is_local = false,
+                        track = new
+                        {
+                            id = $"trk-{baseNum + 1}",
+                            uri = $"spotify:track:trk-{baseNum + 1}",
+                            name = $"Song {baseNum + 1}",
+                            type = "track",
+                            duration_ms = 180000,
+                            artists = new[] { new { name = $"Artist {baseNum + 1}" } }
+                        }
+                    },
+                    new
+                    {
+                        is_local = false,
+                        track = new
+                        {
+                            id = $"trk-{baseNum + 2}",
+                            uri = $"spotify:track:trk-{baseNum + 2}",
+                            name = $"Song {baseNum + 2}",
+                            type = "track",
+                            duration_ms = 180000,
+                            artists = new[] { new { name = $"Artist {baseNum + 2}" } }
+                        }
+                    }
+                ];
+
+                string? next = requestedPages < totalPages
+                    ? $"https://api.spotify.com/v1/playlists/bigplaylist/items?offset={requestedPages * 100}&limit=100"
+                    : null;
+                return JsonOk(new { items, next });
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        }));
+
+        SpotifyMusicProvider provider = SpotifyMusicProvider.CreateWithHttpClient(
+            httpClient, options, dp, connectionStore, catalogService, time);
+
+        ResolvePlaylistOutcome outcome = await provider.ResolvePlaylistTracksAsync(userId, "bigplaylist");
+        PlaylistResolutionSuccess success = Assert.IsType<PlaylistResolutionSuccess>(outcome.Value);
+        Assert.Equal(totalPages, requestedPages);
+        Assert.Equal(totalPages * 2, success.Tracks.Count);
+    }
+
+    private sealed class DelegateHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> handler) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(handler(request));
+        }
+    }
+
+    private static HttpResponseMessage JsonOk(object payload) =>
+        new(HttpStatusCode.OK)
+        {
+            Content = new StringContent(JsonSerializer.Serialize(payload), System.Text.Encoding.UTF8, "application/json")
+        };
 
     private static HubConnection CreateWsConnection(WebApplicationFactory<Program> factory) =>
         new HubConnectionBuilder()

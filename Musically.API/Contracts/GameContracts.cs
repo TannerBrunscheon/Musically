@@ -65,7 +65,84 @@ public sealed record PlayerSummaryDto(
     int? LastRoundPoints,
     bool IsRegistered);
 
-public sealed record CreateRoomResultDto(string RoomCode, string HostToken);
+public sealed record CreateRoomResultDto(
+    string RoomCode,
+    string HostToken,
+    string? DisplayToken = null);
+
+public sealed record DisplayTokenResultDto(
+    string RoomCode,
+    string DisplayToken);
+
+/// <summary>
+/// Private active-song metadata delivered exclusively to the Host Admin Console (never Players or Stage).
+/// </summary>
+public sealed record HostActiveSongDto(
+    Guid RoundId,
+    string CleanTitle,
+    string RawTitle,
+    string ArtistName,
+    string? AlbumArtUrl,
+    string ProviderType,
+    int GameRoundNumber,
+    int SongNumber,
+    int EffectiveSongsInRound);
+
+public sealed record QueuedSongSlotDto(
+    int SongNumber,
+    Guid TrackId,
+    string CleanTitle,
+    string ArtistName,
+    string? AlbumArtUrl,
+    string Status);
+
+public sealed record RoundQueueGroupDto(
+    int GameRoundNumber,
+    string ProviderType,
+    string? ExternalPlaylistId,
+    string? PlaylistName,
+    int ConfiguredSongsCount,
+    int EffectiveSongsCount,
+    bool IsCappedToPlaylist,
+    bool IsStarted,
+    bool IsCompleted,
+    IReadOnlyList<QueuedSongSlotDto> Songs,
+    int RemainingPoolTracksCount = 0);
+
+public sealed record RoomQueueDto(
+    string RoomCode,
+    int CurrentGameRoundNumber,
+    int CurrentSongNumber,
+    IReadOnlyList<RoundQueueGroupDto> Rounds);
+
+public sealed record PlaylistTrackOptionDto(
+    Guid TrackId,
+    string CleanTitle,
+    string ArtistName,
+    string? AlbumArtUrl,
+    bool AlreadyQueuedInRound);
+
+public sealed record ModerationPlayerDto(
+    Guid PlayerId,
+    string DisplayName,
+    bool IsRegistered,
+    bool IsConnected,
+    int CurrentSongScore,
+    int CurrentRoundScore,
+    int TotalScore,
+    bool HasSolvedTitle,
+    bool HasSolvedArtist,
+    IReadOnlyDictionary<int, int> RoundScores);
+
+public sealed record ModerationRosterPageDto(
+    string RoomCode,
+    int CurrentGameRoundNumber,
+    ScoringMode ScoringMode,
+    int TotalCount,
+    int Page,
+    int PageSize,
+    int TotalPages,
+    IReadOnlyList<ModerationPlayerDto> Players);
 
 /// <summary>
 /// Optional per-round playlist and song count configuration supplied by the host on CreateRoom.
@@ -176,7 +253,9 @@ public sealed record RoomSyncSnapshotDto(
     int CallerRoundScore = 0,
     int CallerSongScore = 0,
     IReadOnlyList<RoomRoundPlanDto>? RoundPlans = null,
-    SummaryDetailsDto? SummaryDetails = null)
+    SummaryDetailsDto? SummaryDetails = null,
+    HostActiveSongDto? HostActiveSong = null,
+    bool ScoreboardRevealCompleted = false)
 {
     public bool HasSolvedCurrentRound => HasSolvedTitle && HasSolvedArtist;
     public string? CurrentMask => CurrentTitleMask;
@@ -198,8 +277,10 @@ public interface IGameClient
         int solveTimeMs,
         bool fullySolved);
     Task RoomRosterUpdated(int activePlayerCount, IReadOnlyList<PlayerSummaryDto> topPlayers);
+    Task HostSongMetadataUpdated(HostActiveSongDto song) => Task.CompletedTask;
+    Task RoomQueueUpdated(RoomQueueDto queue) => Task.CompletedTask;
 
-    // Shared Host + Player delta events
+    // Shared Host + Stage + Player delta events
     Task RoundStarted(
         Guid roundId,
         int roundNumber,
@@ -213,6 +294,8 @@ public interface IGameClient
     Task RoundResumed(Guid roundId, int elapsedMs);
     Task RoundEnded(Guid roundId, string title, string artist, string? albumArtUrl, IReadOnlyList<PlayerSummaryDto> leaderboard);
     Task StageSummaryUpdated(SummaryDetailsDto summary) => Task.CompletedTask;
+    Task StandingsUpdated(SummaryDetailsDto? summary, IReadOnlyList<PlayerSummaryDto> topPlayers) => Task.CompletedTask;
+    Task ScoreboardRevealCompleted() => Task.CompletedTask;
     Task GameEnded(int totalRounds, IReadOnlyList<PlayerSummaryDto> finalLeaderboard);
 
     // Caller-specific responses
@@ -225,4 +308,6 @@ public interface IGameClient
         bool fullySolved);
     Task GuessRejected(Guid roundId, string reason, int cooldownMs);
     Task FullStateSync(RoomSyncSnapshotDto snapshot);
+    Task KickedFromRoom(string roomCode, string reason) => Task.CompletedTask;
+    Task DisplayTokenRevoked(string roomCode) => Task.CompletedTask;
 }
