@@ -21,16 +21,60 @@ DEFAULT_OWNER = os.environ.get("GH_PROJECT_OWNER", "TannerBrunscheon")
 DEFAULT_NUMBER = int(os.environ.get("GH_PROJECT_NUMBER", "1"))
 DEFAULT_REPO = os.environ.get("GH_REPO", "TannerBrunscheon/Musically")
 
-STATUS_MAP: dict[str, tuple[str, str | None]] = {
-    "todo": ("Todo", "status:todo"),
-    "in-progress": ("In Progress", "status:in-progress"),
-    "in_progress": ("In Progress", "status:in-progress"),
-    "in-test": ("In Test", "status:in-test"),
-    "in_test": ("In Test", "status:in-test"),
-    "done": ("Done", None),
+STATUS_MAP: dict[str, tuple[str, str | None, str]] = {
+    "todo": ("Todo", "status:todo", "Todo"),
+    "in-progress": ("In Progress", "status:in-progress", "In progress"),
+    "in_progress": ("In Progress", "status:in-progress", "In progress"),
+    "in-test": ("In Test", "status:in-test", "In review"),
+    "in_test": ("In Test", "status:in-test", "In review"),
+    "done": ("Done", None, "Done"),
 }
 
 ALL_STATUS_LABELS = ("status:todo", "status:in-progress", "status:in-test")
+
+
+def load_native_statuses(repo: str) -> dict[str, str]:
+    owner, _, name = repo.partition("/")
+    if not owner or not name:
+        return {}
+    query = """
+    query($owner: String!, $name: String!) {
+      repository(owner: $owner, name: $name) {
+        planningStatuses(first: 20) {
+          nodes { id name }
+        }
+      }
+    }
+    """
+    try:
+        data = graphql(query, {"owner": owner, "name": name})
+    except RuntimeError:
+        return {}
+    nodes = (((data.get("repository") or {}).get("planningStatuses") or {}).get("nodes")) or []
+    return {
+        str(node["name"]).strip().lower(): str(node["id"])
+        for node in nodes
+        if node and node.get("name") and node.get("id")
+    }
+
+
+def set_native_issue_status(
+    issue_node_id: str,
+    native_statuses: dict[str, str],
+    native_status_name: str,
+) -> str | None:
+    status_id = native_statuses.get(native_status_name.strip().lower())
+    if not status_id or not issue_node_id:
+        return None
+    mut = """
+    mutation($issueId: ID!, $statusId: ID!) {
+      updateIssue(input: { id: $issueId, statusId: $statusId }) {
+        issue { number status { name } }
+      }
+    }
+    """
+    data = graphql(mut, {"issueId": issue_node_id, "statusId": status_id})
+    return (((data.get("updateIssue") or {}).get("issue") or {}).get("status") or {}).get("name")
 
 
 def _gh_env() -> dict[str, str]:
@@ -130,12 +174,14 @@ def move_issue_status(
     number: int,
     issue_num: int,
     status_key: str,
+    *,
+    native_statuses: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     normalized = status_key.strip().lower()
     if normalized not in STATUS_MAP:
         raise RuntimeError(f"Unknown status '{status_key}'. Use: todo, in-progress, in-test, done.")
 
-    col_name, label_name = STATUS_MAP[normalized]
+    col_name, label_name, native_name = STATUS_MAP[normalized]
     issue = json.loads(run_gh(["api", f"repos/{repo}/issues/{issue_num}"]))
     if "pull_request" in issue:
         raise RuntimeError(f"#{issue_num} is a Pull Request, not an Issue.")
@@ -177,7 +223,15 @@ def move_issue_status(
         },
     )
     sync_issue_labels(repo, issue_num, label_name)
-    return {"issue": issue_num, "column": col_name, "label": label_name, "item_id": item_id}
+    resolved_native = native_statuses if native_statuses is not None else load_native_statuses(repo)
+    applied_native = set_native_issue_status(issue["node_id"], resolved_native, native_name)
+    return {
+        "issue": issue_num,
+        "column": col_name,
+        "label": label_name,
+        "native_status": applied_native,
+        "item_id": item_id,
+    }
 
 
 def cmd_board(args: argparse.Namespace) -> int:
@@ -266,7 +320,7 @@ def cmd_create(args: argparse.Namespace) -> int:
     norm_status = args.status.strip().lower()
     if norm_status not in STATUS_MAP:
         raise RuntimeError(f"Unsupported initial status '{args.status}'.")
-    _, status_label = STATUS_MAP[norm_status]
+    _, status_label, _ = STATUS_MAP[norm_status]
 
     labels: list[str] = []
     if status_label:
@@ -433,6 +487,39 @@ def cmd_release_rollup(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_sync_native(args: argparse.Namespace) -> int:
+    native_statuses = load_native_statuses(args.repo)
+    if not native_statuses:
+        raise RuntimeError(f"Repository '{args.repo}' does not expose native planningStatuses.")
+
+    items = list_board_items(args.owner, args.number)
+    col_to_native = {col.lower(): native for col, _, native in STATUS_MAP.values()}
+    synced: list[dict[str, Any]] = []
+
+    for it in items:
+        content = it.get("content") or {}
+        num = content.get("number")
+        col = (it.get("status") or "").strip().lower()
+        target_native = col_to_native.get(col)
+        if not num or not target_native:
+            continue
+
+        issue = json.loads(run_gh(["api", f"repos/{args.repo}/issues/{num}"]))
+        if "pull_request" in issue:
+            continue
+        applied = set_native_issue_status(issue["node_id"], native_statuses, target_native)
+        synced.append({"issue": int(num), "project_status": it.get("status"), "native_status": applied})
+
+    if args.json:
+        print(json.dumps(synced, indent=2))
+        return 0
+
+    for entry in synced:
+        print(f"#{entry['issue']}: {entry['project_status']} -> native '{entry['native_status']}'")
+    print(f"Synced {len(synced)} issue(s) to native repository PlanningStatus.")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Musically GitHub Project #1 helper for LFE")
     parser.add_argument("--owner", default=DEFAULT_OWNER)
@@ -478,6 +565,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_rollup.add_argument("--release-label", default="")
     p_rollup.add_argument("--json", action="store_true")
     p_rollup.set_defaults(func=cmd_release_rollup)
+
+    p_sync_native = sub.add_parser(
+        "sync-native",
+        help="Backfill native repository PlanningStatus for all Project #1 issues",
+    )
+    p_sync_native.add_argument("--json", action="store_true")
+    p_sync_native.set_defaults(func=cmd_sync_native)
 
     return parser
 
