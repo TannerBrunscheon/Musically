@@ -299,6 +299,7 @@ export interface SpotifyPlaybackState {
 export interface SpotifySdkPlayer {
   connect(): Promise<boolean>;
   disconnect(): void;
+  activateElement?(): Promise<void>;
   pause(): Promise<void>;
   resume(): Promise<void>;
   seek(positionMs: number): Promise<void>;
@@ -332,6 +333,18 @@ export interface SpotifyPlayerOptions {
     playbackUri: string,
     positionMs: number,
   ) => Promise<void>;
+  delay?: (ms: number) => Promise<void>;
+  retryDelaysMs?: number[];
+}
+
+export class SpotifyPlaybackApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'SpotifyPlaybackApiError';
+    this.status = status;
+  }
 }
 
 const SPOTIFY_SDK_SCRIPT_URL = 'https://sdk.scdn.co/spotify-player.js';
@@ -407,13 +420,54 @@ async function defaultGetSpotifySdkConstructor(): Promise<SpotifySdkConstructor>
   });
 }
 
-async function defaultStartSpotifyPlayback(
+const DEFAULT_SPOTIFY_RETRY_DELAYS_MS = [250, 500, 1000];
+
+function waitMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function isDeviceNotFoundError(err: unknown): boolean {
+  if (err instanceof SpotifyPlaybackApiError) {
+    return err.status === 404;
+  }
+  return err instanceof Error && /\b404\b|device not found/i.test(err.message);
+}
+
+async function readSpotifyErrorMessage(response: Response): Promise<string | null> {
+  try {
+    const body = (await response.json()) as { error?: { message?: string } };
+    const message = body?.error?.message?.trim();
+    return message ? message : null;
+  } catch {
+    return null;
+  }
+}
+
+async function transferSpotifyPlaybackDevice(deviceId: string, accessToken: string): Promise<void> {
+  try {
+    await fetch('https://api.spotify.com/v1/me/player', {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        device_ids: [deviceId],
+        play: false,
+      }),
+    });
+  } catch {
+    // Ignore transient transfer failures; the subsequent /play attempt determines outcome.
+  }
+}
+
+async function sendSpotifyPlayRequest(
   deviceId: string,
   accessToken: string,
   playbackUri: string,
   positionMs: number,
-): Promise<void> {
-  const response = await fetch(
+): Promise<Response> {
+  return fetch(
     `https://api.spotify.com/v1/me/player/play?device_id=${encodeURIComponent(deviceId)}`,
     {
       method: 'PUT',
@@ -427,10 +481,46 @@ async function defaultStartSpotifyPlayback(
       }),
     },
   );
+}
 
-  if (!response.ok) {
-    throw new Error(`Spotify playback transfer failed with status ${response.status}.`);
+export async function defaultStartSpotifyPlayback(
+  deviceId: string,
+  accessToken: string,
+  playbackUri: string,
+  positionMs: number,
+  delay: (ms: number) => Promise<void> = waitMs,
+  retryDelaysMs: readonly number[] = DEFAULT_SPOTIFY_RETRY_DELAYS_MS,
+): Promise<void> {
+  let response = await sendSpotifyPlayRequest(deviceId, accessToken, playbackUri, positionMs);
+  if (response.ok) {
+    return;
   }
+
+  // Newly ready Spotify Web Playback SDK devices can return 404 briefly before Spotify Connect
+  // finishes device registration or until playback is explicitly transferred to the device.
+  if (response.status === 404) {
+    for (const delayMs of retryDelaysMs) {
+      await transferSpotifyPlaybackDevice(deviceId, accessToken);
+      if (delayMs > 0) {
+        await delay(delayMs);
+      }
+      response = await sendSpotifyPlayRequest(deviceId, accessToken, playbackUri, positionMs);
+      if (response.ok) {
+        return;
+      }
+      if (response.status !== 404) {
+        break;
+      }
+    }
+  }
+
+  const detail = await readSpotifyErrorMessage(response);
+  throw new SpotifyPlaybackApiError(
+    response.status,
+    detail
+      ? `Spotify playback transfer failed with status ${response.status}: ${detail}`
+      : `Spotify playback transfer failed with status ${response.status}.`,
+  );
 }
 
 /**
@@ -450,6 +540,9 @@ export class SpotifyWebPlaybackPlayer implements IHostAudioPlayer {
 
   private player: SpotifySdkPlayer | null = null;
   private deviceId: string | null = null;
+  private deviceNeedsReconnect = false;
+  private connectingPromise: Promise<string> | null = null;
+  private connectionGeneration = 0;
   private startOffsetMs = 0;
   private resumeTargetMs = 0;
   private isResumePlayback = false;
@@ -463,9 +556,14 @@ export class SpotifyWebPlaybackPlayer implements IHostAudioPlayer {
   private resolvePendingFade: (() => void) | null = null;
 
   constructor(options: SpotifyPlayerOptions = {}) {
+    const delay = options.delay ?? waitMs;
+    const retryDelaysMs = options.retryDelaysMs ?? DEFAULT_SPOTIFY_RETRY_DELAYS_MS;
     this.fetchToken = options.fetchToken ?? fetchSpotifyAccessToken;
     this.getSdkConstructor = options.getSdkConstructor ?? defaultGetSpotifySdkConstructor;
-    this.startRemotePlayback = options.startRemotePlayback ?? defaultStartSpotifyPlayback;
+    this.startRemotePlayback =
+      options.startRemotePlayback ??
+      ((deviceId, accessToken, playbackUri, positionMs) =>
+        defaultStartSpotifyPlayback(deviceId, accessToken, playbackUri, positionMs, delay, retryDelaysMs));
   }
 
   async unlockFromGesture(): Promise<void> {
@@ -476,7 +574,12 @@ export class SpotifyWebPlaybackPlayer implements IHostAudioPlayer {
       );
     }
 
-    await this.ensureConnectedPlayer();
+    if (this.deviceNeedsReconnect) {
+      await this.reconnectPlayer();
+    } else {
+      await this.ensureConnectedPlayer();
+    }
+    await this.activatePlayerElement();
   }
 
   async loadAndPlay(
@@ -545,9 +648,12 @@ export class SpotifyWebPlaybackPlayer implements IHostAudioPlayer {
 
   dispose(): void {
     this.cancelFade();
+    this.connectionGeneration++;
+    this.connectingPromise = null;
     this.activeCallbacks = null;
     this.expectedTrackUri = null;
     this.deviceId = null;
+    this.deviceNeedsReconnect = false;
     this.lastKnownPositionMs = 0;
     this.lastStateUpdatedAtMs = 0;
     this.isPaused = true;
@@ -591,9 +697,6 @@ export class SpotifyWebPlaybackPlayer implements IHostAudioPlayer {
     callbacks: HostAudioCallbacks,
   ): Promise<void> {
     this.cancelFade();
-    const deviceId = await this.ensureConnectedPlayer();
-    const token = await this.fetchToken();
-
     this.expectedTrackUri = playbackUri;
     this.activeCallbacks = callbacks;
     this.playingNotified = false;
@@ -601,62 +704,181 @@ export class SpotifyWebPlaybackPlayer implements IHostAudioPlayer {
     this.lastStateUpdatedAtMs = Date.now();
     this.isPaused = true;
 
+    let deviceId = this.deviceNeedsReconnect
+      ? await this.reconnectPlayer()
+      : await this.ensureConnectedPlayer();
+    let token = await this.fetchToken();
+
     await this.player?.setVolume(1);
-    await this.startRemotePlayback(deviceId, token, playbackUri, targetPositionMs);
+
+    try {
+      await this.startRemotePlayback(deviceId, token, playbackUri, targetPositionMs);
+      this.deviceNeedsReconnect = false;
+    } catch (err) {
+      if (!isDeviceNotFoundError(err)) {
+        throw err;
+      }
+
+      // If Spotify Connect still reports 404 after transfer/retry, tear down and mint a fresh SDK device once.
+      this.deviceNeedsReconnect = true;
+      deviceId = await this.reconnectPlayer();
+      await this.activatePlayerElement();
+      token = await this.fetchToken();
+      await this.player?.setVolume(1);
+      try {
+        await this.startRemotePlayback(deviceId, token, playbackUri, targetPositionMs);
+        this.deviceNeedsReconnect = false;
+      } catch (retryErr) {
+        if (isDeviceNotFoundError(retryErr)) {
+          this.deviceNeedsReconnect = true;
+        }
+        throw retryErr;
+      }
+    }
+  }
+
+  private async activatePlayerElement(): Promise<void> {
+    try {
+      await this.player?.activateElement?.();
+    } catch {
+      // Ignore if current browser/SDK version does not expose activateElement.
+    }
+  }
+
+  private async reconnectPlayer(): Promise<string> {
+    this.connectionGeneration++;
+    this.deviceNeedsReconnect = false;
+    this.deviceId = null;
+    this.connectingPromise = null;
+    const oldPlayer = this.player;
+    this.player = null;
+    oldPlayer?.disconnect();
+    return this.ensureConnectedPlayer();
   }
 
   private async ensureConnectedPlayer(): Promise<string> {
-    if (this.player && this.deviceId) {
+    if (this.player && this.deviceId && !this.deviceNeedsReconnect) {
       return this.deviceId;
     }
 
-    const SdkPlayer = await this.getSdkConstructor();
-    const player = new SdkPlayer({
-      name: 'Musically Host Player',
-      getOAuthToken: (cb) => {
-        void this.fetchToken()
-          .then((token) => cb(token))
-          .catch((err) => {
-            const error = err instanceof Error ? err : new Error('Failed to fetch Spotify token.');
-            this.activeCallbacks?.onError?.(error);
-          });
-      },
-      volume: 1,
-    });
+    if (this.connectingPromise) {
+      return this.connectingPromise;
+    }
 
-    const readyDeviceId = await new Promise<string>((resolve, reject) => {
-      player.addListener('ready', ({ device_id }) => {
-        this.deviceId = device_id;
-        resolve(device_id);
-      });
-      player.addListener('not_ready', () => {
-        this.deviceId = null;
-      });
-      player.addListener('player_state_changed', (state) => {
-        this.handlePlayerStateChanged(state);
-      });
-      for (const errorEvent of [
-        'initialization_error',
-        'authentication_error',
-        'account_error',
-        'playback_error',
-      ] as const) {
-        player.addListener(errorEvent, ({ message }) => {
-          const error = new Error(message);
-          this.activeCallbacks?.onError?.(error);
-          reject(error);
-        });
+    if (this.player) {
+      const stalePlayer = this.player;
+      this.player = null;
+      this.deviceId = null;
+      stalePlayer.disconnect();
+    }
+
+    const generation = ++this.connectionGeneration;
+    const connectPromise = (async () => {
+      const SdkPlayer = await this.getSdkConstructor();
+      if (generation !== this.connectionGeneration) {
+        throw new Error('Spotify player connection was superseded.');
       }
 
-      void player.connect().then((connected) => {
-        if (!connected) {
-          reject(new Error('Failed to connect Spotify Web Playback SDK player.'));
-        }
+      const player = new SdkPlayer({
+        name: 'Musically Host Player',
+        getOAuthToken: (cb) => {
+          void this.fetchToken()
+            .then((token) => cb(token))
+            .catch((err) => {
+              const error = err instanceof Error ? err : new Error('Failed to fetch Spotify token.');
+              this.activeCallbacks?.onError?.(error);
+            });
+        },
+        volume: 1,
       });
+
+      const readyDeviceId = await new Promise<string>((resolve, reject) => {
+        let settled = false;
+        player.addListener('ready', ({ device_id }) => {
+          if (generation !== this.connectionGeneration) {
+            player.disconnect();
+            if (!settled) {
+              settled = true;
+              reject(new Error('Spotify player connection was superseded.'));
+            }
+            return;
+          }
+          this.deviceId = device_id;
+          this.deviceNeedsReconnect = false;
+          if (!settled) {
+            settled = true;
+            resolve(device_id);
+          }
+        });
+        player.addListener('not_ready', () => {
+          if (generation !== this.connectionGeneration) {
+            return;
+          }
+          this.deviceId = null;
+          this.deviceNeedsReconnect = true;
+        });
+        player.addListener('player_state_changed', (state) => {
+          if (generation !== this.connectionGeneration) {
+            return;
+          }
+          this.handlePlayerStateChanged(state);
+        });
+        for (const errorEvent of [
+          'initialization_error',
+          'authentication_error',
+          'account_error',
+          'playback_error',
+        ] as const) {
+          player.addListener(errorEvent, ({ message }) => {
+            if (generation !== this.connectionGeneration) {
+              return;
+            }
+            if (errorEvent !== 'playback_error') {
+              this.deviceId = null;
+              this.deviceNeedsReconnect = true;
+            }
+            const error = new Error(message);
+            this.activeCallbacks?.onError?.(error);
+            if (!settled) {
+              settled = true;
+              reject(error);
+            }
+          });
+        }
+
+        void player.connect().then(
+          (connected) => {
+            if (!connected && !settled) {
+              settled = true;
+              player.disconnect();
+              reject(new Error('Failed to connect Spotify Web Playback SDK player.'));
+            }
+          },
+          (err) => {
+            if (!settled) {
+              settled = true;
+              player.disconnect();
+              reject(err instanceof Error ? err : new Error('Failed to connect Spotify Web Playback SDK player.'));
+            }
+          },
+        );
+      });
+
+      if (generation !== this.connectionGeneration) {
+        player.disconnect();
+        throw new Error('Spotify player connection was superseded.');
+      }
+
+      this.player = player;
+      return readyDeviceId;
+    })().finally(() => {
+      if (this.connectingPromise === connectPromise) {
+        this.connectingPromise = null;
+      }
     });
 
-    this.player = player;
-    return readyDeviceId;
+    this.connectingPromise = connectPromise;
+    return connectPromise;
   }
 
   private cancelFade(resolveEarly = true): void {
