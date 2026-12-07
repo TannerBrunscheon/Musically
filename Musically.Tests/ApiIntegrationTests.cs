@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
@@ -17,6 +19,9 @@ using Microsoft.Extensions.Options;
 using Musically.API.Auth;
 using Musically.API.Contracts;
 using Musically.API.Game;
+using Musically.API.Music;
+using OpenTelemetry;
+using OpenTelemetry.Trace;
 
 namespace Musically.Tests;
 
@@ -711,5 +716,73 @@ public sealed class ApiIntegrationTests
         Assert.Equal(HttpStatusCode.Conflict, conflictResp.StatusCode);
         using JsonDocument conflictJson = JsonDocument.Parse(await conflictResp.Content.ReadAsStringAsync());
         Assert.Equal("username_taken", conflictJson.RootElement.GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public async Task OpenTelemetry_PropagatesTraceparentAndEmitsAspNetCoreAndHttpClientSpans()
+    {
+        ConcurrentQueue<Activity> exported = new();
+
+        using WebApplicationFactory<Program> factory = CreateFactory().WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureServices(services =>
+            {
+                services.ConfigureOpenTelemetryTracerProvider((_, tracing) =>
+                    tracing.AddProcessor(new SimpleActivityExportProcessor(new InMemoryActivityExporter(exported))));
+            });
+        });
+
+        using HttpClient client = factory.Server.CreateClient();
+        const string expectedTraceId = "4bf92f3577b34da6a3ce929d0e0e4736";
+        using HttpRequestMessage request = new(HttpMethod.Get, "/health");
+        request.Headers.TryAddWithoutValidation(
+            "traceparent",
+            $"00-{expectedTraceId}-00f067aa0ba902b7-01");
+
+        HttpResponseMessage response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        // Verify HttpClient instrumentation captures outbound HTTP client spans from registered factories.
+        using HttpClient spotifyClient = factory.Services
+            .GetRequiredService<IHttpClientFactory>()
+            .CreateClient(SpotifyMusicProvider.HttpClientName);
+
+        Activity? parentActivity = new Activity("outbound-test").SetParentId(
+            ActivityTraceId.CreateFromString(expectedTraceId),
+            ActivitySpanId.CreateRandom(),
+            ActivityTraceFlags.Recorded);
+        parentActivity.Start();
+        try
+        {
+            using HttpRequestMessage outboundReq = new(HttpMethod.Get, "https://127.0.0.1:1/unreachable");
+            await Assert.ThrowsAnyAsync<Exception>(() => spotifyClient.SendAsync(outboundReq));
+        }
+        finally
+        {
+            parentActivity.Stop();
+        }
+
+        Assert.Contains(
+            exported,
+            a => a.Kind == ActivityKind.Server &&
+                 string.Equals(a.TraceId.ToHexString(), expectedTraceId, StringComparison.OrdinalIgnoreCase));
+
+        Assert.Contains(
+            exported,
+            a => a.Kind == ActivityKind.Client &&
+                 a.Source.Name.Contains("Http", StringComparison.OrdinalIgnoreCase) &&
+                 string.Equals(a.TraceId.ToHexString(), expectedTraceId, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private sealed class InMemoryActivityExporter(ConcurrentQueue<Activity> exported) : BaseExporter<Activity>
+    {
+        public override ExportResult Export(in Batch<Activity> batch)
+        {
+            foreach (Activity activity in batch)
+            {
+                exported.Enqueue(activity);
+            }
+            return ExportResult.Success;
+        }
     }
 }

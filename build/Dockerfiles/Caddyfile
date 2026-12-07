@@ -14,6 +14,9 @@
 }
 
 :{$PORT:8080} {
+	# Export OpenTelemetry spans when Railway OTEL_EXPORTER_OTLP_* env vars are present and propagate W3C traceparent to API.
+	tracing
+
 	# Healthcheck endpoint for Railway Web service
 	handle /caddy-health {
 		respond "ok" 200
