@@ -139,7 +139,7 @@ jobs:
 
       - name: Upload Load Test Report Artifacts
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: loadtest-runner-stack-${{ inputs.profile }}
           path: artifacts/
