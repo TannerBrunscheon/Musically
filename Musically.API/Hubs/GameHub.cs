@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.SignalR;
 using Musically.API.Auth;
 using Musically.API.Contracts;
 using Musically.API.Game;
+using Musically.API.Persistence.Rooms;
 
 namespace Musically.API.Hubs;
 

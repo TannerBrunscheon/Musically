@@ -10,7 +10,7 @@
 
 | Project Layer | Core (pure, unit-tested, zero DB/HTTP I/O) | Boundary (adapters, I/O, transport, UI) |
 | :--- | :--- | :--- |
-| **Game Logic** | `TitleSanitizer`, `RevealSchedule`, `GuessMatcher`, `ScoreCalculator`, `RoomRuntimeState` | `GameHub`, `RoomTickHostedService`, `RoomEngineService`, `RoomStateStore` |
+| **Game Logic** | `TitleSanitizer`, `RevealSchedule`, `GuessMatcher`, `ScoreCalculator`, `RoomRuntimeState` | `GameHub`, `RoomTickHostedService`, `RoomEngineService`, `Persistence/*` stores |
 | **Music Sources** | Track resolution & metadata sanitization rules | `LocalDemoMusicProvider` (`/media/*`), `SpotifyMusicProvider` |
 | **Auth & HTTP** | Local `returnUrl` check, CSRF header checks, admin gate rules | Logto OIDC BFF middleware, `AuthController`, `ProfileController`, `TracksController` |
 | **Frontend (`Musically.Web`)** | `maskUtils.ts`, `scoreboardReveal.ts`, `guestNames.ts` | Vue views/panels, SignalR `gameHubClient`, `useHostAudio` / `IHostAudioPlayer`, Pinia stores |

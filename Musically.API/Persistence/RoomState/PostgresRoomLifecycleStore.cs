@@ -1,0 +1,160 @@
+using Dapper;
+using Musically.API.Contracts;
+using Musically.API.Game;
+using Musically.API.Persistence.Shared;
+using Npgsql;
+
+namespace Musically.API.Persistence.RoomState;
+
+public sealed class PostgresRoomLifecycleStore(NpgsqlDataSource dataSource) : IRoomLifecycleStore
+{
+    public async Task FinishRoomAsync(
+        string roomCode,
+        CancellationToken cancellationToken = default)
+    {
+        string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
+
+        const string sql = """
+            UPDATE rooms
+            SET status = @Status,
+                heartbeat_utc = now()
+            WHERE room_code = @RoomCode;
+            """;
+
+        await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await connection.ExecuteAsync(
+            new CommandDefinition(
+                sql,
+                new
+                {
+                    RoomCode = normalizedCode,
+                    Status = nameof(RoomStatus.Finished)
+                },
+                cancellationToken: cancellationToken));
+    }
+
+    public async Task UpdateHeartbeatAsync(
+        string roomCode,
+        string ownerInstanceId,
+        CancellationToken cancellationToken = default)
+    {
+        string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
+        ArgumentException.ThrowIfNullOrWhiteSpace(ownerInstanceId);
+
+        const string sql = """
+            UPDATE rooms
+            SET heartbeat_utc = now(),
+                owner_instance_id = @OwnerInstanceId
+            WHERE room_code = @RoomCode;
+            """;
+
+        await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await connection.ExecuteAsync(
+            new CommandDefinition(
+                sql,
+                new
+                {
+                    RoomCode = normalizedCode,
+                    OwnerInstanceId = ownerInstanceId.Trim()
+                },
+                cancellationToken: cancellationToken));
+    }
+
+    public async Task UpdateHeartbeatsAsync(
+        IReadOnlyCollection<string> roomCodes,
+        string ownerInstanceId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(roomCodes);
+        ArgumentException.ThrowIfNullOrWhiteSpace(ownerInstanceId);
+
+        string[] normalizedCodes = roomCodes
+            .Select(RoomInputGuards.ValidateRoomCodeOrThrow)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        if (normalizedCodes.Length == 0)
+        {
+            return;
+        }
+
+        const string sql = """
+            UPDATE rooms
+            SET heartbeat_utc = now(),
+                owner_instance_id = @OwnerInstanceId
+            WHERE room_code = ANY(@RoomCodes);
+            """;
+
+        await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await connection.ExecuteAsync(
+            new CommandDefinition(
+                sql,
+                new
+                {
+                    RoomCodes = normalizedCodes,
+                    OwnerInstanceId = ownerInstanceId.Trim()
+                },
+                cancellationToken: cancellationToken));
+    }
+
+    public async Task UpdateDisplayTokenHashAsync(
+        string roomCode,
+        string displayTokenHash,
+        CancellationToken cancellationToken = default)
+    {
+        string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
+        ArgumentException.ThrowIfNullOrWhiteSpace(displayTokenHash);
+
+        const string sql = """
+            UPDATE rooms
+            SET display_token_hash = @DisplayTokenHash,
+                heartbeat_utc = now()
+            WHERE room_code = @RoomCode;
+            """;
+
+        await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await connection.ExecuteAsync(
+            new CommandDefinition(
+                sql,
+                new
+                {
+                    RoomCode = normalizedCode,
+                    DisplayTokenHash = displayTokenHash
+                },
+                cancellationToken: cancellationToken));
+    }
+
+    public async Task UpdateRoomOptionsAsync(
+        RoomOptionsPersistenceRequest options,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(options.RoomCode);
+
+        const string sql = """
+            UPDATE rooms
+            SET scoring_mode = @ScoringMode,
+                end_song_early_enabled = @EndSongEarlyEnabled,
+                auto_advance_enabled = @AutoAdvanceEnabled,
+                summary_duration_ms = @SummaryDurationMs,
+                scoreboard_reveal_interval_ms = @ScoreboardRevealIntervalMs,
+                heartbeat_utc = now()
+            WHERE room_code = @RoomCode;
+            """;
+
+        await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await connection.ExecuteAsync(
+            new CommandDefinition(
+                sql,
+                new
+                {
+                    RoomCode = normalizedCode,
+                    ScoringMode = options.ScoringMode.ToString(),
+                    options.EndSongEarlyEnabled,
+                    options.AutoAdvanceEnabled,
+                    SummaryDurationMs = RoomRuntimeState.ClampSummaryDurationMs(options.SummaryDurationMs),
+                    ScoreboardRevealIntervalMs = ScoreCalculator.ValidateRevealStepIntervalMs(options.ScoreboardRevealIntervalMs)
+                },
+                cancellationToken: cancellationToken));
+    }
+}

@@ -2,6 +2,14 @@
 
 > **Retention policy:** 7 most recent milestones live in this hot file; older entries roll to [`archive/changelog-history.md`](../archive/changelog-history.md) — see [`RETENTION_RUNBOOK.md`](RETENTION_RUNBOOK.md). Maintained by the Archivist at mission close.
 
+## [#70] Slice 2 — Persistence Role Segregation & Store Split — 2026-12-13
+### Changed
+- **Persistence Role Interfaces (`Musically.API/Persistence/`):** Split monolithic `IRoomStateStore` and `IRoomDirectoryService` into 9 focused role interfaces across `Rooms/` (`IRoomCreationStore`, `IRoomMembershipStore`, `IRoomRosterReader`) and `RoomState/` (`IRoundStore`, `IPlaybackStateStore`, `IRoomLifecycleStore`, `IModerationStore`, `IPlayerPresenceStore`, `IRoomRecoveryStore`) with PostgreSQL and unified `InMemoryRoomDatabase` (`Shared/`) implementations, single ownership of options/token/kick persistence, and zero dead default shims.
+- **Engine & Track Catalog Wiring:** Updated `RoomEngineService`, `InMemoryTrackCatalogService`, and `Program.cs` DI to consume the 9 role interfaces + `InMemoryRoomDatabase` without `is InMemory*` type casts or duplicate store calls.
+- **Test Suites & Shared Infrastructure (`Musically.Tests/`):** Extracted shared fixtures, collections, store bundles, and single-role decorators into `Infrastructure/`; split `RoundPersistenceTests` and `PostgresPersistenceTests` into 6 cohesive suites; fixed connected-player roster parity in `InMemoryRoomRosterReader` & `InMemoryRoomMembershipStore` (`3` new unit tests).
+### Verified
+- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `221/221` xUnit (`218` + `3` new Slice 2 tests; Postgres facts compile cleanly and early-return when `MUSICALLY_TEST_DB` unset), `53/53` Vitest, `0` oxlint issues, `0` frozen-oracle changes.
+
 ## [#70] Slice 1 — Characterization Net & Wire-Contract Snapshots — 2026-12-13
 ### Added
 - **12 new black-box characterization tests** (`Musically.Tests/Characterization/`): 8 hub method signature tests, 3 contracts surface tests, 1 API route inventory test, all touching only public surface (zero references to `RoomEngineService`, `IRoomStateStore`, `IRoomDirectoryService`, `RoomRuntimeState`, `Musically.API.Game.*`).
@@ -44,10 +52,6 @@
 ## [#32 / #33] — 2026-12-05
 ### Added
 - Unique music-themed guest display name generator (`GET /api/players/suggest-name`), paginated Host lobby roster (`GetLobbyPlayersPage`), and clean reveal masking improvements.
-
-## [#29 / #30] — 2026-12-04
-### Added
-- 60-second dual-target (`Title` + `Artist`) progressive reveal schedule (`BuildCombined`) with automated demo game runner (`DemoGameRunner`).
 
 ---
 
