@@ -2,6 +2,14 @@
 
 > **Retention policy:** 7 most recent milestones live in this hot file; older entries roll to [`archive/changelog-history.md`](../archive/changelog-history.md) — see [`RETENTION_RUNBOOK.md`](RETENTION_RUNBOOK.md). Maintained by the Archivist at mission close.
 
+## [#70] Slice 1 — Characterization Net & Wire-Contract Snapshots — 2026-12-13
+### Added
+- **12 new black-box characterization tests** (`Musically.Tests/Characterization/`): 8 hub method signature tests, 3 contracts surface tests, 1 API route inventory test, all touching only public surface (zero references to `RoomEngineService`, `IRoomStateStore`, `IRoomDirectoryService`, `RoomRuntimeState`, `Musically.API.Game.*`).
+- **Characterization oracle snapshot:** `36` `GameHub` public methods pinned (per-method `[Authorize]` flag), `21` `IGameClient` callbacks pinned, `26` `Musically.API.Contracts` types snapshotted (`20` DTOs/records + `4` enums + `RevealTargetWire` + `IGameClient`).
+- **Wire-contract invariants** embedded in `.docs/quality/validation-baselines.md` § Characterization Oracle Baselines — frozen until Slice 7 cleanup.
+### Verified
+- `218/218` xUnit (`206` + `12` characterization, with/without `MUSICALLY_TEST_DB`), `53/53` Vitest, `0` build warnings, `0` production edits, `0` UI changes.
+
 ## [#38] — 2026-12-07
 ### Added
 - **Slice 1 (Extensible Room Options & V10):** `V10__room_options_and_reveal_speed.sql`, `RoomOptionsDto` / `UpdateRoomOptionsInputDto`, `UpdateRoomOptions` RPC, `RoomOptionsUpdated` broadcast, `RoomSyncSnapshotDto.RoomOptions`, Lobby-only `ScoringMode` guard, `EndSongEarlyEnabled` tick logic, `{0, 1000, 1500, 2000}` Stage reveal presets, and `HostSetupPanel` defaults.
@@ -41,10 +49,6 @@
 ### Added
 - 60-second dual-target (`Title` + `Artist`) progressive reveal schedule (`BuildCombined`) with automated demo game runner (`DemoGameRunner`).
 
-## [#26 / #27] — 2026-12-03
-### Added
-- `IMusicProvider` (`LocalDemoMusicProvider` HTTP `206` Range streaming + `SpotifyMusicProvider` Web Playback SDK), Admin `/api/tracks`, and `Musically.LoadTest` (20 Hosts x 2,000 Players).
-
 ---
 
-**Archive:** Older entries are in [archive/changelog-history.md](../archive/changelog-history.md). Last archive sweep: session 4.
+**Archive:** Older entries are in [archive/changelog-history.md](../archive/changelog-history.md). Last archive sweep: session 5.

@@ -1,0 +1,301 @@
+using System.Reflection;
+using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
+using Musically.API.Contracts;
+using Musically.API.Hubs;
+
+namespace Musically.Tests.Characterization;
+
+public sealed class WireContractSnapshotTests
+{
+    private static readonly JsonSerializerOptions WireJsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = false
+    };
+
+    [Fact]
+    public void GameHub_PublicRpcSurface_MatchesFrozenSnapshot()
+    {
+        string[] actualMethods = typeof(GameHub)
+            .GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Where(m => !m.IsSpecialName && m.Name != nameof(GameHub.OnDisconnectedAsync))
+            .OrderBy(m => m.Name, StringComparer.Ordinal)
+            .Select(FormatHubMethod)
+            .ToArray();
+
+        string[] expectedMethods =
+        [
+            "AddTrackToRoundQueue(String roomCode, String hostToken, Int32 gameRoundNumber, Guid trackId) -> Task<RoomQueueDto> [Authorize=True]",
+            "AdjustPlayerScore(String roomCode, String hostToken, Guid playerId, Int32 gameRoundNumber, Int32 deltaPoints, String? reason) -> Task<ModerationPlayerDto> [Authorize=True]",
+            "CompleteScoreboardReveal(String roomCode, String hostToken) -> Task [Authorize=True]",
+            "ConfirmPlaybackStarted(String roomCode, String hostToken, Guid roundId) -> Task [Authorize=True]",
+            "CreateGameRoom(String hostName, Int32 totalRounds, Int32 songsPerRound, String providerType, String? externalPlaylistId, IReadOnlyList<RoundConfigInputDto>? roundConfigs, ScoringMode scoringMode) -> Task<CreateRoomResultDto> [Authorize=True]",
+            "CreateRoom(String hostName, Int32 totalRounds, String providerType, String? externalPlaylistId) -> Task<CreateRoomResultDto> [Authorize=True]",
+            "FinishGame(String roomCode, String hostToken) -> Task [Authorize=True]",
+            "GetDisplayPlayersPage(String roomCode, String displayToken, Int32 page, Int32 pageSize) -> Task<RoomPlayersPageDto> [Authorize=False]",
+            "GetDisplayToken(String roomCode, String hostToken) -> Task<DisplayTokenResultDto> [Authorize=True]",
+            "GetModerationRoster(String roomCode, String hostToken, String? search, Int32 page, Int32 pageSize) -> Task<ModerationRosterPageDto> [Authorize=True]",
+            "GetRoomPlayersPage(String roomCode, Int32 page, Int32 pageSize) -> Task<RoomPlayersPageDto> [Authorize=True]",
+            "GetRoomScoreboards(String roomCode) -> Task<RoomScoreboardsDto> [Authorize=False]",
+            "GetUpcomingQueue(String roomCode, String hostToken) -> Task<RoomQueueDto> [Authorize=True]",
+            "JoinRoomAsDisplay(String roomCode, String displayToken) -> Task [Authorize=False]",
+            "JoinRoomAsHost(String roomCode, String hostToken) -> Task [Authorize=True]",
+            "JoinRoomAsPlayer(String roomCode, String playerSessionId, String displayName) -> Task [Authorize=False]",
+            "KickPlayer(String roomCode, String hostToken, Guid playerId, String? reason) -> Task [Authorize=True]",
+            "NotifyStageRevealCompleted(String roomCode, String displayToken) -> Task [Authorize=False]",
+            "PausePlayback(String roomCode, String hostToken, Guid roundId) -> Task [Authorize=True]",
+            "RecoverHostToken(String roomCode) -> Task<CreateRoomResultDto> [Authorize=True]",
+            "RegenerateDisplayToken(String roomCode, String hostToken) -> Task<DisplayTokenResultDto> [Authorize=True]",
+            "RemoveQueuedTrack(String roomCode, String hostToken, Int32 gameRoundNumber, Int32 songNumber) -> Task<RoomQueueDto> [Authorize=True]",
+            "ReorderRoundQueue(String roomCode, String hostToken, Int32 gameRoundNumber, IReadOnlyList<Guid> orderedUpcomingTrackIds) -> Task<RoomQueueDto> [Authorize=True]",
+            "ReplaceQueuedTrack(String roomCode, String hostToken, Int32 gameRoundNumber, Int32 songNumber, Guid replacementTrackId) -> Task<RoomQueueDto> [Authorize=True]",
+            "ResumePlayback(String roomCode, String hostToken, Guid roundId, Int32 audioCurrentTimeMs) -> Task [Authorize=True]",
+            "SearchRoundPlaylistTracks(String roomCode, String hostToken, Int32 gameRoundNumber, String? query, Int32 limit) -> Task<IReadOnlyList<PlaylistTrackOptionDto>> [Authorize=True]",
+            "SetAutoAdvance(String roomCode, String hostToken, Boolean enabled, Int32 summaryDurationMs) -> Task [Authorize=True]",
+            "SetRoundSongCount(String roomCode, String hostToken, Int32 gameRoundNumber, Int32 targetSongCount) -> Task<RoomQueueDto> [Authorize=True]",
+            "ShuffleRoundQueue(String roomCode, String hostToken, Int32 gameRoundNumber) -> Task<RoomQueueDto> [Authorize=True]",
+            "SkipCurrentSong(String roomCode, String hostToken, Guid roundId) -> Task [Authorize=True]",
+            "StartNextRound(String roomCode, String hostToken) -> Task [Authorize=True]",
+            "StartNextSong(String roomCode, String hostToken) -> Task [Authorize=True]",
+            "SubmitGuess(String roomCode, String playerSessionId, Guid roundId, String guessText) -> Task [Authorize=False]",
+            "SyncPlaybackTime(String roomCode, String hostToken, Guid roundId, Int32 audioCurrentTimeMs) -> Task [Authorize=True]",
+            "UpdateRoomOptions(String roomCode, String hostToken, UpdateRoomOptionsInputDto options) -> Task<RoomOptionsDto> [Authorize=True]",
+            "UpdateRoundPlaylist(String roomCode, String hostToken, Int32 gameRoundNumber, String providerType, String? externalPlaylistId, String? playlistName) -> Task<RoomQueueDto> [Authorize=True]"
+        ];
+
+        Assert.Equal(expectedMethods, actualMethods);
+    }
+
+    [Fact]
+    public void IGameClient_CallbackContract_MatchesFrozenSnapshot()
+    {
+        string[] actualCallbacks = typeof(IGameClient)
+            .GetMethods(BindingFlags.Public | BindingFlags.Instance)
+            .OrderBy(m => m.Name, StringComparer.Ordinal)
+            .Select(FormatCallbackMethod)
+            .ToArray();
+
+        string[] expectedCallbacks =
+        [
+            "DisplayTokenRevoked(String roomCode) -> Task",
+            "FullStateSync(RoomSyncSnapshotDto snapshot) -> Task",
+            "GameEnded(Int32 totalRounds, IReadOnlyList<PlayerSummaryDto> finalLeaderboard) -> Task",
+            "GuessAccepted(Guid roundId, String target, Int32 pointsAwarded, Int32 totalScore, Int32 rankInRound, Boolean fullySolved) -> Task",
+            "GuessRejected(Guid roundId, String reason, Int32 cooldownMs) -> Task",
+            "HostSongMetadataUpdated(HostActiveSongDto song) -> Task",
+            "KickedFromRoom(String roomCode, String reason) -> Task",
+            "LoadTrack(Guid roundId, String providerType, String playbackUri, Int32 startOffsetMs, Int32 durationMs) -> Task",
+            "PlayerSolvedNotification(Guid playerId, String displayName, String target, Int32 pointsAwarded, Int32 totalScore, Int32 solveTimeMs, Boolean fullySolved) -> Task",
+            "RevealCharacters(Guid roundId, IReadOnlyList<CharRevealDto> reveals) -> Task",
+            "RoomOptionsUpdated(RoomOptionsDto options) -> Task",
+            "RoomQueueUpdated(RoomQueueDto queue) -> Task",
+            "RoomRosterUpdated(Int32 activePlayerCount, IReadOnlyList<PlayerSummaryDto> topPlayers) -> Task",
+            "RoundEnded(Guid roundId, String title, String artist, String? albumArtUrl, IReadOnlyList<PlayerSummaryDto> leaderboard) -> Task",
+            "RoundPaused(Guid roundId, Int32 elapsedMs) -> Task",
+            "RoundResumed(Guid roundId, Int32 elapsedMs) -> Task",
+            "RoundStarted(Guid roundId, Int32 roundNumber, Int32 totalRounds, String initialTitleMask, String initialArtistMask, Int32 durationMs) -> Task",
+            "ScoreboardRevealCompleted() -> Task",
+            "SongContextUpdated(SongContextDto context) -> Task",
+            "StageSummaryUpdated(SummaryDetailsDto summary) -> Task",
+            "StandingsUpdated(SummaryDetailsDto? summary, IReadOnlyList<PlayerSummaryDto> topPlayers) -> Task"
+        ];
+
+        Assert.Equal(expectedCallbacks, actualCallbacks);
+    }
+
+    [Fact]
+    public void ContractsNamespace_PublicTypesAndWireJsonShapes_MatchFrozenSnapshots()
+    {
+        string[] actualPublicTypes = typeof(IGameClient).Assembly
+            .GetTypes()
+            .Where(t => t.IsPublic && t.Namespace == "Musically.API.Contracts")
+            .Select(t => t.Name)
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToArray();
+
+        string[] expectedPublicTypes =
+        [
+            nameof(CharRevealDto),
+            nameof(CreateRoomResultDto),
+            nameof(DisplayTokenResultDto),
+            nameof(HostActiveSongDto),
+            nameof(IGameClient),
+            nameof(ModerationPlayerDto),
+            nameof(ModerationRosterPageDto),
+            nameof(PlayerSummaryDto),
+            nameof(PlaylistTrackOptionDto),
+            nameof(QueuedSongSlotDto),
+            nameof(RevealTarget),
+            nameof(RevealTargetWire),
+            nameof(RoomOptionsDto),
+            nameof(RoomPlayersPageDto),
+            nameof(RoomQueueDto),
+            nameof(RoomRoundPlanDto),
+            nameof(RoomScoreboardsDto),
+            nameof(RoomStatus),
+            nameof(RoomSyncSnapshotDto),
+            nameof(RoundConfigInputDto),
+            nameof(RoundQueueGroupDto),
+            nameof(ScoringMode),
+            nameof(SongContextDto),
+            nameof(SummaryDetailsDto),
+            nameof(SummaryKind),
+            nameof(UpdateRoomOptionsInputDto)
+        ];
+
+        Assert.Equal(expectedPublicTypes, actualPublicTypes);
+
+        Guid id1 = Guid.Parse("11111111-1111-4111-8111-111111111111");
+        Guid id2 = Guid.Parse("22222222-2222-4222-8222-222222222222");
+
+        PlayerSummaryDto playerSummary = new(id1, "Alice", 500, 250, true);
+        RoomOptionsDto roomOptions = new(ScoringMode.Relative, false, true, 7000, 1000);
+        RoomRoundPlanDto roundPlan = new(1, "local", null, "Demo", 2, 2, false, 1, false);
+        HostActiveSongDto hostSong = new(id1, "Clean", "Raw", "Artist", null, "local", 1, 1, 2);
+        SummaryDetailsDto summary = new(
+            id1,
+            SummaryKind.Song,
+            RoomStatus.SongSummary,
+            1,
+            2,
+            1,
+            2,
+            "Demo",
+            ScoringMode.Relative,
+            "Clean",
+            "Artist",
+            null,
+            "Song Leaderboard",
+            "Round Standings",
+            1,
+            [playerSummary],
+            [playerSummary]);
+        QueuedSongSlotDto slot = new(1, id2, "Clean", "Artist", null, "Queued");
+        RoundQueueGroupDto group = new(1, "local", null, "Demo", 1, 1, false, false, false, [slot], 4);
+        ModerationPlayerDto modPlayer = new(
+            id1,
+            "Alice",
+            true,
+            true,
+            100,
+            250,
+            500,
+            true,
+            false,
+            new Dictionary<int, int> { [1] = 250 });
+
+        Assert.Equal(
+            """{"index":3,"char":"A","target":1}""",
+            Serialize(new CharRevealDto(3, 'A', RevealTarget.Artist)));
+        Assert.Equal(
+            """{"roomCode":"ABCD","hostToken":"ht","displayToken":"dt"}""",
+            Serialize(new CreateRoomResultDto("ABCD", "ht", "dt")));
+        Assert.Equal(
+            """{"roomCode":"ABCD","displayToken":"dt"}""",
+            Serialize(new DisplayTokenResultDto("ABCD", "dt")));
+        Assert.Equal(
+            """{"scoringMode":1,"endSongEarlyEnabled":false,"autoAdvanceEnabled":true,"summaryDurationMs":7000,"scoreboardRevealIntervalMs":1000}""",
+            Serialize(roomOptions));
+        Assert.Equal(
+            """{"scoringMode":0,"endSongEarlyEnabled":true,"autoAdvanceEnabled":false,"summaryDurationMs":4000,"scoreboardRevealIntervalMs":0}""",
+            Serialize(new UpdateRoomOptionsInputDto(ScoringMode.Absolute, true, false, 4000, 0)));
+        Assert.Equal(
+            """{"roundId":"11111111-1111-4111-8111-111111111111","cleanTitle":"Clean","rawTitle":"Raw","artistName":"Artist","albumArtUrl":null,"providerType":"local","gameRoundNumber":1,"songNumber":1,"effectiveSongsInRound":2}""",
+            Serialize(hostSong));
+        Assert.Equal(
+            """{"roomCode":"ABCD","currentGameRoundNumber":1,"currentSongNumber":1,"rounds":[{"gameRoundNumber":1,"providerType":"local","externalPlaylistId":null,"playlistName":"Demo","configuredSongsCount":1,"effectiveSongsCount":1,"isCappedToPlaylist":false,"isStarted":false,"isCompleted":false,"songs":[{"songNumber":1,"trackId":"22222222-2222-4222-8222-222222222222","cleanTitle":"Clean","artistName":"Artist","albumArtUrl":null,"status":"Queued"}],"remainingPoolTracksCount":4}]}""",
+            Serialize(new RoomQueueDto("ABCD", 1, 1, [group])));
+        Assert.Equal(
+            """{"trackId":"22222222-2222-4222-8222-222222222222","cleanTitle":"Clean","artistName":"Artist","albumArtUrl":null,"alreadyQueuedInRound":true}""",
+            Serialize(new PlaylistTrackOptionDto(id2, "Clean", "Artist", null, true)));
+        Assert.Equal(
+            """{"roomCode":"ABCD","currentGameRoundNumber":1,"scoringMode":1,"totalCount":1,"page":1,"pageSize":20,"totalPages":1,"players":[{"playerId":"11111111-1111-4111-8111-111111111111","displayName":"Alice","isRegistered":true,"isConnected":true,"currentSongScore":100,"currentRoundScore":250,"totalScore":500,"hasSolvedTitle":true,"hasSolvedArtist":false,"roundScores":{"1":250}}]}""",
+            Serialize(new ModerationRosterPageDto("ABCD", 1, ScoringMode.Relative, 1, 1, 20, 1, [modPlayer])));
+        Assert.Equal(
+            """{"roundNumber":1,"providerType":"local","externalPlaylistId":"pl","playlistName":"Demo","songsPerRound":5}""",
+            Serialize(new RoundConfigInputDto(1, "local", "pl", "Demo", 5)));
+        Assert.Equal(
+            """{"roundId":"11111111-1111-4111-8111-111111111111","gameRoundNumber":1,"totalGameRounds":2,"songNumber":1,"effectiveSongsInRound":2,"roundPlaylistName":"Demo","scoringMode":1}""",
+            Serialize(new SongContextDto(id1, 1, 2, 1, 2, "Demo", ScoringMode.Relative)));
+        Assert.Equal(
+            """{"roomCode":"ABCD","summaryKind":0,"gameRoundNumber":1,"totalGameRounds":2,"songNumber":1,"effectiveSongsInRound":2,"scoringMode":1,"primaryTitle":"Song","secondaryTitle":"Round","primaryLeaderboard":[{"playerId":"11111111-1111-4111-8111-111111111111","displayName":"Alice","totalScore":500,"lastRoundPoints":250,"isRegistered":true}],"secondaryLeaderboard":[{"playerId":"11111111-1111-4111-8111-111111111111","displayName":"Alice","totalScore":500,"lastRoundPoints":250,"isRegistered":true}]}""",
+            Serialize(new RoomScoreboardsDto("ABCD", SummaryKind.Song, 1, 2, 1, 2, ScoringMode.Relative, "Song", "Round", [playerSummary], [playerSummary])));
+        Assert.Equal(
+            """{"roomCode":"ABCD","totalCount":1,"page":1,"pageSize":10,"totalPages":1,"players":[{"playerId":"11111111-1111-4111-8111-111111111111","displayName":"Alice","totalScore":500,"lastRoundPoints":250,"isRegistered":true}]}""",
+            Serialize(new RoomPlayersPageDto("ABCD", 1, 1, 10, 1, [playerSummary])));
+        Assert.Equal(
+            """{"roomCode":"ABCD","status":6,"roundNumber":1,"totalRounds":2,"currentRoundId":"11111111-1111-4111-8111-111111111111","currentTitleMask":"_","currentArtistMask":"_","elapsedMs":12000,"durationMs":60000,"hasSolvedTitle":true,"hasSolvedArtist":false,"callerTotalScore":500,"hostPlaybackProvider":"local","hostPlaybackUri":"/media/1","hostStartOffsetMs":0,"hostLastKnownAudioOffsetMs":12000,"topPlayers":[{"playerId":"11111111-1111-4111-8111-111111111111","displayName":"Alice","totalScore":500,"lastRoundPoints":250,"isRegistered":true}],"gameRoundNumber":1,"songsPerRound":2,"songNumber":1,"effectiveSongsInRound":2,"roundPlaylistName":"Demo","scoringMode":1,"callerRoundScore":250,"callerSongScore":100,"roundPlans":[{"gameRoundNumber":1,"providerType":"local","externalPlaylistId":null,"playlistName":"Demo","configuredSongsCount":2,"effectiveSongsCount":2,"isCappedToPlaylist":false,"playedSongsCount":1,"isCompleted":false}],"summaryDetails":{"roundId":"11111111-1111-4111-8111-111111111111","summaryKind":0,"status":6,"gameRoundNumber":1,"totalGameRounds":2,"songNumber":1,"effectiveSongsInRound":2,"roundPlaylistName":"Demo","scoringMode":1,"songTitle":"Clean","songArtist":"Artist","albumArtUrl":null,"primaryTitle":"Song Leaderboard","secondaryTitle":"Round Standings","totalPlayerCount":1,"primaryTop":[{"playerId":"11111111-1111-4111-8111-111111111111","displayName":"Alice","totalScore":500,"lastRoundPoints":250,"isRegistered":true}],"secondaryTop":[{"playerId":"11111111-1111-4111-8111-111111111111","displayName":"Alice","totalScore":500,"lastRoundPoints":250,"isRegistered":true}]},"hostActiveSong":{"roundId":"11111111-1111-4111-8111-111111111111","cleanTitle":"Clean","rawTitle":"Raw","artistName":"Artist","albumArtUrl":null,"providerType":"local","gameRoundNumber":1,"songNumber":1,"effectiveSongsInRound":2},"scoreboardRevealCompleted":true,"roomOptions":{"scoringMode":1,"endSongEarlyEnabled":false,"autoAdvanceEnabled":true,"summaryDurationMs":7000,"scoreboardRevealIntervalMs":1000},"hasSolvedCurrentRound":false,"currentMask":"_"}""",
+            Serialize(new RoomSyncSnapshotDto(
+                "ABCD",
+                RoomStatus.SongSummary,
+                1,
+                2,
+                id1,
+                "_",
+                "_",
+                12000,
+                60000,
+                true,
+                false,
+                500,
+                "local",
+                "/media/1",
+                0,
+                12000,
+                [playerSummary],
+                1,
+                2,
+                1,
+                2,
+                "Demo",
+                ScoringMode.Relative,
+                250,
+                100,
+                [roundPlan],
+                summary,
+                hostSong,
+                true,
+                roomOptions)));
+
+        Assert.Equal("title", RevealTarget.Title.ToWire());
+        Assert.Equal("artist", RevealTarget.Artist.ToWire());
+        Assert.Equal(RevealTarget.Artist, RevealTargetWire.FromWire("ARTIST"));
+        Assert.Equal([0, 1, 2, 3, 4, 5, 6], Enum.GetValues<RoomStatus>().Select(v => (int)v).ToArray());
+        Assert.Equal([0, 1], Enum.GetValues<ScoringMode>().Select(v => (int)v).ToArray());
+        Assert.Equal([0, 1, 2], Enum.GetValues<SummaryKind>().Select(v => (int)v).ToArray());
+        Assert.Equal([0, 1], Enum.GetValues<RevealTarget>().Select(v => (int)v).ToArray());
+    }
+
+    private static string Serialize<T>(T value) => JsonSerializer.Serialize(value, WireJsonOptions);
+
+    private static string FormatHubMethod(MethodInfo method)
+    {
+        bool hasAuthorize = method.GetCustomAttributes(typeof(AuthorizeAttribute), inherit: true).Length > 0;
+        string parameters = string.Join(", ", method.GetParameters().Select(FormatParameter));
+        return $"{method.Name}({parameters}) -> {FormatType(method.ReturnType)} [Authorize={hasAuthorize}]";
+    }
+
+    private static string FormatCallbackMethod(MethodInfo method)
+    {
+        string parameters = string.Join(", ", method.GetParameters().Select(FormatParameter));
+        return $"{method.Name}({parameters}) -> {FormatType(method.ReturnType)}";
+    }
+
+    private static string FormatParameter(ParameterInfo p) =>
+        $"{FormatType(p.ParameterType)}{(IsNullable(p) ? "?" : string.Empty)} {p.Name}";
+
+    private static bool IsNullable(ParameterInfo p) =>
+        new NullabilityInfoContext().Create(p).ReadState == NullabilityState.Nullable;
+
+    private static string FormatType(Type type)
+    {
+        if (!type.IsGenericType)
+        {
+            return type.Name;
+        }
+
+        string baseName = type.Name[..type.Name.IndexOf('`')];
+        string args = string.Join(", ", type.GetGenericArguments().Select(FormatType));
+        return $"{baseName}<{args}>";
+    }
+}
