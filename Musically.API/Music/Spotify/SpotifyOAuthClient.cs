@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Options;
-using Musically.API.Persistence.Music;
+using Musically.API.Persistence.Music.Connections;
 using Musically.API.Security;
 
 namespace Musically.API.Music.Spotify;

@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using Musically.API.Game;
-using Musically.API.Persistence.Music;
+using Musically.API.Persistence.Music.Catalog;
 
 namespace Musically.API.Music.Spotify;
 

@@ -1,7 +1,9 @@
 using Musically.API.Contracts;
 using Musically.API.Game;
 using Musically.API.Persistence.Rooms;
+using Musically.API.Persistence.Rooms.InMemory;
 using Musically.API.Persistence.RoomState;
+using Musically.API.Persistence.RoomState.InMemory;
 using Musically.API.Persistence.Shared;
 using Musically.API.Security;
 using Musically.Tests.Infrastructure;

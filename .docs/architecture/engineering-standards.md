@@ -17,6 +17,12 @@
 
 Changes to **Boundary** adapters must not leak into or require changes inside pure **Core** scoring/matching/reveal logic. See [`Musically.API/AGENTS.md`](../../Musically.API/AGENTS.md) and [`Musically.Web/AGENTS.md`](../../Musically.Web/AGENTS.md).
 
+## Folder & Namespace Extensibility Standard
+- **Isolate Enumerated Implementations & Pluggable Backends:** Whenever an abstraction or domain has multiple enumerated implementations or storage backends, keep the provider-agnostic interfaces, outcome unions, and shared contracts at the parent folder level and isolate each concrete implementation inside its own dedicated subfolder and matching CLR namespace so it is immediately clear where to add new implementations in the future:
+  - Music providers (`IMusicProvider`): `Musically.API/Music/Local/` and `Musically.API/Music/Spotify/` (root `Music/` stays provider-agnostic).
+  - Persistence domains & storage backends: `Musically.API/Persistence/{Rooms,RoomState,Music/Connections,Music/Catalog}/` keep role interfaces and contracts at the domain level with concrete implementations separated into `Postgres/` and `InMemory/` subfolders/namespaces.
+- **Practical Depth Over Flat Clutter (Zero Empty Pass-Through Folders):** Folder depth is welcome whenever it clarifies boundaries or future extension points, **except** never create an empty intermediate wrapper folder that has only one subfolder underneath it and no sibling files or subfolders.
+
 ## Stack-Specific Global Skills (`~/.agents/skills/`)
 When modifying stack layers below, read and follow the installed global skill before coding or reviewing:
 - **Vue 3 (`Musically.Web/**/*.vue`, `composables/*.ts`):** `vue-best-practices` (incl. `reactivity`, `sfc`, `component-data-flow`, `composables` — no monolithic views/composables).

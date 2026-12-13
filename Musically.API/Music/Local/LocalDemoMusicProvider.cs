@@ -1,5 +1,5 @@
 using Musically.API.Game;
-using Musically.API.Persistence.Music;
+using Musically.API.Persistence.Music.Catalog;
 using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Music.Local;

@@ -1,5 +1,5 @@
 using Microsoft.Extensions.Logging.Abstractions;
-using Musically.API.Persistence.Music;
+using Musically.API.Persistence.Music.Catalog;
 
 namespace Musically.API.Music.Local;
 

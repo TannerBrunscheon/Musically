@@ -1,8 +1,17 @@
 using Musically.API.Auth;
 using Musically.API.Game;
-using Musically.API.Persistence.Music;
+using Musically.API.Persistence.Music.Catalog;
+using Musically.API.Persistence.Music.Catalog.InMemory;
+using Musically.API.Persistence.Music.Catalog.Postgres;
+using Musically.API.Persistence.Music.Connections;
+using Musically.API.Persistence.Music.Connections.InMemory;
+using Musically.API.Persistence.Music.Connections.Postgres;
 using Musically.API.Persistence.Rooms;
+using Musically.API.Persistence.Rooms.InMemory;
+using Musically.API.Persistence.Rooms.Postgres;
 using Musically.API.Persistence.RoomState;
+using Musically.API.Persistence.RoomState.InMemory;
+using Musically.API.Persistence.RoomState.Postgres;
 using Musically.API.Persistence.Shared;
 using Npgsql;
 

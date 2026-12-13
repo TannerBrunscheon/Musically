@@ -7,6 +7,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Musically.API.Contracts;
 using Musically.API.Persistence.RoomState;
+using Musically.API.Persistence.RoomState.InMemory;
 using Musically.API.Persistence.Shared;
 using Musically.Tests.Infrastructure;
 
