@@ -26,7 +26,11 @@ using Musically.API.Contracts;
 using Musically.API.Game;
 using Musically.API.Hubs;
 using Musically.API.Music;
+using Musically.API.Persistence.Rooms;
+using Musically.API.Persistence.RoomState;
+using Musically.API.Persistence.Shared;
 using Musically.API.Security;
+using Musically.Tests.Infrastructure;
 using Npgsql;
 
 namespace Musically.Tests;
@@ -548,7 +552,7 @@ public sealed class MusicProvidersAndControllersTests(MusicProvidersDatabaseFixt
         using HttpClient httpClient = new(handler);
         IDataProtectionProvider dp = DataProtectionProvider.Create("MusicallyUnitTest");
         InMemoryMusicConnectionStore connectionStore = new();
-        InMemoryTrackCatalogService catalogService = new(new InMemoryRoomStateStore([]));
+        InMemoryTrackCatalogService catalogService = new(new InMemoryRoomDatabase([]));
         IOptions<SpotifyOptions> options = Options.Create(new SpotifyOptions
         {
             ClientId = "cid",
@@ -1118,14 +1122,20 @@ public sealed class MusicProvidersAndControllersTests(MusicProvidersDatabaseFixt
                 true))).Value);
 
         // 4. Create Spotify room via RoomEngineService -> rooms.provider_type='spotify' & StartNextRound draws ONLY spotify tracks
-        PostgresRoomDirectoryService directory = new(dbFixture.DataSource);
-        PostgresRoomStateStore stateStore = new(dbFixture.DataSource);
+        PostgresStoreBundle stores = new(dbFixture.DataSource);
         LocalDemoMusicProvider localProvider = new(catalogService);
         MusicProviderRegistry registry = new([localProvider, spotifyProvider]);
         ConcurrentQueue<string> loadedProviders = new();
         RoomEngineService engine = new(
-            directory,
-            stateStore,
+            stores.RoomCreation,
+            stores.RoomMembership,
+            stores.RoomRoster,
+            stores.RoundStore,
+            stores.PlaybackState,
+            stores.RoomLifecycle,
+            stores.Moderation,
+            stores.PlayerPresence,
+            stores.RoomRecovery,
             new NoOpSolveEventSink(),
             new RecordingHubContext(loadedProviders),
             null,
@@ -1165,8 +1175,15 @@ public sealed class MusicProvidersAndControllersTests(MusicProvidersDatabaseFixt
         // 4b. Cold Lobby rehydration via RecoverHostTokenAsync preserves ProviderType, ExternalPlaylistId, and PlaylistTrackIds
         ConcurrentQueue<string> coldLoadedProviders = new();
         using (RoomEngineService coldEngine = new(
-            directory,
-            stateStore,
+            stores.RoomCreation,
+            stores.RoomMembership,
+            stores.RoomRoster,
+            stores.RoundStore,
+            stores.PlaybackState,
+            stores.RoomLifecycle,
+            stores.Moderation,
+            stores.PlayerPresence,
+            stores.RoomRecovery,
             new NoOpSolveEventSink(),
             new RecordingHubContext(coldLoadedProviders),
             null,
@@ -1216,8 +1233,15 @@ public sealed class MusicProvidersAndControllersTests(MusicProvidersDatabaseFixt
 
         ConcurrentQueue<string> crashLoadedProviders = new();
         using RoomEngineService crashRecoveryEngine = new(
-            directory,
-            stateStore,
+            stores.RoomCreation,
+            stores.RoomMembership,
+            stores.RoomRoster,
+            stores.RoundStore,
+            stores.PlaybackState,
+            stores.RoomLifecycle,
+            stores.Moderation,
+            stores.PlayerPresence,
+            stores.RoomRecovery,
             new NoOpSolveEventSink(),
             new RecordingHubContext(crashLoadedProviders),
             null,
@@ -1350,7 +1374,7 @@ public sealed class MusicProvidersAndControllersTests(MusicProvidersDatabaseFixt
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 7, 12, 0, 0, TimeSpan.Zero));
         IDataProtectionProvider dp = DataProtectionProvider.Create("MusicallySpotifyPaginationTest");
         InMemoryMusicConnectionStore connectionStore = new();
-        InMemoryTrackCatalogService catalogService = new(new InMemoryRoomStateStore([]));
+        InMemoryTrackCatalogService catalogService = new(new InMemoryRoomDatabase([]));
         IOptions<SpotifyOptions> options = Options.Create(new SpotifyOptions
         {
             ClientId = "cid",
@@ -1415,7 +1439,7 @@ public sealed class MusicProvidersAndControllersTests(MusicProvidersDatabaseFixt
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 7, 12, 0, 0, TimeSpan.Zero));
         IDataProtectionProvider dp = DataProtectionProvider.Create("MusicallySpotifyTrackPagesTest");
         InMemoryMusicConnectionStore connectionStore = new();
-        InMemoryTrackCatalogService catalogService = new(new InMemoryRoomStateStore([]));
+        InMemoryTrackCatalogService catalogService = new(new InMemoryRoomDatabase([]));
         IOptions<SpotifyOptions> options = Options.Create(new SpotifyOptions
         {
             ClientId = "cid",

@@ -5,6 +5,9 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Musically.API.Contracts;
 using Musically.API.Hubs;
 using Musically.API.Music;
+using Musically.API.Persistence.Rooms;
+using Musically.API.Persistence.RoomState;
+using Musically.API.Persistence.Shared;
 using Musically.API.Security;
 
 namespace Musically.API.Game;
@@ -27,8 +30,15 @@ public sealed class RoomEngineService : IDisposable
 
     private sealed record ConnectionBinding(string RoomCode, ConnectionRole Role, string? PlayerSessionId);
 
-    private readonly IRoomDirectoryService _roomDirectory;
-    private readonly IRoomStateStore _stateStore;
+    private readonly IRoomCreationStore _roomCreation;
+    private readonly IRoomMembershipStore _roomMembership;
+    private readonly IRoomRosterReader _roomRoster;
+    private readonly IRoundStore _roundStore;
+    private readonly IPlaybackStateStore _playbackState;
+    private readonly IRoomLifecycleStore _roomLifecycle;
+    private readonly IModerationStore _moderation;
+    private readonly IPlayerPresenceStore _playerPresence;
+    private readonly IRoomRecoveryStore _roomRecovery;
     private readonly ISolveEventSink _solveEventSink;
     private readonly IHubContext<GameHub, IGameClient> _hubContext;
     private readonly ILogger<RoomEngineService> _logger;
@@ -42,16 +52,30 @@ public sealed class RoomEngineService : IDisposable
 
     [ActivatorUtilitiesConstructor]
     public RoomEngineService(
-        IRoomDirectoryService roomDirectory,
-        IRoomStateStore stateStore,
+        IRoomCreationStore roomCreation,
+        IRoomMembershipStore roomMembership,
+        IRoomRosterReader roomRoster,
+        IRoundStore roundStore,
+        IPlaybackStateStore playbackState,
+        IRoomLifecycleStore roomLifecycle,
+        IModerationStore moderation,
+        IPlayerPresenceStore playerPresence,
+        IRoomRecoveryStore roomRecovery,
         ISolveEventSink solveEventSink,
         IHubContext<GameHub, IGameClient> hubContext,
         ILogger<RoomEngineService>? logger = null,
         TimeProvider? timeProvider = null,
         IMusicProviderRegistry? providerRegistry = null)
         : this(
-            roomDirectory,
-            stateStore,
+            roomCreation,
+            roomMembership,
+            roomRoster,
+            roundStore,
+            playbackState,
+            roomLifecycle,
+            moderation,
+            playerPresence,
+            roomRecovery,
             solveEventSink,
             hubContext,
             logger,
@@ -62,8 +86,15 @@ public sealed class RoomEngineService : IDisposable
     }
 
     public RoomEngineService(
-        IRoomDirectoryService roomDirectory,
-        IRoomStateStore stateStore,
+        IRoomCreationStore roomCreation,
+        IRoomMembershipStore roomMembership,
+        IRoomRosterReader roomRoster,
+        IRoundStore roundStore,
+        IPlaybackStateStore playbackState,
+        IRoomLifecycleStore roomLifecycle,
+        IModerationStore moderation,
+        IPlayerPresenceStore playerPresence,
+        IRoomRecoveryStore roomRecovery,
         ISolveEventSink solveEventSink,
         IHubContext<GameHub, IGameClient> hubContext,
         ILogger<RoomEngineService>? logger,
@@ -71,8 +102,15 @@ public sealed class RoomEngineService : IDisposable
         string ownerInstanceId,
         IMusicProviderRegistry? providerRegistry = null)
     {
-        _roomDirectory = roomDirectory;
-        _stateStore = stateStore;
+        _roomCreation = roomCreation;
+        _roomMembership = roomMembership;
+        _roomRoster = roomRoster;
+        _roundStore = roundStore;
+        _playbackState = playbackState;
+        _roomLifecycle = roomLifecycle;
+        _moderation = moderation;
+        _playerPresence = playerPresence;
+        _roomRecovery = roomRecovery;
         _solveEventSink = solveEventSink;
         _hubContext = hubContext;
         _logger = logger ?? NullLogger<RoomEngineService>.Instance;
@@ -265,6 +303,14 @@ public sealed class RoomEngineService : IDisposable
             });
         }
 
+        IReadOnlyList<SelectedTrack>? allResolvedSelectedTracks = resolvedCache.Count > 0
+            ? resolvedCache.Values
+                .SelectMany(list => list)
+                .DistinctBy(t => t.TrackId)
+                .Select(t => t.ToSelectedTrack())
+                .ToArray()
+            : primarySelectedTracks;
+
         CreateRoomHierarchyOptions hierarchyOptions = new(
             clampedSongsPerRound,
             scoringMode,
@@ -272,9 +318,10 @@ public sealed class RoomEngineService : IDisposable
             endSongEarlyEnabled,
             autoAdvance,
             clampedSummaryDurationMs,
-            validatedRevealIntervalMs);
+            validatedRevealIntervalMs,
+            allResolvedSelectedTracks);
 
-        CreateRoomResultDto result = await _roomDirectory.CreateRoomAsync(
+        CreateRoomResultDto result = await _roomCreation.CreateRoomAsync(
             hostUserId,
             hostName,
             totalRounds,
@@ -285,7 +332,7 @@ public sealed class RoomEngineService : IDisposable
             hierarchyOptions,
             cancellationToken);
 
-        string sanitizedHostName = PostgresRoomDirectoryService.NormalizeDisplayName(hostName, "Host");
+        string sanitizedHostName = RoomInputGuards.NormalizeDisplayName(hostName, "Host");
         string hostTokenHash = SecurityGuards.HashHostToken(result.HostToken);
         string displayToken = string.IsNullOrWhiteSpace(result.DisplayToken)
             ? SecurityGuards.GenerateHostToken()
@@ -293,32 +340,8 @@ public sealed class RoomEngineService : IDisposable
         string displayTokenHash = SecurityGuards.HashHostToken(displayToken);
         if (string.IsNullOrWhiteSpace(result.DisplayToken))
         {
-            await _roomDirectory.UpdateDisplayTokenHashAsync(result.RoomCode, displayTokenHash, cancellationToken);
+            await _roomLifecycle.UpdateDisplayTokenHashAsync(result.RoomCode, displayTokenHash, cancellationToken);
             result = result with { DisplayToken = displayToken };
-        }
-
-        IReadOnlyList<SelectedTrack>? allResolvedSelectedTracks = resolvedCache.Count > 0
-            ? resolvedCache.Values
-                .SelectMany(list => list)
-                .DistinctBy(t => t.TrackId)
-                .Select(t => t.ToSelectedTrack())
-                .ToArray()
-            : primarySelectedTracks;
-
-        if (_stateStore is InMemoryRoomStateStore inMemoryStore)
-        {
-            inMemoryStore.RegisterRoom(
-                result.RoomCode,
-                hostUserId,
-                hostTokenHash,
-                clampedRounds,
-                _ownerInstanceId,
-                normalizedDefaultProvider,
-                normalizedDefaultPlaylistId,
-                allResolvedSelectedTracks,
-                clampedSongsPerRound,
-                scoringMode,
-                roundPlanSpecs);
         }
 
         RoomRuntimeState state = new(
@@ -348,8 +371,6 @@ public sealed class RoomEngineService : IDisposable
                 state.TrackMetadataById[track.TrackId] = track;
             }
         }
-
-        await _stateStore.UpdateDisplayTokenHashAsync(result.RoomCode, displayTokenHash, cancellationToken);
 
         _rooms[result.RoomCode] = state;
         await BindHostConnectionAsync(state, connectionId, cancellationToken);
@@ -416,8 +437,7 @@ public sealed class RoomEngineService : IDisposable
 
         if (newHashToPersist is not null)
         {
-            await _roomDirectory.UpdateDisplayTokenHashAsync(state.RoomCode, newHashToPersist, cancellationToken);
-            await _stateStore.UpdateDisplayTokenHashAsync(state.RoomCode, newHashToPersist, cancellationToken);
+            await _roomLifecycle.UpdateDisplayTokenHashAsync(state.RoomCode, newHashToPersist, cancellationToken);
         }
 
         if (revokedConnectionIds.Length > 0)
@@ -439,7 +459,7 @@ public sealed class RoomEngineService : IDisposable
         string connectionId,
         CancellationToken cancellationToken = default)
     {
-        string normalizedCode = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(roomCode);
+        string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
         if (string.IsNullOrWhiteSpace(displayToken))
         {
             throw new InvalidOperationException("Invalid or revoked stage display link.");
@@ -472,7 +492,7 @@ public sealed class RoomEngineService : IDisposable
             else
             {
                 (RoomSyncSnapshotDto dbSnapshot, RoomMusicSourceMetadata musicSource) =
-                    await _roomDirectory.JoinRoomAsDisplayWithMetadataAsync(normalizedCode, displayToken, cancellationToken);
+                    await _roomMembership.JoinRoomAsDisplayWithMetadataAsync(normalizedCode, displayToken, cancellationToken);
                 fallbackTopPlayers = dbSnapshot.TopPlayers;
                 await existing.SyncLock.WaitAsync(cancellationToken);
                 try
@@ -490,7 +510,7 @@ public sealed class RoomEngineService : IDisposable
         else
         {
             (RoomSyncSnapshotDto dbSnapshot, RoomMusicSourceMetadata musicSource) =
-                await _roomDirectory.JoinRoomAsDisplayWithMetadataAsync(normalizedCode, displayToken, cancellationToken);
+                await _roomMembership.JoinRoomAsDisplayWithMetadataAsync(normalizedCode, displayToken, cancellationToken);
             fallbackTopPlayers = dbSnapshot.TopPlayers;
             state = GetOrCreateRoomFromSnapshot(dbSnapshot, Guid.Empty, string.Empty, musicSource);
         }
@@ -526,7 +546,7 @@ public sealed class RoomEngineService : IDisposable
         int pageSize = 10,
         CancellationToken cancellationToken = default)
     {
-        string normalizedCode = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(roomCode);
+        string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
         if (string.IsNullOrWhiteSpace(displayToken))
         {
             throw new InvalidOperationException("Invalid or revoked stage display link.");
@@ -553,7 +573,7 @@ public sealed class RoomEngineService : IDisposable
                         .Select(p => p.ToSummaryDto())
                         .ToArray();
 
-                    return PostgresRoomDirectoryService.BuildPageFromSortedRoster(
+                    return RoomInputGuards.BuildPageFromSortedRoster(
                         state.RoomCode,
                         ordered,
                         page,
@@ -566,7 +586,7 @@ public sealed class RoomEngineService : IDisposable
             }
         }
 
-        return await _roomDirectory.GetDisplayPlayersPageAsync(normalizedCode, displayToken, page, pageSize, cancellationToken);
+        return await _roomRoster.GetDisplayPlayersPageAsync(normalizedCode, displayToken, page, pageSize, cancellationToken);
     }
 
     public async Task SetAutoAdvanceAsync(
@@ -667,8 +687,7 @@ public sealed class RoomEngineService : IDisposable
             state.SyncLock.Release();
         }
 
-        await _roomDirectory.UpdateRoomOptionsAsync(persistenceReq, cancellationToken);
-        await _stateStore.UpdateRoomOptionsAsync(persistenceReq, cancellationToken);
+        await _roomLifecycle.UpdateRoomOptionsAsync(persistenceReq, cancellationToken);
         await RoomBroadcastClients(state.RoomCode).RoomOptionsUpdated(updatedOptions);
         return updatedOptions;
     }
@@ -681,7 +700,7 @@ public sealed class RoomEngineService : IDisposable
         CancellationToken cancellationToken = default)
     {
         (RoomSyncSnapshotDto dbSnapshot, RoomMusicSourceMetadata musicSource) =
-            await _roomDirectory.JoinRoomAsHostWithMetadataAsync(
+            await _roomMembership.JoinRoomAsHostWithMetadataAsync(
                 roomCode,
                 hostToken,
                 callerUserId,
@@ -711,13 +730,9 @@ public sealed class RoomEngineService : IDisposable
         CancellationToken cancellationToken = default)
     {
         (CreateRoomResultDto credentials, RoomSyncSnapshotDto dbSnapshot, RoomMusicSourceMetadata musicSource) =
-            await _roomDirectory.RecoverHostTokenWithMetadataAsync(roomCode, callerUserId, cancellationToken);
+            await _roomMembership.RecoverHostTokenWithMetadataAsync(roomCode, callerUserId, cancellationToken);
 
         string newHash = SecurityGuards.HashHostToken(credentials.HostToken);
-        if (_stateStore is InMemoryRoomStateStore inMemoryStore)
-        {
-            inMemoryStore.UpdateHostTokenHash(credentials.RoomCode, newHash);
-        }
 
         RoomRuntimeState state = GetOrCreateRoomFromSnapshot(dbSnapshot, callerUserId, newHash, musicSource);
 
@@ -768,8 +783,8 @@ public sealed class RoomEngineService : IDisposable
         string connectionId,
         CancellationToken cancellationToken = default)
     {
-        string preNormalizedCode = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(roomCode);
-        string preNormalizedSid = PostgresRoomDirectoryService.ValidatePlayerSessionIdOrThrow(playerSessionId);
+        string preNormalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
+        string preNormalizedSid = RoomInputGuards.ValidatePlayerSessionIdOrThrow(playerSessionId);
         if (_rooms.TryGetValue(preNormalizedCode, out RoomRuntimeState? existingRoom))
         {
             await existingRoom.SyncLock.WaitAsync(cancellationToken);
@@ -786,7 +801,7 @@ public sealed class RoomEngineService : IDisposable
             }
         }
 
-        PlayerJoinResult directoryResult = await _roomDirectory.JoinRoomAsPlayerAsync(
+        PlayerJoinResult directoryResult = await _roomMembership.JoinRoomAsPlayerAsync(
             roomCode,
             playerSessionId,
             userId,
@@ -794,8 +809,8 @@ public sealed class RoomEngineService : IDisposable
             cancellationToken);
 
         string normalizedCode = directoryResult.Snapshot.RoomCode;
-        string normalizedSid = PostgresRoomDirectoryService.ValidatePlayerSessionIdOrThrow(playerSessionId);
-        string sanitizedName = PostgresRoomDirectoryService.NormalizeDisplayName(displayName, "Player");
+        string normalizedSid = RoomInputGuards.ValidatePlayerSessionIdOrThrow(playerSessionId);
+        string sanitizedName = RoomInputGuards.NormalizeDisplayName(displayName, "Player");
 
         RoomRuntimeState state = GetOrCreateRoomFromSnapshot(
             directoryResult.Snapshot,
@@ -870,7 +885,7 @@ public sealed class RoomEngineService : IDisposable
         int pageSize = 10,
         CancellationToken cancellationToken = default)
     {
-        string normalizedCode = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(roomCode);
+        string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
         if (_rooms.TryGetValue(normalizedCode, out RoomRuntimeState? state))
         {
             await state.SyncLock.WaitAsync(cancellationToken);
@@ -892,7 +907,7 @@ public sealed class RoomEngineService : IDisposable
                         .Select(p => p.ToSummaryDto())
                         .ToArray();
 
-                    return PostgresRoomDirectoryService.BuildPageFromSortedRoster(
+                    return RoomInputGuards.BuildPageFromSortedRoster(
                         state.RoomCode,
                         ordered,
                         page,
@@ -905,7 +920,7 @@ public sealed class RoomEngineService : IDisposable
             }
         }
 
-        return await _roomDirectory.GetRoomPlayersPageAsync(normalizedCode, callerUserId, page, pageSize, cancellationToken);
+        return await _roomRoster.GetRoomPlayersPageAsync(normalizedCode, callerUserId, page, pageSize, cancellationToken);
     }
 
     public async Task LinkClaimedPlayerSessionAsync(
@@ -913,7 +928,7 @@ public sealed class RoomEngineService : IDisposable
         Guid userId,
         CancellationToken cancellationToken = default)
     {
-        string normalizedSid = PostgresRoomDirectoryService.ValidatePlayerSessionIdOrThrow(normalizedPlayerSessionId);
+        string normalizedSid = RoomInputGuards.ValidatePlayerSessionIdOrThrow(normalizedPlayerSessionId);
 
         foreach (RoomRuntimeState state in _rooms.Values)
         {
@@ -1070,7 +1085,7 @@ public sealed class RoomEngineService : IDisposable
         bool allowAutoAdvance,
         CancellationToken cancellationToken)
     {
-        string normalizedCode = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(roomCode);
+        string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
 
         _rooms.TryGetValue(normalizedCode, out RoomRuntimeState? state);
         int nextRoundNumber = 1;
@@ -1162,7 +1177,7 @@ public sealed class RoomEngineService : IDisposable
         try
         {
             started = allowAutoAdvance
-                ? await _stateStore.StartRoundForAutoAdvanceAsync(
+                ? await _roundStore.StartRoundForAutoAdvanceAsync(
                     normalizedCode,
                     hostUserId,
                     nextRoundNumber,
@@ -1173,7 +1188,7 @@ public sealed class RoomEngineService : IDisposable
                     allowedTrackIds,
                     preferredTrackId,
                     cancellationToken)
-                : await _stateStore.StartRoundAsync(
+                : await _roundStore.StartRoundAsync(
                     normalizedCode,
                     hostUserId,
                     hostToken!,
@@ -1497,7 +1512,7 @@ public sealed class RoomEngineService : IDisposable
             state.SyncLock.Release();
         }
 
-        await _stateStore.UpdateRoundPlanConfigAsync(state.RoomCode, updatedSpec, cancellationToken);
+        await _roundStore.UpdateRoundPlanConfigAsync(state.RoomCode, updatedSpec, cancellationToken);
         await _hubContext.Clients.Group(GameGroupNames.HostGroup(state.RoomCode)).RoomQueueUpdated(updatedQueue);
         return updatedQueue;
     }
@@ -1570,7 +1585,7 @@ public sealed class RoomEngineService : IDisposable
             state.SyncLock.Release();
         }
 
-        await _stateStore.UpdateRoundPlanConfigAsync(state.RoomCode, updatedSpec, cancellationToken);
+        await _roundStore.UpdateRoundPlanConfigAsync(state.RoomCode, updatedSpec, cancellationToken);
         await _hubContext.Clients.Group(GameGroupNames.HostGroup(state.RoomCode)).RoomQueueUpdated(updatedQueue);
         return updatedQueue;
     }
@@ -1662,7 +1677,7 @@ public sealed class RoomEngineService : IDisposable
             state.SyncLock.Release();
         }
 
-        await _stateStore.UpdateRoundPlanConfigAsync(state.RoomCode, updatedSpec, cancellationToken);
+        await _roundStore.UpdateRoundPlanConfigAsync(state.RoomCode, updatedSpec, cancellationToken);
         await _hubContext.Clients.Group(GameGroupNames.HostGroup(state.RoomCode)).RoomQueueUpdated(updatedQueue);
         if (updatedSongContext is not null)
         {
@@ -1782,10 +1797,10 @@ public sealed class RoomEngineService : IDisposable
             state.SyncLock.Release();
         }
 
-        await _stateStore.UpdateRoundPlanConfigAsync(state.RoomCode, updatedSpec, cancellationToken);
+        await _roundStore.UpdateRoundPlanConfigAsync(state.RoomCode, updatedSpec, cancellationToken);
         if (finalizedPersistence is not null && finalizedRoundId != Guid.Empty)
         {
-            await _stateStore.CompleteRoundAsync(state.RoomCode, finalizedRoundId, now, finalizedPersistence, cancellationToken);
+            await _roundStore.CompleteRoundAsync(state.RoomCode, finalizedRoundId, now, finalizedPersistence, cancellationToken);
         }
 
         await _hubContext.Clients.Group(GameGroupNames.HostGroup(state.RoomCode)).RoomQueueUpdated(updatedQueue);
@@ -1975,10 +1990,10 @@ public sealed class RoomEngineService : IDisposable
             state.SyncLock.Release();
         }
 
-        await _stateStore.UpdateRoundPlanConfigAsync(state.RoomCode, updatedSpec, cancellationToken);
+        await _roundStore.UpdateRoundPlanConfigAsync(state.RoomCode, updatedSpec, cancellationToken);
         if (finalizedPersistence is not null && finalizedRoundId != Guid.Empty)
         {
-            await _stateStore.CompleteRoundAsync(state.RoomCode, finalizedRoundId, now, finalizedPersistence, cancellationToken);
+            await _roundStore.CompleteRoundAsync(state.RoomCode, finalizedRoundId, now, finalizedPersistence, cancellationToken);
         }
 
         await _hubContext.Clients.Group(GameGroupNames.HostGroup(state.RoomCode)).RoomQueueUpdated(updatedQueue);
@@ -2114,7 +2129,7 @@ public sealed class RoomEngineService : IDisposable
             state.SyncLock.Release();
         }
 
-        await _stateStore.UpdateRoundPlanConfigAsync(state.RoomCode, updatedSpec, cancellationToken);
+        await _roundStore.UpdateRoundPlanConfigAsync(state.RoomCode, updatedSpec, cancellationToken);
         await _hubContext.Clients.Group(GameGroupNames.HostGroup(state.RoomCode)).RoomQueueUpdated(updatedQueue);
         return updatedQueue;
     }
@@ -2222,7 +2237,7 @@ public sealed class RoomEngineService : IDisposable
             state.SyncLock.Release();
         }
 
-        await _stateStore.UpdateRoundPlanConfigAsync(state.RoomCode, updatedSpec, cancellationToken);
+        await _roundStore.UpdateRoundPlanConfigAsync(state.RoomCode, updatedSpec, cancellationToken);
         await _hubContext.Clients.Group(GameGroupNames.HostGroup(state.RoomCode)).RoomQueueUpdated(updatedQueue);
         return updatedQueue;
     }
@@ -2394,7 +2409,7 @@ public sealed class RoomEngineService : IDisposable
             state.SyncLock.Release();
         }
 
-        await _stateStore.PersistScoreAdjustmentAsync(persistenceRequest, cancellationToken);
+        await _moderation.PersistScoreAdjustmentAsync(persistenceRequest, cancellationToken);
         await HostAndDisplayClients(state.RoomCode).RoomRosterUpdated(activePlayerCount, topPlayers);
         await RoomBroadcastClients(state.RoomCode).StandingsUpdated(updatedSummary, topPlayers);
 
@@ -2512,8 +2527,7 @@ public sealed class RoomEngineService : IDisposable
             state.SyncLock.Release();
         }
 
-        await _roomDirectory.RecordKickedPlayerAsync(state.RoomCode, targetSid, targetUserId, cancellationToken);
-        await _stateStore.PersistPlayerKickAsync(persistenceRequest, cancellationToken);
+        await _moderation.PersistPlayerKickAsync(persistenceRequest, cancellationToken);
 
         foreach (string connId in evictedConnectionIds)
         {
@@ -2566,7 +2580,7 @@ public sealed class RoomEngineService : IDisposable
             return;
         }
 
-        IReadOnlyList<SelectedTrack> fetched = await _stateStore.GetTracksByIdsAsync(missingIds, cancellationToken);
+        IReadOnlyList<SelectedTrack> fetched = await _roundStore.GetTracksByIdsAsync(missingIds, cancellationToken);
         if (fetched.Count == 0)
         {
             return;
@@ -2831,7 +2845,7 @@ public sealed class RoomEngineService : IDisposable
             state.SyncLock.Release();
         }
 
-        await _stateStore.MarkPlaybackStartedAsync(state.RoomCode, roundId, now, cancellationToken);
+        await _playbackState.MarkPlaybackStartedAsync(state.RoomCode, roundId, now, cancellationToken);
 
         IGameClient clients = RoomBroadcastClients(state.RoomCode);
         await clients.RoundStarted(roundId, roundNumber, totalRounds, initialTitleMask, initialArtistMask, durationMs);
@@ -2870,7 +2884,7 @@ public sealed class RoomEngineService : IDisposable
             state.SyncLock.Release();
         }
 
-        await _stateStore.MarkRoundPausedAsync(
+        await _playbackState.MarkRoundPausedAsync(
             state.RoomCode,
             roundId,
             now,
@@ -2957,7 +2971,7 @@ public sealed class RoomEngineService : IDisposable
 
         if (driftAdjusted)
         {
-            await _stateStore.UpdatePlaybackOffsetAsync(
+            await _playbackState.UpdatePlaybackOffsetAsync(
                 state.RoomCode,
                 roundId,
                 driftAdjustmentMs,
@@ -3014,7 +3028,7 @@ public sealed class RoomEngineService : IDisposable
             state.SyncLock.Release();
         }
 
-        await _stateStore.MarkRoundResumedAsync(
+        await _playbackState.MarkRoundResumedAsync(
             state.RoomCode,
             roundId,
             pausedDurationMs,
@@ -3023,7 +3037,7 @@ public sealed class RoomEngineService : IDisposable
 
         if (driftAdjusted)
         {
-            await _stateStore.UpdatePlaybackOffsetAsync(
+            await _playbackState.UpdatePlaybackOffsetAsync(
                 state.RoomCode,
                 roundId,
                 driftAdjustmentMs,
@@ -3092,7 +3106,7 @@ public sealed class RoomEngineService : IDisposable
             state.SyncLock.Release();
         }
 
-        await _stateStore.FinishRoomAsync(state.RoomCode, cancellationToken);
+        await _roomLifecycle.FinishRoomAsync(state.RoomCode, cancellationToken);
 
         IGameClient clients = RoomBroadcastClients(state.RoomCode);
         await clients.StageSummaryUpdated(summaryDetails);
@@ -3112,7 +3126,7 @@ public sealed class RoomEngineService : IDisposable
         CancellationToken cancellationToken = default)
     {
         RoomRuntimeState state = RequireRoom(roomCode);
-        string normalizedSid = PostgresRoomDirectoryService.ValidatePlayerSessionIdOrThrow(playerSessionId);
+        string normalizedSid = RoomInputGuards.ValidatePlayerSessionIdOrThrow(playerSessionId);
         IGameClient targetCaller = caller
             ?? (connectionId is not null
                 ? _hubContext.Clients.Client(connectionId)
@@ -3343,7 +3357,7 @@ public sealed class RoomEngineService : IDisposable
 
         if (disconnectedPlayerSid is not null)
         {
-            await _stateStore.UpdatePlayerConnectionAsync(
+            await _playerPresence.UpdatePlayerConnectionAsync(
                 binding.RoomCode,
                 disconnectedPlayerSid,
                 isConnected: false,
@@ -3565,7 +3579,7 @@ public sealed class RoomEngineService : IDisposable
 
         if (activeRoomCodes.Count > 0)
         {
-            await _stateStore.UpdateHeartbeatsAsync(activeRoomCodes, _ownerInstanceId, cancellationToken);
+            await _roomLifecycle.UpdateHeartbeatsAsync(activeRoomCodes, _ownerInstanceId, cancellationToken);
             DateTimeOffset now = _timeProvider.GetUtcNow();
             foreach (string code in activeRoomCodes)
             {
@@ -3577,7 +3591,7 @@ public sealed class RoomEngineService : IDisposable
         }
 
         bool isStartupSweep = Interlocked.Exchange(ref _hasCompletedStartupRecovery, 1) == 0;
-        IReadOnlyList<RecoveredRoomRecord> claimed = await _stateStore.ClaimAbandonedActiveRoomsAsync(
+        IReadOnlyList<RecoveredRoomRecord> claimed = await _roomRecovery.ClaimAbandonedActiveRoomsAsync(
             _ownerInstanceId,
             AbandonedRoomThreshold,
             includeOwnedOnStartup: isStartupSweep,
@@ -3804,7 +3818,7 @@ public sealed class RoomEngineService : IDisposable
         PauseRoundTickAction pause,
         CancellationToken cancellationToken)
     {
-        await _stateStore.MarkRoundPausedAsync(
+        await _playbackState.MarkRoundPausedAsync(
             roomCode,
             pause.RoundId,
             now,
@@ -3828,7 +3842,7 @@ public sealed class RoomEngineService : IDisposable
             PersistRoundSummaryScores: end.Summary.SummaryKind is SummaryKind.Round or SummaryKind.Game,
             PlayerScores: end.PlayerSnapshots);
 
-        await _stateStore.CompleteRoundAsync(roomCode, end.RoundId, now, persistenceOptions, cancellationToken);
+        await _roundStore.CompleteRoundAsync(roomCode, end.RoundId, now, persistenceOptions, cancellationToken);
 
         IGameClient clients = RoomBroadcastClients(roomCode);
         IReadOnlyList<PlayerSummaryDto> broadcastTop15 = end.RoundLeaderboardTop15 ?? end.Summary.PrimaryTop;
@@ -4278,7 +4292,7 @@ public sealed class RoomEngineService : IDisposable
 
     private RoomRuntimeState RequireRoom(string roomCode)
     {
-        string normalized = PostgresRoomDirectoryService.ValidateRoomCodeOrThrow(roomCode);
+        string normalized = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
         return _rooms.TryGetValue(normalized, out RoomRuntimeState? state)
             ? state
             : throw new InvalidOperationException($"Room '{normalized}' was not found.");

@@ -7,11 +7,18 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
+| `#29 / #30` | 2026-12-04 | 60-second dual-target reveal schedule and `DemoGameRunner` | 5 |
 | `#26 / #27` | 2026-12-03 | `IMusicProvider`, HTTP Range streaming, Spotify Web Playback SDK, and `Musically.LoadTest` | 5 |
 | `#23 / #24 / #25` | 2026-12-02 | `.NET 11` API, `PostgreSignalR`, Logto OIDC BFF, game engine, Flyway `V2..V5`, and Vue 3 SPA | 4 |
 | `#22` | 2026-12-01 | Repository bootstrap, Docker Compose stack, Railway IaC, and health probes | 1 |
 
 ---
+
+## [#29 / #30] — 2026-12-04
+### Added
+- 60-second dual-target (`Title` + `Artist`) progressive reveal schedule (`BuildCombined`) with automated demo game runner (`DemoGameRunner`).
+### Notes
+- Archived from `CHANGELOG.md` on 2026-12-13 by the Archivist when `#70` Slice 2 shipped.
 
 ## [#26 / #27] — 2026-12-03
 ### Added

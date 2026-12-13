@@ -8,6 +8,9 @@ using Musically.API.Auth;
 using Musically.API.Game;
 using Musically.API.Hubs;
 using Musically.API.Music;
+using Musically.API.Persistence.Rooms;
+using Musically.API.Persistence.RoomState;
+using Musically.API.Persistence.Shared;
 using Musically.API.Security;
 using Npgsql;
 using OpenTelemetry.Trace;
@@ -50,8 +53,15 @@ if (!string.IsNullOrWhiteSpace(connectionString))
     // Register via factory so ServiceProvider disposes dataSource cleanly after hosted services stop.
     builder.Services.AddSingleton<NpgsqlDataSource>(_ => dataSource);
     builder.Services.AddScoped<IUserSyncService, UserSyncService>();
-    builder.Services.AddSingleton<IRoomDirectoryService, PostgresRoomDirectoryService>();
-    builder.Services.AddSingleton<IRoomStateStore, PostgresRoomStateStore>();
+    builder.Services.AddSingleton<IRoomCreationStore, PostgresRoomCreationStore>();
+    builder.Services.AddSingleton<IRoomMembershipStore, PostgresRoomMembershipStore>();
+    builder.Services.AddSingleton<IRoomRosterReader, PostgresRoomRosterReader>();
+    builder.Services.AddSingleton<IRoundStore, PostgresRoundStore>();
+    builder.Services.AddSingleton<IPlaybackStateStore, PostgresPlaybackStateStore>();
+    builder.Services.AddSingleton<IRoomLifecycleStore, PostgresRoomLifecycleStore>();
+    builder.Services.AddSingleton<IModerationStore, PostgresModerationStore>();
+    builder.Services.AddSingleton<IPlayerPresenceStore, PostgresPlayerPresenceStore>();
+    builder.Services.AddSingleton<IRoomRecoveryStore, PostgresRoomRecoveryStore>();
     builder.Services.AddSingleton<IMusicConnectionStore, PostgresMusicConnectionStore>();
     builder.Services.AddSingleton<ITrackCatalogService, PostgresTrackCatalogService>();
     builder.Services.AddSingleton<RoundPersistenceHostedService>();
@@ -60,12 +70,18 @@ if (!string.IsNullOrWhiteSpace(connectionString))
 }
 else
 {
-    builder.Services.AddSingleton<IRoomDirectoryService, InMemoryRoomDirectoryService>();
-    builder.Services.AddSingleton<InMemoryRoomStateStore>();
-    builder.Services.AddSingleton<IRoomStateStore>(sp => sp.GetRequiredService<InMemoryRoomStateStore>());
+    builder.Services.AddSingleton<InMemoryRoomDatabase>();
+    builder.Services.AddSingleton<IRoomCreationStore, InMemoryRoomCreationStore>();
+    builder.Services.AddSingleton<IRoomMembershipStore, InMemoryRoomMembershipStore>();
+    builder.Services.AddSingleton<IRoomRosterReader, InMemoryRoomRosterReader>();
+    builder.Services.AddSingleton<IRoundStore, InMemoryRoundStore>();
+    builder.Services.AddSingleton<IPlaybackStateStore, InMemoryPlaybackStateStore>();
+    builder.Services.AddSingleton<IRoomLifecycleStore, InMemoryRoomLifecycleStore>();
+    builder.Services.AddSingleton<IModerationStore, InMemoryModerationStore>();
+    builder.Services.AddSingleton<IPlayerPresenceStore, InMemoryPlayerPresenceStore>();
+    builder.Services.AddSingleton<IRoomRecoveryStore, InMemoryRoomRecoveryStore>();
     builder.Services.AddSingleton<IMusicConnectionStore, InMemoryMusicConnectionStore>();
-    builder.Services.AddSingleton<ITrackCatalogService>(sp =>
-        new InMemoryTrackCatalogService(sp.GetRequiredService<InMemoryRoomStateStore>()));
+    builder.Services.AddSingleton<ITrackCatalogService, InMemoryTrackCatalogService>();
     builder.Services.AddSingleton<ISolveEventSink, NoOpSolveEventSink>();
 }
 

@@ -21,7 +21,11 @@ using Musically.API.Contracts;
 using Musically.API.Game;
 using Musically.API.Hubs;
 using Musically.API.Music;
+using Musically.API.Persistence.Rooms;
+using Musically.API.Persistence.RoomState;
+using Musically.API.Persistence.Shared;
 using Musically.API.Security;
+using Musically.Tests.Infrastructure;
 using Npgsql;
 
 namespace Musically.Tests;
@@ -361,129 +365,6 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
         public Task DrainAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
-    private sealed class StrictHotPathStateStore(IRoomStateStore inner) : IRoomStateStore
-    {
-        public bool FailOnAnyCall { get; set; }
-        public int CallCount { get; private set; }
-
-        private void CheckGuard(string methodName)
-        {
-            CallCount++;
-            if (FailOnAnyCall)
-            {
-                throw new InvalidOperationException($"Unexpected DB/store call '{methodName}' during hot-path execution.");
-            }
-        }
-
-        public Task<SelectedTrack> SelectNextTrackAsync(string roomCode, CancellationToken cancellationToken = default)
-        {
-            CheckGuard(nameof(SelectNextTrackAsync));
-            return inner.SelectNextTrackAsync(roomCode, cancellationToken);
-        }
-
-        public Task<StartedRoundRecord> StartRoundAsync(string roomCode, Guid hostUserId, string hostToken, int roundNumber, string maskedInitial, CancellationToken cancellationToken = default)
-        {
-            CheckGuard(nameof(StartRoundAsync));
-            return inner.StartRoundAsync(roomCode, hostUserId, hostToken, roundNumber, maskedInitial, cancellationToken);
-        }
-
-        public Task<StartedRoundRecord> StartRoundAsync(string roomCode, Guid hostUserId, string hostToken, int roundNumber, string maskedInitial, string providerType, IReadOnlyCollection<Guid>? allowedTrackIds, CancellationToken cancellationToken = default)
-        {
-            CheckGuard(nameof(StartRoundAsync));
-            return inner.StartRoundAsync(roomCode, hostUserId, hostToken, roundNumber, maskedInitial, providerType, allowedTrackIds, cancellationToken);
-        }
-
-        public Task<StartedRoundRecord> StartRoundAsync(string roomCode, Guid hostUserId, string hostToken, int roundNumber, int gameRoundNumber, int songNumber, string maskedInitial, string? providerType, IReadOnlyCollection<Guid>? allowedTrackIds, CancellationToken cancellationToken = default)
-        {
-            CheckGuard(nameof(StartRoundAsync));
-            return inner.StartRoundAsync(roomCode, hostUserId, hostToken, roundNumber, gameRoundNumber, songNumber, maskedInitial, providerType, allowedTrackIds, cancellationToken);
-        }
-
-        public Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(string roomCode, Guid hostUserId, int roundNumber, string maskedInitial, CancellationToken cancellationToken = default)
-        {
-            CheckGuard(nameof(StartRoundForAutoAdvanceAsync));
-            return inner.StartRoundForAutoAdvanceAsync(roomCode, hostUserId, roundNumber, maskedInitial, cancellationToken);
-        }
-
-        public Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(string roomCode, Guid hostUserId, int roundNumber, string maskedInitial, string providerType, IReadOnlyCollection<Guid>? allowedTrackIds, CancellationToken cancellationToken = default)
-        {
-            CheckGuard(nameof(StartRoundForAutoAdvanceAsync));
-            return inner.StartRoundForAutoAdvanceAsync(roomCode, hostUserId, roundNumber, maskedInitial, providerType, allowedTrackIds, cancellationToken);
-        }
-
-        public Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(string roomCode, Guid hostUserId, int roundNumber, int gameRoundNumber, int songNumber, string maskedInitial, string? providerType, IReadOnlyCollection<Guid>? allowedTrackIds, CancellationToken cancellationToken = default)
-        {
-            CheckGuard(nameof(StartRoundForAutoAdvanceAsync));
-            return inner.StartRoundForAutoAdvanceAsync(roomCode, hostUserId, roundNumber, gameRoundNumber, songNumber, maskedInitial, providerType, allowedTrackIds, cancellationToken);
-        }
-
-        public Task MarkPlaybackStartedAsync(string roomCode, Guid roundId, DateTimeOffset startedAtUtc, CancellationToken cancellationToken = default)
-        {
-            CheckGuard(nameof(MarkPlaybackStartedAsync));
-            return inner.MarkPlaybackStartedAsync(roomCode, roundId, startedAtUtc, cancellationToken);
-        }
-
-        public Task MarkRoundPausedAsync(string roomCode, Guid roundId, DateTimeOffset pausedAtUtc, int lastKnownAudioOffsetMs = 0, CancellationToken cancellationToken = default)
-        {
-            CheckGuard(nameof(MarkRoundPausedAsync));
-            return inner.MarkRoundPausedAsync(roomCode, roundId, pausedAtUtc, lastKnownAudioOffsetMs, cancellationToken);
-        }
-
-        public Task MarkRoundResumedAsync(string roomCode, Guid roundId, int pausedDurationMs, int lastKnownAudioOffsetMs, CancellationToken cancellationToken = default)
-        {
-            CheckGuard(nameof(MarkRoundResumedAsync));
-            return inner.MarkRoundResumedAsync(roomCode, roundId, pausedDurationMs, lastKnownAudioOffsetMs, cancellationToken);
-        }
-
-        public Task UpdatePlaybackOffsetAsync(string roomCode, Guid roundId, int driftAdjustmentMs, int lastKnownAudioOffsetMs, CancellationToken cancellationToken = default)
-        {
-            CheckGuard(nameof(UpdatePlaybackOffsetAsync));
-            return inner.UpdatePlaybackOffsetAsync(roomCode, roundId, driftAdjustmentMs, lastKnownAudioOffsetMs, cancellationToken);
-        }
-
-        public Task CompleteRoundAsync(string roomCode, Guid roundId, DateTimeOffset endedAtUtc, CancellationToken cancellationToken = default)
-        {
-            CheckGuard(nameof(CompleteRoundAsync));
-            return inner.CompleteRoundAsync(roomCode, roundId, endedAtUtc, cancellationToken);
-        }
-
-        public Task CompleteRoundAsync(string roomCode, Guid roundId, DateTimeOffset endedAtUtc, CompleteRoundPersistenceOptions options, CancellationToken cancellationToken = default)
-        {
-            CheckGuard(nameof(CompleteRoundAsync));
-            return inner.CompleteRoundAsync(roomCode, roundId, endedAtUtc, options, cancellationToken);
-        }
-
-        public Task FinishRoomAsync(string roomCode, CancellationToken cancellationToken = default)
-        {
-            CheckGuard(nameof(FinishRoomAsync));
-            return inner.FinishRoomAsync(roomCode, cancellationToken);
-        }
-
-        public Task UpdateHeartbeatAsync(string roomCode, string ownerInstanceId, CancellationToken cancellationToken = default)
-        {
-            CheckGuard(nameof(UpdateHeartbeatAsync));
-            return inner.UpdateHeartbeatAsync(roomCode, ownerInstanceId, cancellationToken);
-        }
-
-        public Task UpdateHeartbeatsAsync(IReadOnlyCollection<string> roomCodes, string ownerInstanceId, CancellationToken cancellationToken = default)
-        {
-            CheckGuard(nameof(UpdateHeartbeatsAsync));
-            return inner.UpdateHeartbeatsAsync(roomCodes, ownerInstanceId, cancellationToken);
-        }
-
-        public Task UpdatePlayerConnectionAsync(string roomCode, string playerSessionId, bool isConnected, CancellationToken cancellationToken = default)
-        {
-            CheckGuard(nameof(UpdatePlayerConnectionAsync));
-            return inner.UpdatePlayerConnectionAsync(roomCode, playerSessionId, isConnected, cancellationToken);
-        }
-
-        public Task<IReadOnlyList<RecoveredRoomRecord>> ClaimAbandonedActiveRoomsAsync(string ownerInstanceId, TimeSpan staleAfter, CancellationToken cancellationToken = default)
-        {
-            CheckGuard(nameof(ClaimAbandonedActiveRoomsAsync));
-            return inner.ClaimAbandonedActiveRoomsAsync(ownerInstanceId, staleAfter, cancellationToken);
-        }
-    }
-
     private sealed class TestUserContext
     {
         public bool IsAuthenticated { get; set; }
@@ -523,14 +404,13 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
         RoomEngineService Engine,
         FakeHubContext Hub,
         RecordingSolveEventSink Sink,
-        StrictHotPathStateStore Store,
+        StrictHotPathStoreSet Store,
         ManualTimeProvider Time) CreateEngine(
         IEnumerable<SelectedTrack>? tracks = null,
         DateTimeOffset? startTime = null)
     {
         ManualTimeProvider time = new(startTime ?? new DateTimeOffset(2026, 12, 2, 18, 0, 0, TimeSpan.Zero));
-        InMemoryRoomDirectoryService directory = new();
-        InMemoryRoomStateStore baseStore = new(tracks ??
+        StrictHotPathStoreSet strictStore = new(tracks ??
         [
             new SelectedTrack(
                 Guid.Parse("11111111-1111-4111-8111-111111111111"),
@@ -544,16 +424,12 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
                 30000)
         ]);
 
-        StrictHotPathStateStore strictStore = new(baseStore);
         RecordingSolveEventSink sink = new();
         FakeHubContext hub = new();
 
-        RoomEngineService engine = new(
-            directory,
-            strictStore,
+        RoomEngineService engine = strictStore.CreateEngine(
             sink,
             hub,
-            NullLogger<RoomEngineService>.Instance,
             time,
             "node-test-1");
 
@@ -565,7 +441,7 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
     [Fact]
     public async Task SubmitGuess_And_Tick_PerformZeroDbCalls_And_EnforceCooldownAndPauseRejection()
     {
-        (RoomEngineService engine, FakeHubContext hub, RecordingSolveEventSink sink, StrictHotPathStateStore store, ManualTimeProvider time) =
+        (RoomEngineService engine, FakeHubContext hub, RecordingSolveEventSink sink, StrictHotPathStoreSet store, ManualTimeProvider time) =
             CreateEngine();
 
         Guid hostId = Guid.NewGuid();
@@ -735,7 +611,7 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
     [Fact]
     public async Task DriftSync_IgnoresSub400ms_AppliesForwardAndBackwardOver400ms_AndDedupesRevealedIndices()
     {
-        (RoomEngineService engine, FakeHubContext hub, _, StrictHotPathStateStore store, ManualTimeProvider time) =
+        (RoomEngineService engine, FakeHubContext hub, _, StrictHotPathStoreSet store, ManualTimeProvider time) =
             CreateEngine();
 
         Guid hostId = Guid.NewGuid();
@@ -1080,16 +956,12 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
                 new { RealStale = realStale, RealStarted = realStarted, RoomCode = roomCode, RoundId = roundId });
         }
 
-        PostgresRoomDirectoryService directory = new(fixture.DataSource);
-        PostgresRoomStateStore stateStore = new(fixture.DataSource);
+        PostgresStoreBundle pgStores = new(fixture.DataSource);
         FakeHubContext hub = new();
         RecordingSolveEventSink sink = new();
-        RoomEngineService recoveryEngine = new(
-            directory,
-            stateStore,
+        RoomEngineService recoveryEngine = pgStores.CreateEngine(
             sink,
             hub,
-            NullLogger<RoomEngineService>.Instance,
             TimeProvider.System,
             "live-node-2");
 
@@ -1158,9 +1030,9 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
             });
 
         // Seed a single known track so the player guess matches deterministically
-        InMemoryRoomStateStore inMemoryStore = Assert.IsType<InMemoryRoomStateStore>(
-            factory.Services.GetRequiredService<IRoomStateStore>());
-        inMemoryStore.SetTracks(
+        _ = Assert.IsType<InMemoryRoundStore>(factory.Services.GetRequiredService<IRoundStore>());
+        InMemoryRoomDatabase inMemoryDb = factory.Services.GetRequiredService<InMemoryRoomDatabase>();
+        inMemoryDb.SetTracks(
         [
             new SelectedTrack(
                 Guid.Parse("22222222-2222-4222-8222-222222222222"),
@@ -1285,8 +1157,7 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
     public async Task PlayerJoinsColdRoomBeforeHost_HostJoinAndRecoverPopulateHostUserId_AllowingFinishGame()
     {
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 2, 18, 0, 0, TimeSpan.Zero));
-        InMemoryRoomDirectoryService directory = new();
-        InMemoryRoomStateStore stateStore = new(
+        InMemoryStoreBundle stores = new(
         [
             new SelectedTrack(
                 Guid.Parse("33333333-3333-4333-8333-333333333333"),
@@ -1301,19 +1172,11 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
         ]);
         FakeHubContext hub = new();
         RecordingSolveEventSink sink = new();
-        RoomEngineService engine = new(
-            directory,
-            stateStore,
-            sink,
-            hub,
-            NullLogger<RoomEngineService>.Instance,
-            time,
-            "node-cold");
+        RoomEngineService engine = stores.CreateEngine(sink, hub, time, "node-cold");
 
         // Room created out-of-band (e.g. before restart while in Lobby)
         Guid hostId = Guid.NewGuid();
-        CreateRoomResultDto created = await directory.CreateRoomAsync(hostId, "Cold Host", 5, "node-old");
-        stateStore.RegisterRoom(created.RoomCode, hostId, SecurityGuards.HashHostToken(created.HostToken), 5, "node-old");
+        CreateRoomResultDto created = await stores.RoomCreation.CreateRoomAsync(hostId, "Cold Host", 5, "node-old");
 
         // Player joins cold room BEFORE host reconnects
         string playerSid = Guid.NewGuid().ToString("D");
@@ -1335,8 +1198,7 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
         Assert.Equal(RoomStatus.RoundSummary, state.Status);
 
         // Also test RecoverHostToken path on a second cold room where player joined first
-        CreateRoomResultDto created2 = await directory.CreateRoomAsync(hostId, "Cold Host 2", 5, "node-old");
-        stateStore.RegisterRoom(created2.RoomCode, hostId, SecurityGuards.HashHostToken(created2.HostToken), 5, "node-old");
+        CreateRoomResultDto created2 = await stores.RoomCreation.CreateRoomAsync(hostId, "Cold Host 2", 5, "node-old");
         await engine.JoinRoomAsPlayerAsync(created2.RoomCode, Guid.NewGuid().ToString("D"), null, "Early Player 2", "conn-p2");
         (CreateRoomResultDto recovered2, _) = await engine.RecoverHostTokenAsync(created2.RoomCode, hostId, "conn-host-2");
         Assert.True(engine.TryGetRoom(created2.RoomCode, out RoomRuntimeState? state2));
@@ -1348,115 +1210,20 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
         _ = recovered2;
     }
 
-    private sealed class CancelAfterStartStore(IRoomStateStore inner, CancellationTokenSource cts) : IRoomStateStore
-    {
-        public Task<SelectedTrack> SelectNextTrackAsync(string roomCode, CancellationToken cancellationToken = default)
-            => inner.SelectNextTrackAsync(roomCode, cancellationToken);
-
-        public async Task<StartedRoundRecord> StartRoundAsync(
-            string roomCode,
-            Guid hostUserId,
-            string hostToken,
-            int roundNumber,
-            string maskedInitial,
-            CancellationToken cancellationToken = default)
-        {
-            StartedRoundRecord result = await inner.StartRoundAsync(roomCode, hostUserId, hostToken, roundNumber, maskedInitial, cancellationToken);
-            // Simulate caller connection abort immediately after DB commit
-            cts.Cancel();
-            return result;
-        }
-
-        public async Task<StartedRoundRecord> StartRoundAsync(
-            string roomCode,
-            Guid hostUserId,
-            string hostToken,
-            int roundNumber,
-            string maskedInitial,
-            string providerType,
-            IReadOnlyCollection<Guid>? allowedTrackIds,
-            CancellationToken cancellationToken = default)
-        {
-            StartedRoundRecord result = await inner.StartRoundAsync(roomCode, hostUserId, hostToken, roundNumber, maskedInitial, providerType, allowedTrackIds, cancellationToken);
-            // Simulate caller connection abort immediately after DB commit
-            cts.Cancel();
-            return result;
-        }
-
-        public async Task<StartedRoundRecord> StartRoundAsync(
-            string roomCode,
-            Guid hostUserId,
-            string hostToken,
-            int roundNumber,
-            int gameRoundNumber,
-            int songNumber,
-            string maskedInitial,
-            string? providerType,
-            IReadOnlyCollection<Guid>? allowedTrackIds,
-            CancellationToken cancellationToken = default)
-        {
-            StartedRoundRecord result = await inner.StartRoundAsync(roomCode, hostUserId, hostToken, roundNumber, gameRoundNumber, songNumber, maskedInitial, providerType, allowedTrackIds, cancellationToken);
-            cts.Cancel();
-            return result;
-        }
-
-        public Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(
-            string roomCode,
-            Guid hostUserId,
-            int roundNumber,
-            string maskedInitial,
-            CancellationToken cancellationToken = default)
-            => inner.StartRoundForAutoAdvanceAsync(roomCode, hostUserId, roundNumber, maskedInitial, cancellationToken);
-
-        public Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(
-            string roomCode,
-            Guid hostUserId,
-            int roundNumber,
-            string maskedInitial,
-            string providerType,
-            IReadOnlyCollection<Guid>? allowedTrackIds,
-            CancellationToken cancellationToken = default)
-            => inner.StartRoundForAutoAdvanceAsync(roomCode, hostUserId, roundNumber, maskedInitial, providerType, allowedTrackIds, cancellationToken);
-
-        public Task MarkPlaybackStartedAsync(string roomCode, Guid roundId, DateTimeOffset startedAtUtc, CancellationToken cancellationToken = default)
-            => inner.MarkPlaybackStartedAsync(roomCode, roundId, startedAtUtc, cancellationToken);
-        public Task MarkRoundPausedAsync(string roomCode, Guid roundId, DateTimeOffset pausedAtUtc, int lastKnownAudioOffsetMs = 0, CancellationToken cancellationToken = default)
-            => inner.MarkRoundPausedAsync(roomCode, roundId, pausedAtUtc, lastKnownAudioOffsetMs, cancellationToken);
-        public Task MarkRoundResumedAsync(string roomCode, Guid roundId, int pausedDurationMs, int lastKnownAudioOffsetMs, CancellationToken cancellationToken = default)
-            => inner.MarkRoundResumedAsync(roomCode, roundId, pausedDurationMs, lastKnownAudioOffsetMs, cancellationToken);
-        public Task UpdatePlaybackOffsetAsync(string roomCode, Guid roundId, int driftAdjustmentMs, int lastKnownAudioOffsetMs, CancellationToken cancellationToken = default)
-            => inner.UpdatePlaybackOffsetAsync(roomCode, roundId, driftAdjustmentMs, lastKnownAudioOffsetMs, cancellationToken);
-        public Task CompleteRoundAsync(string roomCode, Guid roundId, DateTimeOffset endedAtUtc, CancellationToken cancellationToken = default)
-            => inner.CompleteRoundAsync(roomCode, roundId, endedAtUtc, cancellationToken);
-        public Task FinishRoomAsync(string roomCode, CancellationToken cancellationToken = default)
-            => inner.FinishRoomAsync(roomCode, cancellationToken);
-        public Task UpdateHeartbeatAsync(string roomCode, string ownerInstanceId, CancellationToken cancellationToken = default)
-            => inner.UpdateHeartbeatAsync(roomCode, ownerInstanceId, cancellationToken);
-        public Task UpdateHeartbeatsAsync(IReadOnlyCollection<string> roomCodes, string ownerInstanceId, CancellationToken cancellationToken = default)
-            => inner.UpdateHeartbeatsAsync(roomCodes, ownerInstanceId, cancellationToken);
-        public Task UpdatePlayerConnectionAsync(string roomCode, string playerSessionId, bool isConnected, CancellationToken cancellationToken = default)
-            => inner.UpdatePlayerConnectionAsync(roomCode, playerSessionId, isConnected, cancellationToken);
-        public Task<IReadOnlyList<RecoveredRoomRecord>> ClaimAbandonedActiveRoomsAsync(string ownerInstanceId, TimeSpan staleAfter, CancellationToken cancellationToken = default)
-            => inner.ClaimAbandonedActiveRoomsAsync(ownerInstanceId, staleAfter, cancellationToken);
-    }
-
     [Fact]
     public async Task StartNextRound_CancellationAfterStoreCommit_ClearsIsStartingRoundAndCompletesTransition()
     {
         using CancellationTokenSource cts = new();
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 2, 18, 0, 0, TimeSpan.Zero));
-        InMemoryRoomDirectoryService directory = new();
-        InMemoryRoomStateStore baseStore = new();
-        CancelAfterStartStore store = new(baseStore, cts);
+        InMemoryStoreBundle stores = new();
+        CancelAfterStartRoundStore cancelStore = new(stores.RoundStore, cts);
         FakeHubContext hub = new();
-        RoomEngineService engine = new(
-            directory,
-            store,
+        RoomEngineService engine = stores.CreateEngine(
             new RecordingSolveEventSink(),
             hub,
-            NullLogger<RoomEngineService>.Instance,
             time,
-            "node-cancel");
+            "node-cancel",
+            roundStoreOverride: cancelStore);
 
         Guid hostId = Guid.NewGuid();
         CreateRoomResultDto room = await engine.CreateRoomAsync(hostId, "Host", 5, "conn-host");
@@ -1470,99 +1237,11 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
         Assert.Single(hub.GetByMethod("LoadTrack"));
     }
 
-    private sealed class InterceptingRoomStateStore(
-        IRoomStateStore inner,
-        Func<string, Guid, DateTimeOffset, CancellationToken, Task>? onCompleteRound = null,
-        Func<string, TimeSpan, CancellationToken, Task<IReadOnlyList<RecoveredRoomRecord>>>? onClaimAbandoned = null)
-        : IRoomStateStore
-    {
-        public Task<SelectedTrack> SelectNextTrackAsync(string roomCode, CancellationToken cancellationToken = default)
-            => inner.SelectNextTrackAsync(roomCode, cancellationToken);
-
-        public Task<StartedRoundRecord> StartRoundAsync(
-            string roomCode,
-            Guid hostUserId,
-            string hostToken,
-            int roundNumber,
-            string maskedInitial,
-            CancellationToken cancellationToken = default)
-            => inner.StartRoundAsync(roomCode, hostUserId, hostToken, roundNumber, maskedInitial, cancellationToken);
-
-        public Task<StartedRoundRecord> StartRoundAsync(
-            string roomCode,
-            Guid hostUserId,
-            string hostToken,
-            int roundNumber,
-            string maskedInitial,
-            string providerType,
-            IReadOnlyCollection<Guid>? allowedTrackIds,
-            CancellationToken cancellationToken = default)
-            => inner.StartRoundAsync(roomCode, hostUserId, hostToken, roundNumber, maskedInitial, providerType, allowedTrackIds, cancellationToken);
-
-        public Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(
-            string roomCode,
-            Guid hostUserId,
-            int roundNumber,
-            string maskedInitial,
-            CancellationToken cancellationToken = default)
-            => inner.StartRoundForAutoAdvanceAsync(roomCode, hostUserId, roundNumber, maskedInitial, cancellationToken);
-
-        public Task<StartedRoundRecord> StartRoundForAutoAdvanceAsync(
-            string roomCode,
-            Guid hostUserId,
-            int roundNumber,
-            string maskedInitial,
-            string providerType,
-            IReadOnlyCollection<Guid>? allowedTrackIds,
-            CancellationToken cancellationToken = default)
-            => inner.StartRoundForAutoAdvanceAsync(roomCode, hostUserId, roundNumber, maskedInitial, providerType, allowedTrackIds, cancellationToken);
-
-        public Task MarkPlaybackStartedAsync(string roomCode, Guid roundId, DateTimeOffset startedAtUtc, CancellationToken cancellationToken = default)
-            => inner.MarkPlaybackStartedAsync(roomCode, roundId, startedAtUtc, cancellationToken);
-
-        public Task MarkRoundPausedAsync(string roomCode, Guid roundId, DateTimeOffset pausedAtUtc, int lastKnownAudioOffsetMs = 0, CancellationToken cancellationToken = default)
-            => inner.MarkRoundPausedAsync(roomCode, roundId, pausedAtUtc, lastKnownAudioOffsetMs, cancellationToken);
-
-        public Task MarkRoundResumedAsync(string roomCode, Guid roundId, int pausedDurationMs, int lastKnownAudioOffsetMs, CancellationToken cancellationToken = default)
-            => inner.MarkRoundResumedAsync(roomCode, roundId, pausedDurationMs, lastKnownAudioOffsetMs, cancellationToken);
-
-        public Task UpdatePlaybackOffsetAsync(string roomCode, Guid roundId, int driftAdjustmentMs, int lastKnownAudioOffsetMs, CancellationToken cancellationToken = default)
-            => inner.UpdatePlaybackOffsetAsync(roomCode, roundId, driftAdjustmentMs, lastKnownAudioOffsetMs, cancellationToken);
-
-        public Task CompleteRoundAsync(string roomCode, Guid roundId, DateTimeOffset endedAtUtc, CancellationToken cancellationToken = default)
-            => onCompleteRound is not null
-                ? onCompleteRound(roomCode, roundId, endedAtUtc, cancellationToken)
-                : inner.CompleteRoundAsync(roomCode, roundId, endedAtUtc, cancellationToken);
-
-        public Task CompleteRoundAsync(string roomCode, Guid roundId, DateTimeOffset endedAtUtc, CompleteRoundPersistenceOptions options, CancellationToken cancellationToken = default)
-            => onCompleteRound is not null
-                ? onCompleteRound(roomCode, roundId, endedAtUtc, cancellationToken)
-                : inner.CompleteRoundAsync(roomCode, roundId, endedAtUtc, options, cancellationToken);
-
-        public Task FinishRoomAsync(string roomCode, CancellationToken cancellationToken = default)
-            => inner.FinishRoomAsync(roomCode, cancellationToken);
-
-        public Task UpdateHeartbeatAsync(string roomCode, string ownerInstanceId, CancellationToken cancellationToken = default)
-            => inner.UpdateHeartbeatAsync(roomCode, ownerInstanceId, cancellationToken);
-
-        public Task UpdateHeartbeatsAsync(IReadOnlyCollection<string> roomCodes, string ownerInstanceId, CancellationToken cancellationToken = default)
-            => inner.UpdateHeartbeatsAsync(roomCodes, ownerInstanceId, cancellationToken);
-
-        public Task UpdatePlayerConnectionAsync(string roomCode, string playerSessionId, bool isConnected, CancellationToken cancellationToken = default)
-            => inner.UpdatePlayerConnectionAsync(roomCode, playerSessionId, isConnected, cancellationToken);
-
-        public Task<IReadOnlyList<RecoveredRoomRecord>> ClaimAbandonedActiveRoomsAsync(string ownerInstanceId, TimeSpan staleAfter, CancellationToken cancellationToken = default)
-            => onClaimAbandoned is not null
-                ? onClaimAbandoned(ownerInstanceId, staleAfter, cancellationToken)
-                : inner.ClaimAbandonedActiveRoomsAsync(ownerInstanceId, staleAfter, cancellationToken);
-    }
-
     [Fact]
     public async Task ProcessTickAsync_SlowCompleteRoundInRoomA_DoesNotStallRoomBTick()
     {
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 2, 18, 0, 0, TimeSpan.Zero));
-        InMemoryRoomDirectoryService directory = new();
-        InMemoryRoomStateStore baseStore = new(
+        InMemoryStoreBundle stores = new(
         [
             new SelectedTrack(
                 Guid.Parse("44444444-4444-4444-8444-444444444444"),
@@ -1580,30 +1259,28 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
         TaskCompletionSource<bool> releaseRoomAComplete = new(TaskCreationOptions.RunContinuationsAsynchronously);
         string slowRoomCode = string.Empty;
 
-        InterceptingRoomStateStore store = new(
-            baseStore,
-            onCompleteRound: async (code, roundId, endedAtUtc, ct) =>
+        InterceptingRoundStore roundStore = new(
+            stores.RoundStore,
+            onCompleteRound: async (code, roundId, endedAtUtc, opts, ct) =>
             {
                 if (string.Equals(code, slowRoomCode, StringComparison.Ordinal))
                 {
                     roomAEnteredComplete.TrySetResult(true);
                     await releaseRoomAComplete.Task.WaitAsync(ct);
-                    await baseStore.CompleteRoundAsync(code, roundId, endedAtUtc, ct);
+                    await stores.RoundStore.CompleteRoundAsync(code, roundId, endedAtUtc, opts, ct);
                     return;
                 }
 
-                await baseStore.CompleteRoundAsync(code, roundId, endedAtUtc, ct);
+                await stores.RoundStore.CompleteRoundAsync(code, roundId, endedAtUtc, opts, ct);
             });
 
         FakeHubContext hub = new();
-        RoomEngineService engine = new(
-            directory,
-            store,
+        RoomEngineService engine = stores.CreateEngine(
             new RecordingSolveEventSink(),
             hub,
-            NullLogger<RoomEngineService>.Instance,
             time,
-            "node-fanout");
+            "node-fanout",
+            roundStoreOverride: roundStore);
 
         Guid hostId = Guid.NewGuid();
         CreateRoomResultDto roomA = await engine.CreateRoomAsync(hostId, "Host A", 5, "conn-host-a");
@@ -1652,8 +1329,7 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
     public async Task ProcessTickAsync_ExceptionInOneRoom_IsIsolatedFromOtherRooms()
     {
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 2, 18, 0, 0, TimeSpan.Zero));
-        InMemoryRoomDirectoryService directory = new();
-        InMemoryRoomStateStore baseStore = new(
+        InMemoryStoreBundle stores = new(
         [
             new SelectedTrack(
                 Guid.Parse("55555555-5555-4555-8555-555555555555"),
@@ -1668,22 +1344,20 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
         ]);
 
         string failingRoomCode = string.Empty;
-        InterceptingRoomStateStore store = new(
-            baseStore,
-            onCompleteRound: (code, roundId, endedAtUtc, ct) =>
+        InterceptingRoundStore roundStore = new(
+            stores.RoundStore,
+            onCompleteRound: (code, roundId, endedAtUtc, opts, ct) =>
                 string.Equals(code, failingRoomCode, StringComparison.Ordinal)
                     ? Task.FromException(new InvalidOperationException("Simulated DB failure"))
-                    : baseStore.CompleteRoundAsync(code, roundId, endedAtUtc, ct));
+                    : stores.RoundStore.CompleteRoundAsync(code, roundId, endedAtUtc, opts, ct));
 
         FakeHubContext hub = new();
-        RoomEngineService engine = new(
-            directory,
-            store,
+        RoomEngineService engine = stores.CreateEngine(
             new RecordingSolveEventSink(),
             hub,
-            NullLogger<RoomEngineService>.Instance,
             time,
-            "node-iso");
+            "node-iso",
+            roundStoreOverride: roundStore);
 
         Guid hostId = Guid.NewGuid();
         CreateRoomResultDto roomA = await engine.CreateRoomAsync(hostId, "Host A", 5, "conn-a");
@@ -1716,8 +1390,7 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
     public async Task RoomTickHostedService_SlowHeartbeatSweep_DoesNotBlockTickLoop()
     {
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 2, 18, 0, 0, TimeSpan.Zero));
-        InMemoryRoomDirectoryService directory = new();
-        InMemoryRoomStateStore baseStore = new(
+        InMemoryStoreBundle stores = new(
         [
             new SelectedTrack(
                 Guid.Parse("66666666-6666-4666-8666-666666666666"),
@@ -1734,9 +1407,9 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
         TaskCompletionSource<bool> heartbeatEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource<bool> releaseHeartbeat = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        InterceptingRoomStateStore store = new(
-            baseStore,
-            onClaimAbandoned: async (_, _, ct) =>
+        InterceptingRecoveryStore recoveryStore = new(
+            stores.RoomRecovery,
+            onClaimAbandoned: async (_, _, _, ct) =>
             {
                 heartbeatEntered.TrySetResult(true);
                 await releaseHeartbeat.Task.WaitAsync(ct);
@@ -1744,14 +1417,12 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
             });
 
         FakeHubContext hub = new();
-        RoomEngineService engine = new(
-            directory,
-            store,
+        RoomEngineService engine = stores.CreateEngine(
             new RecordingSolveEventSink(),
             hub,
-            NullLogger<RoomEngineService>.Instance,
             time,
-            "node-hosted");
+            "node-hosted",
+            recoveryStoreOverride: recoveryStore);
 
         Guid hostId = Guid.NewGuid();
         CreateRoomResultDto room = await engine.CreateRoomAsync(hostId, "Host", 5, "conn-host");
@@ -2004,14 +1675,10 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
                 new { UserId = hostUserId, TrackId = trackId, RoomCode = roomCode, HostTokenHash = hostTokenHash, RoundId = roundId, P1Sid = p1Sid });
         }
 
-        PostgresRoomDirectoryService directory = new(fixture.DataSource);
-        PostgresRoomStateStore stateStore = new(fixture.DataSource);
-        RoomEngineService restartedEngine = new(
-            directory,
-            stateStore,
+        PostgresStoreBundle pgStores = new(fixture.DataSource);
+        RoomEngineService restartedEngine = pgStores.CreateEngine(
             new RecordingSolveEventSink(),
             new FakeHubContext(),
-            NullLogger<RoomEngineService>.Instance,
             TimeProvider.System,
             "same-container-id");
 
@@ -2472,11 +2139,10 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
                 (@t3, 'local', 'PG Song Three', 'PG Song Three', 'PG Band Three', '/media/pg3', 0, 30000, true);
             """, new { t1, t2, t3 });
 
-        PostgresRoomDirectoryService directory = new(fixture.DataSource);
-        PostgresRoomStateStore stateStore = new(fixture.DataSource);
+        PostgresStoreBundle pgStores = new(fixture.DataSource);
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 2, 18, 0, 0, TimeSpan.Zero));
         FakeHubContext hub1 = new();
-        RoomEngineService node1 = new(directory, stateStore, new RecordingSolveEventSink(), hub1, NullLogger<RoomEngineService>.Instance, time, "pg-node-1");
+        RoomEngineService node1 = pgStores.CreateEngine(new RecordingSolveEventSink(), hub1, time, "pg-node-1");
 
         Guid hostId = Guid.NewGuid();
         await conn.ExecuteAsync("""
@@ -2493,7 +2159,7 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
                 new RoomRoundPlanSpec(2, "local", "pl-2", "2000s Pop", 2, 1, true, [t3]),
             ]);
 
-        CreateRoomResultDto room = await directory.CreateRoomAsync(
+        CreateRoomResultDto room = await pgStores.RoomCreation.CreateRoomAsync(
             hostId,
             "PG Host",
             totalRounds: 2,
@@ -2529,7 +2195,7 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
 
         // Node 2 claims & reconstructs full hierarchy state + round_plans + RoundScoresByRound[1]
         FakeHubContext hub2 = new();
-        RoomEngineService node2 = new(directory, stateStore, new RecordingSolveEventSink(), hub2, NullLogger<RoomEngineService>.Instance, time, "pg-node-2");
+        RoomEngineService node2 = pgStores.CreateEngine(new RecordingSolveEventSink(), hub2, time, "pg-node-2");
         await node2.ProcessHeartbeatAndRecoveryAsync();
 
         Assert.True(node2.TryGetRoom(room.RoomCode, out RoomRuntimeState? recovered));
@@ -2562,10 +2228,9 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
             """, new { t1, t2 });
 
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 7, 13, 0, 0, TimeSpan.Zero));
-        PostgresRoomDirectoryService directory = new(fixture.DataSource);
-        PostgresRoomStateStore stateStore = new(fixture.DataSource);
+        PostgresStoreBundle pgStores = new(fixture.DataSource);
         FakeHubContext hub1 = new();
-        RoomEngineService node1 = new(directory, stateStore, new RecordingSolveEventSink(), hub1, NullLogger<RoomEngineService>.Instance, time, "opt-node-1");
+        RoomEngineService node1 = pgStores.CreateEngine(new RecordingSolveEventSink(), hub1, time, "opt-node-1");
 
         Guid hostId = Guid.NewGuid();
         await conn.ExecuteAsync("""
@@ -2654,7 +2319,7 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
         // Crash & recover from Postgres -> verify all room options survived cleanly!
         await conn.ExecuteAsync("UPDATE rooms SET heartbeat_utc = now() - interval '10 seconds' WHERE room_code = @RoomCode;", new { room.RoomCode });
         FakeHubContext hub2 = new();
-        RoomEngineService node2 = new(directory, stateStore, new RecordingSolveEventSink(), hub2, NullLogger<RoomEngineService>.Instance, time, "opt-node-2");
+        RoomEngineService node2 = pgStores.CreateEngine(new RecordingSolveEventSink(), hub2, time, "opt-node-2");
         await node2.ProcessHeartbeatAndRecoveryAsync();
 
         Assert.True(node2.TryGetRoom(room.RoomCode, out RoomRuntimeState? recovered));
@@ -2669,10 +2334,9 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
     public async Task StageDisplay_TokenAuthRevocationAndZeroSpoilerIsolation_WorkEndToEnd()
     {
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 6, 20, 0, 0, TimeSpan.Zero));
-        InMemoryRoomDirectoryService directory = new();
-        InMemoryRoomStateStore stateStore = new();
+        InMemoryStoreBundle stores = new();
         FakeHubContext hub = new();
-        RoomEngineService engine = new(directory, stateStore, new RecordingSolveEventSink(), hub, NullLogger<RoomEngineService>.Instance, time, "node-stage-1");
+        RoomEngineService engine = stores.CreateEngine(new RecordingSolveEventSink(), hub, time, "node-stage-1");
 
         Guid hostId = Guid.NewGuid();
         CreateRoomResultDto created = await engine.CreateRoomAsync(hostId, "DJ Host", totalRounds: 2, connectionId: "conn-host");
@@ -2767,10 +2431,9 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
     public async Task HostTransport_PausePlaybackAndSkipCurrentSong_TransitionsCleanly()
     {
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 6, 20, 10, 0, TimeSpan.Zero));
-        InMemoryRoomDirectoryService directory = new();
-        InMemoryRoomStateStore stateStore = new();
+        InMemoryStoreBundle stores = new();
         FakeHubContext hub = new();
-        RoomEngineService engine = new(directory, stateStore, new RecordingSolveEventSink(), hub, NullLogger<RoomEngineService>.Instance, time, "node-transport");
+        RoomEngineService engine = stores.CreateEngine(new RecordingSolveEventSink(), hub, time, "node-transport");
 
         Guid hostId = Guid.NewGuid();
         CreateRoomResultDto created = await engine.CreateRoomAsync(
@@ -2872,19 +2535,15 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
                 60000))
             .ToArray();
 
-        InMemoryRoomDirectoryService directory = new();
-        InMemoryRoomStateStore stateStore = new(catalogTracks);
-        InMemoryTrackCatalogService trackCatalog = new(stateStore);
+        InMemoryStoreBundle stores = new(catalogTracks);
+        InMemoryTrackCatalogService trackCatalog = new(stores.Database);
         LocalDemoMusicProvider localProvider = new(trackCatalog);
         MusicProviderRegistry registry = new([localProvider]);
         FakeHubContext hub = new();
 
-        using RoomEngineService engine = new(
-            directory,
-            stateStore,
+        using RoomEngineService engine = stores.CreateEngine(
             new NoOpSolveEventSink(),
             hub,
-            NullLogger<RoomEngineService>.Instance,
             time,
             "node-queue-1",
             registry);
@@ -3114,8 +2773,7 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
                 });
         }
 
-        PostgresRoomDirectoryService directory = new(fixture.DataSource);
-        PostgresRoomStateStore stateStore = new(fixture.DataSource);
+        PostgresStoreBundle pgStores = new(fixture.DataSource);
         PostgresTrackCatalogService trackCatalog = new(fixture.DataSource);
         MusicProviderRegistry registry = new([new LocalDemoMusicProvider(trackCatalog)]);
         FakeHubContext hub1 = new();
@@ -3126,12 +2784,9 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
         Guid expectedRound2First;
         Guid expectedRound2Second;
 
-        using (RoomEngineService nodeA = new(
-            directory,
-            stateStore,
+        using (RoomEngineService nodeA = pgStores.CreateEngine(
             new NoOpSolveEventSink(),
             hub1,
-            NullLogger<RoomEngineService>.Instance,
             time,
             "node-A",
             registry))
@@ -3166,12 +2821,9 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
             new { RoomCode = roomCode });
 
         FakeHubContext hub2 = new();
-        using RoomEngineService nodeB = new(
-            directory,
-            stateStore,
+        using RoomEngineService nodeB = pgStores.CreateEngine(
             new NoOpSolveEventSink(),
             hub2,
-            NullLogger<RoomEngineService>.Instance,
             time,
             "node-B",
             registry);
@@ -3215,16 +2867,12 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
     public async Task Moderation_PublicIdScoreAdjustment_RecomputesRelativeAndClampsAtZeroFloor()
     {
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 7, 11, 0, 0, TimeSpan.Zero));
-        InMemoryRoomDirectoryService directory = new();
-        InMemoryRoomStateStore stateStore = new();
+        InMemoryStoreBundle stores = new();
         FakeHubContext hub = new();
 
-        using RoomEngineService engine = new(
-            directory,
-            stateStore,
+        using RoomEngineService engine = stores.CreateEngine(
             new NoOpSolveEventSink(),
             hub,
-            NullLogger<RoomEngineService>.Instance,
             time,
             "node-mod-1");
 
@@ -3320,16 +2968,12 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
     public async Task Moderation_KickPlayer_EvictsBlocksSessionAndUserRejoinsAndUpdatesAllSolved()
     {
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 7, 11, 15, 0, TimeSpan.Zero));
-        InMemoryRoomDirectoryService directory = new();
-        InMemoryRoomStateStore stateStore = new();
+        InMemoryStoreBundle stores = new();
         FakeHubContext hub = new();
 
-        using RoomEngineService engine = new(
-            directory,
-            stateStore,
+        using RoomEngineService engine = stores.CreateEngine(
             new NoOpSolveEventSink(),
             hub,
-            NullLogger<RoomEngineService>.Instance,
             time,
             "node-kick-1");
 
@@ -3417,8 +3061,7 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
             """,
             new { TrackId = t1 });
 
-        PostgresRoomDirectoryService directory = new(fixture.DataSource);
-        PostgresRoomStateStore stateStore = new(fixture.DataSource);
+        PostgresStoreBundle pgStores = new(fixture.DataSource);
         FakeHubContext hub1 = new();
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 7, 11, 20, 0, TimeSpan.Zero));
 
@@ -3428,12 +3071,9 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
         string bobSid = Guid.NewGuid().ToString("D");
         Guid alicePublicId;
 
-        using (RoomEngineService nodeA = new(
-            directory,
-            stateStore,
+        using (RoomEngineService nodeA = pgStores.CreateEngine(
             new NoOpSolveEventSink(),
             hub1,
-            NullLogger<RoomEngineService>.Instance,
             time,
             "node-mod-pg-A"))
         {
@@ -3482,12 +3122,9 @@ public sealed class RoomEngineTests(RoomEngineDatabaseFixture fixture)
             new { RoomCode = roomCode });
 
         FakeHubContext hub2 = new();
-        using RoomEngineService nodeB = new(
-            directory,
-            stateStore,
+        using RoomEngineService nodeB = pgStores.CreateEngine(
             new NoOpSolveEventSink(),
             hub2,
-            NullLogger<RoomEngineService>.Instance,
             time,
             "node-mod-pg-B");
 

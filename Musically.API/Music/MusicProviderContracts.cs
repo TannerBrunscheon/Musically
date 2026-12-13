@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using Musically.API.Game;
+using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Music;
 

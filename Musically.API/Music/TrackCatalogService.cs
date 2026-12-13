@@ -1,6 +1,7 @@
 using Dapper;
 using Microsoft.Extensions.Logging.Abstractions;
 using Musically.API.Game;
+using Musically.API.Persistence.Shared;
 using Npgsql;
 
 namespace Musically.API.Music;
@@ -600,12 +601,12 @@ public sealed class PostgresTrackCatalogService(NpgsqlDataSource dataSource) : I
 }
 
 /// <summary>
-/// In-memory <see cref="ITrackCatalogService"/> synchronized with <see cref="InMemoryRoomStateStore"/>
+/// In-memory <see cref="ITrackCatalogService"/> synchronized with <see cref="InMemoryRoomDatabase"/>
 /// when PostgreSQL is not configured.
 /// </summary>
-public sealed class InMemoryTrackCatalogService(InMemoryRoomStateStore? stateStore = null) : ITrackCatalogService
+public sealed class InMemoryTrackCatalogService(InMemoryRoomDatabase? database = null) : ITrackCatalogService
 {
-    private readonly InMemoryRoomStateStore _store = stateStore ?? new InMemoryRoomStateStore();
+    private readonly InMemoryRoomDatabase _store = database ?? new InMemoryRoomDatabase();
 
     public Task<IReadOnlyList<CatalogTrackRecord>> ListTracksAsync(
         string? providerType = null,

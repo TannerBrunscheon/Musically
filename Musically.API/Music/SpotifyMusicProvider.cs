@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Musically.API.Game;
+using Musically.API.Persistence.RoomState;
 using Musically.API.Security;
 
 namespace Musically.API.Music;
