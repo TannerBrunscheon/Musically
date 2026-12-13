@@ -5,23 +5,8 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.SignalR;
 using Musically.API.Auth;
-using Musically.API.Game;
-using Musically.API.Game.Engine;
-using Musically.API.Game.Flow;
-using Musically.API.Game.Guessing;
-using Musically.API.Game.Hosting;
-using Musically.API.Game.Lifecycle;
-using Musically.API.Game.Moderation;
-using Musically.API.Game.Options;
-using Musically.API.Game.Playback;
-using Musically.API.Game.Queue;
-using Musically.API.Game.Recovery;
-using Musically.API.Game.Stage;
+using Musically.API.DependencyInjection;
 using Musically.API.Hubs;
-using Musically.API.Music;
-using Musically.API.Persistence.Rooms;
-using Musically.API.Persistence.RoomState;
-using Musically.API.Persistence.Shared;
 using Musically.API.Security;
 using Npgsql;
 using OpenTelemetry.Trace;
@@ -48,82 +33,9 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.KnownProxies.Clear();
 });
 
-NpgsqlDataSource? dataSource = null;
-string? connectionString = builder.Configuration["DBConnectionString"];
-if (!string.IsNullOrWhiteSpace(connectionString))
-{
-    NpgsqlConnectionStringBuilder csBuilder = new(connectionString);
-    if (!connectionString.Contains("Max Pool Size", StringComparison.OrdinalIgnoreCase) &&
-        !connectionString.Contains("Maximum Pool Size", StringComparison.OrdinalIgnoreCase))
-    {
-        // Cap default pool below Postgres max_connections=100 so 1,000+ join bursts never exhaust DB slots.
-        csBuilder.MaxPoolSize = 50;
-    }
-
-    dataSource = new NpgsqlDataSourceBuilder(csBuilder.ConnectionString).Build();
-    // Register via factory so ServiceProvider disposes dataSource cleanly after hosted services stop.
-    builder.Services.AddSingleton<NpgsqlDataSource>(_ => dataSource);
-    builder.Services.AddScoped<IUserSyncService, UserSyncService>();
-    builder.Services.AddSingleton<IRoomCreationStore, PostgresRoomCreationStore>();
-    builder.Services.AddSingleton<IRoomMembershipStore, PostgresRoomMembershipStore>();
-    builder.Services.AddSingleton<IRoomRosterReader, PostgresRoomRosterReader>();
-    builder.Services.AddSingleton<IRoundStore, PostgresRoundStore>();
-    builder.Services.AddSingleton<IPlaybackStateStore, PostgresPlaybackStateStore>();
-    builder.Services.AddSingleton<IRoomLifecycleStore, PostgresRoomLifecycleStore>();
-    builder.Services.AddSingleton<IModerationStore, PostgresModerationStore>();
-    builder.Services.AddSingleton<IPlayerPresenceStore, PostgresPlayerPresenceStore>();
-    builder.Services.AddSingleton<IRoomRecoveryStore, PostgresRoomRecoveryStore>();
-    builder.Services.AddSingleton<IMusicConnectionStore, PostgresMusicConnectionStore>();
-    builder.Services.AddSingleton<ITrackCatalogService, PostgresTrackCatalogService>();
-    builder.Services.AddSingleton<RoundPersistenceHostedService>();
-    builder.Services.AddSingleton<ISolveEventSink>(sp => sp.GetRequiredService<RoundPersistenceHostedService>());
-    builder.Services.AddHostedService(sp => sp.GetRequiredService<RoundPersistenceHostedService>());
-}
-else
-{
-    builder.Services.AddSingleton<InMemoryRoomDatabase>();
-    builder.Services.AddSingleton<IRoomCreationStore, InMemoryRoomCreationStore>();
-    builder.Services.AddSingleton<IRoomMembershipStore, InMemoryRoomMembershipStore>();
-    builder.Services.AddSingleton<IRoomRosterReader, InMemoryRoomRosterReader>();
-    builder.Services.AddSingleton<IRoundStore, InMemoryRoundStore>();
-    builder.Services.AddSingleton<IPlaybackStateStore, InMemoryPlaybackStateStore>();
-    builder.Services.AddSingleton<IRoomLifecycleStore, InMemoryRoomLifecycleStore>();
-    builder.Services.AddSingleton<IModerationStore, InMemoryModerationStore>();
-    builder.Services.AddSingleton<IPlayerPresenceStore, InMemoryPlayerPresenceStore>();
-    builder.Services.AddSingleton<IRoomRecoveryStore, InMemoryRoomRecoveryStore>();
-    builder.Services.AddSingleton<IMusicConnectionStore, InMemoryMusicConnectionStore>();
-    builder.Services.AddSingleton<ITrackCatalogService, InMemoryTrackCatalogService>();
-    builder.Services.AddSingleton<ISolveEventSink, NoOpSolveEventSink>();
-}
-
-builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.Configure<SpotifyOptions>(builder.Configuration.GetSection(SpotifyOptions.SectionName));
-builder.Services.AddHttpClient(SpotifyMusicProvider.HttpClientName, client =>
-{
-    client.Timeout = TimeSpan.FromSeconds(15);
-});
-builder.Services.AddSingleton<LocalDemoMusicProvider>();
-builder.Services.AddSingleton<SpotifyMusicProvider>();
-builder.Services.AddSingleton<IMusicProvider>(sp => sp.GetRequiredService<LocalDemoMusicProvider>());
-builder.Services.AddSingleton<IMusicProvider>(sp => sp.GetRequiredService<SpotifyMusicProvider>());
-builder.Services.AddSingleton<IMusicProviderRegistry, MusicProviderRegistry>();
-builder.Services.AddHostedService<LocalDemoTrackSeeder>();
-
-builder.Services.AddSingleton<RoomRegistry>();
-builder.Services.AddSingleton<RoomBroadcaster>();
-builder.Services.AddSingleton<RoomLifecycleService>();
-builder.Services.AddSingleton<StageDisplayService>();
-builder.Services.AddSingleton<RoomOptionsService>();
-builder.Services.AddSingleton<RoomModerationService>();
-builder.Services.AddSingleton<RoundQueueService>();
-builder.Services.AddSingleton<GameFlowService>();
-builder.Services.AddSingleton<PlaybackCoordinator>();
-builder.Services.AddSingleton<GuessEvaluationService>();
-builder.Services.AddSingleton<SummaryAutoAdvanceService>();
-builder.Services.AddSingleton<RoomTickProcessor>();
-builder.Services.AddSingleton<RoomRecoveryService>();
-builder.Services.AddSingleton<GameHubExceptionFilter>();
-builder.Services.AddHostedService<RoomTickHostedService>();
+builder.Services.AddMusicallyPersistence(builder.Configuration, out NpgsqlDataSource? dataSource);
+builder.Services.AddMusicallyMusicProviders(builder.Configuration);
+builder.Services.AddMusicallyGameEngine();
 
 IDataProtectionBuilder dataProtection = builder.Services
     .AddDataProtection()

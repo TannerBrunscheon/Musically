@@ -6,7 +6,9 @@ using Microsoft.Extensions.Options;
 using Musically.API.Auth;
 using Musically.API.Game;
 using Musically.API.Persistence.Rooms;
+using Musically.API.Persistence.Rooms.Postgres;
 using Musically.API.Persistence.RoomState;
+using Musically.API.Persistence.RoomState.Postgres;
 using Musically.Tests.Infrastructure;
 using Npgsql;
 

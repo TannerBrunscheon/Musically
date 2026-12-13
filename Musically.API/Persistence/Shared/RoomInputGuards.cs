@@ -39,6 +39,12 @@ public static class RoomInputGuards
         return trimmed.Length <= 40 ? trimmed : trimmed[..40];
     }
 
+    public static string NormalizeRequiredProviderType(string providerType)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(providerType);
+        return providerType.Trim().ToLowerInvariant();
+    }
+
     public static RoomPlayersPageDto BuildPageFromSortedRoster(
         string roomCode,
         IReadOnlyList<PlayerSummaryDto> sortedAllPlayers,

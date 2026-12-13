@@ -9,12 +9,23 @@
 |---|---|---|---|
 | `#32 / #33` | 2026-12-05 | Unique music-themed guest display name generator (`GET /api/players/suggest-name`), paginated Host lobby roster, and clean reveal masking improvements | 5 |
 | `#41` | 2026-12-06 | OpenTelemetry distributed tracing across `Musically.API` and Caddy | 7 |
+| `#36 / PR #45` | 2026-12-06 | `Game -> GameRound -> Song` hierarchy, Relative scoring rollup, uncapped scoreboards, and Vue panel/composable decomposition | 8 |
 | `#29 / #30` | 2026-12-04 | 60-second dual-target reveal schedule and `DemoGameRunner` | 5 |
 | `#26 / #27` | 2026-12-03 | `IMusicProvider`, HTTP Range streaming, Spotify Web Playback SDK, and `Musically.LoadTest` | 5 |
 | `#23 / #24 / #25` | 2026-12-02 | `.NET 11` API, `PostgreSignalR`, Logto OIDC BFF, game engine, Flyway `V2..V5`, and Vue 3 SPA | 4 |
 | `#22` | 2026-12-01 | Repository bootstrap, Docker Compose stack, Railway IaC, and health probes | 1 |
 
 ---
+
+## [#36 / PR #45] — 2026-12-06
+### Added
+- `Game -> GameRound -> Song` hierarchy (`V6__rounds_and_songs_hierarchy.sql`), per-round playlists, `Absolute` vs `Relative` (1,000 top) scoring rollup, uncapped `GetRoomScoreboards` RPC, and bottom-up chunked Host scoreboard reveal.
+### Changed
+- Decomposed `HostView.vue` and `PlayerView.vue` into focused single-responsibility components (`HostSetupPanel`, `HostLobbyPanel`, `HostPlayingPanel`, `HostSummaryPanel`, `PlayerJoinForm`, `PlayerPlayingPanel`, `PlayerSummaryPanel`) and composables (`useHostGame`, `usePlayerGame`, `useHostAudio`, `usePlayerGuess`, `useGuestClaim`, `useScoreboards`, `useLobbyRoster`).
+### Verified
+- `dotnet test Musically.sln` (190/190 pass on Postgres 17), `oxlint` (0 warnings/errors), `vue-tsc --build`, `vite build`, and Vitest (`41/41` pass); PR CI 6/6 green.
+### Notes
+- Archived from `CHANGELOG.md` on 2026-12-13 by the Archivist when `#70` Slice 5 shipped.
 
 ## [#41] — 2026-12-06
 ### Added

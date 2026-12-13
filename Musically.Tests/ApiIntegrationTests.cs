@@ -22,6 +22,7 @@ using Musically.API.Game;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Lifecycle;
 using Musically.API.Music;
+using Musically.API.Music.Spotify;
 using OpenTelemetry;
 using OpenTelemetry.Trace;
 

@@ -60,4 +60,27 @@ public sealed class UserSyncClaimsTests
         Assert.Single(enriched.FindAll(MusicallyClaimTypes.IsAdmin));
         Assert.Equal("Host Name", enriched.FindFirstValue(MusicallyClaimTypes.DisplayName));
     }
+
+    [Fact]
+    public void OidcClaimsMapper_FallsBackToPreferredUsername_AndHandlesAvatarRemoval()
+    {
+        ClaimsPrincipal principal = new(new ClaimsIdentity(
+        [
+            new Claim("sub", "subj-2"),
+            new Claim("preferred_username", "VinylSpin"),
+            new Claim("email_verified", "1")
+        ],
+        "oidc"));
+
+        ExtractedOidcClaims extracted = OidcClaimsMapper.ExtractOidcClaims(principal);
+        Assert.True(extracted.EmailVerified);
+        Assert.Equal("VinylSpin", extracted.DisplayName);
+        Assert.Null(extracted.AvatarUrl);
+
+        ClaimsPrincipal enriched = OidcClaimsMapper.EnrichPrincipal(
+            principal,
+            new UserRecord(Guid.NewGuid(), "subj-2", null, "VinylSpin", null, IsAdmin: false));
+        Assert.Null(enriched.FindFirstValue(MusicallyClaimTypes.AvatarUrl));
+        Assert.Equal("false", enriched.FindFirstValue(MusicallyClaimTypes.IsAdmin));
+    }
 }

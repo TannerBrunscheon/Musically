@@ -1,6 +1,6 @@
 # Shelf Index: `Musically.API/Game`
 
-> Canonical architectural reference for the Slice 4 Facade-Free Engine DAG, Explicit Layer `0..4` hierarchy (enforced by [`EngineArchitectureDagTests.cs`](../../Musically.Tests/Game/EngineArchitectureDagTests.cs)), and Explicit `7x7` Room Finite State Machine (enforced by [`RoomStateMachine.cs`](./RoomStateMachine.cs) & [`RoomStateMachineTests.cs`](../../Musically.Tests/Game/RoomStateMachineTests.cs)). See [`ADR 8`](../../.docs/architecture/architecture-decisions.md#adr-8-facade-free-engine-collaborators-role-segregated-stores--decide-then-dispatch).
+> Canonical architectural reference for the Slice 4 Facade-Free Engine DAG, Explicit Layer `0..4` hierarchy (enforced by [`EngineArchitectureDagTests.cs`](../../Musically.Tests/Game/EngineArchitectureDagTests.cs)), and Explicit `7x7` Room Finite State Machine (enforced by [`RoomStateMachine.cs`](./State/RoomStateMachine.cs) & [`RoomStateMachineTests.cs`](../../Musically.Tests/Game/RoomStateMachineTests.cs)). See [`ADR 8`](../../.docs/architecture/architecture-decisions.md#adr-8-facade-free-engine-collaborators-role-segregated-stores--decide-then-dispatch).
 
 ## Directory Mission
 Hosts the in-memory room state container, explicit FSM transition table, pure game math/sanitization/matching rules, background tick/solve-persistence hosted services, and feature subfolders organized into an acyclic dependency DAG.
@@ -9,20 +9,13 @@ Hosts the in-memory room state container, explicit FSM transition table, pure ga
 
 | File / Subfolder | Layer | Purpose | Status |
 |---|---|---|---|
-| `RoomStateMachine.cs` | 0 | Explicit `7x7` `AllowedTransitions` table and `CanTransition`/`ValidateTransition` guards | Active |
-| `RoomRuntimeState.cs` | 0 | Per-room Kernel state container, `SyncLock`, atomic FSM methods, phase predicates, and projections | Active |
-| `GuessMatcher.cs` | 0 | Fuzzy/normalized Title and Artist guess matching | Active |
-| `RevealScheduleBuilder.cs` | 0 | Dual-target progressive character reveal schedule generator | Active |
-| `ScoreCalculator.cs` | 0 | Absolute speed-decay and Relative 1,000-pt round normalization math | Active |
-| `TitleSanitizer.cs` | 0 | Track title normalization (remaster/feat suffix stripping) | Active |
-| `RoundSolveEvent.cs` | 0 | Immutable queued solve persistence event record | Active |
-| `Engine/` | 0 | Shared Kernel (`RoomRegistry`, `RoomLockHandle`, `RoomBroadcaster`, `HostAuthorization`, bindings) | Active |
-| `Lifecycle/` | 1 | `RoomLifecycleService` (create, join, recover token, finish game, disconnect) | Active |
-| `Flow/` | 2 | `GameFlowService` & `GameFlowDecisions` (round/song progression & reveal completion) | Active |
+| [`State/`](State/) | 0 | `RoomStateMachine`, slim `RoomRuntimeState`, `RoomStateProjections`, and 1-type-per-file room/player/plan models | Active |
+| [`Rules/`](Rules/) | 0 | Pure `GuessMatcher`, `RevealScheduleBuilder`, `ScoreCalculator`, and `TitleSanitizer` | Active |
+| [`Engine/`](Engine/) | 0 | Shared Kernel (`RoomRegistry`, `RoomLockHandle`, `RoomBroadcaster`, `HostAuthorization`, bindings) | Active |
+| [`Lifecycle/`](Lifecycle/) | 1 | `RoomLifecycleService` (create, join, recover token, finish game, disconnect) | Active |
+| [`Flow/`](Flow/) | 2 | `GameFlowService` & `GameFlowDecisions` (round/song progression & reveal completion) | Active |
 | `Stage/`, `Options/`, `Moderation/`, `Queue/`, `Playback/`, `Guessing/`, `Recovery/` | 3 | Mutual-isolation feature, playback, guessing, and crash-recovery collaborators | Active |
-| `Hosting/` | 3–4 | `SummaryAutoAdvanceService` (Layer 3) and `RoomTickProcessor` (Layer 4) | Active |
-| `RoomTickHostedService.cs` | 4 | Background 250ms reveal/summary tick loop + 2s heartbeat/recovery sweep with `Interlocked` guards | Active |
-| `RoundPersistenceHostedService.cs` | 0 | Asynchronous batched `Channel<RoundSolveEvent>` PostgreSQL writer (`ISolveEventSink`) | Active |
+| [`Hosting/`](Hosting/) | 0 / 3 / 4 | `RoundSolveEvent` & `RoundPersistenceHostedService` (0), `SummaryAutoAdvanceService` (3), `RoomTickProcessor` & `RoomTickHostedService` (4) | Active |
 
 ---
 

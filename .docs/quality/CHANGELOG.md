@@ -2,6 +2,16 @@
 
 > **Retention policy:** 7 most recent milestones live in this hot file; older entries roll to [`archive/changelog-history.md`](../archive/changelog-history.md) — see [`RETENTION_RUNBOOK.md`](RETENTION_RUNBOOK.md). Maintained by the Archivist at mission close.
 
+## [#70] Slice 5 — Contracts, Music, Auth, Core Rules/State & DI Extensions — 2026-12-13
+### Changed
+- **Wire Contracts Split (`Musically.API/Contracts/`):** Split `GameContracts.cs` (`335` lines) into `IGameClient.cs` plus `{Room,Scoring,Options,Stage,Queue,Moderation}/` subfolders while keeping `namespace Musically.API.Contracts;` invariant (`WireContractSnapshotTests` passed byte-for-byte).
+- **Core Game Rules, State & Hosting (`Musically.API/Game/{Rules,State,Hosting}/`):** Moved pure rules into `Rules/`, hosted tick/persistence services into `Hosting/`, `RoomStateMachine` into `State/`, and decomposed `RoomRuntimeState.cs` (`1,013` -> `495` lines) into 1-type-per-file state models plus extracted `RoomStateProjections` extension helpers (keeping `namespace Musically.API.Game;` intact so frozen oracle files compile unchanged).
+- **Music & Persistence (`Musically.API/Music/` & `Persistence/Music/`):** Kept provider-agnostic contracts/registry (`IMusicProvider`, `IMusicProviderRegistry`, `MusicProviderRegistry`, `ResolvedMusicModels`, `ResolvePlaylistOutcome`, `ResolvePlaybackOutcome`) at `Music/` root, separated concrete providers into `Music/Local/` (`Musically.API.Music.Local`, including extracted `LocalDemoTrackSeeder`) and `Music/Spotify/` (`Musically.API.Music.Spotify`, decomposing `SpotifyMusicProvider.cs` `804` -> `191` lines into `SpotifyApiModels`, `SpotifyOAuthClient`, `SpotifyPlaylistApiClient`, `SpotifyPlaylistSummary`, and single-union outcome files), - **Persistence Role & Backend Subfolders (`Musically.API/Persistence/`):** Split `Persistence/Music/` into distinct `Connections/` (`IMusicConnectionStore`) and `Catalog/` (`ITrackCatalogService`, outcomes, `TrackCatalogHelpers`) domains, and organized concrete storage backends consistently into `Postgres/` and `InMemory/` subfolders and CLR namespaces across `Persistence/{Rooms,RoomState,Music/Connections,Music/Catalog}/`. Documented the **Folder & Namespace Extensibility Standard** (isolate enumerated implementations/backends; practical depth allowed, no single-child pass-through folders) in `.docs/architecture/engineering-standards.md`.
+- **Auth & DI Extensions (`Auth/`, `DependencyInjection/`, `Program.cs`):** Extracted `UserSyncContracts.cs`, `IUserSyncService.cs`, and `OidcClaimsMapper.cs` (slimming `UserSyncService.cs` `547` -> `413` lines); extracted `AddMusicallyPersistence`, `AddMusicallyMusicProviders`, and `AddMusicallyGameEngine` into `DependencyInjection/`, slimming `Program.cs` (`235` -> `144` lines) while preserving one shared `NpgsqlDataSource`.
+- **Tests (`Musically.Tests/`):** Extracted `MusicProvidersDatabaseFixture` & `MusicProviderTestDoubles`, split `MusicProvidersAndControllersTests.cs` (`1,514` lines) into `SpotifyMusicProviderTests`, `MediaAndCatalogControllersTests`, and `MusicProviderHubAndPostgresTests`, plus added `MusicCatalogAndDependencyInjectionTests` & `OidcClaimsMapper` coverage. Every non-frozen C# file across `Musically.API/` and `Musically.Tests/` is now `<= 495` lines.
+### Verified
+- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `292/292` xUnit against live Postgres 17 (`musically_db_local`, up from `288`), `53/53` Vitest (`Musically.Web`), `0` oxlint issues, `0` frozen-oracle diffs.
+
 ## [#70] Slice 4 — Hot-Path Collaborators, Explicit FSM, Engine Deletion & Thin `GameHub` — 2026-12-13
 ### Changed
 - **Explicit Room FSM (`RoomStateMachine` + `RoomRuntimeState`):** Locked `RoomRuntimeState.Status` to `private set`, introduced `RoomStateMachine` (`7x7` `AllowedTransitions`), semantic phase predicates (`IsLobby`, `IsPlaying`, `CanStartNextRound`, etc.), and atomic transition methods (`HydrateRecoveredStatus`/`HydrateRecoveredRound` reserved strictly for recovery hydration).
@@ -54,14 +64,6 @@
 - Kept `Skip Song` audio playing until `Next Song` / `Next Round` / `Finish Game` fades out, stripped pill/button clutter so Stage `/stage` stays 100% read-only, removed white button hover flashes, and deferred Reveal Speed + Speaker Settings relocation (`#38`), dynamic round add/remove (`#48`), and stateless passive-receiver Stage refactor (`#49`).
 ### Verified
 - `dotnet test Musically.sln` (`205/205` pass on Postgres 17 + Flyway `V9`), `oxlint` (`0` warnings/errors on 47 files), `vue-tsc --build`, `vite build`, and Vitest (`50/50` pass: `core.spec.ts` 23, `views.spec.ts` 27); Brain visual sign-off recorded across Slices 1–3.
-
-## [#36 / PR #45] — 2026-12-06
-### Added
-- `Game -> GameRound -> Song` hierarchy (`V6__rounds_and_songs_hierarchy.sql`), per-round playlists, `Absolute` vs `Relative` (1,000 top) scoring rollup, uncapped `GetRoomScoreboards` RPC, and bottom-up chunked Host scoreboard reveal.
-### Changed
-- Decomposed `HostView.vue` and `PlayerView.vue` into focused single-responsibility components (`HostSetupPanel`, `HostLobbyPanel`, `HostPlayingPanel`, `HostSummaryPanel`, `PlayerJoinForm`, `PlayerPlayingPanel`, `PlayerSummaryPanel`) and composables (`useHostGame`, `usePlayerGame`, `useHostAudio`, `usePlayerGuess`, `useGuestClaim`, `useScoreboards`, `useLobbyRoster`).
-### Verified
-- `dotnet test Musically.sln` (190/190 pass on Postgres 17), `oxlint` (0 warnings/errors), `vue-tsc --build`, `vite build`, and Vitest (`41/41` pass); PR CI 6/6 green.
 
 ---
 

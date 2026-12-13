@@ -1,12 +1,15 @@
 # Shelf Index: `Musically.API/Game/Hosting`
 
 ## Directory Mission
-Background tick orchestration (`RoomTickProcessor`, Layer 4), summary auto-advance evaluator (`SummaryAutoAdvanceService`, Layer 3), and their pure tick decisions/outcome unions.
+Background tick/heartbeat/solve-persistence hosted services (`RoomTickHostedService`, `RoundPersistenceHostedService`), tick orchestration (`RoomTickProcessor`, Layer 4), summary auto-advance evaluator (`SummaryAutoAdvanceService`, Layer 3), and their pure decisions/outcome unions.
 
 ## File Registry
 
 | File | Purpose | Status |
 |---|---|---|
+| `RoomTickHostedService.cs` | Background 250ms reveal/summary loop + 2s heartbeat/recovery sweep with `Interlocked` guards | Active |
+| `RoundPersistenceHostedService.cs` | Batched asynchronous `Channel<RoundSolveEvent>` PostgreSQL writer (`ISolveEventSink`) | Active |
+| `RoundSolveEvent.cs` | Immutable queued solve persistence event record (`Normalized()`) | Active |
 | `RoomTickOutcome.cs` | C# 15 `union RoomTickOutcome` (`NoTickAction`, `PauseRoundTickAction`, `RevealCharactersTickAction`, `EndRoundTickAction`) | Active |
 | `SummaryTickOutcome.cs` | C# 15 `union SummaryTickOutcome` (`DeferSummaryAction`, `AdvanceRoundSummaryAction`, `FinishGameSummaryAction`) | Active |
 | `RoomTickDecisions.cs` | Pure 250ms tick evaluation for reveal schedules, early-end, timeout pause, and round expiry | Active |
