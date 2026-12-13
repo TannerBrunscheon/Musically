@@ -4,7 +4,7 @@ step: 1_grill
 status: complete
 timestamp: 2026-12-08T21:40:00-06:00
 source: n/a
-mission: "#70 — [Card 028] Refactor Oversized Files to .NET & Vue Best Practices (Zero Behavior Change)"
+mission: "#70 — Refactor Oversized Files to .NET & Vue Best Practices (Zero Behavior Change)"
 branch: feat/028-oversized-file-refactor
 ---
 
@@ -88,7 +88,7 @@ branch: feat/028-oversized-file-refactor
 - `architecture-decisions.md` now 7,186 chars (> ~6,000 atomic-doc limit) — flag for Hygiene sweep.
 
 ## Open Items
-- Per-slice branch naming: recommend `feat/028-s<N>-<slug>` off latest `develop` after the prior slice merges; current branch `feat/028-oversized-file-refactor` serves Slice 0.
+- Per-slice branch naming: recommend `refactor/70-s<N>-<slug>` off latest `develop` after the prior slice merges; current branch `feat/028-oversized-file-refactor` serves Slice 0.
 - Exact test baselines (`dotnet test` / Vitest counts) re-captured at Slice 0 start.
 - Follow-up cards to file: `Musically.LoadTest` refactor; event-log / owner-forwarding exploration (only if multi-replica or replay/audit needed).
 - Hygiene sweep due (session count 4 → 5 at this mission's close).
