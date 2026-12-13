@@ -23,6 +23,13 @@
   npm run typecheck
   ```
 
+## Characterization Oracle Baselines (`#70` Slice 1)
+Frozen black-box regression oracle written **before** the oversized-file refactor (ADR 8, zero behavior change). Everything here must keep passing byte-for-byte through Slices 2–6; a change to any expected value is a production behavior change, not a test fix.
+- **Pre-refactor baseline (unchanged):** `206` xUnit (`#38`) / `53` Vitest.
+- **Post-Slice-1 oracle:** `218` xUnit (`206` + `12` new characterization tests, all passing, `0` failed, `0` skipped) with and without `MUSICALLY_TEST_DB`; `53` Vitest. Live check: `dotnet test Musically.sln --filter "FullyQualifiedName~Characterization"` → `12` passed.
+- **Frozen files (no edits until Slice 7 cleanup):** `Musically.Tests/Characterization/**` and `Musically.Tests/ApiIntegrationTests.cs`. The suite imports only public surfaces — `Musically.API.Contracts`, `Musically.API.Hubs.GameHub`, `Musically.API.Auth` claim types, public HTTP/WebSocket routes, and raw SQL — and holds **zero** references to `RoomEngineService`, `IRoomStateStore`, `IRoomDirectoryService`, `RoomRuntimeState`, or `Musically.API.Game.*`, so it survives internal class deletions and store splits.
+- **Frozen wire contract:** `36` `GameHub` public hub methods (with per-method `[Authorize]` flag), `21` `IGameClient` callbacks, and all `26` public types in `Musically.API.Contracts` (`20` DTOs/records + `4` enums + `RevealTargetWire` + `IGameClient`) are pinned by reflection + `JsonSerializerDefaults.Web` JSON snapshots. `Musically.API.Contracts` stays the root CLR namespace when DTO files are split into subfolders in Slice 5.
+
 ## Runtime, Load & Degradation Baselines
 - **Hot-Path Payload Budget:** Per-tick (`RevealCharacters`) and per-guess SignalR broadcasts `< 1 KB`; capped Top-15 summaries (`RoundEnded`, `StageSummaryUpdated`, `RoomRosterUpdated`) `< 4 KB` (safely beneath PostgreSQL `NOTIFY` 8,000-byte ceiling).
 - **Load & Latency Target (`Musically.LoadTest`):** `20` Hosts x `50–100` Players (`1,000–2,000` WebSockets), `< 100 ms` p95 guess evaluation, `< 2,000 ms` connect p95, `< 6 s` API crash recovery, `0%` errors, and `100%` solve/DB parity.

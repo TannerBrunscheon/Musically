@@ -5,12 +5,12 @@
 | Category | Status / Value |
 | :--- | :--- |
 | **Integrity Score** | 🟢 [Integrity: 100%] |
-| **Mission State** | [MISSION COMPLETE] — Issue `#38` (`[Card 017]`) delivered on branch `feat/017-room-and-round-options` (PR targeting `develop`) |
-| **Active Persona** | 📚 Archivist |
-| **Active Mission** | `#38` — `[Card 017] Room & Round Options Panel (Host Setup & Live Admin Controls)` (Complete) |
-| **Pipeline Phase** | Idle (Next: `/lfe-boot` -> `/lfe-whats-next`) |
-| **Coordination Files** | 01 ⬜  02 ⬜  03 ⬜  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
-| **Session Count** | 4 |
+| **Mission State** | [IN-FLIGHT: architect] — Issue `#70` (`[Card 028]`, Slice 1 closed). Slice 1 characterization oracle baselines frozen in `.docs/quality/validation-baselines.md`. 6 slices remain. |
+| **Active Persona** | 📐 Architect |
+| **Active Mission** | `#70` — `[Card 028] Refactor Oversized Files to .NET & Vue Best Practices (Zero Behavior Change)` (Major) |
+| **Pipeline Phase** | Phase 2 — Architect (Slice 2 planning pending) |
+| **Coordination Files** | 01 ✅  02 ✅  03 ✅  plan ⬚  plan_critique ⬚  build ⬚  tdd ⬚  critique ⬚  inspect ⬚ |
+| **Session Count** | 5 |
 | **Last Architecture Sweep** | 0 (baseline initialized 2026-12-06) |
 | **Authorized Scope** | (none) — reset cleanly at mission close (`LLM_AGENT_GUIDE.md` §10) |
 
@@ -27,13 +27,13 @@
 5. **Skill Authority:** Brain types `/lfe-boot`, `/lfe-whats-next`, `/lfe-scout`, `/lfe-extract-domain`, or `LFE-FORCE`.
 
 ## 📜 Recent Missions (max 3 — full history: [.docs/quality/CHANGELOG.md](.docs/quality/CHANGELOG.md) → [.docs/archive/changelog-history.md](.docs/archive/changelog-history.md))
+- `#70` — Refactor Oversized Files (Slice 1: characterization oracle + wire-contract snapshots, 218/218 tests) → `.docs/quality/CHANGELOG.md` (`#70` Slice 1)
 - `#38` — Room & Round Options Panel (`Settings` tab, Lobby ScoringMode lock, End Song Early, Reveal Speed sync & V10 persistence) → `.docs/quality/CHANGELOG.md` (`#38`)
 - `#37` — Separate Host Admin Console, Read-Only Stage Display, Queue Editor & Live Moderation (Slices 1–3 Complete) → `.docs/quality/CHANGELOG.md` (`#37`)
-- `#36 / PR #45` — `Game -> GameRound -> Song` hierarchy + Vue 3 component/composable decomposition (merged to `develop`) → `.docs/quality/CHANGELOG.md` (`#36 / PR #45`)
 
 ---
 
-## 🧭 Navigation
+## � Navigation
 - **Floor Map:** [.docs/README.md](.docs/README.md)
 - **Domain Glossary:** [CONTEXT.md](CONTEXT.md)
 - **User Manual:** [USER_MANUAL.md](USER_MANUAL.md)

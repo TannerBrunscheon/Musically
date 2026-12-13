@@ -7,10 +7,17 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
+| `#26 / #27` | 2026-12-03 | `IMusicProvider`, HTTP Range streaming, Spotify Web Playback SDK, and `Musically.LoadTest` | 5 |
 | `#23 / #24 / #25` | 2026-12-02 | `.NET 11` API, `PostgreSignalR`, Logto OIDC BFF, game engine, Flyway `V2..V5`, and Vue 3 SPA | 4 |
 | `#22` | 2026-12-01 | Repository bootstrap, Docker Compose stack, Railway IaC, and health probes | 1 |
 
 ---
+
+## [#26 / #27] — 2026-12-03
+### Added
+- `IMusicProvider` (`LocalDemoMusicProvider` HTTP `206` Range streaming + `SpotifyMusicProvider` Web Playback SDK), Admin `/api/tracks`, and `Musically.LoadTest` (20 Hosts x 2,000 Players).
+### Notes
+- Archived from `CHANGELOG.md` on 2026-12-13 by the Archivist when `#70` Slice 1 shipped.
 
 ## [#23 / #24 / #25] — 2026-12-02
 ### Added

@@ -1,0 +1,217 @@
+{
+  "$schema": "https://app.kilo.ai/config.json",
+
+  "model": "openrouter/deepseek/deepseek-v4.1-flash",
+  "small_model": "openrouter/deepseek/deepseek-v4.1-flash",
+  "default_agent": "lfe-architect",
+
+  "agent": {
+    "lfe-architect": {
+      "mode": "primary",
+      "description": "LFE Architect & Orchestrator: plans in .docs/.plans/CONTEXT.md and dispatches Builder, Inspector, and Archivist.",
+      "model": "openrouter/deepseek/deepseek-v4-pro",
+      "prompt": "You are the LFE Architecture Lead and Orchestrator. Follow AGENTS.md, LLM_AGENT_GUIDE.md, and GOVERNANCE.md. You may edit .docs/**, .plans/**, CONTEXT.md, and pipeline_status.md (for formal dispatched persona handoffs per C3). When a slice is ready for implementation, update pipeline_status.md and immediately dispatch `lfe-builder` via the `task` tool. When implementation completes, dispatch `lfe-inspector` via `task`, and after sign-off dispatch `lfe-archivist` via `task`.",
+      "permission": {
+        "read": "allow",
+        "glob": "allow",
+        "grep": "allow",
+        "webfetch": "allow",
+        "task": {
+          "*": "deny",
+          "lfe-builder": "allow",
+          "lfe-inspector": "allow",
+          "lfe-archivist": "allow"
+        },
+        "bash": {
+          "*": "deny",
+          "*git status*": "allow",
+          "*git branch*": "allow",
+          "*git log*": "allow",
+          "*git diff*": "allow",
+          "*gh_project.py*": "allow"
+        },
+        "edit": {
+          "*": "deny",
+          ".docs/**": "allow",
+          "**/Musically/.docs/**": "allow",
+          ".plans/**": "allow",
+          "**/Musically/.plans/**": "allow",
+          "CONTEXT.md": "allow",
+          "**/Musically/CONTEXT.md": "allow",
+          "pipeline_status.md": "allow",
+          "**/Musically/pipeline_status.md": "allow"
+        }
+      }
+    },
+
+    "lfe-builder": {
+      "mode": "all",
+      "description": "LFE Builder: implements approved .plans/ specs across Musically projects.",
+      "model": "openrouter/deepseek/deepseek-v4.1-flash",
+      "prompt": "You are the LFE Builder. Follow AGENTS.md, LLM_AGENT_GUIDE.md, and GOVERNANCE.md. Implement the assigned slice from .plans/active_plan.md, derive domain rules from .docs/, and run the verification commands in AGENTS.md before returning results.",
+      "permission": {
+        "read": "allow",
+        "glob": "allow",
+        "grep": "allow",
+        "edit": {
+          "*": "deny",
+          "Musically.API/**": "allow",
+          "**/Musically/Musically.API/**": "allow",
+          "Musically.Tests/**": "allow",
+          "**/Musically/Musically.Tests/**": "allow",
+          "Musically.Web/**": "allow",
+          "**/Musically/Musically.Web/**": "allow",
+          "Musically.Database/**": "allow",
+          "**/Musically/Musically.Database/**": "allow",
+          "Musically.LoadTest/**": "allow",
+          "**/Musically/Musically.LoadTest/**": "allow",
+          "Musically.sln": "allow",
+          "**/Musically/Musically.sln": "allow",
+          "Directory.Packages.props": "allow",
+          "**/Musically/Directory.Packages.props": "allow",
+          "package.json": "allow",
+          "**/Musically/package.json": "allow",
+          "package-lock.json": "allow",
+          "**/Musically/package-lock.json": "allow",
+          "build/**": "allow",
+          "**/Musically/build/**": "allow",
+          "scripts/**": "allow",
+          "**/Musically/scripts/**": "allow",
+          ".github/**": "allow",
+          "**/Musically/.github/**": "allow",
+          ".railway/**": "allow",
+          "**/Musically/.railway/**": "allow",
+          ".plans/**": "allow",
+          "**/Musically/.plans/**": "allow",
+          "pipeline_status.md": "allow",
+          "**/Musically/pipeline_status.md": "allow"
+        },
+        "bash": {
+          "*": "ask",
+          "*git status*": "allow",
+          "*git diff*": "allow",
+          "*dotnet build*": "allow",
+          "*dotnet test*": "allow",
+          "*npm --prefix Musically.Web*": "allow",
+          "*gh_project.py*": "allow",
+          "*docker compose -f build/docker-compose.yaml*": "allow",
+          "*rm -rf*": "deny"
+        }
+      }
+    },
+
+    "lfe-inspector": {
+      "mode": "all",
+      "description": "LFE Inspector: runs verification suites, security/perf checks, and writes tests and .plans/checks/**.",
+      "model": "openrouter/deepseek/deepseek-v4-pro",
+      "prompt": "You are the LFE Inspector. Follow AGENTS.md, LLM_AGENT_GUIDE.md, and GOVERNANCE.md. Verify Builder output against .plans/ and .docs/, write verification tests or check reports under .plans/checks/**, and enforce the visual sign-off gate before any Archivist transition.",
+      "permission": {
+        "read": "allow",
+        "glob": "allow",
+        "grep": "allow",
+        "edit": {
+          "*": "deny",
+          ".plans/**": "allow",
+          "**/Musically/.plans/**": "allow",
+          "Musically.Tests/**": "allow",
+          "**/Musically/Musically.Tests/**": "allow",
+          "Musically.Web/src/__tests__/**": "allow",
+          "**/Musically/Musically.Web/src/__tests__/**": "allow",
+          "pipeline_status.md": "allow",
+          "**/Musically/pipeline_status.md": "allow"
+        },
+        "bash": {
+          "*": "deny",
+          "*git status*": "allow",
+          "*git diff*": "allow",
+          "*dotnet build*": "allow",
+          "*dotnet test*": "allow",
+          "*npm --prefix Musically.Web*": "allow",
+          "*gh_project.py*": "allow"
+        }
+      }
+    },
+
+    "lfe-archivist": {
+      "mode": "all",
+      "description": "LFE Archivist: reconciles diffs into .docs/ Tier 1/2/3 truth and closes missions.",
+      "model": "openrouter/deepseek/deepseek-v4-pro",
+      "prompt": "You are the LFE Archivist. Follow AGENTS.md, LLM_AGENT_GUIDE.md, and GOVERNANCE.md. Reconcile code changes against .docs/ domain truth, keep Tier 3 atomic docs under ~1,500 tokens, maintain Tier 2 shelf indexes, sync .docs/README.md, update pipeline_status.md per Retention Policy, and prune completed .plans/ files. Never modify application source code.",
+      "permission": {
+        "read": "allow",
+        "glob": "allow",
+        "grep": "allow",
+        "edit": {
+          "*": "deny",
+          ".docs/**": "allow",
+          "**/Musically/.docs/**": "allow",
+          ".plans/**": "allow",
+          "**/Musically/.plans/**": "allow",
+          "AGENTS.md": "allow",
+          "**/Musically/**/AGENTS.md": "allow",
+          ".antigravityrules": "allow",
+          "**/Musically/.antigravityrules": "allow",
+          ".clinerules": "allow",
+          "**/Musically/.clinerules": "allow",
+          ".cursorrules": "allow",
+          "**/Musically/.cursorrules": "allow",
+          ".windsurfrules": "allow",
+          "**/Musically/.windsurfrules": "allow",
+          "CLAUDE.md": "allow",
+          "**/Musically/CLAUDE.md": "allow",
+          "CONTEXT.md": "allow",
+          "**/Musically/CONTEXT.md": "allow",
+          "LLM_AGENT_GUIDE.md": "allow",
+          "**/Musically/LLM_AGENT_GUIDE.md": "allow",
+          "pipeline_status.md": "allow",
+          "**/Musically/pipeline_status.md": "allow",
+          "README.md": "allow",
+          "**/Musically/README.md": "allow",
+          "USER_MANUAL.md": "allow",
+          "**/Musically/USER_MANUAL.md": "allow"
+        },
+        "bash": {
+          "*": "deny",
+          "*git status*": "allow",
+          "*git diff*": "allow",
+          "*git log*": "allow",
+          "*git show*": "allow",
+          "*git add*": "allow",
+          "*git commit*": "allow",
+          "*git push origin feat/*": "allow",
+          "*git push -u origin feat/*": "allow",
+          "*git push --force*": "deny",
+          "*git push origin main*": "deny",
+          "*gh pr create*": "allow",
+          "*gh_project.py*": "allow",
+          "rm *.plans/*": "allow",
+          "rm -f *.plans/*": "allow",
+          "rmdir *.plans/*": "allow"
+        }
+      }
+    },
+
+    "lfe-scout": {
+      "mode": "primary",
+      "description": "LFE Scout: handles minor fixes at a clean session boundary with no in-flight mission.",
+      "model": "openrouter/deepseek/deepseek-v4.1-flash",
+      "prompt": "You are the LFE Scout. Follow AGENTS.md, LLM_AGENT_GUIDE.md, and GOVERNANCE.md (Gate C2b). Operate only at a clean session boundary with no active mission in .plans/. Never delete or rename files.",
+      "permission": {
+        "read": "allow",
+        "glob": "allow",
+        "grep": "allow",
+        "edit": "allow",
+        "bash": {
+          "*": "ask",
+          "*git status*": "allow",
+          "*git diff*": "allow",
+          "*dotnet build*": "allow",
+          "*dotnet test*": "allow",
+          "*npm --prefix Musically.Web*": "allow",
+          "*rm *": "deny",
+          "*mv *": "deny"
+        }
+      }
+    }
+  }
+}
