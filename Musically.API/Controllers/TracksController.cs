@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Musically.API.Auth;
 using Musically.API.Music;
+using Musically.API.Persistence.Music;
 
 namespace Musically.API.Controllers;
 

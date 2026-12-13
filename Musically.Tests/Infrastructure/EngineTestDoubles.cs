@@ -201,6 +201,7 @@ internal sealed class TestUserContext
     public bool IsAuthenticated { get; set; }
     public Guid UserId { get; set; } = Guid.Parse("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
     public string DisplayName { get; set; } = "Integration Host";
+    public bool IsAdmin { get; set; }
 }
 
 internal sealed class TestCookieAuthHandler(
@@ -219,10 +220,10 @@ internal sealed class TestCookieAuthHandler(
 
         ClaimsIdentity identity = new(
         [
-            new Claim("sub", "integration-host-sub"),
+            new Claim("sub", $"sub-{userContext.UserId:N}"),
             new Claim(MusicallyClaimTypes.UserId, userContext.UserId.ToString("D")),
             new Claim(MusicallyClaimTypes.DisplayName, userContext.DisplayName),
-            new Claim(MusicallyClaimTypes.IsAdmin, "false")
+            new Claim(MusicallyClaimTypes.IsAdmin, userContext.IsAdmin ? "true" : "false")
         ],
         CookieAuthenticationDefaults.AuthenticationScheme);
 

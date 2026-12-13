@@ -1,0 +1,44 @@
+using Musically.API.Contracts;
+using Musically.API.Persistence.Rooms;
+
+namespace Musically.API.Game;
+
+/// <summary>
+/// Mutable plan state for one Game Round (may bind its own music provider/playlist and capped song count).
+/// </summary>
+public sealed class RoomRoundPlanState
+{
+    public required int GameRoundNumber { get; init; }
+    public string ProviderType { get; set; } = "local";
+    public string? ExternalPlaylistId { get; set; }
+    public string? PlaylistName { get; set; }
+    public IReadOnlyList<Guid>? PlaylistTrackIds { get; set; }
+    public List<Guid> QueuedTrackIds { get; set; } = [];
+    public int ConfiguredSongsCount { get; set; } = 1;
+    public int EffectiveSongsCount { get; set; } = 1;
+    public bool IsCappedToPlaylist { get; set; }
+    public int PlayedSongsCount { get; set; }
+    public bool IsCompleted { get; set; }
+
+    public RoomRoundPlanSpec ToSpec() => new(
+        GameRoundNumber,
+        ProviderType,
+        ExternalPlaylistId,
+        PlaylistName,
+        ConfiguredSongsCount,
+        EffectiveSongsCount,
+        IsCappedToPlaylist,
+        PlaylistTrackIds,
+        QueuedTrackIds.Count > 0 ? [.. QueuedTrackIds] : null);
+
+    public RoomRoundPlanDto ToDto() => new(
+        GameRoundNumber,
+        ProviderType,
+        ExternalPlaylistId,
+        PlaylistName,
+        ConfiguredSongsCount,
+        EffectiveSongsCount,
+        IsCappedToPlaylist,
+        PlayedSongsCount,
+        IsCompleted);
+}

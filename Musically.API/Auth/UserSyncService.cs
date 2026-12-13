@@ -6,64 +6,6 @@ using Npgsql;
 namespace Musically.API.Auth;
 
 /// <summary>
-/// Authoritative user profile stored in PostgreSQL and mirrored from Logto OIDC claims.
-/// </summary>
-public sealed record UserRecord(
-    Guid UserId,
-    string LogtoSubject,
-    string? Email,
-    string DisplayName,
-    string? AvatarUrl,
-    bool IsAdmin);
-
-/// <summary>
-/// Extracted OIDC userinfo fields prior to database persistence.
-/// </summary>
-public sealed record ExtractedOidcClaims(
-    string LogtoSubject,
-    string? Email,
-    bool EmailVerified,
-    string DisplayName,
-    string? AvatarUrl);
-
-/// <summary>
-/// Lifetime player statistics aggregated independently across rooms and solved rounds.
-/// </summary>
-public sealed record PlayerStatsRecord(
-    int GamesPlayed,
-    int RoundsSolved,
-    long TotalPoints,
-    int AverageSolveTimeMs);
-
-public sealed class UsernameAlreadyTakenException(string displayName)
-    : Exception($"Username '{displayName}' is already taken.");
-
-/// <summary>
-/// Counts of guest rows claimed into a registered user's account.
-/// </summary>
-public sealed record ClaimGuestResult(
-    int ClaimedRooms,
-    int ClaimedRoundResults,
-    string? AdoptedDisplayName = null);
-
-public interface IUserSyncService
-{
-    Task<UserRecord> UpsertUserFromPrincipalAsync(ClaimsPrincipal principal, CancellationToken cancellationToken = default);
-    Task<UserRecord?> GetUserByIdAsync(Guid userId, CancellationToken cancellationToken = default);
-    Task<UserRecord?> UpdateDisplayNameAsync(Guid userId, string displayName, CancellationToken cancellationToken = default);
-    Task<PlayerStatsRecord> GetPlayerStatsAsync(Guid userId, CancellationToken cancellationToken = default);
-    Task<ClaimGuestResult> ClaimGuestHistoryAsync(Guid userId, string normalizedPlayerSessionId, CancellationToken cancellationToken = default);
-    Task<ClaimGuestResult> ClaimGuestHistoryAsync(
-        Guid userId,
-        string normalizedPlayerSessionId,
-        bool adoptGuestDisplayName,
-        CancellationToken cancellationToken = default) =>
-        ClaimGuestHistoryAsync(userId, normalizedPlayerSessionId, cancellationToken);
-    Task<string> SuggestGuestUsernameAsync(string? roomCode = null, CancellationToken cancellationToken = default) =>
-        Task.FromResult(GuestUsernameGenerator.GenerateCandidate());
-}
-
-/// <summary>
 /// Synchronizes Logto OIDC principals into PostgreSQL (`users`) and handles verified-email
 /// zero-admin bootstrap promotion cleanly inside an atomic database transaction.
 /// </summary>
@@ -73,68 +15,11 @@ public sealed class UserSyncService(
 {
     private const long AdminBootstrapAdvisoryLockKey = 7712049L;
 
-    public static ExtractedOidcClaims ExtractOidcClaims(ClaimsPrincipal principal)
-    {
-        ArgumentNullException.ThrowIfNull(principal);
+    public static ExtractedOidcClaims ExtractOidcClaims(ClaimsPrincipal principal) =>
+        OidcClaimsMapper.ExtractOidcClaims(principal);
 
-        string? subject = principal.FindFirstValue("sub")
-            ?? principal.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (string.IsNullOrWhiteSpace(subject))
-        {
-            throw new InvalidOperationException("OIDC principal is missing a valid subject claim.");
-        }
-
-        string? rawEmail = principal.FindFirstValue("email")
-            ?? principal.FindFirstValue(ClaimTypes.Email);
-        string? normalizedEmail = string.IsNullOrWhiteSpace(rawEmail)
-            ? null
-            : rawEmail.Trim().ToLowerInvariant();
-
-        string? rawVerified = principal.FindFirstValue("email_verified");
-        bool emailVerified = string.Equals(rawVerified, "true", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(rawVerified, "1", StringComparison.Ordinal);
-
-        string displayName = FirstNonEmpty(
-            principal.FindFirstValue("name"),
-            principal.FindFirstValue(ClaimTypes.Name),
-            principal.FindFirstValue("preferred_username"),
-            normalizedEmail,
-            "Player");
-
-        string? rawAvatar = principal.FindFirstValue("picture");
-        string? avatarUrl = string.IsNullOrWhiteSpace(rawAvatar) ? null : rawAvatar.Trim();
-
-        return new ExtractedOidcClaims(
-            subject.Trim(),
-            normalizedEmail,
-            emailVerified,
-            displayName,
-            avatarUrl);
-    }
-
-    public static ClaimsPrincipal EnrichPrincipal(ClaimsPrincipal source, UserRecord user)
-    {
-        ArgumentNullException.ThrowIfNull(source);
-        ArgumentNullException.ThrowIfNull(user);
-
-        ClaimsIdentity identity = source.Identity is ClaimsIdentity existing
-            ? new ClaimsIdentity(
-                existing.Claims.Where(c => !IsManagedClaim(c.Type)),
-                existing.AuthenticationType,
-                existing.NameClaimType,
-                existing.RoleClaimType)
-            : new ClaimsIdentity(AuthConstants.CookieName);
-
-        identity.AddClaim(new Claim(MusicallyClaimTypes.UserId, user.UserId.ToString("D")));
-        identity.AddClaim(new Claim(MusicallyClaimTypes.IsAdmin, user.IsAdmin ? "true" : "false"));
-        identity.AddClaim(new Claim(MusicallyClaimTypes.DisplayName, user.DisplayName));
-        if (!string.IsNullOrWhiteSpace(user.AvatarUrl))
-        {
-            identity.AddClaim(new Claim(MusicallyClaimTypes.AvatarUrl, user.AvatarUrl));
-        }
-
-        return new ClaimsPrincipal(identity);
-    }
+    public static ClaimsPrincipal EnrichPrincipal(ClaimsPrincipal source, UserRecord user) =>
+        OidcClaimsMapper.EnrichPrincipal(source, user);
 
     public async Task<UserRecord> UpsertUserFromPrincipalAsync(
         ClaimsPrincipal principal,
@@ -525,23 +410,4 @@ public sealed class UserSyncService(
 
         return $"Player_{Guid.NewGuid().ToString("N")[..6]}";
     }
-
-    private static string FirstNonEmpty(params string?[] candidates)
-    {
-        foreach (string? candidate in candidates)
-        {
-            if (!string.IsNullOrWhiteSpace(candidate))
-            {
-                return candidate.Trim();
-            }
-        }
-
-        return "Player";
-    }
-
-    private static bool IsManagedClaim(string claimType) =>
-        claimType is MusicallyClaimTypes.UserId
-            or MusicallyClaimTypes.IsAdmin
-            or MusicallyClaimTypes.DisplayName
-            or MusicallyClaimTypes.AvatarUrl;
 }

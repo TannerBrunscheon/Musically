@@ -14,6 +14,8 @@ Shared xUnit database fixtures, sequential collection definitions, store bundles
 | `TestMigrationRunner.cs` | Locates `Musically.sln`, applies Flyway SQL migrations, truncates tables | Active |
 | `PostgresDatabaseFixture.cs` | Shared PostgreSQL 17 (`public` schema) fixture + OIDC principal helper | Active |
 | `PostgresPersistenceCollection.cs` | xUnit collection preventing parallel truncation races on `public` schema | Active |
+| `MusicProvidersDatabaseFixture.cs` | Isolated `test_music_providers` schema fixture + `MusicProvidersCollection` for provider/controller Postgres tests | Active |
+| `MusicProviderTestDoubles.cs` | Shared `MusicProviderTestFactory`, `FakeSpotifyHttpHandler`, `DelegateHttpMessageHandler`, and `MockR2MusicProvider` | Active |
 | `RoundPersistenceDatabaseFixture.cs` | Isolated `test_round_persistence` schema fixture + track/room seed helpers | Active |
 | `RoundPersistenceCollection.cs` | xUnit collection preventing parallel schema/table races in round tests | Active |
 | `InMemoryStoreBundle.cs` | Wires all 9 InMemory role stores to one `InMemoryRoomDatabase` + `CreateHarness` | Active |

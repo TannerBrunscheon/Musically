@@ -1,0 +1,81 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Musically.API.DependencyInjection;
+using Musically.API.Game;
+using Musically.API.Game.Flow;
+using Musically.API.Game.Guessing;
+using Musically.API.Game.Hosting;
+using Musically.API.Game.Lifecycle;
+using Musically.API.Game.Playback;
+using Musically.API.Game.Recovery;
+using Musically.API.Music;
+using Musically.API.Persistence.Music;
+using Musically.API.Persistence.Rooms;
+using Musically.API.Persistence.RoomState;
+using Musically.API.Persistence.Shared;
+
+namespace Musically.Tests.Music;
+
+public sealed class MusicCatalogAndDependencyInjectionTests
+{
+    [Fact]
+    public async Task InMemoryTrackCatalogService_ValidatesCrudUpdatesAndExternalUpserts()
+    {
+        InMemoryRoomDatabase db = new([]);
+        InMemoryTrackCatalogService catalog = new(db);
+
+        Assert.True(await catalog.CreateTrackAsync(new CreateTrackInput("local", null, "  ", null, "Artist", null, null)) is TrackValidationError);
+        Assert.True(await catalog.CreateTrackAsync(new CreateTrackInput("local", null, "Track", null, "Artist", null, null, DurationMs: 0)) is TrackValidationError);
+
+        CreateTrackOutcome createdOutcome = await catalog.CreateTrackAsync(
+            new CreateTrackInput("local", null, "Dawn Echoes (Remastered 2024)", null, "Solstice", null, "/media/dawn", 0, 30000));
+        CatalogTrackRecord created = Assert.IsType<CatalogTrackRecord>(createdOutcome.Value);
+        Assert.Equal("Dawn Echoes", created.CleanTitle);
+
+        UpdateTrackOutcome patchedOutcome = await catalog.UpdateTrackAsync(
+            created.TrackId,
+            new UpdateTrackInput(RawTitle: "Dawn Echoes (Live)", StartOffsetMs: 5000));
+        CatalogTrackRecord patched = Assert.IsType<CatalogTrackRecord>(patchedOutcome.Value);
+        Assert.Equal("Dawn Echoes", patched.CleanTitle);
+        Assert.Equal(5000, patched.StartOffsetMs);
+
+        Assert.True(await catalog.UpdateTrackAsync(Guid.NewGuid(), new UpdateTrackInput(IsActive: false)) is TrackNotFound);
+        Assert.True(await catalog.DeleteTrackAsync(created.TrackId) is DeletedTrackResult);
+        Assert.True(await catalog.DeleteTrackAsync(created.TrackId) is TrackNotFound);
+    }
+
+    [Fact]
+    public void ServiceCollectionExtensions_RegisterInMemoryPersistenceProvidersAndEngineCleanly()
+    {
+        ServiceCollection services = new();
+        IConfiguration config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>())
+            .Build();
+
+        services.AddDataProtection();
+        services.AddSignalR();
+        services.AddMusicallyPersistence(config, out var dataSource);
+        services.AddMusicallyMusicProviders(config);
+        services.AddMusicallyGameEngine();
+
+        Assert.Null(dataSource);
+        using ServiceProvider provider = services.BuildServiceProvider();
+
+        Assert.IsType<InMemoryRoomCreationStore>(provider.GetRequiredService<IRoomCreationStore>());
+        Assert.IsType<InMemoryRoundStore>(provider.GetRequiredService<IRoundStore>());
+        Assert.IsType<InMemoryTrackCatalogService>(provider.GetRequiredService<ITrackCatalogService>());
+        Assert.IsType<InMemoryMusicConnectionStore>(provider.GetRequiredService<IMusicConnectionStore>());
+        Assert.IsType<NoOpSolveEventSink>(provider.GetRequiredService<ISolveEventSink>());
+        Assert.NotNull(provider.GetRequiredService<IMusicProviderRegistry>().GetRequiredProvider("local"));
+        Assert.NotNull(provider.GetRequiredService<IMusicProviderRegistry>().GetRequiredProvider("spotify"));
+        Assert.NotNull(provider.GetRequiredService<RoomLifecycleService>());
+        Assert.NotNull(provider.GetRequiredService<GameFlowService>());
+        Assert.NotNull(provider.GetRequiredService<PlaybackCoordinator>());
+        Assert.NotNull(provider.GetRequiredService<GuessEvaluationService>());
+        Assert.NotNull(provider.GetRequiredService<RoomTickProcessor>());
+        Assert.NotNull(provider.GetRequiredService<RoomRecoveryService>());
+        Assert.Contains(provider.GetServices<IHostedService>(), s => s is RoomTickHostedService);
+        Assert.Contains(provider.GetServices<IHostedService>(), s => s is LocalDemoTrackSeeder);
+    }
+}

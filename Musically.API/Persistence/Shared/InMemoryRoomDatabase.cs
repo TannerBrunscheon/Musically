@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using Musically.API.Contracts;
 using Musically.API.Music;
+using Musically.API.Persistence.Music;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.RoomState;
 

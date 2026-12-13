@@ -1,37 +1,7 @@
-using System.Collections.Concurrent;
 using Dapper;
 using Npgsql;
 
-namespace Musically.API.Music;
-
-public sealed record UserMusicConnectionRecord(
-    Guid UserId,
-    string ProviderType,
-    string ExternalAccountId,
-    string EncryptedRefreshToken,
-    string Scopes,
-    DateTimeOffset UpdatedAtUtc);
-
-public interface IMusicConnectionStore
-{
-    Task<UserMusicConnectionRecord?> GetConnectionAsync(
-        Guid userId,
-        string providerType,
-        CancellationToken cancellationToken = default);
-
-    Task UpsertConnectionAsync(
-        Guid userId,
-        string providerType,
-        string externalAccountId,
-        string encryptedRefreshToken,
-        string scopes,
-        CancellationToken cancellationToken = default);
-
-    Task<bool> DeleteConnectionAsync(
-        Guid userId,
-        string providerType,
-        CancellationToken cancellationToken = default);
-}
+namespace Musically.API.Persistence.Music;
 
 /// <summary>
 /// PostgreSQL store for encrypted Host OAuth connections in <c>user_music_connections</c>.
@@ -51,7 +21,7 @@ public sealed class PostgresMusicConnectionStore(NpgsqlDataSource dataSource) : 
         string providerType,
         CancellationToken cancellationToken = default)
     {
-        string normalizedProvider = NormalizeProvider(providerType);
+        string normalizedProvider = TrackCatalogHelpers.NormalizeRequiredProvider(providerType);
         const string sql = """
             SELECT
                 user_id AS UserId,
@@ -91,7 +61,7 @@ public sealed class PostgresMusicConnectionStore(NpgsqlDataSource dataSource) : 
         string scopes,
         CancellationToken cancellationToken = default)
     {
-        string normalizedProvider = NormalizeProvider(providerType);
+        string normalizedProvider = TrackCatalogHelpers.NormalizeRequiredProvider(providerType);
         ArgumentException.ThrowIfNullOrWhiteSpace(externalAccountId);
         ArgumentException.ThrowIfNullOrWhiteSpace(encryptedRefreshToken);
 
@@ -138,7 +108,7 @@ public sealed class PostgresMusicConnectionStore(NpgsqlDataSource dataSource) : 
         string providerType,
         CancellationToken cancellationToken = default)
     {
-        string normalizedProvider = NormalizeProvider(providerType);
+        string normalizedProvider = TrackCatalogHelpers.NormalizeRequiredProvider(providerType);
         const string sql = """
             DELETE FROM user_music_connections
             WHERE user_id = @UserId
@@ -153,71 +123,5 @@ public sealed class PostgresMusicConnectionStore(NpgsqlDataSource dataSource) : 
                 cancellationToken: cancellationToken));
 
         return affected > 0;
-    }
-
-    private static string NormalizeProvider(string providerType)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(providerType);
-        return providerType.Trim().ToLowerInvariant();
-    }
-}
-
-/// <summary>
-/// In-memory connection store fallback active only when PostgreSQL is not configured.
-/// </summary>
-public sealed class InMemoryMusicConnectionStore : IMusicConnectionStore
-{
-    private readonly ConcurrentDictionary<(Guid UserId, string ProviderType), UserMusicConnectionRecord> _connections = new();
-
-    public Task<UserMusicConnectionRecord?> GetConnectionAsync(
-        Guid userId,
-        string providerType,
-        CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        string normalized = NormalizeProvider(providerType);
-        _connections.TryGetValue((userId, normalized), out UserMusicConnectionRecord? record);
-        return Task.FromResult(record);
-    }
-
-    public Task UpsertConnectionAsync(
-        Guid userId,
-        string providerType,
-        string externalAccountId,
-        string encryptedRefreshToken,
-        string scopes,
-        CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        string normalized = NormalizeProvider(providerType);
-        ArgumentException.ThrowIfNullOrWhiteSpace(externalAccountId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(encryptedRefreshToken);
-
-        UserMusicConnectionRecord record = new(
-            userId,
-            normalized,
-            externalAccountId.Trim(),
-            encryptedRefreshToken,
-            scopes?.Trim() ?? string.Empty,
-            DateTimeOffset.UtcNow);
-
-        _connections[(userId, normalized)] = record;
-        return Task.CompletedTask;
-    }
-
-    public Task<bool> DeleteConnectionAsync(
-        Guid userId,
-        string providerType,
-        CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        string normalized = NormalizeProvider(providerType);
-        return Task.FromResult(_connections.TryRemove((userId, normalized), out _));
-    }
-
-    private static string NormalizeProvider(string providerType)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(providerType);
-        return providerType.Trim().ToLowerInvariant();
     }
 }
