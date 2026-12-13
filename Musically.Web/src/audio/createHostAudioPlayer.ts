@@ -1,5 +1,5 @@
-import { Html5AudioPlayer } from '@/audio/Html5AudioPlayer';
-import { SpotifyWebPlaybackPlayer } from '@/audio/SpotifyWebPlaybackPlayer';
+import { Html5AudioPlayer } from '@/audio/local/Html5AudioPlayer';
+import { SpotifyWebPlaybackPlayer } from '@/audio/spotify/SpotifyWebPlaybackPlayer';
 import type { IHostAudioPlayer } from '@/audio/types';
 import type { MusicProviderType } from '@/types/game';
 
