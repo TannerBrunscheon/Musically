@@ -1,0 +1,193 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using Musically.API.Game.Engine;
+
+namespace Musically.Tests.Game;
+
+public sealed class EngineArchitectureDagTests
+{
+    private static readonly IReadOnlyDictionary<string, int> NamespaceLayers =
+        new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["Musically.API.Game"] = 0,          // RoomRuntimeState, RoomStateMachine, rules, RoomTickHostedService (Layer 4 concrete host)
+            ["Musically.API.Game.Engine"] = 0,   // Shared kernel
+            ["Musically.API.Game.Lifecycle"] = 1,
+            ["Musically.API.Game.Flow"] = 2,
+            ["Musically.API.Game.Stage"] = 3,
+            ["Musically.API.Game.Options"] = 3,
+            ["Musically.API.Game.Moderation"] = 3,
+            ["Musically.API.Game.Queue"] = 3,
+            ["Musically.API.Game.Playback"] = 3,
+            ["Musically.API.Game.Guessing"] = 3,
+            ["Musically.API.Game.Recovery"] = 3,
+            ["Musically.API.Game.Hosting"] = 4,  // RoomTickProcessor sits at 4; SummaryAutoAdvanceService checked explicitly at tier 3 below
+        };
+
+    [Fact]
+    public void GameNamespaces_FormStrictAcyclicLayerDag_WithoutServiceLocators()
+    {
+        Assembly apiAssembly = typeof(RoomRegistry).Assembly;
+        Type[] gameTypes = apiAssembly
+            .GetTypes()
+            .Where(t => t.Namespace is not null &&
+                        NamespaceLayers.ContainsKey(t.Namespace) &&
+                        !t.IsNestedPrivate &&
+                        !t.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false))
+            .ToArray();
+
+        Assert.NotEmpty(gameTypes);
+        Dictionary<Type, HashSet<Type>> graph = [];
+
+        foreach (Type sourceType in gameTypes)
+        {
+            int sourceLayer = ResolveTypeLayer(sourceType);
+            HashSet<Type> edges = [];
+            graph[sourceType] = edges;
+
+            foreach (Type depType in CollectInspectedDependencyTypes(sourceType))
+            {
+                Assert.False(
+                    typeof(IServiceProvider).IsAssignableFrom(depType),
+                    $"{sourceType.FullName} injects {depType.FullName} (service locator bypasses DAG).");
+
+                if (depType == sourceType || depType.Namespace is null || !NamespaceLayers.ContainsKey(depType.Namespace))
+                {
+                    continue;
+                }
+
+                // Skip value/outcome data records within same or lower layers; validate service-to-service & collaborator directionality
+                edges.Add(depType);
+
+                int targetLayer = ResolveTypeLayer(depType);
+                Assert.True(
+                    targetLayer <= sourceLayer,
+                    $"Upward DAG violation: {sourceType.FullName} (Layer {sourceLayer}) depends on {depType.FullName} (Layer {targetLayer}).");
+
+                // Within Layer 3, collaborators must NEVER depend on sibling Layer 3 collaborators
+                if (sourceLayer == 3 && targetLayer == 3 && sourceType.Namespace != depType.Namespace)
+                {
+                    Assert.Fail(
+                        $"Cross-collaborator Layer 3 violation: {sourceType.FullName} depends on sibling {depType.FullName}.");
+                }
+            }
+        }
+
+        // Verify exact cycle absence across all inspected game types via DFS
+        Dictionary<Type, int> visitState = []; // 1 = visiting, 2 = visited
+        foreach (Type node in graph.Keys)
+        {
+            AssertAcyclicDfs(node, graph, visitState, []);
+        }
+    }
+
+    private static int ResolveTypeLayer(Type type)
+    {
+        if (type.Name == "RoomTickHostedService")
+        {
+            return 4;
+        }
+
+        if (type.Name == "SummaryAutoAdvanceService")
+        {
+            return 3;
+        }
+
+        return NamespaceLayers[type.Namespace!];
+    }
+
+    private static IEnumerable<Type> CollectInspectedDependencyTypes(Type type)
+    {
+        foreach (ConstructorInfo ctor in type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
+        {
+            foreach (ParameterInfo param in ctor.GetParameters())
+            {
+                foreach (Type unwrapped in UnwrapGenericWrappers(param.ParameterType))
+                {
+                    yield return unwrapped;
+                }
+            }
+        }
+
+        const BindingFlags nonPrivateMembers = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+        foreach (FieldInfo field in type.GetFields(nonPrivateMembers))
+        {
+            if (field.IsPrivate || field.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false))
+            {
+                continue;
+            }
+
+            foreach (Type unwrapped in UnwrapGenericWrappers(field.FieldType))
+            {
+                yield return unwrapped;
+            }
+        }
+
+        foreach (PropertyInfo prop in type.GetProperties(nonPrivateMembers))
+        {
+            MethodInfo? accessor = prop.GetMethod ?? prop.SetMethod;
+            if (accessor is null || accessor.IsPrivate)
+            {
+                continue;
+            }
+
+            foreach (Type unwrapped in UnwrapGenericWrappers(prop.PropertyType))
+            {
+                yield return unwrapped;
+            }
+        }
+    }
+
+    private static IEnumerable<Type> UnwrapGenericWrappers(Type type)
+    {
+        if (!type.IsGenericType)
+        {
+            yield return type;
+            yield break;
+        }
+
+        Type genericDef = type.GetGenericTypeDefinition();
+        if (genericDef == typeof(Lazy<>) ||
+            genericDef.FullName?.StartsWith("System.Func`", StringComparison.Ordinal) == true)
+        {
+            foreach (Type arg in type.GetGenericArguments())
+            {
+                foreach (Type inner in UnwrapGenericWrappers(arg))
+                {
+                    yield return inner;
+                }
+            }
+            yield break;
+        }
+
+        yield return type;
+    }
+
+    private static void AssertAcyclicDfs(
+        Type current,
+        Dictionary<Type, HashSet<Type>> graph,
+        Dictionary<Type, int> visitState,
+        List<Type> stack)
+    {
+        int state = visitState.GetValueOrDefault(current, 0);
+        if (state == 2)
+        {
+            return;
+        }
+
+        Assert.True(state != 1, $"Cycle detected in Game DAG: {string.Join(" -> ", stack.Append(current).Select(t => t.Name))}");
+
+        visitState[current] = 1;
+        stack.Add(current);
+
+        if (graph.TryGetValue(current, out HashSet<Type>? deps))
+        {
+            foreach (Type dep in deps)
+            {
+                AssertAcyclicDfs(dep, graph, visitState, stack);
+            }
+        }
+
+        stack.RemoveAt(stack.Count - 1);
+        visitState[current] = 2;
+    }
+}

@@ -232,7 +232,7 @@ internal static class ModerationDecisions
 
     private static SummaryDetailsDto? RefreshSummaryIfInSummaryPhase(RoomRuntimeState state)
     {
-        if (state.Status is not (RoomStatus.SongSummary or RoomStatus.RoundSummary or RoomStatus.Finished))
+        if (!state.IsSummaryOrFinishedPhase)
         {
             return null;
         }

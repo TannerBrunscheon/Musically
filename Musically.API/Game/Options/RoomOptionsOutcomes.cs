@@ -23,7 +23,7 @@ internal static class RoomOptionsDecisions
 
         if (options.ScoringMode.HasValue && options.ScoringMode.Value != state.ScoringMode)
         {
-            if (state.Status != RoomStatus.Lobby)
+            if (!state.IsLobby)
             {
                 throw new InvalidOperationException("Scoring mode cannot be changed once the game has started.");
             }
@@ -57,7 +57,7 @@ internal static class RoomOptionsDecisions
             state.IsAutoAdvancing = false;
             if (state.AutoAdvanceEnabled &&
                 !wasAutoAdvance &&
-                state.Status is RoomStatus.SongSummary or RoomStatus.RoundSummary)
+                state.IsSummaryPhase)
             {
                 state.RoundSummaryEnteredAtUtc = nowUtc;
                 if (state.ScoreboardRevealCompleted)

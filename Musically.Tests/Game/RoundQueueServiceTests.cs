@@ -91,8 +91,8 @@ public sealed class RoundQueueServiceTests(RoomEngineDatabaseFixture fixture) : 
         Assert.Equal(r1First, reordered.Rounds[0].Songs[1].TrackId);
 
         // 3. Starting Round 1 Song 1 consumes exact queued track #1 (r1Second) and locks slot #1
-        await harness.Engine.StartNextRoundAsync(created.RoomCode, hostId, created.HostToken);
-        Assert.True(harness.Engine.TryGetRoom(created.RoomCode, out RoomRuntimeState? state));
+        await harness.Flow.StartNextRoundAsync(created.RoomCode, hostId, created.HostToken);
+        Assert.True(harness.Registry.TryGetRoom(created.RoomCode, out RoomRuntimeState? state));
         Assert.Equal(r1Second, state!.CurrentRound!.TrackId);
 
         RoomQueueDto duringSong1 = await harness.RoundQueue.GetUpcomingQueueAsync(created.RoomCode, hostId, created.HostToken);
@@ -210,8 +210,8 @@ public sealed class RoundQueueServiceTests(RoomEngineDatabaseFixture fixture) : 
             harness.RoundQueue.AddTrackToRoundQueueAsync(created.RoomCode, hostId, created.HostToken, 1, Guid.NewGuid()));
 
         // 6. Skip Song 1 -> StartNextSong plays the exact swapped Song 2 (unusedTrackId)
-        await harness.Engine.SkipCurrentSongAsync(created.RoomCode, hostId, created.HostToken, state.CurrentRound.RoundId);
-        await harness.Engine.StartNextSongAsync(created.RoomCode, hostId, created.HostToken);
+        await harness.Playback.SkipCurrentSongAsync(created.RoomCode, hostId, created.HostToken, state.CurrentRound.RoundId);
+        await harness.Flow.StartNextSongAsync(created.RoomCode, hostId, created.HostToken);
         Assert.Equal(unusedTrackId, state.CurrentRound.TrackId);
 
         // 7. Unstarted Round 2 playlist switch succeeds (preserves shortened 1-song configured count)
@@ -314,7 +314,7 @@ public sealed class RoundQueueServiceTests(RoomEngineDatabaseFixture fixture) : 
             expectedRound2Second = before.Rounds[1].Songs[0].TrackId;
             await nodeA.RoundQueue.ReorderRoundQueueAsync(roomCode, hostId, hostToken, 2, [expectedRound2First, expectedRound2Second]);
 
-            await nodeA.Engine.StartNextRoundAsync(roomCode, hostId, hostToken);
+            await nodeA.Flow.StartNextRoundAsync(roomCode, hostId, hostToken);
         }
 
         // Simulate stale heartbeat so nodeB claims the room
@@ -330,7 +330,7 @@ public sealed class RoundQueueServiceTests(RoomEngineDatabaseFixture fixture) : 
             "node-B",
             registry);
 
-        await nodeB.Engine.ProcessHeartbeatAndRecoveryAsync();
+        await nodeB.Recovery.ProcessHeartbeatAndRecoveryAsync();
 
         RoomQueueDto recoveredQueue = await nodeB.RoundQueue.GetUpcomingQueueAsync(roomCode, hostId, hostToken);
         Assert.Equal(2, recoveredQueue.Rounds.Count);
@@ -374,10 +374,10 @@ public sealed class RoundQueueServiceTests(RoomEngineDatabaseFixture fixture) : 
         using RoomRuntimeState state = new(
             "QUE1", hostId, "Host", SecurityGuards.HashHostToken(SecurityGuards.GenerateHostToken()), totalRounds: 1, songsPerRound: 1)
         {
-            Status = RoomStatus.SongSummary,
             CurrentGameRoundNumber = 1,
             CurrentSongNumber = 1
         };
+        state.HydrateRecoveredStatus(RoomStatus.SongSummary);
 
         CombinedRevealSchedule schedule = RevealScheduleBuilder.BuildCombined("Test Song", "Test Artist", 30000, new Random(1));
         state.CurrentRound = new RoomRoundConfig(

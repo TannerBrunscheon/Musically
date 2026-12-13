@@ -8,12 +8,19 @@
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
 | `#32 / #33` | 2026-12-05 | Unique music-themed guest display name generator (`GET /api/players/suggest-name`), paginated Host lobby roster, and clean reveal masking improvements | 5 |
+| `#41` | 2026-12-06 | OpenTelemetry distributed tracing across `Musically.API` and Caddy | 7 |
 | `#29 / #30` | 2026-12-04 | 60-second dual-target reveal schedule and `DemoGameRunner` | 5 |
 | `#26 / #27` | 2026-12-03 | `IMusicProvider`, HTTP Range streaming, Spotify Web Playback SDK, and `Musically.LoadTest` | 5 |
 | `#23 / #24 / #25` | 2026-12-02 | `.NET 11` API, `PostgreSignalR`, Logto OIDC BFF, game engine, Flyway `V2..V5`, and Vue 3 SPA | 4 |
 | `#22` | 2026-12-01 | Repository bootstrap, Docker Compose stack, Railway IaC, and health probes | 1 |
 
 ---
+
+## [#41] — 2026-12-06
+### Added
+- OpenTelemetry distributed tracing across `Musically.API` (ASP.NET Core, `HttpClient`, `Npgsql` spans) and Caddy (`traceparent` forwarding).
+### Notes
+- Archived from `CHANGELOG.md` on 2026-12-13 by the Archivist when `#70` Slice 4 shipped.
 
 ## [#32 / #33] — 2026-12-05
 ### Added

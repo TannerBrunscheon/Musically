@@ -69,14 +69,6 @@ internal sealed class StrictHotPathStoreSet
             ownerInstanceId,
             providerRegistry);
 
-    public RoomEngineService CreateEngine(
-        ISolveEventSink solveEventSink,
-        IHubContext<GameHub, IGameClient> hubContext,
-        TimeProvider? timeProvider = null,
-        string ownerInstanceId = "node-test-1",
-        IMusicProviderRegistry? providerRegistry = null) =>
-        CreateHarness(solveEventSink, hubContext, timeProvider, ownerInstanceId, providerRegistry).Engine;
-
     private sealed class GuardedRoundStore(IRoundStore inner, HotPathCallGuard guard) : IRoundStore
     {
         public Task<SelectedTrack> SelectNextTrackAsync(string roomCode, CancellationToken cancellationToken = default)

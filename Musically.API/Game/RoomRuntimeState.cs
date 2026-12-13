@@ -256,7 +256,17 @@ public sealed class RoomRuntimeState : IDisposable
     public Dictionary<Guid, SelectedTrack> TrackMetadataById { get; } = [];
     public DateTimeOffset CreatedAtUtc { get; }
 
-    public RoomStatus Status { get; set; } = RoomStatus.Lobby;
+    public RoomStatus Status { get; private set; } = RoomStatus.Lobby;
+    public bool IsLobby => Status == RoomStatus.Lobby;
+    public bool IsPlaying => Status == RoomStatus.Playing;
+    public bool IsPaused => Status == RoomStatus.Paused;
+    public bool CanStartNextRound => Status is RoomStatus.Lobby or RoomStatus.SongSummary or RoomStatus.RoundSummary;
+    public bool IsActiveSongPhase => Status is RoomStatus.Buffering or RoomStatus.Playing or RoomStatus.Paused;
+    public bool IsSummaryPhase => Status is RoomStatus.SongSummary or RoomStatus.RoundSummary;
+    public bool IsSummaryOrFinishedPhase => Status is RoomStatus.SongSummary or RoomStatus.RoundSummary or RoomStatus.Finished;
+    public bool RequiresHeartbeatPersistence =>
+        Status is RoomStatus.Buffering or RoomStatus.Playing or RoomStatus.Paused or RoomStatus.SongSummary or RoomStatus.RoundSummary;
+    public bool IsFinished => Status == RoomStatus.Finished;
     public int CurrentRoundNumber { get; set; }
     public int CurrentGameRoundNumber { get; set; }
     public int CurrentSongNumber { get; set; }
@@ -363,7 +373,89 @@ public sealed class RoomRuntimeState : IDisposable
     public int GetEffectiveSongsInRound(int gameRoundNumber) =>
         GetRoundPlan(gameRoundNumber)?.EffectiveSongsCount ?? SongsPerRound;
 
-    public void InitializeRoundState(RoomRoundConfig roundConfig, RoomStatus initialStatus)
+    public void HydrateRecoveredStatus(RoomStatus recoveredStatus) => Status = recoveredStatus;
+
+    public void BeginBufferingRound(RoomRoundConfig roundConfig)
+    {
+        TransitionTo(RoomStatus.Buffering, "start next round");
+        ResetRoundState(roundConfig);
+    }
+
+    public void HydrateRecoveredRound(RoomRoundConfig roundConfig, RoomStatus recoveredStatus)
+    {
+        Status = recoveredStatus;
+        ResetRoundState(roundConfig);
+    }
+
+    public void StartPlaying(DateTimeOffset nowUtc)
+    {
+        TransitionTo(RoomStatus.Playing, "start playback");
+        StartedAtUtc = nowUtc;
+        PausedAtUtc = null;
+        PausedDurationMs = 0;
+        DriftAdjustmentMs = 0;
+        LastKnownAudioOffsetMs = 0;
+        LastHostHeartbeatUtc = nowUtc;
+        HostDisconnectedAtUtc = null;
+    }
+
+    public void PausePlayback(int elapsedMs, DateTimeOffset nowUtc)
+    {
+        TransitionTo(RoomStatus.Paused, "pause playback");
+        PausedAtUtc = nowUtc;
+        LastKnownAudioOffsetMs = elapsedMs;
+    }
+
+    public void ResumePlayback(long pausedDeltaMs, DateTimeOffset nowUtc)
+    {
+        TransitionTo(RoomStatus.Playing, "resume playback");
+        PausedDurationMs += pausedDeltaMs;
+        PausedAtUtc = null;
+        HostDisconnectedAtUtc = null;
+        LastHostHeartbeatUtc = nowUtc;
+    }
+
+    public void CompleteActiveSong(RoomStatus targetStatus, DateTimeOffset? summaryEnteredAtUtc)
+    {
+        if (targetStatus is not (RoomStatus.SongSummary or RoomStatus.RoundSummary or RoomStatus.Finished))
+        {
+            throw new ArgumentOutOfRangeException(nameof(targetStatus), targetStatus, "Active song must end in a summary or finished status.");
+        }
+
+        TransitionTo(targetStatus, "complete active song");
+        RoundEndDispatched = true;
+        RoundSummaryEnteredAtUtc = summaryEnteredAtUtc;
+    }
+
+    public void CompleteSummaryOnShrink(RoomStatus targetStatus, DateTimeOffset? summaryEnteredAtUtc)
+    {
+        if (targetStatus is not (RoomStatus.RoundSummary or RoomStatus.Finished))
+        {
+            throw new ArgumentOutOfRangeException(nameof(targetStatus), targetStatus, "Summary shrink must end in RoundSummary or Finished.");
+        }
+
+        TransitionTo(targetStatus, "finalize summary on queue shrink");
+        RoundSummaryEnteredAtUtc = summaryEnteredAtUtc;
+        ScoreboardRevealCompleted = false;
+        ScoreboardRevealCompletedAtUtc = null;
+    }
+
+    public void FinishFromSummary()
+    {
+        TransitionTo(RoomStatus.Finished, "finish game");
+        RoundSummaryEnteredAtUtc = null;
+        ScoreboardRevealCompleted = false;
+        ScoreboardRevealCompletedAtUtc = null;
+        IsAutoAdvancing = false;
+    }
+
+    private void TransitionTo(RoomStatus targetStatus, string operation)
+    {
+        RoomStateMachine.ValidateTransition(Status, targetStatus, operation);
+        Status = targetStatus;
+    }
+
+    private void ResetRoundState(RoomRoundConfig roundConfig)
     {
         bool startingNewGameRound = roundConfig.GameRoundNumber != CurrentGameRoundNumber || roundConfig.SongNumber == 1;
 
@@ -371,7 +463,6 @@ public sealed class RoomRuntimeState : IDisposable
         CurrentRoundNumber = roundConfig.RoundNumber;
         CurrentGameRoundNumber = roundConfig.GameRoundNumber;
         CurrentSongNumber = roundConfig.SongNumber;
-        Status = initialStatus;
         StartedAtUtc = null;
         PausedAtUtc = null;
         PausedDurationMs = 0;

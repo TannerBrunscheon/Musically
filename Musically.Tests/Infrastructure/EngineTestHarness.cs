@@ -3,10 +3,15 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Musically.API.Contracts;
 using Musically.API.Game;
 using Musically.API.Game.Engine;
+using Musically.API.Game.Flow;
+using Musically.API.Game.Guessing;
+using Musically.API.Game.Hosting;
 using Musically.API.Game.Lifecycle;
 using Musically.API.Game.Moderation;
 using Musically.API.Game.Options;
+using Musically.API.Game.Playback;
 using Musically.API.Game.Queue;
+using Musically.API.Game.Recovery;
 using Musically.API.Game.Stage;
 using Musically.API.Hubs;
 using Musically.API.Music;
@@ -23,7 +28,12 @@ internal sealed record EngineTestHarness(
     RoomOptionsService RoomOptions,
     RoomModerationService RoomModeration,
     RoundQueueService RoundQueue,
-    RoomEngineService Engine) : IDisposable
+    GameFlowService Flow,
+    PlaybackCoordinator Playback,
+    GuessEvaluationService Guessing,
+    SummaryAutoAdvanceService AutoAdvance,
+    RoomTickProcessor Tick,
+    RoomRecoveryService Recovery) : IDisposable
 {
     public static EngineTestHarness Create(
         IRoomCreationStore roomCreation,
@@ -83,19 +93,48 @@ internal sealed record EngineTestHarness(
             resolvedTime,
             providerRegistry);
 
-        RoomEngineService engine = new(
+        GameFlowService flow = new(
             registry,
             broadcaster,
-            lifecycle,
             roundStore,
-            playbackState,
-            roomLifecycle,
-            playerPresence,
-            roomRecovery,
-            solveEventSink,
-            NullLogger<RoomEngineService>.Instance,
             resolvedTime,
             providerRegistry);
+
+        PlaybackCoordinator playback = new(
+            registry,
+            broadcaster,
+            flow,
+            playbackState,
+            resolvedTime);
+
+        GuessEvaluationService guessing = new(
+            registry,
+            broadcaster,
+            solveEventSink,
+            resolvedTime);
+
+        SummaryAutoAdvanceService autoAdvance = new(
+            flow,
+            lifecycle,
+            resolvedTime,
+            NullLogger<SummaryAutoAdvanceService>.Instance);
+
+        RoomTickProcessor tick = new(
+            registry,
+            broadcaster,
+            flow,
+            playback,
+            autoAdvance,
+            resolvedTime,
+            NullLogger<RoomTickProcessor>.Instance);
+
+        RoomRecoveryService recovery = new(
+            registry,
+            broadcaster,
+            roomLifecycle,
+            roomRecovery,
+            resolvedTime,
+            NullLogger<RoomRecoveryService>.Instance);
 
         return new EngineTestHarness(
             registry,
@@ -105,7 +144,12 @@ internal sealed record EngineTestHarness(
             roomOptions,
             roomModeration,
             roundQueue,
-            engine);
+            flow,
+            playback,
+            guessing,
+            autoAdvance,
+            tick,
+            recovery);
     }
 
     public static (
@@ -138,5 +182,5 @@ internal sealed record EngineTestHarness(
         return (harness, hub, sink, strictStore, time);
     }
 
-    public void Dispose() => Engine.Dispose();
+    public void Dispose() => Registry.Dispose();
 }

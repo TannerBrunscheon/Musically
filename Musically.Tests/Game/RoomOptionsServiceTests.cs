@@ -93,10 +93,10 @@ public sealed class RoomOptionsServiceTests(RoomEngineDatabaseFixture fixture) :
         await node1.Lifecycle.JoinRoomAsPlayerAsync(room.RoomCode, aliceSid, null, "AliceOpt", "conn-alice-opt");
 
         // Start Song 1 (with EndSongEarlyEnabled == false)
-        await node1.Engine.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+        await node1.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
         Guid r1 = (Guid)hub1.GetByMethod("LoadTrack")[^1].Args[0]!;
-        await node1.Engine.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, r1);
-        Assert.True(node1.Engine.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
+        await node1.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, r1);
+        Assert.True(node1.Registry.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
 
         // Changing ScoringMode after game started MUST throw InvalidOperationException
         InvalidOperationException lockEx = await Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -108,9 +108,9 @@ public sealed class RoomOptionsServiceTests(RoomEngineDatabaseFixture fixture) :
         string song1Artist = state.CurrentRound.ArtistName;
 
         // Alice solves both Title & Artist while EndSongEarlyEnabled == false -> next tick keeps Playing!
-        await node1.Engine.SubmitGuessAsync(room.RoomCode, aliceSid, r1, song1Title, caller: null, connectionId: "conn-alice-opt");
-        await node1.Engine.SubmitGuessAsync(room.RoomCode, aliceSid, r1, song1Artist, caller: null, connectionId: "conn-alice-opt");
-        await node1.Engine.ProcessTickAsync();
+        await node1.Guessing.SubmitGuessAsync(room.RoomCode, aliceSid, r1, song1Title, caller: null, connectionId: "conn-alice-opt");
+        await node1.Guessing.SubmitGuessAsync(room.RoomCode, aliceSid, r1, song1Artist, caller: null, connectionId: "conn-alice-opt");
+        await node1.Tick.ProcessTickAsync();
         Assert.Equal(RoomStatus.Playing, state.Status);
 
         // Host turns EndSongEarlyEnabled ON mid-song -> next tick completes Song 1 cleanly!
@@ -119,16 +119,16 @@ public sealed class RoomOptionsServiceTests(RoomEngineDatabaseFixture fixture) :
             hostId,
             room.HostToken,
             new UpdateRoomOptionsInputDto(EndSongEarlyEnabled: true, ScoreboardRevealIntervalMs: 1000));
-        await node1.Engine.ProcessTickAsync();
+        await node1.Tick.ProcessTickAsync();
         Assert.Equal(RoomStatus.SongSummary, state.Status);
 
         // Crash & recover from Postgres -> verify all room options survived cleanly!
         await conn.ExecuteAsync("UPDATE rooms SET heartbeat_utc = now() - interval '10 seconds' WHERE room_code = @RoomCode;", new { room.RoomCode });
         FakeHubContext hub2 = new();
         using EngineTestHarness node2 = pgStores.CreateHarness(new RecordingSolveEventSink(), hub2, time, "opt-node-2");
-        await node2.Engine.ProcessHeartbeatAndRecoveryAsync();
+        await node2.Recovery.ProcessHeartbeatAndRecoveryAsync();
 
-        Assert.True(node2.Engine.TryGetRoom(room.RoomCode, out RoomRuntimeState? recovered));
+        Assert.True(node2.Registry.TryGetRoom(room.RoomCode, out RoomRuntimeState? recovered));
         Assert.Equal(ScoringMode.Relative, recovered!.ScoringMode);
         Assert.True(recovered.EndSongEarlyEnabled);
         Assert.True(recovered.AutoAdvanceEnabled);
@@ -144,11 +144,11 @@ public sealed class RoomOptionsServiceTests(RoomEngineDatabaseFixture fixture) :
         DateTimeOffset now = new(2026, 12, 13, 12, 30, 0, TimeSpan.Zero);
         using RoomRuntimeState state = new("OPT1", hostId, "Host", SecurityGuards.HashHostToken(hostToken), 2)
         {
-            Status = RoomStatus.RoundSummary,
             AutoAdvanceEnabled = false,
             ScoreboardRevealCompleted = true,
             ScoringMode = ScoringMode.Absolute
         };
+        state.HydrateRecoveredStatus(RoomStatus.RoundSummary);
 
         Assert.Throws<InvalidOperationException>(() => RoomOptionsDecisions.DecideUpdateRoomOptions(
             state, hostId, hostToken, new UpdateRoomOptionsInputDto(ScoringMode: ScoringMode.Relative), null, now));

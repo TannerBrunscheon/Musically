@@ -1,33 +1,41 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Musically.API.Game.Hosting;
+using Musically.API.Game.Recovery;
 
 namespace Musically.API.Game;
 
 /// <summary>
 /// Background hosted service executing the 250ms in-memory room tick loop and ~2s heartbeat/recovery sweep
-/// on independent concurrent loops so database heartbeat/recovery latency never stalls reveal ticks.
+/// on independent non-overlapping concurrent loops so database heartbeat/recovery latency never stalls reveal ticks.
 /// </summary>
 public sealed class RoomTickHostedService : BackgroundService
 {
     public static readonly TimeSpan DefaultTickInterval = TimeSpan.FromMilliseconds(250);
     public static readonly TimeSpan DefaultHeartbeatInterval = TimeSpan.FromSeconds(2);
 
-    private readonly RoomEngineService _engine;
+    private readonly RoomTickProcessor _tickProcessor;
+    private readonly RoomRecoveryService _recoveryService;
     private readonly ILogger<RoomTickHostedService> _logger;
     private readonly TimeSpan _tickInterval;
     private readonly TimeSpan _heartbeatInterval;
 
+    private int _tickInFlight;
+    private int _heartbeatInFlight;
+
     [ActivatorUtilitiesConstructor]
     public RoomTickHostedService(
-        RoomEngineService engine,
+        RoomTickProcessor tickProcessor,
+        RoomRecoveryService recoveryService,
         ILogger<RoomTickHostedService>? logger = null,
         TimeProvider? timeProvider = null)
-        : this(engine, logger, timeProvider, DefaultTickInterval, DefaultHeartbeatInterval)
+        : this(tickProcessor, recoveryService, logger, timeProvider, DefaultTickInterval, DefaultHeartbeatInterval)
     {
     }
 
     public RoomTickHostedService(
-        RoomEngineService engine,
+        RoomTickProcessor tickProcessor,
+        RoomRecoveryService recoveryService,
         ILogger<RoomTickHostedService>? logger,
         TimeProvider? timeProvider,
         TimeSpan tickInterval,
@@ -44,7 +52,8 @@ public sealed class RoomTickHostedService : BackgroundService
         }
 
         _ = timeProvider;
-        _engine = engine;
+        _tickProcessor = tickProcessor;
+        _recoveryService = recoveryService;
         _logger = logger ?? NullLogger<RoomTickHostedService>.Instance;
         _tickInterval = tickInterval;
         _heartbeatInterval = heartbeatInterval;
@@ -91,9 +100,14 @@ public sealed class RoomTickHostedService : BackgroundService
 
     private async Task RunTickSafeAsync(CancellationToken stoppingToken)
     {
+        if (Interlocked.CompareExchange(ref _tickInFlight, 1, 0) != 0)
+        {
+            return;
+        }
+
         try
         {
-            await _engine.ProcessTickAsync(stoppingToken);
+            await _tickProcessor.ProcessTickAsync(stoppingToken);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
@@ -103,13 +117,22 @@ public sealed class RoomTickHostedService : BackgroundService
         {
             _logger.LogError(ex, "Unhandled exception during 250ms room engine tick.");
         }
+        finally
+        {
+            Volatile.Write(ref _tickInFlight, 0);
+        }
     }
 
     private async Task RunHeartbeatAndRecoverySafeAsync(CancellationToken stoppingToken)
     {
+        if (Interlocked.CompareExchange(ref _heartbeatInFlight, 1, 0) != 0)
+        {
+            return;
+        }
+
         try
         {
-            await _engine.ProcessHeartbeatAndRecoveryAsync(stoppingToken);
+            await _recoveryService.ProcessHeartbeatAndRecoveryAsync(stoppingToken);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
@@ -118,6 +141,10 @@ public sealed class RoomTickHostedService : BackgroundService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Unhandled exception during room heartbeat/recovery sweep.");
+        }
+        finally
+        {
+            Volatile.Write(ref _heartbeatInFlight, 0);
         }
     }
 }

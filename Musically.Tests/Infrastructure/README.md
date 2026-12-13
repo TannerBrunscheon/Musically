@@ -9,14 +9,15 @@ Shared xUnit database fixtures, sequential collection definitions, store bundles
 |---|---|---|
 | `RoomEngineDatabaseFixture.cs` | Isolated `test_room_engine` schema fixture + `RoomEngineCollection` for Postgres engine/collaborator tests | Active |
 | `EngineTestDoubles.cs` | Shared `ManualTimeProvider`, `FakeHubContext`, `RecordingSolveEventSink`, and `TestCookieAuthHandler` doubles | Active |
-| `EngineTestHarness.cs` | Wires shared `RoomRegistry`, `RoomBroadcaster`, 5 Slice 3 collaborators, and `RoomEngineService` (`CreateStrictHarness`) | Active |
+| `EngineTestHarness.cs` | Wires shared `RoomRegistry`, `RoomBroadcaster`, and all Layer `1..4` collaborators (`CreateStrictHarness`) | Active |
+| `EngineTestUtilities.cs` | Shared async polling (`WaitUntilAsync`), SignalR WebSocket connection helper, and UTF-8 JSON size check | Active |
 | `TestMigrationRunner.cs` | Locates `Musically.sln`, applies Flyway SQL migrations, truncates tables | Active |
 | `PostgresDatabaseFixture.cs` | Shared PostgreSQL 17 (`public` schema) fixture + OIDC principal helper | Active |
 | `PostgresPersistenceCollection.cs` | xUnit collection preventing parallel truncation races on `public` schema | Active |
 | `RoundPersistenceDatabaseFixture.cs` | Isolated `test_round_persistence` schema fixture + track/room seed helpers | Active |
 | `RoundPersistenceCollection.cs` | xUnit collection preventing parallel schema/table races in round tests | Active |
-| `InMemoryStoreBundle.cs` | Wires all 9 InMemory role stores to one `InMemoryRoomDatabase` + `CreateHarness` / `CreateEngine` | Active |
-| `PostgresStoreBundle.cs` | Wires all 9 Postgres role stores to one `NpgsqlDataSource` + `CreateHarness` / `CreateEngine` | Active |
+| `InMemoryStoreBundle.cs` | Wires all 9 InMemory role stores to one `InMemoryRoomDatabase` + `CreateHarness` | Active |
+| `PostgresStoreBundle.cs` | Wires all 9 Postgres role stores to one `NpgsqlDataSource` + `CreateHarness` | Active |
 | `HotPathCallGuard.cs` | Call counter and fail-on-hot-path assertion guard | Active |
 | `StrictHotPathStoreSet.cs` | Guards all 6 `RoomState` role stores to assert zero DB I/O on ticks/guesses | Active |
 | `CancelAfterStartRoundStore.cs` | Single-role `IRoundStore` decorator simulating client cancellation after commit | Active |
