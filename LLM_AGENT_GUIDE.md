@@ -61,9 +61,9 @@ If no CONTEXT-MAP.md exists, your project is single-context. Use root `CONTEXT.m
 | `/lfe-grill-with-docs` | Conversation | `.plans/01_grill_summary.md` |
 | `/lfe-to-prd` | `01_grill_summary.md` | `.plans/02_prd.md` |
 | `/lfe-to-issues` | `02_prd.md` | `.plans/03_slices.md` |
-| `/lfe-architect` | `03_slices.md` | `.plans/active_plan.md` |
-| `/lfe-plan-critique` | `active_plan.md`, `02_prd.md`, `03_slices.md`, `.docs/` | `.plans/plan_critique.md` *(verdict: PASS / WARN / BLOCK)* |
-| `/lfe-builder` | `active_plan.md` *(plus `diagnosis_report.md` on retry after failed inspection)* | Production code + `.plans/builder_done.md` |
+| `/lfe-architect` | `03_slices.md` | `.plans/<issue>[-s<N>]/active_plan.md` |
+| `/lfe-plan-critique` | `active_plan.md`, `02_prd.md`, `03_slices.md`, `.docs/` | `.plans/<issue>[-s<N>]/plan_critique.md` *(verdict: PASS / WARN / BLOCK)* |
+| `/lfe-builder` | `active_plan.md` *(plus `diagnosis_report.md` on retry after failed inspection)* | Production code + `.plans/<issue>[-s<N>]/builder_done.md` |
 | `/lfe-tdd` | `active_plan.md` + `builder_done.md` | `.plans/tdd_report.md` |
 | `/lfe-security-check` *(opt-in sub-skill)* | `builder_done.md`, changed files | `.plans/checks/security_findings.md` |
 | `/lfe-perf-check` *(opt-in sub-skill)* | `builder_done.md`, changed files | `.plans/checks/perf_findings.md` |
@@ -165,6 +165,17 @@ The framework relies on **agent discipline**, not a runtime sandbox. A family of
   2. Every completed LFE pipeline (`/lfe-archivist` or `/lfe-scout`) delivers a committed, pushed branch and opens a **PR targeting `develop`** (`Refs #<num>`, never `Closes`).
   3. Merging into `develop` triggers [`.github/workflows/issue-lifecycle.yml`](.github/workflows/issue-lifecycle.yml) to move included issues -> **`In review`** (`status:in-test`).
   4. Rolling `In review` work from `develop` -> `main` with a `CHANGELOG.md` release entry (`release-rollup` + `Closes #<num>`) closes all included issues and moves native status -> **`Done`**.
+
+### Normalized GitHub & LFE Conventions
+
+- **Issue Labels (one primary per issue):** `feature` (user-facing functionality), `refactor` (structural, zero behavior change), `core` (foundational platform/shared runtime), `chore` (tooling, CI/CD, `.docs/`, dependency bumps).
+- **Branch Naming:** `<type>/<issue>[-s<N>]-<short-kebab-description>`. Multi-slice issues: `refactor/70-s6-web-audio-hub`. Single-PR issues: `feat/75-event-sourced-timeline`, `core/76-orleans-clustering`, `chore/81-normalize-pr-template`.
+- **PR Titles:** `lfe-archivist` formats per the issue label — `feat: <summary> (#<issue>[-s<N>])`, `refactor(<area>/<project>): <summary> (#<issue>[-s<N>])`, `core(<area>/<project>): <summary> (#<issue>[-s<N>])`, `Bump <package> from <old> to <new>` (chore deps), `chore(<area>/<project>): <summary> (#<issue>[-s<N>])` (chore non-deps) — and passes `--label <type>` to `gh pr create`.
+- **PR-to-Issue Linkage:** ALL PRs targeting `develop` use `Refs #<issue>` (intermediate slices AND single-PR issues). Only `develop` → `main` release rollup PRs use `Closes #<issue>`.
+- **Visual Sign-off:** `VISUAL-OK <ISO-8601-timestamp>` is required in the PR body whenever UI/UXX files are modifed (`lfe-visual-check` auto-arms on the Visual Floor). Non-visual slices record `N/A`.
+- **Slice-Tracker Comments:** When `lfe-architect` decomposes an issue into slices, it posts a `<!-- lfe-slice-tracker -->` checklist comment on `#<issue>`. When `lfe-archivist` opens a PR for `#<issue>-s<N>`, it locates that comment, checks off the slice, appends the PR number, and patches the comment via `gh api`.
+- **Scratch Plans:** Active execution plans live under `.plans/<issue>[-s<N>]/` and are deleted by `lfe-archivist` during closeout.
+
 - **Production Isolation & Safety Hook:** All dev/verification runs in local Docker Compose (`build/docker-compose.yaml`) or Railway `test`. Never mutate Railway `production` without explicit human confirmation. [`.agents/hooks.json`](.agents/hooks.json) enforces [`.agents/scripts/pre-tool-guard.py`](.agents/scripts/pre-tool-guard.py).
 
 ### Stack-Specific Global Skill Bindings (`~/.agents/skills/`)
