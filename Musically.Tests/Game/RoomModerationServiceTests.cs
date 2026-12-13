@@ -55,19 +55,19 @@ public sealed class RoomModerationServiceTests(RoomEngineDatabaseFixture fixture
             harness.RoomModeration.AdjustPlayerScoreAsync(created.RoomCode, hostId, created.HostToken, aliceJoin.CallerPublicPlayerId, 1, 100));
 
         // Play Round 1: Alice solves quickly, Bob solves later -> Alice wins 1000 Relative pts, Bob gets scaled pts
-        await harness.Engine.StartNextRoundAsync(created.RoomCode, hostId, created.HostToken);
-        Assert.True(harness.Engine.TryGetRoom(created.RoomCode, out RoomRuntimeState? state));
+        await harness.Flow.StartNextRoundAsync(created.RoomCode, hostId, created.HostToken);
+        Assert.True(harness.Registry.TryGetRoom(created.RoomCode, out RoomRuntimeState? state));
         Guid roundId = state!.CurrentRound!.RoundId;
-        await harness.Engine.ConfirmPlaybackStartedAsync(created.RoomCode, hostId, created.HostToken, roundId);
+        await harness.Playback.ConfirmPlaybackStartedAsync(created.RoomCode, hostId, created.HostToken, roundId);
 
         time.Advance(TimeSpan.FromSeconds(2));
-        await harness.Engine.SubmitGuessAsync(created.RoomCode, aliceSid, roundId, state.CurrentRound.CleanTitle, connectionId: "conn-alice");
-        await harness.Engine.SubmitGuessAsync(created.RoomCode, aliceSid, roundId, state.CurrentRound.ArtistName, connectionId: "conn-alice");
+        await harness.Guessing.SubmitGuessAsync(created.RoomCode, aliceSid, roundId, state.CurrentRound.CleanTitle, connectionId: "conn-alice");
+        await harness.Guessing.SubmitGuessAsync(created.RoomCode, aliceSid, roundId, state.CurrentRound.ArtistName, connectionId: "conn-alice");
 
         time.Advance(TimeSpan.FromSeconds(30));
-        await harness.Engine.SubmitGuessAsync(created.RoomCode, bobSid, roundId, state.CurrentRound.CleanTitle, connectionId: "conn-bob");
-        await harness.Engine.SubmitGuessAsync(created.RoomCode, bobSid, roundId, state.CurrentRound.ArtistName, connectionId: "conn-bob");
-        await harness.Engine.ProcessTickAsync();
+        await harness.Guessing.SubmitGuessAsync(created.RoomCode, bobSid, roundId, state.CurrentRound.CleanTitle, connectionId: "conn-bob");
+        await harness.Guessing.SubmitGuessAsync(created.RoomCode, bobSid, roundId, state.CurrentRound.ArtistName, connectionId: "conn-bob");
+        await harness.Tick.ProcessTickAsync();
         Assert.Equal(RoomStatus.RoundSummary, state.Status);
 
         // Searchable moderation roster exposes public playerId only (no playerSessionId property on DTO)
@@ -141,14 +141,14 @@ public sealed class RoomModerationServiceTests(RoomEngineDatabaseFixture fixture
         await harness.Lifecycle.JoinRoomAsPlayerAsync(created.RoomCode, aliceSid, null, "AliceStay", "conn-alice");
         PlayerJoinResult bobJoin = await harness.Lifecycle.JoinRoomAsPlayerAsync(created.RoomCode, bobSid, bobUserId, "BobKick", "conn-bob");
 
-        await harness.Engine.StartNextRoundAsync(created.RoomCode, hostId, created.HostToken);
-        Assert.True(harness.Engine.TryGetRoom(created.RoomCode, out RoomRuntimeState? state));
+        await harness.Flow.StartNextRoundAsync(created.RoomCode, hostId, created.HostToken);
+        Assert.True(harness.Registry.TryGetRoom(created.RoomCode, out RoomRuntimeState? state));
         Guid roundId = state!.CurrentRound!.RoundId;
-        await harness.Engine.ConfirmPlaybackStartedAsync(created.RoomCode, hostId, created.HostToken, roundId);
+        await harness.Playback.ConfirmPlaybackStartedAsync(created.RoomCode, hostId, created.HostToken, roundId);
 
         // Alice solves both; Bob hasn't solved -> HaveAllActivePlayersSolved() is false
-        await harness.Engine.SubmitGuessAsync(created.RoomCode, aliceSid, roundId, state.CurrentRound.CleanTitle, connectionId: "conn-alice");
-        await harness.Engine.SubmitGuessAsync(created.RoomCode, aliceSid, roundId, state.CurrentRound.ArtistName, connectionId: "conn-alice");
+        await harness.Guessing.SubmitGuessAsync(created.RoomCode, aliceSid, roundId, state.CurrentRound.CleanTitle, connectionId: "conn-alice");
+        await harness.Guessing.SubmitGuessAsync(created.RoomCode, aliceSid, roundId, state.CurrentRound.ArtistName, connectionId: "conn-alice");
         Assert.False(state.HaveAllActivePlayersSolved());
 
         // Host kicks Bob by public playerId
@@ -251,9 +251,9 @@ public sealed class RoomModerationServiceTests(RoomEngineDatabaseFixture fixture
             alicePublicId = aliceJoin.CallerPublicPlayerId;
             PlayerJoinResult bobJoin = await nodeA.Lifecycle.JoinRoomAsPlayerAsync(roomCode, bobSid, bobUserId, "PG Bob Kicked", "conn-b");
 
-            await nodeA.Engine.StartNextRoundAsync(roomCode, hostId, hostToken);
+            await nodeA.Flow.StartNextRoundAsync(roomCode, hostId, hostToken);
             Guid roundId = (Guid)hub1.GetByMethod("LoadTrack")[^1].Args[0]!;
-            await nodeA.Engine.ConfirmPlaybackStartedAsync(roomCode, hostId, hostToken, roundId);
+            await nodeA.Playback.ConfirmPlaybackStartedAsync(roomCode, hostId, hostToken, roundId);
 
             // Adjust Alice +350 in active Round 1, and Kick Bob
             await nodeA.RoomModeration.AdjustPlayerScoreAsync(roomCode, hostId, hostToken, alicePublicId, 1, 350, "Bonus");
@@ -283,7 +283,7 @@ public sealed class RoomModerationServiceTests(RoomEngineDatabaseFixture fixture
             time,
             "node-mod-pg-B");
 
-        await nodeB.Engine.ProcessHeartbeatAndRecoveryAsync();
+        await nodeB.Recovery.ProcessHeartbeatAndRecoveryAsync();
 
         ModerationRosterPageDto recoveredRoster = await nodeB.RoomModeration.GetModerationRosterAsync(roomCode, hostId, hostToken);
         ModerationPlayerDto recoveredAlice = Assert.Single(recoveredRoster.Players);

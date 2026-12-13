@@ -7,10 +7,15 @@ using Microsoft.AspNetCore.SignalR;
 using Musically.API.Auth;
 using Musically.API.Game;
 using Musically.API.Game.Engine;
+using Musically.API.Game.Flow;
+using Musically.API.Game.Guessing;
+using Musically.API.Game.Hosting;
 using Musically.API.Game.Lifecycle;
 using Musically.API.Game.Moderation;
 using Musically.API.Game.Options;
+using Musically.API.Game.Playback;
 using Musically.API.Game.Queue;
+using Musically.API.Game.Recovery;
 using Musically.API.Game.Stage;
 using Musically.API.Hubs;
 using Musically.API.Music;
@@ -111,7 +116,13 @@ builder.Services.AddSingleton<StageDisplayService>();
 builder.Services.AddSingleton<RoomOptionsService>();
 builder.Services.AddSingleton<RoomModerationService>();
 builder.Services.AddSingleton<RoundQueueService>();
-builder.Services.AddSingleton<RoomEngineService>();
+builder.Services.AddSingleton<GameFlowService>();
+builder.Services.AddSingleton<PlaybackCoordinator>();
+builder.Services.AddSingleton<GuessEvaluationService>();
+builder.Services.AddSingleton<SummaryAutoAdvanceService>();
+builder.Services.AddSingleton<RoomTickProcessor>();
+builder.Services.AddSingleton<RoomRecoveryService>();
+builder.Services.AddSingleton<GameHubExceptionFilter>();
 builder.Services.AddHostedService<RoomTickHostedService>();
 
 IDataProtectionBuilder dataProtection = builder.Services
@@ -122,7 +133,8 @@ if (dataSource is not null)
     dataProtection.PersistKeysToPostgres(builder.Services);
 }
 
-ISignalRServerBuilder signalRBuilder = builder.Services.AddSignalR();
+ISignalRServerBuilder signalRBuilder = builder.Services.AddSignalR()
+    .AddHubOptions<GameHub>(options => options.AddFilter<GameHubExceptionFilter>());
 if (dataSource is not null)
 {
     signalRBuilder

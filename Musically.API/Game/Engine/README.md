@@ -1,7 +1,7 @@
 # Shelf Index: `Musically.API/Game/Engine`
 
 ## Directory Mission
-Shared, dependency-free engine kernel primitives (`RoomRegistry`, `RoomLockHandle`, `RoomBroadcaster`, `HostAuthorization`, and connection role bindings) used by all game feature collaborators and `RoomEngineService`.
+Shared, dependency-free engine kernel primitives (`RoomRegistry`, `RoomLockHandle`, `RoomBroadcaster`, `HostAuthorization`, and connection role bindings) used by all game feature collaborators.
 
 ## File Registry
 

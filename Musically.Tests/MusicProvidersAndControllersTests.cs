@@ -1188,14 +1188,14 @@ public sealed class MusicProvidersAndControllersTests(MusicProvidersDatabaseFixt
                 "conn-cold-host");
             spRoom = recoveredCreds;
 
-            Assert.True(coldHarness.Engine.TryGetRoom(spRoom.RoomCode, out RoomRuntimeState? coldState));
+            Assert.True(coldHarness.Registry.TryGetRoom(spRoom.RoomCode, out RoomRuntimeState? coldState));
             Assert.NotNull(coldState);
             Assert.Equal("spotify", coldState.ProviderType);
             Assert.Equal("pl_trivia_90s", coldState.ExternalPlaylistId);
             Assert.NotNull(coldState.PlaylistTrackIds);
             Assert.Equal(expectedPlaylistIds, coldState.PlaylistTrackIds.OrderBy(id => id).ToArray());
 
-            await coldHarness.Engine.StartNextRoundAsync(spRoom.RoomCode, host.UserId, spRoom.HostToken);
+            await coldHarness.Flow.StartNextRoundAsync(spRoom.RoomCode, host.UserId, spRoom.HostToken);
             Assert.NotNull(coldState.CurrentRound);
             Assert.Equal("spotify", coldState.CurrentRound.ProviderType);
             Assert.Contains(coldState.CurrentRound.TrackId, expectedPlaylistIds);
@@ -1219,8 +1219,8 @@ public sealed class MusicProvidersAndControllersTests(MusicProvidersDatabaseFixt
             "pg-crash-recovery-node",
             registry);
 
-        await crashRecoveryHarness.Engine.ProcessHeartbeatAndRecoveryAsync();
-        Assert.True(crashRecoveryHarness.Engine.TryGetRoom(spRoom.RoomCode, out RoomRuntimeState? runtimeState));
+        await crashRecoveryHarness.Recovery.ProcessHeartbeatAndRecoveryAsync();
+        Assert.True(crashRecoveryHarness.Registry.TryGetRoom(spRoom.RoomCode, out RoomRuntimeState? runtimeState));
         Assert.NotNull(runtimeState?.CurrentRound);
         Assert.Equal("spotify", runtimeState.ProviderType);
         Assert.Equal("pl_trivia_90s", runtimeState.ExternalPlaylistId);

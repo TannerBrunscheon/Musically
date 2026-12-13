@@ -67,7 +67,7 @@ internal static class LifecycleDecisions
             }
         }
 
-        if (state.Status is not (RoomStatus.SongSummary or RoomStatus.RoundSummary))
+        if (!state.IsSummaryPhase)
         {
             throw new InvalidOperationException($"Cannot finish game while room status is {state.Status}.");
         }
@@ -77,11 +77,7 @@ internal static class LifecycleDecisions
             state.FinalizeRoundScores(state.CurrentGameRoundNumber, markCompleted: true);
         }
 
-        state.Status = RoomStatus.Finished;
-        state.RoundSummaryEnteredAtUtc = null;
-        state.ScoreboardRevealCompleted = false;
-        state.ScoreboardRevealCompletedAtUtc = null;
-        state.IsAutoAdvancing = false;
+        state.FinishFromSummary();
 
         (SummaryDetailsDto summaryDetails, _) = state.BuildDualScoreboards(SummaryKind.Game, RoomStatus.Finished, state.CurrentRound);
         state.LastSummaryDetails = summaryDetails;
@@ -99,7 +95,7 @@ internal static class LifecycleDecisions
         if (binding.Role == ConnectionRole.Host)
         {
             state.HostConnectionIds.Remove(connectionId);
-            if (state.HostConnectionIds.Count == 0 && state.Status == RoomStatus.Playing)
+            if (state.HostConnectionIds.Count == 0 && state.IsPlaying)
             {
                 state.HostDisconnectedAtUtc ??= nowUtc;
             }

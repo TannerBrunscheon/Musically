@@ -14,7 +14,7 @@ internal static class QueueValidationHelpers
     public static RoomRoundPlanState EnsureRoundUnstartedUnderLock(RoomRuntimeState state, int gameRoundNumber)
     {
         RoomRoundPlanState plan = RequireRoundPlanUnderLock(state, gameRoundNumber);
-        if (state.Status == RoomStatus.Finished ||
+        if (state.IsFinished ||
             plan.IsCompleted ||
             plan.PlayedSongsCount > 0 ||
             (state.CurrentGameRoundNumber > 0 && plan.GameRoundNumber <= state.CurrentGameRoundNumber))
@@ -31,7 +31,7 @@ internal static class QueueValidationHelpers
         int gameRoundNumber,
         string errorMessage)
     {
-        if (state.Status == RoomStatus.Finished ||
+        if (state.IsFinished ||
             plan.IsCompleted ||
             plan.GameRoundNumber < state.CurrentGameRoundNumber ||
             (plan.GameRoundNumber == state.CurrentGameRoundNumber && state.Status == RoomStatus.RoundSummary))
@@ -51,7 +51,7 @@ internal static class QueueValidationHelpers
 
     public static int GetLockedSlotCountUnderLock(RoomRuntimeState state, RoomRoundPlanState plan)
     {
-        if (state.Status == RoomStatus.Finished ||
+        if (state.IsFinished ||
             plan.IsCompleted ||
             plan.GameRoundNumber < state.CurrentGameRoundNumber)
         {
@@ -147,7 +147,7 @@ internal static class QueueValidationHelpers
             bool isStarted = state.CurrentGameRoundNumber > 0 &&
                 (plan.GameRoundNumber <= state.CurrentGameRoundNumber || plan.PlayedSongsCount > 0 || plan.IsCompleted);
             bool isCompleted = plan.IsCompleted ||
-                state.Status == RoomStatus.Finished ||
+                state.IsFinished ||
                 (state.CurrentGameRoundNumber > 0 && plan.GameRoundNumber < state.CurrentGameRoundNumber) ||
                 (plan.GameRoundNumber == state.CurrentGameRoundNumber && state.Status == RoomStatus.RoundSummary);
 
@@ -217,7 +217,7 @@ internal static class QueueValidationHelpers
 
         if (songNum == state.CurrentSongNumber)
         {
-            return state.Status is RoomStatus.Buffering or RoomStatus.Playing or RoomStatus.Paused
+            return state.IsActiveSongPhase
                 ? "playing"
                 : "played";
         }

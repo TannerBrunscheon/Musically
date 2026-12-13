@@ -19,6 +19,8 @@ using Microsoft.Extensions.Options;
 using Musically.API.Auth;
 using Musically.API.Contracts;
 using Musically.API.Game;
+using Musically.API.Game.Engine;
+using Musically.API.Game.Lifecycle;
 using Musically.API.Music;
 using OpenTelemetry;
 using OpenTelemetry.Trace;
@@ -681,10 +683,11 @@ public sealed class ApiIntegrationTests
         Assert.True(updatedRoster[0].IsRegistered);
 
         // Second claim by another user must NOT overwrite live player.UserId
-        RoomEngineService roomEngine = factory.Services.GetRequiredService<RoomEngineService>();
+        RoomLifecycleService roomLifecycle = factory.Services.GetRequiredService<RoomLifecycleService>();
+        RoomRegistry roomRegistry = factory.Services.GetRequiredService<RoomRegistry>();
         Guid intruderUserId = Guid.NewGuid();
-        await roomEngine.LinkClaimedPlayerSessionAsync(guestSessionIdLower, intruderUserId, CancellationToken.None);
-        Assert.True(roomEngine.TryGetRoom(room.RoomCode, out RoomRuntimeState? roomState));
+        await roomLifecycle.LinkClaimedPlayerSessionAsync(guestSessionIdLower, intruderUserId, CancellationToken.None);
+        Assert.True(roomRegistry.TryGetRoom(room.RoomCode, out RoomRuntimeState? roomState));
         Assert.NotNull(roomState);
         Assert.Equal(userContext.UserId, roomState.PlayersBySessionId[guestSessionIdLower].UserId);
 

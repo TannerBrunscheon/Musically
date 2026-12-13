@@ -1,0 +1,163 @@
+using Musically.API.Contracts;
+using Musically.API.Game.Engine;
+using Musically.API.Game.Flow;
+
+namespace Musically.API.Game.Playback;
+
+internal sealed record ConfirmPlaybackDispatch(
+    int RoundNumber,
+    int TotalRounds,
+    string InitialTitleMask,
+    string InitialArtistMask,
+    int DurationMs,
+    SongContextDto SongContext);
+
+internal sealed record PausePlaybackDispatch(int ElapsedMs, int LastKnownOffsetMs);
+
+internal sealed record SyncPlaybackDispatch(
+    bool DriftAdjusted,
+    int DriftAdjustmentMs,
+    int LastKnownAudioOffsetMs);
+
+internal sealed record ResumePlaybackDispatch(
+    int ElapsedMs,
+    int PausedDurationMs,
+    bool DriftAdjusted,
+    int DriftAdjustmentMs,
+    int LastKnownAudioOffsetMs);
+
+internal static class PlaybackDecisions
+{
+    public static ConfirmPlaybackDispatch DecideConfirmPlaybackStarted(
+        RoomRuntimeState state,
+        Guid hostUserId,
+        string hostToken,
+        Guid roundId,
+        DateTimeOffset nowUtc)
+    {
+        HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
+
+        if (state.Status != RoomStatus.Buffering || state.CurrentRound is null || state.CurrentRound.RoundId != roundId)
+        {
+            throw new InvalidOperationException("Round is not awaiting playback confirmation.");
+        }
+
+        state.StartPlaying(nowUtc);
+
+        int activeGameRound = Math.Max(1, state.CurrentGameRoundNumber);
+        SongContextDto songContext = new(
+            roundId,
+            activeGameRound,
+            state.TotalRounds,
+            Math.Max(1, state.CurrentSongNumber),
+            state.GetEffectiveSongsInRound(activeGameRound),
+            state.GetRoundPlan(activeGameRound)?.PlaylistName,
+            state.ScoringMode);
+
+        return new ConfirmPlaybackDispatch(
+            state.CurrentRoundNumber,
+            state.TotalRounds,
+            state.CurrentRound.InitialTitleMask,
+            state.CurrentRound.InitialArtistMask,
+            state.CurrentRound.DurationMs,
+            songContext);
+    }
+
+    public static PausePlaybackDispatch DecidePausePlayback(
+        RoomRuntimeState state,
+        Guid hostUserId,
+        string hostToken,
+        Guid roundId,
+        DateTimeOffset nowUtc)
+    {
+        HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
+        if (!state.IsPlaying || state.CurrentRound is null || state.CurrentRound.RoundId != roundId)
+        {
+            throw new InvalidOperationException("Round is not currently playing.");
+        }
+
+        int elapsedMs = state.ComputeEffectiveElapsedMs(nowUtc);
+        state.PausePlayback(elapsedMs, nowUtc);
+        return new PausePlaybackDispatch(elapsedMs, elapsedMs);
+    }
+
+    public static EndRoundTickAction DecideSkipCurrentSong(
+        RoomRuntimeState state,
+        Guid hostUserId,
+        string hostToken,
+        Guid roundId,
+        DateTimeOffset nowUtc)
+    {
+        HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
+        if (!state.IsActiveSongPhase || state.CurrentRound is null || state.CurrentRound.RoundId != roundId)
+        {
+            throw new InvalidOperationException("No matching active song is in progress to skip.");
+        }
+
+        if (state.RoundEndDispatched)
+        {
+            throw new InvalidOperationException("Song completion is already in progress.");
+        }
+
+        return GameFlowDecisions.TransitionToRoundSummary(state, state.CurrentRound, nowUtc);
+    }
+
+    public static SyncPlaybackDispatch? DecideSyncPlaybackTime(
+        RoomRuntimeState state,
+        Guid hostUserId,
+        string hostToken,
+        Guid roundId,
+        int audioCurrentTimeMs,
+        DateTimeOffset nowUtc)
+    {
+        HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
+
+        if (state.CurrentRound is null || state.CurrentRound.RoundId != roundId)
+        {
+            throw new InvalidOperationException("Round ID does not match the active round.");
+        }
+
+        if (!state.IsPlaying)
+        {
+            return null;
+        }
+
+        bool driftAdjusted = state.TryAdjustDrift(audioCurrentTimeMs, nowUtc, out _);
+        int driftAdjustmentMs = (int)Math.Clamp(state.DriftAdjustmentMs, int.MinValue, int.MaxValue);
+        return new SyncPlaybackDispatch(driftAdjusted, driftAdjustmentMs, state.LastKnownAudioOffsetMs);
+    }
+
+    public static ResumePlaybackDispatch DecideResumePlayback(
+        RoomRuntimeState state,
+        Guid hostUserId,
+        string hostToken,
+        Guid roundId,
+        int audioCurrentTimeMs,
+        DateTimeOffset nowUtc)
+    {
+        HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
+
+        if (!state.IsPaused || state.CurrentRound is null || state.CurrentRound.RoundId != roundId)
+        {
+            throw new InvalidOperationException("Round is not paused.");
+        }
+
+        long pauseDelta = state.PausedAtUtc.HasValue
+            ? Math.Max(0L, (long)Math.Floor((nowUtc - state.PausedAtUtc.Value).TotalMilliseconds))
+            : 0L;
+
+        state.ResumePlayback(pauseDelta, nowUtc);
+
+        bool driftAdjusted = state.TryAdjustDrift(audioCurrentTimeMs, nowUtc, out _);
+        int elapsedMs = state.ComputeEffectiveElapsedMs(nowUtc);
+        int pausedDurationMs = (int)Math.Clamp(state.PausedDurationMs, 0, int.MaxValue);
+        int driftAdjustmentMs = (int)Math.Clamp(state.DriftAdjustmentMs, int.MinValue, int.MaxValue);
+
+        return new ResumePlaybackDispatch(
+            elapsedMs,
+            pausedDurationMs,
+            driftAdjusted,
+            driftAdjustmentMs,
+            state.LastKnownAudioOffsetMs);
+    }
+}

@@ -1,0 +1,71 @@
+using Microsoft.Extensions.Logging;
+
+namespace Musically.API.Game.Hosting;
+
+internal static class SummaryTickDecisions
+{
+    public static SummaryTickOutcome EvaluateSummaryTick(
+        RoomRuntimeState state,
+        DateTimeOffset nowUtc,
+        ILogger? logger = null)
+    {
+        if (!state.IsSummaryPhase ||
+            !state.AutoAdvanceEnabled ||
+            state.IsStartingRound ||
+            state.IsAutoAdvancing ||
+            !state.RoundSummaryEnteredAtUtc.HasValue)
+        {
+            return new DeferSummaryAction();
+        }
+
+        if (state.ScoreboardRevealCompleted)
+        {
+            DateTimeOffset holdStartedAt = state.ScoreboardRevealCompletedAtUtc ?? state.RoundSummaryEnteredAtUtc.Value;
+            if ((nowUtc - holdStartedAt).TotalMilliseconds < state.SummaryDurationMs)
+            {
+                return new DeferSummaryAction();
+            }
+        }
+        else
+        {
+            int estimatedRevealHoldMs = ScoreCalculator.ComputeScoreboardRevealHoldMs(
+                state.PlayersBySessionId.Count,
+                state.ScoreboardRevealIntervalMs);
+            // When a Stage display is connected, hold until the Stage reports reveal completion (with a safety cap
+            // in case the display tab freezes). Without Stage connected, fall back to the estimated reveal + summary hold.
+            int requiredHoldMs = state.DisplayConnectionIds.Count > 0
+                ? Math.Max(60_000, estimatedRevealHoldMs * 2) + state.SummaryDurationMs
+                : estimatedRevealHoldMs + state.SummaryDurationMs;
+
+            if ((nowUtc - state.RoundSummaryEnteredAtUtc.Value).TotalMilliseconds < requiredHoldMs)
+            {
+                return new DeferSummaryAction();
+            }
+        }
+
+        int activeRound = Math.Max(1, state.CurrentGameRoundNumber);
+        bool hasMoreSongsInRound = state.CurrentSongNumber < state.GetEffectiveSongsInRound(activeRound);
+        bool shouldFinishGame = !hasMoreSongsInRound && activeRound >= state.TotalRounds;
+        if (!shouldFinishGame && state.HostConnectionIds.Count == 0)
+        {
+            state.RoundSummaryEnteredAtUtc = nowUtc;
+            logger?.LogDebug("Deferring auto-advance for room {RoomCode} while no host connection is active.", state.RoomCode);
+            return new DeferSummaryAction();
+        }
+
+        state.IsAutoAdvancing = true;
+        return shouldFinishGame
+            ? new FinishGameSummaryAction(state.HostUserId)
+            : new AdvanceRoundSummaryAction(state.HostUserId);
+    }
+
+    public static void ResetAutoAdvanceAfterFailure(RoomRuntimeState state, DateTimeOffset nowUtc)
+    {
+        if (state.IsSummaryPhase)
+        {
+            state.RoundSummaryEnteredAtUtc = nowUtc;
+        }
+
+        state.IsAutoAdvancing = false;
+    }
+}

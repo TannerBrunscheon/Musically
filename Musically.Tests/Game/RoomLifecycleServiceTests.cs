@@ -42,26 +42,26 @@ public sealed class RoomLifecycleServiceTests
         string playerSid = Guid.NewGuid().ToString("D");
         await harness.Lifecycle.JoinRoomAsPlayerAsync(created.RoomCode, playerSid, null, "Early Player", "conn-p1");
 
-        Assert.True(harness.Engine.TryGetRoom(created.RoomCode, out RoomRuntimeState? state));
+        Assert.True(harness.Registry.TryGetRoom(created.RoomCode, out RoomRuntimeState? state));
         Assert.Equal(Guid.Empty, state!.HostUserId);
 
         // Host joins -> must populate HostUserId so StartNextRound & FinishGame succeed
         await harness.Lifecycle.JoinRoomAsHostAsync(created.RoomCode, created.HostToken, hostId, "conn-host-1");
         Assert.Equal(hostId, state.HostUserId);
 
-        await harness.Engine.StartNextRoundAsync(created.RoomCode, hostId, created.HostToken);
+        await harness.Flow.StartNextRoundAsync(created.RoomCode, hostId, created.HostToken);
         Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
-        await harness.Engine.ConfirmPlaybackStartedAsync(created.RoomCode, hostId, created.HostToken, roundId);
-        await harness.Engine.SubmitGuessAsync(created.RoomCode, playerSid, roundId, "Paper Lanterns", connectionId: "conn-p1");
-        await harness.Engine.SubmitGuessAsync(created.RoomCode, playerSid, roundId, "glass & cedar", connectionId: "conn-p1");
-        await harness.Engine.ProcessTickAsync();
+        await harness.Playback.ConfirmPlaybackStartedAsync(created.RoomCode, hostId, created.HostToken, roundId);
+        await harness.Guessing.SubmitGuessAsync(created.RoomCode, playerSid, roundId, "Paper Lanterns", connectionId: "conn-p1");
+        await harness.Guessing.SubmitGuessAsync(created.RoomCode, playerSid, roundId, "glass & cedar", connectionId: "conn-p1");
+        await harness.Tick.ProcessTickAsync();
         Assert.Equal(RoomStatus.RoundSummary, state.Status);
 
         // Also test RecoverHostToken path on a second cold room where player joined first
         CreateRoomResultDto created2 = await stores.RoomCreation.CreateRoomAsync(hostId, "Cold Host 2", 5, "node-old");
         await harness.Lifecycle.JoinRoomAsPlayerAsync(created2.RoomCode, Guid.NewGuid().ToString("D"), null, "Early Player 2", "conn-p2");
         (CreateRoomResultDto recovered2, _) = await harness.Lifecycle.RecoverHostTokenAsync(created2.RoomCode, hostId, "conn-host-2");
-        Assert.True(harness.Engine.TryGetRoom(created2.RoomCode, out RoomRuntimeState? state2));
+        Assert.True(harness.Registry.TryGetRoom(created2.RoomCode, out RoomRuntimeState? state2));
         Assert.Equal(hostId, state2!.HostUserId);
 
         // FinishGame succeeds on room 1 (HostUserId properly populated)
@@ -172,10 +172,8 @@ public sealed class RoomLifecycleServiceTests
         DateTimeOffset now = new(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
         Guid hostId = Guid.NewGuid();
         string hostToken = SecurityGuards.GenerateHostToken();
-        using RoomRuntimeState state = new("DEC1", hostId, "Host", SecurityGuards.HashHostToken(hostToken), 3)
-        {
-            Status = RoomStatus.Playing
-        };
+        using RoomRuntimeState state = new("DEC1", hostId, "Host", SecurityGuards.HashHostToken(hostToken), 3);
+        state.HydrateRecoveredStatus(RoomStatus.Playing);
 
         state.HostConnectionIds.Add("conn-host-1");
         state.HostConnectionIds.Add("conn-host-2");
@@ -257,15 +255,12 @@ public sealed class RoomLifecycleServiceTests
     {
         Guid hostId = Guid.NewGuid();
         string hostToken = SecurityGuards.GenerateHostToken();
-        using RoomRuntimeState state = new("FIN1", hostId, "Host", SecurityGuards.HashHostToken(hostToken), 2)
-        {
-            Status = RoomStatus.Lobby
-        };
+        using RoomRuntimeState state = new("FIN1", hostId, "Host", SecurityGuards.HashHostToken(hostToken), 2);
 
         Assert.Throws<InvalidOperationException>(() =>
             LifecycleDecisions.DecideFinishGame(state, hostId, hostToken, allowAutoAdvance: false));
 
-        state.Status = RoomStatus.RoundSummary;
+        state.HydrateRecoveredStatus(RoomStatus.RoundSummary);
         state.CurrentGameRoundNumber = 1;
         state.PlayersBySessionId["sid-1"] = new RoomPlayerState
         {

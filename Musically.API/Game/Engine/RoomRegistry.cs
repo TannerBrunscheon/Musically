@@ -75,11 +75,11 @@ public sealed class RoomRegistry : IDisposable
                     AutoAdvanceEnabled = musicSource?.AutoAdvanceEnabled ?? snapshot.RoomOptions?.AutoAdvanceEnabled ?? false,
                     SummaryDurationMs = musicSource?.SummaryDurationMs ?? snapshot.RoomOptions?.SummaryDurationMs ?? RoomRuntimeState.DefaultSummaryDurationMs,
                     ScoreboardRevealIntervalMs = musicSource?.ScoreboardRevealIntervalMs ?? snapshot.RoomOptions?.ScoreboardRevealIntervalMs ?? ScoreCalculator.DefaultRevealStepIntervalMs,
-                    Status = snapshot.Status,
                     CurrentRoundNumber = snapshot.RoundNumber,
                     CurrentGameRoundNumber = snapshot.GameRoundNumber,
                     CurrentSongNumber = snapshot.SongNumber
                 };
+                created.HydrateRecoveredStatus(snapshot.Status);
                 HydrateRoundPlansUnderLock(created, musicSource?.RoundPlans);
                 return created;
             });
@@ -161,7 +161,7 @@ public sealed class RoomRegistry : IDisposable
             {
                 bool roundFinished = state.Status is RoomStatus.RoundSummary or RoomStatus.Finished;
                 plan.IsCompleted = roundFinished;
-                plan.PlayedSongsCount = state.Status is RoomStatus.SongSummary or RoomStatus.RoundSummary or RoomStatus.Finished
+                plan.PlayedSongsCount = state.IsSummaryOrFinishedPhase
                     ? state.CurrentSongNumber
                     : Math.Max(0, state.CurrentSongNumber - 1);
             }
@@ -180,7 +180,7 @@ public sealed class RoomRegistry : IDisposable
         state.HostTokenHash = hostTokenHash;
         state.HostConnectionIds.Add(connectionId);
         state.HostDisconnectedAtUtc = null;
-        if (state.Status == RoomStatus.Playing)
+        if (state.IsPlaying)
         {
             state.LastHostHeartbeatUtc = nowUtc;
         }

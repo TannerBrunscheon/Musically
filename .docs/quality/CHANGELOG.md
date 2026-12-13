@@ -2,6 +2,15 @@
 
 > **Retention policy:** 7 most recent milestones live in this hot file; older entries roll to [`archive/changelog-history.md`](../archive/changelog-history.md) — see [`RETENTION_RUNBOOK.md`](RETENTION_RUNBOOK.md). Maintained by the Archivist at mission close.
 
+## [#70] Slice 4 — Hot-Path Collaborators, Explicit FSM, Engine Deletion & Thin `GameHub` — 2026-12-13
+### Changed
+- **Explicit Room FSM (`RoomStateMachine` + `RoomRuntimeState`):** Locked `RoomRuntimeState.Status` to `private set`, introduced `RoomStateMachine` (`7x7` `AllowedTransitions`), semantic phase predicates (`IsLobby`, `IsPlaying`, `CanStartNextRound`, etc.), and atomic transition methods (`HydrateRecoveredStatus`/`HydrateRecoveredRound` reserved strictly for recovery hydration).
+- **Acyclic Layer `0..4` Collaborators & Engine Deletion:** Extracted `Flow/` (`GameFlowService`), `Playback/` (`PlaybackCoordinator`), `Guessing/` (`GuessEvaluationService`), `Hosting/` (`SummaryAutoAdvanceService`, `RoomTickProcessor`), and `Recovery/` (`RoomRecoveryService`); rewired `RoomTickHostedService` with `Interlocked.CompareExchange` non-reentrancy guards; updated `Program.cs` DI; deleted `RoomEngineService.cs` and `EngineOutcomes.cs`.
+- **Thin `GameHub` & `GameHubExceptionFilter`:** Added `GameHubExceptionFilter` (`IHubFilter` translating `ArgumentException`/`InvalidOperationException` -> `HubException(ex.Message)` verbatim without re-wrapping `HubException`, plus resilient `OnDisconnectedAsync` logging) and split `GameHub` across `GameHub.cs` (266 lines), `GameHub.Gameplay.cs` (97 lines), and `GameHub.QueueAndModeration.cs` (181 lines) with zero wire contract renames.
+- **Tests, Guards & Docs:** Ported all `23` remaining `[Fact]` tests 1:1 from `RoomEngineTests.cs` (deleted), added pure `Decide*` unit tests, `RoomStateMachineTests` (`49`-case matrix), `EngineArchitectureDagTests` (Layer `0..4` + zero cycles + zero `IServiceProvider`), and `GameHubExceptionFilterTests`; documented Mermaid DAG + FSM tables in `Musically.API/Game/README.md` and `ADR 8`.
+### Verified
+- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `288/288` xUnit against live Postgres 17 (`musically_db_local`, up from `229`), `53/53` Vitest (`Musically.Web`), `0` oxlint issues, `0` un-authorized oracle changes (`ApiIntegrationTests.cs` lines 22–23 & 686–690 only).
+
 ## [#70] Slice 3 — Engine Kernel & Edge Feature Collaborators — 2026-12-13
 ### Changed
 - **Shared Engine Kernel (`Musically.API/Game/Engine/`):** Extracted `RoomRegistry`, `RoomLockHandle`, `RoomBroadcaster`, `HostAuthorization`, `ConnectionRole`, and `ConnectionBinding` as a dependency-free runtime base shared across all game services, plus `AcquireLockAsync`, `BuildConnectedPlayersPage`, `FinalizeRoundScores`, and `BuildPlayerScoreSnapshots` helpers on `RoomRuntimeState`.
@@ -53,10 +62,6 @@
 - Decomposed `HostView.vue` and `PlayerView.vue` into focused single-responsibility components (`HostSetupPanel`, `HostLobbyPanel`, `HostPlayingPanel`, `HostSummaryPanel`, `PlayerJoinForm`, `PlayerPlayingPanel`, `PlayerSummaryPanel`) and composables (`useHostGame`, `usePlayerGame`, `useHostAudio`, `usePlayerGuess`, `useGuestClaim`, `useScoreboards`, `useLobbyRoster`).
 ### Verified
 - `dotnet test Musically.sln` (190/190 pass on Postgres 17), `oxlint` (0 warnings/errors), `vue-tsc --build`, `vite build`, and Vitest (`41/41` pass); PR CI 6/6 green.
-
-## [#41] — 2026-12-06
-### Added
-- OpenTelemetry distributed tracing across `Musically.API` (ASP.NET Core, `HttpClient`, `Npgsql` spans) and Caddy (`traceparent` forwarding).
 
 ---
 

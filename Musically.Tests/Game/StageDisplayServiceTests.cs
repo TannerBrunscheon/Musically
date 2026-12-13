@@ -52,7 +52,7 @@ public sealed class StageDisplayServiceTests
         Assert.Equal("AliceStage", displayPage.Players[0].DisplayName);
 
         // Start song: LoadTrack and HostSongMetadataUpdated go ONLY to :host, never :display or :players
-        await harness.Engine.StartNextRoundAsync(created.RoomCode, hostId, created.HostToken);
+        await harness.Flow.StartNextRoundAsync(created.RoomCode, hostId, created.HostToken);
         RecordedBroadcast loadBroadcast = Assert.Single(hub.GetByMethod("LoadTrack"));
         Assert.Equal(GameGroupNames.HostGroup(created.RoomCode), loadBroadcast.Target);
 
@@ -62,7 +62,7 @@ public sealed class StageDisplayServiceTests
         Assert.False(string.IsNullOrWhiteSpace(hostSong.CleanTitle));
 
         Guid roundId = (Guid)loadBroadcast.Args[0]!;
-        await harness.Engine.ConfirmPlaybackStartedAsync(created.RoomCode, hostId, created.HostToken, roundId);
+        await harness.Playback.ConfirmPlaybackStartedAsync(created.RoomCode, hostId, created.HostToken, roundId);
 
         // RoundStarted reaches :host, :display, :players
         RecordedBroadcast startedBroadcast = Assert.Single(hub.GetByMethod("RoundStarted"));
@@ -80,8 +80,8 @@ public sealed class StageDisplayServiceTests
         // Disconnecting a Stage Display does NOT pause the playing room
         await harness.Lifecycle.HandleDisconnectAsync("conn-display-2");
         time.Advance(TimeSpan.FromSeconds(4));
-        await harness.Engine.ProcessTickAsync();
-        Assert.True(harness.Engine.TryGetRoom(created.RoomCode, out RoomRuntimeState? liveState));
+        await harness.Tick.ProcessTickAsync();
+        Assert.True(harness.Registry.TryGetRoom(created.RoomCode, out RoomRuntimeState? liveState));
         Assert.Equal(RoomStatus.Playing, liveState!.Status);
 
         // Regenerating display token revokes active display connections & removes from DisplayGroup without interrupting gameplay

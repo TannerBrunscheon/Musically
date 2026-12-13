@@ -60,21 +60,4 @@ internal sealed class InMemoryStoreBundle
             timeProvider,
             ownerInstanceId,
             providerRegistry);
-
-    public RoomEngineService CreateEngine(
-        ISolveEventSink solveEventSink,
-        IHubContext<GameHub, IGameClient> hubContext,
-        TimeProvider? timeProvider = null,
-        string ownerInstanceId = "node-test-1",
-        IMusicProviderRegistry? providerRegistry = null,
-        IRoundStore? roundStoreOverride = null,
-        IRoomRecoveryStore? recoveryStoreOverride = null) =>
-        CreateHarness(
-            solveEventSink,
-            hubContext,
-            timeProvider,
-            ownerInstanceId,
-            providerRegistry,
-            roundStoreOverride,
-            recoveryStoreOverride).Engine;
 }

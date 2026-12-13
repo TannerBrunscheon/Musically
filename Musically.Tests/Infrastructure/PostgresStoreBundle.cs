@@ -56,12 +56,4 @@ internal sealed class PostgresStoreBundle
             timeProvider,
             ownerInstanceId,
             providerRegistry);
-
-    public RoomEngineService CreateEngine(
-        ISolveEventSink solveEventSink,
-        IHubContext<GameHub, IGameClient> hubContext,
-        TimeProvider? timeProvider = null,
-        string ownerInstanceId = "pg-node-test-1",
-        IMusicProviderRegistry? providerRegistry = null) =>
-        CreateHarness(solveEventSink, hubContext, timeProvider, ownerInstanceId, providerRegistry).Engine;
 }

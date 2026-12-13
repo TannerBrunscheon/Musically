@@ -58,10 +58,7 @@ internal static class QueueOutcomeBuilder
             state.CurrentGameRoundNumber,
             markCompleted: true);
 
-        state.Status = nextStatus;
-        state.RoundSummaryEnteredAtUtc = isFinalRound ? null : nowUtc;
-        state.ScoreboardRevealCompleted = false;
-        state.ScoreboardRevealCompletedAtUtc = null;
+        state.CompleteSummaryOnShrink(nextStatus, isFinalRound ? null : nowUtc);
         (SummaryDetailsDto summary, _) = state.BuildDualScoreboards(summaryKind, nextStatus, state.CurrentRound);
         state.LastSummaryDetails = summary;
 
