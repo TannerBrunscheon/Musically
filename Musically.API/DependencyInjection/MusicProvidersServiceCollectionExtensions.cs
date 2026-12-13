@@ -1,4 +1,6 @@
 using Musically.API.Music;
+using Musically.API.Music.Local;
+using Musically.API.Music.Spotify;
 
 namespace Musically.API.DependencyInjection;
 

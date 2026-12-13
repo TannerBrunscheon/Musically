@@ -1,4 +1,4 @@
-namespace Musically.API.Music;
+namespace Musically.API.Music.Spotify;
 
 /// <summary>
 /// Configuration options for Spotify Web API and OAuth 2.0 Authorization Code integration.

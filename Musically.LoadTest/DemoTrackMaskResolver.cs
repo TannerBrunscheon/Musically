@@ -1,5 +1,6 @@
 using Musically.API.Contracts;
 using Musically.API.Music;
+using Musically.API.Music.Local;
 
 namespace Musically.LoadTest;
 

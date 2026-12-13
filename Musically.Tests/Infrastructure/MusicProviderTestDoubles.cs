@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Musically.API.Music;
+using Musically.API.Music.Spotify;
 using Musically.API.Persistence.RoomState;
 
 namespace Musically.Tests.Infrastructure;

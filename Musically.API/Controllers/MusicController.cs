@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using Musically.API.Auth;
 using Musically.API.Music;
+using Musically.API.Music.Spotify;
 
 namespace Musically.API.Controllers;
 

@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Primitives;
 using Musically.API.Music;
+using Musically.API.Music.Local;
+using Musically.API.Music.Spotify;
 using Musically.Tests.Infrastructure;
 
 namespace Musically.Tests.Music;

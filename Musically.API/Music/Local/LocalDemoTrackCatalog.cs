@@ -2,7 +2,7 @@ using System.Collections.Frozen;
 using Musically.API.Game;
 using Musically.API.Persistence.RoomState;
 
-namespace Musically.API.Music;
+namespace Musically.API.Music.Local;
 
 /// <summary>
 /// Canonical metadata and whitelisted media file mapping for the 5 bundled royalty-free demo MP3 tracks.

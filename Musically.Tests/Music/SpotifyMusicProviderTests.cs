@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Options;
 using Musically.API.Music;
+using Musically.API.Music.Spotify;
 using Musically.API.Persistence.Music;
 using Musically.API.Persistence.RoomState;
 using Musically.API.Persistence.Shared;

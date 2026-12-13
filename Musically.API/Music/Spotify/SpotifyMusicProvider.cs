@@ -4,7 +4,7 @@ using Microsoft.Extensions.Options;
 using Musically.API.Persistence.Music;
 using Musically.API.Persistence.RoomState;
 
-namespace Musically.API.Music;
+namespace Musically.API.Music.Spotify;
 
 /// <summary>
 /// Spotify Premium Host playback and playlist integration (<c>"spotify"</c>) using Data Protection

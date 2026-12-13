@@ -1,17 +1,16 @@
 # Shelf Index: `Musically.API/Music`
 
 ## Directory Mission
-Pluggable music provider interfaces, registry, C# 15 outcome unions (`1` union per file), local demo MP3 catalog/seeder, and decomposed Spotify OAuth/API client collaborators.
+Provider-agnostic music provider interfaces, registry, shared resolution models/unions (`namespace Musically.API.Music;`), and provider implementation subfolders (`Local/`, `Spotify/`).
 
-## File Registry
+## File & Folder Registry
 
-| File | Purpose | Status |
+| File / Folder | Purpose | Status |
 |---|---|---|
 | `IMusicProvider.cs` / `IMusicProviderRegistry.cs` / `MusicProviderRegistry.cs` | Pluggable provider abstractions and case-insensitive registry | Active |
-| `ResolvedMusicModels.cs` | `CatalogTrackRecord`, `ResolvedMusicTrack`, `ResolvedPlayback`, `MusicProviderDescriptor`, `SpotifyPlaylistSummary` | Active |
-| `ResolvePlaylistOutcome.cs` / `ResolvePlaybackOutcome.cs` | C# 15 outcomes for playlist track resolution and track playback URL lookup | Active |
-| `SpotifyConnectOutcome.cs` / `SpotifyCallbackOutcome.cs` / `SpotifyTokenOutcome.cs` / `SpotifyPlaylistsOutcome.cs` | C# 15 outcomes for Spotify OAuth connect, callback, refresh token, and playlist listing | Active |
-| `SpotifyMusicProvider.cs` / `SpotifyOAuthClient.cs` / `SpotifyPlaylistApiClient.cs` / `SpotifyApiModels.cs` / `SpotifyOptions.cs` | Decomposed Spotify Premium integration, token encryption, API paging, and options | Active |
-| `LocalDemoMusicProvider.cs` / `LocalDemoTrackCatalog.cs` / `LocalDemoTrackSeeder.cs` | Built-in local `/media/*` demo provider, catalog definitions, and startup seeder | Active |
+| `ResolvedMusicModels.cs` | `CatalogTrackRecord`, `ResolvedMusicTrack`, `ResolvedPlayback`, `MusicProviderDescriptor` | Active |
+| `ResolvePlaylistOutcome.cs` / `ResolvePlaybackOutcome.cs` | Provider-agnostic C# 15 outcomes for playlist resolution and playback lookup | Active |
+| [`Local/`](Local/) | Built-in local `/media/*` demo provider, track catalog, and startup seeder (`Musically.API.Music.Local`) | Active |
+| [`Spotify/`](Spotify/) | Spotify Premium OAuth, token encryption/refresh, API paging, options, and outcomes (`Musically.API.Music.Spotify`) | Active |
 
-> **Note to AI**: This is a local index — the project holds more files than these, though these are the only files in this specific directory. For a file not listed here, consult the Master Floor Map at [`.docs/README.md`](../../.docs/README.md).
+> **Note to AI**: This is a local index — the project holds more files than these, though these cover everything under `Musically.API/Music/`. For a file not listed here, consult the Master Floor Map at [`.docs/README.md`](../../.docs/README.md).

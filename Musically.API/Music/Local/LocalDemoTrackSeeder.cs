@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Musically.API.Persistence.Music;
 
-namespace Musically.API.Music;
+namespace Musically.API.Music.Local;
 
 /// <summary>
 /// Idempotently seeds the 5 bundled royalty-free demo tracks on startup into PostgreSQL

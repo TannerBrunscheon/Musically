@@ -3,7 +3,7 @@ using System.Net.Http.Headers;
 using Musically.API.Game;
 using Musically.API.Persistence.Music;
 
-namespace Musically.API.Music;
+namespace Musically.API.Music.Spotify;
 
 internal sealed class SpotifyPlaylistApiClient(
     IHttpClientFactory httpClientFactory,

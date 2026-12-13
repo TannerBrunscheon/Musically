@@ -54,10 +54,3 @@ public sealed record MusicProviderDescriptor(
     bool RequiresUserConnection,
     bool Configured,
     bool Connected);
-
-public sealed record SpotifyPlaylistSummary(
-    string Id,
-    string Name,
-    int TrackCount,
-    string? ImageUrl,
-    string? OwnerName);

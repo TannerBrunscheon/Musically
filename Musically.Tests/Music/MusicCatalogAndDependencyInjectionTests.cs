@@ -10,6 +10,8 @@ using Musically.API.Game.Lifecycle;
 using Musically.API.Game.Playback;
 using Musically.API.Game.Recovery;
 using Musically.API.Music;
+using Musically.API.Music.Local;
+using Musically.API.Music.Spotify;
 using Musically.API.Persistence.Music;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.RoomState;

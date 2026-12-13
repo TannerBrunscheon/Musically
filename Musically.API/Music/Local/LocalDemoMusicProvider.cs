@@ -2,7 +2,7 @@ using Musically.API.Game;
 using Musically.API.Persistence.Music;
 using Musically.API.Persistence.RoomState;
 
-namespace Musically.API.Music;
+namespace Musically.API.Music.Local;
 
 /// <summary>
 /// Built-in royalty-free demo MP3 provider (<c>"local"</c>) serving bundled tracks via <c>/media/{trackId}</c>.

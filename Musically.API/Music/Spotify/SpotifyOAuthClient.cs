@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 using Musically.API.Persistence.Music;
 using Musically.API.Security;
 
-namespace Musically.API.Music;
+namespace Musically.API.Music.Spotify;
 
 internal sealed class SpotifyOAuthClient(
     IHttpClientFactory httpClientFactory,

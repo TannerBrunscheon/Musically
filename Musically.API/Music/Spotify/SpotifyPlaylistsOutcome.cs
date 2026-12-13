@@ -1,4 +1,4 @@
-namespace Musically.API.Music;
+namespace Musically.API.Music.Spotify;
 
 public sealed record SpotifyPlaylistsSuccess(IReadOnlyList<SpotifyPlaylistSummary> Playlists);
 
