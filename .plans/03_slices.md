@@ -39,12 +39,12 @@ approved_by_human: true
 - **Blocked by**: Slice 2
 - **User stories**: US1, US4, US5, US8
 - **Acceptance criteria**:
-  - [ ] Shared engine kernel types (`RoomRegistry` owning rooms and connection bindings, `HostAuthorization`, `RoomBroadcaster`, and `RoomRuntimeState.AcquireLockAsync` returning an async-disposable `RoomLockHandle` over `SyncLock`) are introduced under `Musically.API/Game/Engine/`.
-  - [ ] Collaborators for Lifecycle/Join, Stage Display, Room Options, Moderation, and Queue are extracted under `Musically.API/Game/{Lifecycle,Stage,Options,Moderation,Queue}/` following the decide-then-dispatch pattern (pure transition under lock returning an outcome `union`, followed by explicit post-release broadcast and persistence dispatch).
-  - [ ] All lock sites in the extracted collaborators use `AcquireLockAsync`, with every early release before broadcast using an explicit release call accompanied by a comment documenting the hot-path invariant.
-  - [ ] `GameHub` and `ProfileController` methods for the extracted features inject and call those collaborators directly, and the extracted methods are deleted from `RoomEngineService`.
-  - [ ] Matching tests from `RoomEngineTests.cs` are ported 1:1 (preserving test names and assertions) into per-feature test files backed by shared helpers in `Musically.Tests/Infrastructure/`, additive unit tests cover pure decide transitions without a hub or database, and a partial mapping table is recorded in `tdd_report.md`.
-  - [ ] No newly created or modified source/test file exceeds the ~500-line soft budget without justification, the frozen oracle plus all suites pass with non-decreasing test counts, and the slice is opened as a PR targeting `develop` (`Refs #70`).
+  - [x] Shared engine kernel types (`RoomRegistry` owning rooms and connection bindings, `HostAuthorization`, `RoomBroadcaster`, and `RoomRuntimeState.AcquireLockAsync` returning an async-disposable `RoomLockHandle` over `SyncLock`) are introduced under `Musically.API/Game/Engine/`.
+  - [x] Collaborators for Lifecycle/Join, Stage Display, Room Options, Moderation, and Queue are extracted under `Musically.API/Game/{Lifecycle,Stage,Options,Moderation,Queue}/` following the decide-then-dispatch pattern (pure transition under lock returning an outcome `union`, followed by explicit post-release broadcast and persistence dispatch).
+  - [x] All lock sites in the extracted collaborators use `AcquireLockAsync`, with every early release before broadcast using an explicit release call accompanied by a comment documenting the hot-path invariant.
+  - [x] `GameHub` and `ProfileController` methods for the extracted features inject and call those collaborators directly, and the extracted methods are deleted from `RoomEngineService`.
+  - [x] Matching tests from `RoomEngineTests.cs` are ported 1:1 (preserving test names and assertions) into per-feature test files backed by shared helpers in `Musically.Tests/Infrastructure/`, additive unit tests cover pure decide transitions without a hub or database, and a partial mapping table is recorded in `tdd_report.md`.
+  - [x] No newly created or modified source/test file exceeds the ~500-line soft budget without justification, the frozen oracle plus all suites pass with non-decreasing test counts, and the slice is opened as a PR targeting `develop` (`Refs #70`).
 
 ## Slice 4: Hot-Path Collaborators, Engine Deletion & Thin `GameHub`
 - **Type**: AFK

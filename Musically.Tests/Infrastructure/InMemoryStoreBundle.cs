@@ -37,7 +37,7 @@ internal sealed class InMemoryStoreBundle
     public IPlayerPresenceStore PlayerPresence { get; }
     public IRoomRecoveryStore RoomRecovery { get; }
 
-    public RoomEngineService CreateEngine(
+    public EngineTestHarness CreateHarness(
         ISolveEventSink solveEventSink,
         IHubContext<GameHub, IGameClient> hubContext,
         TimeProvider? timeProvider = null,
@@ -45,7 +45,7 @@ internal sealed class InMemoryStoreBundle
         IMusicProviderRegistry? providerRegistry = null,
         IRoundStore? roundStoreOverride = null,
         IRoomRecoveryStore? recoveryStoreOverride = null) =>
-        new(
+        EngineTestHarness.Create(
             RoomCreation,
             RoomMembership,
             RoomRoster,
@@ -57,8 +57,24 @@ internal sealed class InMemoryStoreBundle
             recoveryStoreOverride ?? RoomRecovery,
             solveEventSink,
             hubContext,
-            NullLogger<RoomEngineService>.Instance,
-            timeProvider ?? TimeProvider.System,
+            timeProvider,
             ownerInstanceId,
             providerRegistry);
+
+    public RoomEngineService CreateEngine(
+        ISolveEventSink solveEventSink,
+        IHubContext<GameHub, IGameClient> hubContext,
+        TimeProvider? timeProvider = null,
+        string ownerInstanceId = "node-test-1",
+        IMusicProviderRegistry? providerRegistry = null,
+        IRoundStore? roundStoreOverride = null,
+        IRoomRecoveryStore? recoveryStoreOverride = null) =>
+        CreateHarness(
+            solveEventSink,
+            hubContext,
+            timeProvider,
+            ownerInstanceId,
+            providerRegistry,
+            roundStoreOverride,
+            recoveryStoreOverride).Engine;
 }
