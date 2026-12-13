@@ -61,8 +61,8 @@
 
 ## ADR 8: Facade-Free Engine Collaborators, Role-Segregated Stores & Decide-Then-Dispatch
 
-**Status:** Proposed (`#70`, Card 028)
-**Date:** 2026-12-08 (Updated 2026-12-13 at Slice 4 close)
+**Status:** Accepted (`#70`, Card 028)
+**Date:** 2026-12-08 (Updated 2026-12-13 at Mission close)
 
 `RoomEngineService` (4.3k lines, deleted in Slice 4) is decomposed into DI-registered collaborators over a shared `RoomRegistry` / `AcquireLockAsync` / `RoomBroadcaster` core with **no facade** — `GameHub`, `RoomTickHostedService`, and tests consume collaborators directly. Fat `IRoomStateStore` / `IRoomDirectoryService` are segregated into role interfaces (one owner per operation). Every collaborator follows **decide-then-dispatch**: a pure transition under the per-room lock returns an outcome `union`; broadcasts/persistence run after release in explicit code order. An in-process event bus and an event-sourced round log were rejected: bus subscription order would hide wire-observable broadcast sequencing, and event sourcing requires schema changes and hot-path writes; revisit only for multi-replica owner-forwarding or replay/audit needs. Zero-behavior-change is proven by frozen hub-level characterization tests plus the `Musically.LoadTest` gate.
 
