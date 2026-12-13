@@ -6,6 +6,12 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.SignalR;
 using Musically.API.Auth;
 using Musically.API.Game;
+using Musically.API.Game.Engine;
+using Musically.API.Game.Lifecycle;
+using Musically.API.Game.Moderation;
+using Musically.API.Game.Options;
+using Musically.API.Game.Queue;
+using Musically.API.Game.Stage;
 using Musically.API.Hubs;
 using Musically.API.Music;
 using Musically.API.Persistence.Rooms;
@@ -98,6 +104,13 @@ builder.Services.AddSingleton<IMusicProvider>(sp => sp.GetRequiredService<Spotif
 builder.Services.AddSingleton<IMusicProviderRegistry, MusicProviderRegistry>();
 builder.Services.AddHostedService<LocalDemoTrackSeeder>();
 
+builder.Services.AddSingleton<RoomRegistry>();
+builder.Services.AddSingleton<RoomBroadcaster>();
+builder.Services.AddSingleton<RoomLifecycleService>();
+builder.Services.AddSingleton<StageDisplayService>();
+builder.Services.AddSingleton<RoomOptionsService>();
+builder.Services.AddSingleton<RoomModerationService>();
+builder.Services.AddSingleton<RoundQueueService>();
 builder.Services.AddSingleton<RoomEngineService>();
 builder.Services.AddHostedService<RoomTickHostedService>();
 

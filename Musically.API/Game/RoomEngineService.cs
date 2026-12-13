@@ -1,8 +1,9 @@
-using System.Collections.Concurrent;
-using Microsoft.AspNetCore.SignalR;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Musically.API.Contracts;
+using Musically.API.Game.Engine;
+using Musically.API.Game.Lifecycle;
+using Musically.API.Game.Queue;
 using Musically.API.Hubs;
 using Musically.API.Music;
 using Musically.API.Persistence.Rooms;
@@ -13,958 +14,73 @@ using Musically.API.Security;
 namespace Musically.API.Game;
 
 /// <summary>
-/// Authoritative in-memory game engine coordinating room lifecycle, per-room <see cref="SemaphoreSlim"/> concurrency,
+/// Authoritative in-memory game engine coordinating active round progression,
 /// 250ms reveal ticks, host drift/pause/resume sync, non-blocking guess evaluation, and crash recovery.
 /// </summary>
 public sealed class RoomEngineService : IDisposable
 {
-    private const int RevealBatchChunkSize = 20;
     private static readonly TimeSpan AbandonedRoomThreshold = TimeSpan.FromSeconds(5);
 
-    private enum ConnectionRole
-    {
-        Host = 0,
-        Display = 1,
-        Player = 2
-    }
-
-    private sealed record ConnectionBinding(string RoomCode, ConnectionRole Role, string? PlayerSessionId);
-
-    private readonly IRoomCreationStore _roomCreation;
-    private readonly IRoomMembershipStore _roomMembership;
-    private readonly IRoomRosterReader _roomRoster;
+    private readonly RoomRegistry _registry;
+    private readonly RoomBroadcaster _broadcaster;
+    private readonly RoomLifecycleService _roomLifecycleService;
     private readonly IRoundStore _roundStore;
     private readonly IPlaybackStateStore _playbackState;
     private readonly IRoomLifecycleStore _roomLifecycle;
-    private readonly IModerationStore _moderation;
     private readonly IPlayerPresenceStore _playerPresence;
     private readonly IRoomRecoveryStore _roomRecovery;
     private readonly ISolveEventSink _solveEventSink;
-    private readonly IHubContext<GameHub, IGameClient> _hubContext;
     private readonly ILogger<RoomEngineService> _logger;
     private readonly TimeProvider _timeProvider;
-    private readonly string _ownerInstanceId;
     private readonly IMusicProviderRegistry? _providerRegistry;
 
-    private readonly ConcurrentDictionary<string, RoomRuntimeState> _rooms = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, ConnectionBinding> _connections = new(StringComparer.Ordinal);
     private int _hasCompletedStartupRecovery;
 
     [ActivatorUtilitiesConstructor]
     public RoomEngineService(
-        IRoomCreationStore roomCreation,
-        IRoomMembershipStore roomMembership,
-        IRoomRosterReader roomRoster,
+        RoomRegistry registry,
+        RoomBroadcaster broadcaster,
+        RoomLifecycleService roomLifecycleService,
         IRoundStore roundStore,
         IPlaybackStateStore playbackState,
         IRoomLifecycleStore roomLifecycle,
-        IModerationStore moderation,
         IPlayerPresenceStore playerPresence,
         IRoomRecoveryStore roomRecovery,
         ISolveEventSink solveEventSink,
-        IHubContext<GameHub, IGameClient> hubContext,
         ILogger<RoomEngineService>? logger = null,
         TimeProvider? timeProvider = null,
         IMusicProviderRegistry? providerRegistry = null)
-        : this(
-            roomCreation,
-            roomMembership,
-            roomRoster,
-            roundStore,
-            playbackState,
-            roomLifecycle,
-            moderation,
-            playerPresence,
-            roomRecovery,
-            solveEventSink,
-            hubContext,
-            logger,
-            timeProvider,
-            ResolveOwnerInstanceId(),
-            providerRegistry)
     {
-    }
-
-    public RoomEngineService(
-        IRoomCreationStore roomCreation,
-        IRoomMembershipStore roomMembership,
-        IRoomRosterReader roomRoster,
-        IRoundStore roundStore,
-        IPlaybackStateStore playbackState,
-        IRoomLifecycleStore roomLifecycle,
-        IModerationStore moderation,
-        IPlayerPresenceStore playerPresence,
-        IRoomRecoveryStore roomRecovery,
-        ISolveEventSink solveEventSink,
-        IHubContext<GameHub, IGameClient> hubContext,
-        ILogger<RoomEngineService>? logger,
-        TimeProvider? timeProvider,
-        string ownerInstanceId,
-        IMusicProviderRegistry? providerRegistry = null)
-    {
-        _roomCreation = roomCreation;
-        _roomMembership = roomMembership;
-        _roomRoster = roomRoster;
+        _registry = registry;
+        _broadcaster = broadcaster;
+        _roomLifecycleService = roomLifecycleService;
         _roundStore = roundStore;
         _playbackState = playbackState;
         _roomLifecycle = roomLifecycle;
-        _moderation = moderation;
         _playerPresence = playerPresence;
         _roomRecovery = roomRecovery;
         _solveEventSink = solveEventSink;
-        _hubContext = hubContext;
         _logger = logger ?? NullLogger<RoomEngineService>.Instance;
         _timeProvider = timeProvider ?? TimeProvider.System;
-        _ownerInstanceId = string.IsNullOrWhiteSpace(ownerInstanceId)
-            ? ResolveOwnerInstanceId()
-            : ownerInstanceId.Trim();
         _providerRegistry = providerRegistry;
     }
 
-    public string OwnerInstanceId => _ownerInstanceId;
+    public string OwnerInstanceId => _registry.OwnerInstanceId;
 
-    public static string ResolveOwnerInstanceId() =>
-        Environment.GetEnvironmentVariable("RAILWAY_REPLICA_ID") is { Length: > 0 } replicaId
-            ? replicaId
-            : Environment.MachineName;
+    public static string ResolveOwnerInstanceId() => RoomRegistry.ResolveOwnerInstanceId();
 
     public bool TryGetRoom(string roomCode, out RoomRuntimeState? state)
     {
         string normalized = GameGroupNames.NormalizeRoomCode(roomCode);
-        return _rooms.TryGetValue(normalized, out state);
+        return _registry.Rooms.TryGetValue(normalized, out state);
     }
 
-    public async Task<CreateRoomResultDto> CreateRoomAsync(
-        Guid hostUserId,
-        string hostName,
-        int totalRounds,
-        string connectionId,
-        bool autoAdvance = false,
-        int summaryDurationMs = RoomRuntimeState.DefaultSummaryDurationMs,
-        string providerType = "local",
-        string? externalPlaylistId = null,
-        CancellationToken cancellationToken = default) =>
-        await CreateRoomAsync(
-            hostUserId,
-            hostName,
-            totalRounds,
-            connectionId,
-            autoAdvance,
-            summaryDurationMs,
-            providerType,
-            externalPlaylistId,
-            songsPerRound: 1,
-            roundConfigs: null,
-            scoringMode: ScoringMode.Absolute,
-            cancellationToken);
-
-    public async Task<CreateRoomResultDto> CreateRoomAsync(
-        Guid hostUserId,
-        string hostName,
-        int totalRounds,
-        string connectionId,
-        bool autoAdvance,
-        int summaryDurationMs,
-        string providerType,
-        string? externalPlaylistId,
-        int songsPerRound,
-        IReadOnlyList<RoundConfigInputDto>? roundConfigs,
-        ScoringMode scoringMode = ScoringMode.Absolute,
-        CancellationToken cancellationToken = default,
-        bool endSongEarlyEnabled = true,
-        int scoreboardRevealIntervalMs = ScoreCalculator.DefaultRevealStepIntervalMs)
-    {
-        int clampedRounds = GameGroupNames.ClampTotalRounds(totalRounds);
-        int clampedSongsPerRound = GameGroupNames.ClampSongsPerRound(songsPerRound);
-        int clampedSummaryDurationMs = RoomRuntimeState.ClampSummaryDurationMs(summaryDurationMs);
-        int validatedRevealIntervalMs = ScoreCalculator.ValidateRevealStepIntervalMs(scoreboardRevealIntervalMs);
-        string normalizedDefaultProvider = _providerRegistry?.NormalizeProviderType(providerType)
-            ?? (string.IsNullOrWhiteSpace(providerType) ? "local" : providerType.Trim().ToLowerInvariant());
-        string? normalizedDefaultPlaylistId = string.IsNullOrWhiteSpace(externalPlaylistId)
-            ? null
-            : externalPlaylistId.Trim();
-
-        Dictionary<int, RoundConfigInputDto> configByRound = new();
-        if (roundConfigs is { Count: > 0 })
-        {
-            foreach (RoundConfigInputDto cfg in roundConfigs)
-            {
-                if (cfg.RoundNumber >= 1 && cfg.RoundNumber <= clampedRounds)
-                {
-                    configByRound[cfg.RoundNumber] = cfg;
-                }
-            }
-        }
-
-        Dictionary<string, IReadOnlyList<ResolvedMusicTrack>> resolvedCache = new(StringComparer.Ordinal);
-        HashSet<Guid> usedAcrossRounds = [];
-        List<RoomRoundPlanSpec> roundPlanSpecs = new(clampedRounds);
-        List<RoomRoundPlanState> roundPlanStates = new(clampedRounds);
-        IReadOnlyList<SelectedTrack>? primarySelectedTracks = null;
-        IReadOnlyList<Guid>? primaryPlaylistTrackIds = null;
-
-        for (int roundIdx = 1; roundIdx <= clampedRounds; roundIdx++)
-        {
-            configByRound.TryGetValue(roundIdx, out RoundConfigInputDto? roundCfg);
-            string roundProvider = roundCfg is not null && !string.IsNullOrWhiteSpace(roundCfg.ProviderType)
-                ? (_providerRegistry?.NormalizeProviderType(roundCfg.ProviderType)
-                    ?? roundCfg.ProviderType.Trim().ToLowerInvariant())
-                : normalizedDefaultProvider;
-            string? roundPlaylistId = roundCfg is not null
-                ? (string.IsNullOrWhiteSpace(roundCfg.ExternalPlaylistId) ? normalizedDefaultPlaylistId : roundCfg.ExternalPlaylistId.Trim())
-                : normalizedDefaultPlaylistId;
-            string? roundPlaylistName = !string.IsNullOrWhiteSpace(roundCfg?.PlaylistName)
-                ? roundCfg.PlaylistName.Trim()
-                : null;
-            int configuredSongs = roundCfg?.SongsPerRound.HasValue == true
-                ? GameGroupNames.ClampSongsPerRound(roundCfg.SongsPerRound.Value)
-                : clampedSongsPerRound;
-
-            int effectiveSongs = configuredSongs;
-            bool isCapped = false;
-            IReadOnlyList<Guid>? roundTrackIds = null;
-            List<Guid> roundQueuedIds = [];
-
-            if (_providerRegistry is not null)
-            {
-                string cacheKey = $"{roundProvider}:{roundPlaylistId ?? string.Empty}";
-                if (!resolvedCache.TryGetValue(cacheKey, out IReadOnlyList<ResolvedMusicTrack>? resolvedList))
-                {
-                    IMusicProvider provider = _providerRegistry.GetRequiredProvider(roundProvider);
-                    ResolvePlaylistOutcome playlistOutcome = await provider.ResolvePlaylistTracksAsync(
-                        hostUserId,
-                        roundPlaylistId,
-                        cancellationToken);
-
-                    resolvedList = playlistOutcome switch
-                    {
-                        PlaylistResolutionSuccess success => success.Tracks,
-                        PlaylistProviderNotConfigured notConfigured => throw new InvalidOperationException(notConfigured.Message),
-                        PlaylistUserConnectionRequired connectionRequired => throw new InvalidOperationException(connectionRequired.Message),
-                        PlaylistNotFoundOrInvalid notFound => throw new InvalidOperationException(notFound.Message),
-                        PlaylistProviderError providerError => throw new InvalidOperationException(providerError.Message)
-                    };
-
-                    if (resolvedList.Count == 0)
-                    {
-                        throw new InvalidOperationException($"No tracks were resolved for Round {roundIdx} music source.");
-                    }
-
-                    resolvedCache[cacheKey] = resolvedList;
-                }
-
-                Guid[] distinctIds = resolvedList.Select(t => t.TrackId).Distinct().ToArray();
-                if (distinctIds.Length == 0)
-                {
-                    throw new InvalidOperationException($"No distinct tracks were resolved for Round {roundIdx} music source.");
-                }
-
-                roundTrackIds = distinctIds;
-                if (distinctIds.Length < configuredSongs)
-                {
-                    effectiveSongs = distinctIds.Length;
-                    isCapped = true;
-                }
-
-                roundQueuedIds = RoomQueuePlanner.MaterializeRoundQueue(
-                    distinctIds,
-                    effectiveSongs,
-                    usedAcrossRounds);
-
-                if (roundIdx == 1)
-                {
-                    primarySelectedTracks = resolvedList.Select(t => t.ToSelectedTrack()).ToArray();
-                    primaryPlaylistTrackIds = distinctIds;
-                }
-            }
-
-            roundPlanSpecs.Add(new RoomRoundPlanSpec(
-                roundIdx,
-                roundProvider,
-                roundPlaylistId,
-                roundPlaylistName,
-                configuredSongs,
-                effectiveSongs,
-                isCapped,
-                roundTrackIds,
-                roundQueuedIds.Count > 0 ? [.. roundQueuedIds] : null));
-
-            roundPlanStates.Add(new RoomRoundPlanState
-            {
-                GameRoundNumber = roundIdx,
-                ProviderType = roundProvider,
-                ExternalPlaylistId = roundPlaylistId,
-                PlaylistName = roundPlaylistName,
-                PlaylistTrackIds = roundTrackIds,
-                QueuedTrackIds = roundQueuedIds,
-                ConfiguredSongsCount = configuredSongs,
-                EffectiveSongsCount = effectiveSongs,
-                IsCappedToPlaylist = isCapped
-            });
-        }
-
-        IReadOnlyList<SelectedTrack>? allResolvedSelectedTracks = resolvedCache.Count > 0
-            ? resolvedCache.Values
-                .SelectMany(list => list)
-                .DistinctBy(t => t.TrackId)
-                .Select(t => t.ToSelectedTrack())
-                .ToArray()
-            : primarySelectedTracks;
-
-        CreateRoomHierarchyOptions hierarchyOptions = new(
-            clampedSongsPerRound,
-            scoringMode,
-            roundPlanSpecs,
-            endSongEarlyEnabled,
-            autoAdvance,
-            clampedSummaryDurationMs,
-            validatedRevealIntervalMs,
-            allResolvedSelectedTracks);
-
-        CreateRoomResultDto result = await _roomCreation.CreateRoomAsync(
-            hostUserId,
-            hostName,
-            totalRounds,
-            _ownerInstanceId,
-            normalizedDefaultProvider,
-            normalizedDefaultPlaylistId,
-            primaryPlaylistTrackIds,
-            hierarchyOptions,
-            cancellationToken);
-
-        string sanitizedHostName = RoomInputGuards.NormalizeDisplayName(hostName, "Host");
-        string hostTokenHash = SecurityGuards.HashHostToken(result.HostToken);
-        string displayToken = string.IsNullOrWhiteSpace(result.DisplayToken)
-            ? SecurityGuards.GenerateHostToken()
-            : result.DisplayToken;
-        string displayTokenHash = SecurityGuards.HashHostToken(displayToken);
-        if (string.IsNullOrWhiteSpace(result.DisplayToken))
-        {
-            await _roomLifecycle.UpdateDisplayTokenHashAsync(result.RoomCode, displayTokenHash, cancellationToken);
-            result = result with { DisplayToken = displayToken };
-        }
-
-        RoomRuntimeState state = new(
-            result.RoomCode,
-            hostUserId,
-            sanitizedHostName,
-            hostTokenHash,
-            clampedRounds,
-            clampedSongsPerRound,
-            scoringMode)
-        {
-            DisplayToken = displayToken,
-            DisplayTokenHash = displayTokenHash,
-            ProviderType = normalizedDefaultProvider,
-            ExternalPlaylistId = normalizedDefaultPlaylistId,
-            PlaylistTrackIds = primaryPlaylistTrackIds,
-            AutoAdvanceEnabled = autoAdvance,
-            SummaryDurationMs = clampedSummaryDurationMs,
-            EndSongEarlyEnabled = endSongEarlyEnabled,
-            ScoreboardRevealIntervalMs = validatedRevealIntervalMs
-        };
-        state.RoundPlans.AddRange(roundPlanStates);
-        if (allResolvedSelectedTracks is { Count: > 0 })
-        {
-            foreach (SelectedTrack track in allResolvedSelectedTracks)
-            {
-                state.TrackMetadataById[track.TrackId] = track;
-            }
-        }
-
-        _rooms[result.RoomCode] = state;
-        await BindHostConnectionAsync(state, connectionId, cancellationToken);
-        return result;
-    }
-
-    public Task<DisplayTokenResultDto> GetDisplayTokenAsync(
-        string roomCode,
-        Guid hostUserId,
-        string hostToken,
-        CancellationToken cancellationToken = default) =>
-        GetOrRotateDisplayTokenAsync(roomCode, hostUserId, hostToken, forceRotate: false, cancellationToken);
-
-    public Task<DisplayTokenResultDto> RegenerateDisplayTokenAsync(
-        string roomCode,
-        Guid hostUserId,
-        string hostToken,
-        CancellationToken cancellationToken = default) =>
-        GetOrRotateDisplayTokenAsync(roomCode, hostUserId, hostToken, forceRotate: true, cancellationToken);
-
-    private async Task<DisplayTokenResultDto> GetOrRotateDisplayTokenAsync(
-        string roomCode,
-        Guid hostUserId,
-        string hostToken,
-        bool forceRotate,
-        CancellationToken cancellationToken)
-    {
-        RoomRuntimeState state = RequireRoom(roomCode);
-        string activeToken;
-        string? newHashToPersist = null;
-        string[] revokedConnectionIds = [];
-
-        await state.SyncLock.WaitAsync(cancellationToken);
-        try
-        {
-            VerifyHostCredentials(state, hostUserId, hostToken);
-            if (!forceRotate &&
-                !string.IsNullOrWhiteSpace(state.DisplayToken) &&
-                SecurityGuards.VerifyHostToken(state.DisplayToken, state.DisplayTokenHash))
-            {
-                return new DisplayTokenResultDto(state.RoomCode, state.DisplayToken);
-            }
-
-            activeToken = SecurityGuards.GenerateHostToken();
-            string nextHash = SecurityGuards.HashHostToken(activeToken);
-            state.DisplayToken = activeToken;
-            state.DisplayTokenHash = nextHash;
-            newHashToPersist = nextHash;
-
-            if (state.DisplayConnectionIds.Count > 0)
-            {
-                revokedConnectionIds = state.DisplayConnectionIds.ToArray();
-                state.DisplayConnectionIds.Clear();
-                foreach (string revokedId in revokedConnectionIds)
-                {
-                    _connections.TryRemove(revokedId, out _);
-                }
-            }
-        }
-        finally
-        {
-            state.SyncLock.Release();
-        }
-
-        if (newHashToPersist is not null)
-        {
-            await _roomLifecycle.UpdateDisplayTokenHashAsync(state.RoomCode, newHashToPersist, cancellationToken);
-        }
-
-        if (revokedConnectionIds.Length > 0)
-        {
-            string displayGroup = GameGroupNames.DisplayGroup(state.RoomCode);
-            foreach (string revokedId in revokedConnectionIds)
-            {
-                await _hubContext.Clients.Client(revokedId).DisplayTokenRevoked(state.RoomCode);
-                await _hubContext.Groups.RemoveFromGroupAsync(revokedId, displayGroup, cancellationToken);
-            }
-        }
-
-        return new DisplayTokenResultDto(state.RoomCode, activeToken);
-    }
-
-    public async Task<RoomSyncSnapshotDto> JoinRoomAsDisplayAsync(
-        string roomCode,
-        string displayToken,
-        string connectionId,
-        CancellationToken cancellationToken = default)
-    {
-        string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
-        if (string.IsNullOrWhiteSpace(displayToken))
-        {
-            throw new InvalidOperationException("Invalid or revoked stage display link.");
-        }
-
-        RoomRuntimeState? state;
-        IReadOnlyList<PlayerSummaryDto>? fallbackTopPlayers = null;
-
-        if (_rooms.TryGetValue(normalizedCode, out RoomRuntimeState? existing))
-        {
-            bool hasInMemoryHash;
-            await existing.SyncLock.WaitAsync(cancellationToken);
-            try
-            {
-                hasInMemoryHash = !string.IsNullOrWhiteSpace(existing.DisplayTokenHash);
-                if (hasInMemoryHash && !SecurityGuards.VerifyHostToken(displayToken, existing.DisplayTokenHash))
-                {
-                    throw new InvalidOperationException("Invalid or revoked stage display link.");
-                }
-            }
-            finally
-            {
-                existing.SyncLock.Release();
-            }
-
-            if (hasInMemoryHash)
-            {
-                state = existing;
-            }
-            else
-            {
-                (RoomSyncSnapshotDto dbSnapshot, RoomMusicSourceMetadata musicSource) =
-                    await _roomMembership.JoinRoomAsDisplayWithMetadataAsync(normalizedCode, displayToken, cancellationToken);
-                fallbackTopPlayers = dbSnapshot.TopPlayers;
-                await existing.SyncLock.WaitAsync(cancellationToken);
-                try
-                {
-                    ApplyMusicSourceIfMissingUnderLock(existing, musicSource);
-                }
-                finally
-                {
-                    existing.SyncLock.Release();
-                }
-
-                state = existing;
-            }
-        }
-        else
-        {
-            (RoomSyncSnapshotDto dbSnapshot, RoomMusicSourceMetadata musicSource) =
-                await _roomMembership.JoinRoomAsDisplayWithMetadataAsync(normalizedCode, displayToken, cancellationToken);
-            fallbackTopPlayers = dbSnapshot.TopPlayers;
-            state = GetOrCreateRoomFromSnapshot(dbSnapshot, Guid.Empty, string.Empty, musicSource);
-        }
-
-        await UnbindIfChangedAsync(connectionId, state.RoomCode, ConnectionRole.Display, playerSessionId: null, cancellationToken);
-
-        await state.SyncLock.WaitAsync(cancellationToken);
-        try
-        {
-            if (!SecurityGuards.VerifyHostToken(displayToken, state.DisplayTokenHash))
-            {
-                throw new InvalidOperationException("Invalid or revoked stage display link.");
-            }
-
-            state.DisplayConnectionIds.Add(connectionId);
-            _connections[connectionId] = new ConnectionBinding(state.RoomCode, ConnectionRole.Display, PlayerSessionId: null);
-            return state.BuildSyncSnapshot(
-                callerPlayerSessionId: null,
-                includeHostPlayback: false,
-                nowUtc: _timeProvider.GetUtcNow(),
-                fallbackTopPlayers: fallbackTopPlayers);
-        }
-        finally
-        {
-            state.SyncLock.Release();
-        }
-    }
-
-    public async Task<RoomPlayersPageDto> GetDisplayPlayersPageAsync(
-        string roomCode,
-        string displayToken,
-        int page = 1,
-        int pageSize = 10,
-        CancellationToken cancellationToken = default)
-    {
-        string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
-        if (string.IsNullOrWhiteSpace(displayToken))
-        {
-            throw new InvalidOperationException("Invalid or revoked stage display link.");
-        }
-
-        if (_rooms.TryGetValue(normalizedCode, out RoomRuntimeState? state))
-        {
-            await state.SyncLock.WaitAsync(cancellationToken);
-            try
-            {
-                if (!string.IsNullOrWhiteSpace(state.DisplayTokenHash))
-                {
-                    if (!SecurityGuards.VerifyHostToken(displayToken, state.DisplayTokenHash))
-                    {
-                        throw new InvalidOperationException("Invalid or revoked stage display link.");
-                    }
-
-                    IReadOnlyList<PlayerSummaryDto> ordered = state.PlayersBySessionId.Values
-                        .Where(p => p.IsConnected)
-                        .OrderByDescending(p => p.TotalScore)
-                        .ThenBy(p => p.DisplayName, StringComparer.OrdinalIgnoreCase)
-                        .ThenBy(p => p.LastSeenUtc)
-                        .ThenBy(p => p.PublicPlayerId)
-                        .Select(p => p.ToSummaryDto())
-                        .ToArray();
-
-                    return RoomInputGuards.BuildPageFromSortedRoster(
-                        state.RoomCode,
-                        ordered,
-                        page,
-                        pageSize);
-                }
-            }
-            finally
-            {
-                state.SyncLock.Release();
-            }
-        }
-
-        return await _roomRoster.GetDisplayPlayersPageAsync(normalizedCode, displayToken, page, pageSize, cancellationToken);
-    }
-
-    public async Task SetAutoAdvanceAsync(
-        string roomCode,
-        Guid hostUserId,
-        string hostToken,
-        bool enabled,
-        int summaryDurationMs = RoomRuntimeState.DefaultSummaryDurationMs,
-        CancellationToken cancellationToken = default) =>
-        _ = await UpdateRoomOptionsAsync(
-            roomCode,
-            hostUserId,
-            hostToken,
-            new UpdateRoomOptionsInputDto(
-                AutoAdvanceEnabled: enabled,
-                SummaryDurationMs: summaryDurationMs),
-            cancellationToken);
-
-    public async Task<RoomOptionsDto> UpdateRoomOptionsAsync(
-        string roomCode,
-        Guid hostUserId,
-        string hostToken,
-        UpdateRoomOptionsInputDto options,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-        int? validatedRevealMs = options.ScoreboardRevealIntervalMs.HasValue
-            ? ScoreCalculator.ValidateRevealStepIntervalMs(options.ScoreboardRevealIntervalMs.Value)
-            : null;
-
-        RoomRuntimeState state = RequireRoom(roomCode);
-        RoomOptionsDto updatedOptions;
-        RoomOptionsPersistenceRequest persistenceReq;
-
-        await state.SyncLock.WaitAsync(cancellationToken);
-        try
-        {
-            VerifyHostCredentials(state, hostUserId, hostToken);
-
-            if (options.ScoringMode.HasValue && options.ScoringMode.Value != state.ScoringMode)
-            {
-                if (state.Status != RoomStatus.Lobby)
-                {
-                    throw new InvalidOperationException("Scoring mode cannot be changed once the game has started.");
-                }
-
-                state.ScoringMode = options.ScoringMode.Value;
-            }
-
-            if (options.EndSongEarlyEnabled.HasValue)
-            {
-                state.EndSongEarlyEnabled = options.EndSongEarlyEnabled.Value;
-            }
-
-            if (validatedRevealMs.HasValue)
-            {
-                state.ScoreboardRevealIntervalMs = validatedRevealMs.Value;
-            }
-
-            bool wasAutoAdvance = state.AutoAdvanceEnabled;
-            if (options.AutoAdvanceEnabled.HasValue)
-            {
-                state.AutoAdvanceEnabled = options.AutoAdvanceEnabled.Value;
-            }
-
-            if (options.SummaryDurationMs.HasValue)
-            {
-                state.SummaryDurationMs = RoomRuntimeState.ClampSummaryDurationMs(options.SummaryDurationMs.Value);
-            }
-
-            if (options.AutoAdvanceEnabled.HasValue || options.SummaryDurationMs.HasValue)
-            {
-                state.IsAutoAdvancing = false;
-                if (state.AutoAdvanceEnabled &&
-                    !wasAutoAdvance &&
-                    state.Status is RoomStatus.SongSummary or RoomStatus.RoundSummary)
-                {
-                    DateTimeOffset now = _timeProvider.GetUtcNow();
-                    state.RoundSummaryEnteredAtUtc = now;
-                    if (state.ScoreboardRevealCompleted)
-                    {
-                        state.ScoreboardRevealCompletedAtUtc = now;
-                    }
-                }
-            }
-
-            updatedOptions = state.BuildRoomOptionsDto();
-            persistenceReq = new RoomOptionsPersistenceRequest(
-                state.RoomCode,
-                updatedOptions.ScoringMode,
-                updatedOptions.EndSongEarlyEnabled,
-                updatedOptions.AutoAdvanceEnabled,
-                updatedOptions.SummaryDurationMs,
-                updatedOptions.ScoreboardRevealIntervalMs);
-        }
-        finally
-        {
-            state.SyncLock.Release();
-        }
-
-        await _roomLifecycle.UpdateRoomOptionsAsync(persistenceReq, cancellationToken);
-        await RoomBroadcastClients(state.RoomCode).RoomOptionsUpdated(updatedOptions);
-        return updatedOptions;
-    }
-
-    public async Task<RoomSyncSnapshotDto> JoinRoomAsHostAsync(
-        string roomCode,
-        string hostToken,
-        Guid callerUserId,
-        string connectionId,
-        CancellationToken cancellationToken = default)
-    {
-        (RoomSyncSnapshotDto dbSnapshot, RoomMusicSourceMetadata musicSource) =
-            await _roomMembership.JoinRoomAsHostWithMetadataAsync(
-                roomCode,
-                hostToken,
-                callerUserId,
-                cancellationToken);
-
-        string hostTokenHash = SecurityGuards.HashHostToken(hostToken);
-        RoomRuntimeState state = GetOrCreateRoomFromSnapshot(dbSnapshot, callerUserId, hostTokenHash, musicSource);
-
-        await UnbindIfChangedAsync(connectionId, dbSnapshot.RoomCode, ConnectionRole.Host, playerSessionId: null, cancellationToken);
-
-        await state.SyncLock.WaitAsync(cancellationToken);
-        try
-        {
-            ApplyMusicSourceIfMissingUnderLock(state, musicSource);
-            return BindJoinedHostUnderLock(state, callerUserId, hostTokenHash, connectionId, dbSnapshot.TopPlayers);
-        }
-        finally
-        {
-            state.SyncLock.Release();
-        }
-    }
-
-    public async Task<(CreateRoomResultDto Credentials, RoomSyncSnapshotDto Snapshot)> RecoverHostTokenAsync(
-        string roomCode,
-        Guid callerUserId,
-        string connectionId,
-        CancellationToken cancellationToken = default)
-    {
-        (CreateRoomResultDto credentials, RoomSyncSnapshotDto dbSnapshot, RoomMusicSourceMetadata musicSource) =
-            await _roomMembership.RecoverHostTokenWithMetadataAsync(roomCode, callerUserId, cancellationToken);
-
-        string newHash = SecurityGuards.HashHostToken(credentials.HostToken);
-
-        RoomRuntimeState state = GetOrCreateRoomFromSnapshot(dbSnapshot, callerUserId, newHash, musicSource);
-
-        await UnbindIfChangedAsync(connectionId, credentials.RoomCode, ConnectionRole.Host, playerSessionId: null, cancellationToken);
-
-        await state.SyncLock.WaitAsync(cancellationToken);
-        try
-        {
-            ApplyMusicSourceIfMissingUnderLock(state, musicSource);
-            RoomSyncSnapshotDto snapshot = BindJoinedHostUnderLock(state, callerUserId, newHash, connectionId, dbSnapshot.TopPlayers);
-            return (credentials, snapshot);
-        }
-        finally
-        {
-            state.SyncLock.Release();
-        }
-    }
-
-    private RoomSyncSnapshotDto BindJoinedHostUnderLock(
-        RoomRuntimeState state,
-        Guid callerUserId,
-        string hostTokenHash,
-        string connectionId,
-        IReadOnlyList<PlayerSummaryDto> fallbackTopPlayers)
-    {
-        state.HostUserId = callerUserId;
-        state.HostTokenHash = hostTokenHash;
-        state.HostConnectionIds.Add(connectionId);
-        state.HostDisconnectedAtUtc = null;
-        if (state.Status == RoomStatus.Playing)
-        {
-            state.LastHostHeartbeatUtc = _timeProvider.GetUtcNow();
-        }
-
-        _connections[connectionId] = new ConnectionBinding(state.RoomCode, ConnectionRole.Host, PlayerSessionId: null);
-        return state.BuildSyncSnapshot(
-            callerPlayerSessionId: null,
-            includeHostPlayback: true,
-            nowUtc: _timeProvider.GetUtcNow(),
-            fallbackTopPlayers: fallbackTopPlayers);
-    }
-
-    public async Task<PlayerJoinResult> JoinRoomAsPlayerAsync(
-        string roomCode,
+    public Task LinkClaimedPlayerSessionAsync(
         string playerSessionId,
-        Guid? userId,
-        string displayName,
-        string connectionId,
-        CancellationToken cancellationToken = default)
-    {
-        string preNormalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
-        string preNormalizedSid = RoomInputGuards.ValidatePlayerSessionIdOrThrow(playerSessionId);
-        if (_rooms.TryGetValue(preNormalizedCode, out RoomRuntimeState? existingRoom))
-        {
-            await existingRoom.SyncLock.WaitAsync(cancellationToken);
-            try
-            {
-                if (existingRoom.IsPlayerKicked(preNormalizedSid, userId))
-                {
-                    throw new InvalidOperationException("Removed from room");
-                }
-            }
-            finally
-            {
-                existingRoom.SyncLock.Release();
-            }
-        }
-
-        PlayerJoinResult directoryResult = await _roomMembership.JoinRoomAsPlayerAsync(
-            roomCode,
-            playerSessionId,
-            userId,
-            displayName,
-            cancellationToken);
-
-        string normalizedCode = directoryResult.Snapshot.RoomCode;
-        string normalizedSid = RoomInputGuards.ValidatePlayerSessionIdOrThrow(playerSessionId);
-        string sanitizedName = RoomInputGuards.NormalizeDisplayName(displayName, "Player");
-
-        RoomRuntimeState state = GetOrCreateRoomFromSnapshot(
-            directoryResult.Snapshot,
-            hostUserId: Guid.Empty,
-            hostTokenHash: string.Empty,
-            directoryResult.MusicSource);
-
-        await UnbindIfChangedAsync(connectionId, normalizedCode, ConnectionRole.Player, normalizedSid, cancellationToken);
-
-        await state.SyncLock.WaitAsync(cancellationToken);
-        try
-        {
-            ApplyMusicSourceIfMissingUnderLock(state, directoryResult.MusicSource);
-
-            bool duplicateInMemory = state.PlayersBySessionId.Values.Any(p =>
-                !string.Equals(p.PlayerSessionId, normalizedSid, StringComparison.Ordinal) &&
-                string.Equals(p.DisplayName, sanitizedName, StringComparison.OrdinalIgnoreCase));
-            if (duplicateInMemory)
-            {
-                throw new InvalidOperationException($"Username '{sanitizedName}' is already taken in this room.");
-            }
-
-            DateTimeOffset now = _timeProvider.GetUtcNow();
-            if (!state.PlayersBySessionId.TryGetValue(normalizedSid, out RoomPlayerState? player))
-            {
-                player = new RoomPlayerState
-                {
-                    PlayerSessionId = normalizedSid,
-                    PublicPlayerId = directoryResult.CallerPublicPlayerId,
-                    UserId = userId,
-                    DisplayName = sanitizedName,
-                    TotalScore = directoryResult.Snapshot.CallerTotalScore,
-                    IsConnected = true,
-                    LastSeenUtc = now
-                };
-                state.PlayersBySessionId[normalizedSid] = player;
-            }
-            else
-            {
-                player.DisplayName = sanitizedName;
-                player.UserId ??= userId;
-                player.TotalScore = Math.Max(player.TotalScore, directoryResult.Snapshot.CallerTotalScore);
-                player.IsConnected = true;
-                player.LastSeenUtc = now;
-            }
-
-            player.ConnectionIds.Add(connectionId);
-            _connections[connectionId] = new ConnectionBinding(normalizedCode, ConnectionRole.Player, normalizedSid);
-
-            RoomSyncSnapshotDto liveSnapshot = state.BuildSyncSnapshot(
-                callerPlayerSessionId: normalizedSid,
-                includeHostPlayback: false,
-                nowUtc: now);
-
-            int activeCount = Math.Max(state.ActiveConnectedPlayerCount, directoryResult.ActivePlayerCount);
-            return new PlayerJoinResult(
-                liveSnapshot,
-                activeCount,
-                liveSnapshot.TopPlayers,
-                player.PublicPlayerId);
-        }
-        finally
-        {
-            state.SyncLock.Release();
-        }
-    }
-
-    public async Task<RoomPlayersPageDto> GetRoomPlayersPageAsync(
-        string roomCode,
-        Guid callerUserId,
-        int page = 1,
-        int pageSize = 10,
-        CancellationToken cancellationToken = default)
-    {
-        string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
-        if (_rooms.TryGetValue(normalizedCode, out RoomRuntimeState? state))
-        {
-            await state.SyncLock.WaitAsync(cancellationToken);
-            try
-            {
-                if (state.HostUserId != Guid.Empty)
-                {
-                    if (state.HostUserId != callerUserId)
-                    {
-                        throw new InvalidOperationException("Room not found or caller is not the room host.");
-                    }
-
-                    IReadOnlyList<PlayerSummaryDto> ordered = state.PlayersBySessionId.Values
-                        .Where(p => p.IsConnected)
-                        .OrderByDescending(p => p.TotalScore)
-                        .ThenBy(p => p.DisplayName, StringComparer.OrdinalIgnoreCase)
-                        .ThenBy(p => p.LastSeenUtc)
-                        .ThenBy(p => p.PublicPlayerId)
-                        .Select(p => p.ToSummaryDto())
-                        .ToArray();
-
-                    return RoomInputGuards.BuildPageFromSortedRoster(
-                        state.RoomCode,
-                        ordered,
-                        page,
-                        pageSize);
-                }
-            }
-            finally
-            {
-                state.SyncLock.Release();
-            }
-        }
-
-        return await _roomRoster.GetRoomPlayersPageAsync(normalizedCode, callerUserId, page, pageSize, cancellationToken);
-    }
-
-    public async Task LinkClaimedPlayerSessionAsync(
-        string normalizedPlayerSessionId,
         Guid userId,
-        CancellationToken cancellationToken = default)
-    {
-        string normalizedSid = RoomInputGuards.ValidatePlayerSessionIdOrThrow(normalizedPlayerSessionId);
+        CancellationToken cancellationToken = default) =>
+        _roomLifecycleService.LinkClaimedPlayerSessionAsync(playerSessionId, userId, cancellationToken);
 
-        foreach (RoomRuntimeState state in _rooms.Values)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            bool updated = false;
-            int activePlayerCount = 0;
-            IReadOnlyList<PlayerSummaryDto>? topPlayers = null;
-
-            await state.SyncLock.WaitAsync(cancellationToken);
-            try
-            {
-                if (state.PlayersBySessionId.TryGetValue(normalizedSid, out RoomPlayerState? player))
-                {
-                    Guid? previousUserId = player.UserId;
-                    player.UserId ??= userId;
-                    if (!previousUserId.HasValue && player.UserId.HasValue)
-                    {
-                        updated = true;
-                        activePlayerCount = state.ActiveConnectedPlayerCount;
-                        topPlayers = state.BuildTopLeaderboard(GameGroupNames.MaxLeaderboardEntries);
-                    }
-                }
-            }
-            finally
-            {
-                state.SyncLock.Release();
-            }
-
-            if (updated)
-            {
-                await HostAndDisplayClients(state.RoomCode)
-                    .RoomRosterUpdated(activePlayerCount, topPlayers!);
-            }
-        }
-    }
 
     public Task StartNextRoundAsync(
         string roomCode,
@@ -993,12 +109,12 @@ public sealed class RoomEngineService : IDisposable
         string hostToken,
         CancellationToken cancellationToken = default)
     {
-        RoomRuntimeState state = RequireRoom(roomCode);
+        RoomRuntimeState state = _registry.RequireRoom(roomCode);
         DateTimeOffset now = _timeProvider.GetUtcNow();
         await state.SyncLock.WaitAsync(cancellationToken);
         try
         {
-            VerifyHostCredentials(state, hostUserId, hostToken);
+            HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
             if (!state.ScoreboardRevealCompleted)
             {
                 state.ScoreboardRevealCompleted = true;
@@ -1010,7 +126,7 @@ public sealed class RoomEngineService : IDisposable
             state.SyncLock.Release();
         }
 
-        await RoomBroadcastClients(state.RoomCode).ScoreboardRevealCompleted();
+        await _broadcaster.Room(state.RoomCode).ScoreboardRevealCompleted();
     }
 
     public async Task NotifyStageRevealCompletedAsync(
@@ -1023,7 +139,7 @@ public sealed class RoomEngineService : IDisposable
             throw new InvalidOperationException("Invalid or revoked stage display link.");
         }
 
-        RoomRuntimeState state = RequireRoom(roomCode);
+        RoomRuntimeState state = _registry.RequireRoom(roomCode);
         DateTimeOffset now = _timeProvider.GetUtcNow();
         bool shouldBroadcast = false;
         await state.SyncLock.WaitAsync(cancellationToken);
@@ -1050,7 +166,7 @@ public sealed class RoomEngineService : IDisposable
 
         if (shouldBroadcast)
         {
-            await RoomBroadcastClients(state.RoomCode).ScoreboardRevealCompleted();
+            await _broadcaster.Room(state.RoomCode).ScoreboardRevealCompleted();
         }
     }
 
@@ -1058,7 +174,7 @@ public sealed class RoomEngineService : IDisposable
         string roomCode,
         CancellationToken cancellationToken = default)
     {
-        RoomRuntimeState state = RequireRoom(roomCode);
+        RoomRuntimeState state = _registry.RequireRoom(roomCode);
         await state.SyncLock.WaitAsync(cancellationToken);
         try
         {
@@ -1087,7 +203,7 @@ public sealed class RoomEngineService : IDisposable
     {
         string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
 
-        _rooms.TryGetValue(normalizedCode, out RoomRuntimeState? state);
+        _registry.Rooms.TryGetValue(normalizedCode, out RoomRuntimeState? state);
         int nextRoundNumber = 1;
         int nextGameRoundNumber = 1;
         int nextSongNumber = 1;
@@ -1273,7 +389,7 @@ public sealed class RoomEngineService : IDisposable
             effectiveGameRound,
             effectiveSongNum);
 
-        state ??= _rooms.GetOrAdd(
+        state ??= _registry.Rooms.GetOrAdd(
             normalizedCode,
             code => new RoomRuntimeState(
                 code,
@@ -1312,7 +428,7 @@ public sealed class RoomEngineService : IDisposable
             hostActiveSong = state.BuildHostActiveSong();
             if (state.RoundPlans.Count > 0)
             {
-                updatedQueue = BuildRoomQueueUnderLock(state);
+                updatedQueue = QueueValidationHelpers.BuildRoomQueueUnderLock(state);
             }
         }
         finally
@@ -1320,7 +436,7 @@ public sealed class RoomEngineService : IDisposable
             state.SyncLock.Release();
         }
 
-        IGameClient hostClient = _hubContext.Clients.Group(GameGroupNames.HostGroup(normalizedCode));
+        IGameClient hostClient = _broadcaster.Host(normalizedCode);
         await hostClient.LoadTrack(
             roundConfig.RoundId,
             roundConfig.ProviderType,
@@ -1337,1456 +453,6 @@ public sealed class RoomEngineService : IDisposable
         }
     }
 
-    public async Task<RoomQueueDto> GetUpcomingQueueAsync(
-        string roomCode,
-        Guid hostUserId,
-        string hostToken,
-        CancellationToken cancellationToken = default)
-    {
-        RoomRuntimeState state = RequireRoom(roomCode);
-        List<Guid> missingIds = [];
-
-        await state.SyncLock.WaitAsync(cancellationToken);
-        try
-        {
-            VerifyHostCredentials(state, hostUserId, hostToken);
-            CollectMissingTrackIdsUnderLock(state, missingIds, includePools: false);
-            if (missingIds.Count == 0)
-            {
-                return BuildRoomQueueUnderLock(state);
-            }
-        }
-        finally
-        {
-            state.SyncLock.Release();
-        }
-
-        await HydrateMissingTrackMetadataAsync(state, missingIds, cancellationToken);
-
-        await state.SyncLock.WaitAsync(cancellationToken);
-        try
-        {
-            VerifyHostCredentials(state, hostUserId, hostToken);
-            return BuildRoomQueueUnderLock(state);
-        }
-        finally
-        {
-            state.SyncLock.Release();
-        }
-    }
-
-    public async Task<IReadOnlyList<PlaylistTrackOptionDto>> SearchRoundPlaylistTracksAsync(
-        string roomCode,
-        Guid hostUserId,
-        string hostToken,
-        int gameRoundNumber,
-        string? query = null,
-        int limit = 25,
-        CancellationToken cancellationToken = default)
-    {
-        RoomRuntimeState state = RequireRoom(roomCode);
-        int clampedLimit = Math.Clamp(limit, 1, 50);
-        string trimmedQuery = query?.Trim() ?? string.Empty;
-        List<Guid> missingIds = [];
-        List<Guid> poolIds = [];
-
-        await state.SyncLock.WaitAsync(cancellationToken);
-        try
-        {
-            VerifyHostCredentials(state, hostUserId, hostToken);
-            RoomRoundPlanState plan = RequireRoundPlanUnderLock(state, gameRoundNumber);
-            if (plan.PlaylistTrackIds is { Count: > 0 })
-            {
-                poolIds.AddRange(plan.PlaylistTrackIds);
-                foreach (Guid trackId in plan.PlaylistTrackIds)
-                {
-                    if (!state.TrackMetadataById.ContainsKey(trackId))
-                    {
-                        missingIds.Add(trackId);
-                    }
-                }
-            }
-        }
-        finally
-        {
-            state.SyncLock.Release();
-        }
-
-        if (missingIds.Count > 0)
-        {
-            await HydrateMissingTrackMetadataAsync(state, missingIds, cancellationToken);
-        }
-
-        await state.SyncLock.WaitAsync(cancellationToken);
-        try
-        {
-            VerifyHostCredentials(state, hostUserId, hostToken);
-            RoomRoundPlanState plan = RequireRoundPlanUnderLock(state, gameRoundNumber);
-            HashSet<Guid> queuedSet = [.. plan.QueuedTrackIds];
-            List<PlaylistTrackOptionDto> matches = [];
-
-            foreach (Guid trackId in poolIds)
-            {
-                if (queuedSet.Contains(trackId))
-                {
-                    continue;
-                }
-
-                if (!state.TrackMetadataById.TryGetValue(trackId, out SelectedTrack? track))
-                {
-                    continue;
-                }
-
-                if (!string.IsNullOrEmpty(trimmedQuery) &&
-                    !track.CleanTitle.Contains(trimmedQuery, StringComparison.OrdinalIgnoreCase) &&
-                    !track.RawTitle.Contains(trimmedQuery, StringComparison.OrdinalIgnoreCase) &&
-                    !track.ArtistName.Contains(trimmedQuery, StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
-                matches.Add(new PlaylistTrackOptionDto(
-                    track.TrackId,
-                    track.CleanTitle,
-                    track.ArtistName,
-                    track.AlbumArtUrl,
-                    AlreadyQueuedInRound: false));
-            }
-
-            return matches
-                .OrderBy(t => t.CleanTitle, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(t => t.ArtistName, StringComparer.OrdinalIgnoreCase)
-                .Take(clampedLimit)
-                .ToArray();
-        }
-        finally
-        {
-            state.SyncLock.Release();
-        }
-    }
-
-    public async Task<RoomQueueDto> ReorderRoundQueueAsync(
-        string roomCode,
-        Guid hostUserId,
-        string hostToken,
-        int gameRoundNumber,
-        IReadOnlyList<Guid> orderedUpcomingTrackIds,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(orderedUpcomingTrackIds);
-        RoomRuntimeState state = RequireRoom(roomCode);
-        RoomRoundPlanSpec updatedSpec;
-        RoomQueueDto updatedQueue;
-
-        await state.SyncLock.WaitAsync(cancellationToken);
-        try
-        {
-            VerifyHostCredentials(state, hostUserId, hostToken);
-            RoomRoundPlanState plan = RequireRoundPlanUnderLock(state, gameRoundNumber);
-            int lockedCount = GetLockedSlotCountUnderLock(state, plan);
-            if (lockedCount >= plan.QueuedTrackIds.Count)
-            {
-                throw new InvalidOperationException($"Round {gameRoundNumber} has no editable upcoming songs.");
-            }
-
-            List<Guid> currentUpcoming = plan.QueuedTrackIds.GetRange(lockedCount, plan.QueuedTrackIds.Count - lockedCount);
-            if (!IsExactMultisetPermutation(currentUpcoming, orderedUpcomingTrackIds))
-            {
-                throw new InvalidOperationException(
-                    $"Reordering is strictly within Round {gameRoundNumber}'s unlocked upcoming songs.");
-            }
-
-            List<Guid> nextQueue = new(plan.QueuedTrackIds.Count);
-            for (int i = 0; i < lockedCount; i++)
-            {
-                nextQueue.Add(plan.QueuedTrackIds[i]);
-            }
-
-            nextQueue.AddRange(orderedUpcomingTrackIds);
-            plan.QueuedTrackIds = nextQueue;
-            updatedSpec = plan.ToSpec();
-            updatedQueue = BuildRoomQueueUnderLock(state);
-        }
-        finally
-        {
-            state.SyncLock.Release();
-        }
-
-        await _roundStore.UpdateRoundPlanConfigAsync(state.RoomCode, updatedSpec, cancellationToken);
-        await _hubContext.Clients.Group(GameGroupNames.HostGroup(state.RoomCode)).RoomQueueUpdated(updatedQueue);
-        return updatedQueue;
-    }
-
-    public async Task<RoomQueueDto> ReplaceQueuedTrackAsync(
-        string roomCode,
-        Guid hostUserId,
-        string hostToken,
-        int gameRoundNumber,
-        int songNumber,
-        Guid replacementTrackId,
-        CancellationToken cancellationToken = default)
-    {
-        RoomRuntimeState state = RequireRoom(roomCode);
-        bool needsMetadata;
-
-        await state.SyncLock.WaitAsync(cancellationToken);
-        try
-        {
-            VerifyHostCredentials(state, hostUserId, hostToken);
-            RoomRoundPlanState plan = RequireRoundPlanUnderLock(state, gameRoundNumber);
-            ValidateTrackInRoundPool(plan, replacementTrackId);
-            needsMetadata = !state.TrackMetadataById.ContainsKey(replacementTrackId);
-        }
-        finally
-        {
-            state.SyncLock.Release();
-        }
-
-        if (needsMetadata)
-        {
-            await HydrateMissingTrackMetadataAsync(state, [replacementTrackId], cancellationToken);
-        }
-
-        RoomRoundPlanSpec updatedSpec;
-        RoomQueueDto updatedQueue;
-
-        await state.SyncLock.WaitAsync(cancellationToken);
-        try
-        {
-            VerifyHostCredentials(state, hostUserId, hostToken);
-            RoomRoundPlanState plan = RequireRoundPlanUnderLock(state, gameRoundNumber);
-            ValidateTrackInRoundPool(plan, replacementTrackId);
-
-            int lockedCount = GetLockedSlotCountUnderLock(state, plan);
-            if (songNumber < 1 || songNumber > plan.QueuedTrackIds.Count)
-            {
-                throw new InvalidOperationException($"Song slot {songNumber} does not exist in Round {gameRoundNumber}.");
-            }
-
-            if (songNumber <= lockedCount)
-            {
-                throw new InvalidOperationException($"Song {songNumber} in Round {gameRoundNumber} is locked and cannot be replaced.");
-            }
-
-            for (int i = 0; i < plan.QueuedTrackIds.Count; i++)
-            {
-                if (i != songNumber - 1 && plan.QueuedTrackIds[i] == replacementTrackId)
-                {
-                    throw new InvalidOperationException($"That song is already queued in Round {gameRoundNumber}.");
-                }
-            }
-
-            plan.QueuedTrackIds[songNumber - 1] = replacementTrackId;
-            updatedSpec = plan.ToSpec();
-            updatedQueue = BuildRoomQueueUnderLock(state);
-        }
-        finally
-        {
-            state.SyncLock.Release();
-        }
-
-        await _roundStore.UpdateRoundPlanConfigAsync(state.RoomCode, updatedSpec, cancellationToken);
-        await _hubContext.Clients.Group(GameGroupNames.HostGroup(state.RoomCode)).RoomQueueUpdated(updatedQueue);
-        return updatedQueue;
-    }
-
-    public async Task<RoomQueueDto> AddTrackToRoundQueueAsync(
-        string roomCode,
-        Guid hostUserId,
-        string hostToken,
-        int gameRoundNumber,
-        Guid trackId,
-        CancellationToken cancellationToken = default)
-    {
-        RoomRuntimeState state = RequireRoom(roomCode);
-        bool needsMetadata;
-
-        await state.SyncLock.WaitAsync(cancellationToken);
-        try
-        {
-            VerifyHostCredentials(state, hostUserId, hostToken);
-            RoomRoundPlanState plan = RequireRoundPlanUnderLock(state, gameRoundNumber);
-            ValidateTrackInRoundPool(plan, trackId);
-            needsMetadata = !state.TrackMetadataById.ContainsKey(trackId);
-        }
-        finally
-        {
-            state.SyncLock.Release();
-        }
-
-        if (needsMetadata)
-        {
-            await HydrateMissingTrackMetadataAsync(state, [trackId], cancellationToken);
-        }
-
-        RoomRoundPlanSpec updatedSpec;
-        RoomQueueDto updatedQueue;
-        SongContextDto? updatedSongContext = null;
-
-        await state.SyncLock.WaitAsync(cancellationToken);
-        try
-        {
-            VerifyHostCredentials(state, hostUserId, hostToken);
-            RoomRoundPlanState plan = RequireRoundPlanUnderLock(state, gameRoundNumber);
-            ValidateTrackInRoundPool(plan, trackId);
-
-            if (state.Status == RoomStatus.Finished ||
-                plan.IsCompleted ||
-                plan.GameRoundNumber < state.CurrentGameRoundNumber ||
-                (plan.GameRoundNumber == state.CurrentGameRoundNumber && state.Status == RoomStatus.RoundSummary))
-            {
-                throw new InvalidOperationException($"Round {gameRoundNumber} is already completed and cannot accept new songs.");
-            }
-
-            if (plan.QueuedTrackIds.Count >= GameGroupNames.MaxSongsPerRound ||
-                plan.EffectiveSongsCount >= GameGroupNames.MaxSongsPerRound)
-            {
-                throw new InvalidOperationException($"Round {gameRoundNumber} has reached the maximum of {GameGroupNames.MaxSongsPerRound} songs.");
-            }
-
-            if (plan.QueuedTrackIds.Contains(trackId))
-            {
-                throw new InvalidOperationException($"That song is already queued in Round {gameRoundNumber}.");
-            }
-
-            plan.QueuedTrackIds.Add(trackId);
-            plan.EffectiveSongsCount = plan.QueuedTrackIds.Count;
-            plan.ConfiguredSongsCount = Math.Max(plan.ConfiguredSongsCount, plan.EffectiveSongsCount);
-            if (plan.PlaylistTrackIds is { Count: > 0 })
-            {
-                plan.IsCappedToPlaylist = plan.PlaylistTrackIds.Count < plan.ConfiguredSongsCount;
-            }
-
-            updatedSpec = plan.ToSpec();
-            updatedQueue = BuildRoomQueueUnderLock(state);
-
-            if (plan.GameRoundNumber == state.CurrentGameRoundNumber && state.CurrentRound is not null)
-            {
-                updatedSongContext = new SongContextDto(
-                    state.CurrentRound.RoundId,
-                    state.CurrentGameRoundNumber,
-                    state.TotalRounds,
-                    state.CurrentSongNumber,
-                    plan.EffectiveSongsCount,
-                    plan.PlaylistName,
-                    state.ScoringMode);
-            }
-        }
-        finally
-        {
-            state.SyncLock.Release();
-        }
-
-        await _roundStore.UpdateRoundPlanConfigAsync(state.RoomCode, updatedSpec, cancellationToken);
-        await _hubContext.Clients.Group(GameGroupNames.HostGroup(state.RoomCode)).RoomQueueUpdated(updatedQueue);
-        if (updatedSongContext is not null)
-        {
-            await RoomBroadcastClients(state.RoomCode).SongContextUpdated(updatedSongContext);
-        }
-
-        return updatedQueue;
-    }
-
-    public async Task<RoomQueueDto> RemoveQueuedTrackAsync(
-        string roomCode,
-        Guid hostUserId,
-        string hostToken,
-        int gameRoundNumber,
-        int songNumber,
-        CancellationToken cancellationToken = default)
-    {
-        RoomRuntimeState state = RequireRoom(roomCode);
-        DateTimeOffset now = _timeProvider.GetUtcNow();
-        RoomRoundPlanSpec updatedSpec;
-        RoomQueueDto updatedQueue;
-        SongContextDto? updatedSongContext = null;
-        SummaryDetailsDto? finalizedSummary = null;
-        CompleteRoundPersistenceOptions? finalizedPersistence = null;
-        Guid finalizedRoundId = Guid.Empty;
-        bool finalizedGameEnded = false;
-        int finalizedTotalRounds = 0;
-        IReadOnlyList<PlayerSummaryDto>? finalizedTop15 = null;
-
-        await state.SyncLock.WaitAsync(cancellationToken);
-        try
-        {
-            VerifyHostCredentials(state, hostUserId, hostToken);
-            RoomRoundPlanState plan = RequireRoundPlanUnderLock(state, gameRoundNumber);
-
-            if (state.Status == RoomStatus.Finished ||
-                plan.IsCompleted ||
-                plan.GameRoundNumber < state.CurrentGameRoundNumber ||
-                (plan.GameRoundNumber == state.CurrentGameRoundNumber && state.Status == RoomStatus.RoundSummary))
-            {
-                throw new InvalidOperationException($"Round {gameRoundNumber} is already completed and cannot be modified.");
-            }
-
-            if (plan.QueuedTrackIds.Count <= 1)
-            {
-                throw new InvalidOperationException($"Round {gameRoundNumber} must keep at least 1 song.");
-            }
-
-            if (songNumber < 1 || songNumber > plan.QueuedTrackIds.Count)
-            {
-                throw new InvalidOperationException($"Song slot {songNumber} does not exist in Round {gameRoundNumber}.");
-            }
-
-            int lockedCount = GetLockedSlotCountUnderLock(state, plan);
-            if (songNumber <= lockedCount)
-            {
-                throw new InvalidOperationException($"Song {songNumber} in Round {gameRoundNumber} is locked and cannot be removed.");
-            }
-
-            plan.QueuedTrackIds.RemoveAt(songNumber - 1);
-            plan.EffectiveSongsCount = plan.QueuedTrackIds.Count;
-            plan.ConfiguredSongsCount = plan.EffectiveSongsCount;
-            plan.IsCappedToPlaylist = plan.PlaylistTrackIds is { Count: > 0 } &&
-                plan.PlaylistTrackIds.Count < plan.ConfiguredSongsCount;
-
-            if (plan.GameRoundNumber == state.CurrentGameRoundNumber && state.CurrentRound is not null)
-            {
-                updatedSongContext = new SongContextDto(
-                    state.CurrentRound.RoundId,
-                    state.CurrentGameRoundNumber,
-                    state.TotalRounds,
-                    state.CurrentSongNumber,
-                    plan.EffectiveSongsCount,
-                    plan.PlaylistName,
-                    state.ScoringMode);
-
-                // If currently in SongSummary and removing the last upcoming song completes the round,
-                // finalize round scores immediately so RoundSummary / GameEnded stays mathematically consistent.
-                if (state.Status == RoomStatus.SongSummary &&
-                    state.CurrentSongNumber >= plan.EffectiveSongsCount)
-                {
-                    plan.IsCompleted = true;
-                    bool isFinalRound = state.CurrentGameRoundNumber >= state.TotalRounds;
-                    SummaryKind summaryKind = isFinalRound ? SummaryKind.Game : SummaryKind.Round;
-                    RoomStatus nextStatus = isFinalRound ? RoomStatus.Finished : RoomStatus.RoundSummary;
-                    IReadOnlyList<PlayerScoreSnapshotRecord> snapshots = FinalizeRoundScoresUnderLock(
-                        state,
-                        state.CurrentGameRoundNumber,
-                        markCompleted: true);
-
-                    state.Status = nextStatus;
-                    state.RoundSummaryEnteredAtUtc = isFinalRound ? null : now;
-                    state.ScoreboardRevealCompleted = false;
-                    state.ScoreboardRevealCompletedAtUtc = null;
-                    (SummaryDetailsDto summary, _) = state.BuildDualScoreboards(summaryKind, nextStatus, state.CurrentRound);
-                    state.LastSummaryDetails = summary;
-
-                    finalizedSummary = summary;
-                    finalizedRoundId = state.CurrentRound.RoundId;
-                    finalizedGameEnded = isFinalRound;
-                    finalizedTotalRounds = state.TotalRounds;
-                    finalizedTop15 = state.BuildTopLeaderboard(GameGroupNames.MaxLeaderboardEntries);
-                    finalizedPersistence = new CompleteRoundPersistenceOptions(
-                        nextStatus,
-                        state.CurrentGameRoundNumber,
-                        state.CurrentSongNumber,
-                        PersistRoundSummaryScores: true,
-                        PlayerScores: snapshots);
-                }
-            }
-
-            updatedSpec = plan.ToSpec();
-            updatedQueue = BuildRoomQueueUnderLock(state);
-        }
-        finally
-        {
-            state.SyncLock.Release();
-        }
-
-        await _roundStore.UpdateRoundPlanConfigAsync(state.RoomCode, updatedSpec, cancellationToken);
-        if (finalizedPersistence is not null && finalizedRoundId != Guid.Empty)
-        {
-            await _roundStore.CompleteRoundAsync(state.RoomCode, finalizedRoundId, now, finalizedPersistence, cancellationToken);
-        }
-
-        await _hubContext.Clients.Group(GameGroupNames.HostGroup(state.RoomCode)).RoomQueueUpdated(updatedQueue);
-
-        IGameClient clients = RoomBroadcastClients(state.RoomCode);
-        if (updatedSongContext is not null)
-        {
-            await clients.SongContextUpdated(updatedSongContext);
-        }
-
-        if (finalizedSummary is not null)
-        {
-            await clients.StageSummaryUpdated(finalizedSummary);
-            if (finalizedGameEnded && finalizedTop15 is not null)
-            {
-                await clients.GameEnded(finalizedTotalRounds, finalizedTop15);
-            }
-        }
-
-        return updatedQueue;
-    }
-
-    public async Task<RoomQueueDto> SetRoundSongCountAsync(
-        string roomCode,
-        Guid hostUserId,
-        string hostToken,
-        int gameRoundNumber,
-        int targetSongCount,
-        CancellationToken cancellationToken = default)
-    {
-        RoomRuntimeState state = RequireRoom(roomCode);
-        DateTimeOffset now = _timeProvider.GetUtcNow();
-        List<Guid> missingPoolMetadata = [];
-
-        await state.SyncLock.WaitAsync(cancellationToken);
-        try
-        {
-            VerifyHostCredentials(state, hostUserId, hostToken);
-            RoomRoundPlanState plan = RequireRoundPlanUnderLock(state, gameRoundNumber);
-            if (plan.PlaylistTrackIds is { Count: > 0 })
-            {
-                foreach (Guid id in plan.PlaylistTrackIds)
-                {
-                    if (!state.TrackMetadataById.ContainsKey(id))
-                    {
-                        missingPoolMetadata.Add(id);
-                    }
-                }
-            }
-        }
-        finally
-        {
-            state.SyncLock.Release();
-        }
-
-        if (missingPoolMetadata.Count > 0)
-        {
-            await HydrateMissingTrackMetadataAsync(state, missingPoolMetadata, cancellationToken);
-        }
-
-        RoomRoundPlanSpec updatedSpec;
-        RoomQueueDto updatedQueue;
-        SongContextDto? updatedSongContext = null;
-        SummaryDetailsDto? finalizedSummary = null;
-        CompleteRoundPersistenceOptions? finalizedPersistence = null;
-        Guid finalizedRoundId = Guid.Empty;
-        bool finalizedGameEnded = false;
-        int finalizedTotalRounds = 0;
-        IReadOnlyList<PlayerSummaryDto>? finalizedTop15 = null;
-
-        await state.SyncLock.WaitAsync(cancellationToken);
-        try
-        {
-            VerifyHostCredentials(state, hostUserId, hostToken);
-            RoomRoundPlanState plan = RequireRoundPlanUnderLock(state, gameRoundNumber);
-
-            if (state.Status == RoomStatus.Finished ||
-                plan.IsCompleted ||
-                plan.GameRoundNumber < state.CurrentGameRoundNumber ||
-                (plan.GameRoundNumber == state.CurrentGameRoundNumber && state.Status == RoomStatus.RoundSummary))
-            {
-                throw new InvalidOperationException($"Round {gameRoundNumber} is already completed and cannot be modified.");
-            }
-
-            int lockedCount = GetLockedSlotCountUnderLock(state, plan);
-            int minAllowed = Math.Max(1, lockedCount);
-            int distinctPoolCount = plan.PlaylistTrackIds is { Count: > 0 }
-                ? plan.PlaylistTrackIds.Distinct().Count()
-                : plan.QueuedTrackIds.Count;
-            int maxAllowed = Math.Clamp(Math.Max(minAllowed, distinctPoolCount), minAllowed, GameGroupNames.MaxSongsPerRound);
-
-            if (targetSongCount < minAllowed || targetSongCount > maxAllowed)
-            {
-                throw new InvalidOperationException(
-                    $"Round {gameRoundNumber} song count must be between {minAllowed} and {maxAllowed}.");
-            }
-
-            if (targetSongCount > plan.QueuedTrackIds.Count)
-            {
-                int needed = targetSongCount - plan.QueuedTrackIds.Count;
-                HashSet<Guid> alreadyInRound = [.. plan.QueuedTrackIds];
-                List<Guid> unusedPool = plan.PlaylistTrackIds is { Count: > 0 }
-                    ? plan.PlaylistTrackIds.Distinct().Where(id => !alreadyInRound.Contains(id)).ToList()
-                    : [];
-
-                if (unusedPool.Count < needed)
-                {
-                    throw new InvalidOperationException(
-                        $"Only {unusedPool.Count} unused song(s) remain in Round {gameRoundNumber}'s playlist.");
-                }
-
-                HashSet<Guid> usedInOtherRounds = [];
-                foreach (RoomRoundPlanState other in state.RoundPlans)
-                {
-                    if (other.GameRoundNumber != gameRoundNumber)
-                    {
-                        foreach (Guid id in other.QueuedTrackIds)
-                        {
-                            usedInOtherRounds.Add(id);
-                        }
-                    }
-                }
-
-                List<Guid> added = RoomQueuePlanner.MaterializeRoundQueue(unusedPool, needed, usedInOtherRounds);
-                plan.QueuedTrackIds.AddRange(added);
-            }
-            else if (targetSongCount < plan.QueuedTrackIds.Count)
-            {
-                // Shrink from the bottom, keeping locked and earlier upcoming slots intact
-                plan.QueuedTrackIds.RemoveRange(targetSongCount, plan.QueuedTrackIds.Count - targetSongCount);
-            }
-
-            plan.EffectiveSongsCount = plan.QueuedTrackIds.Count;
-            plan.ConfiguredSongsCount = plan.EffectiveSongsCount;
-            plan.IsCappedToPlaylist = plan.PlaylistTrackIds is { Count: > 0 } &&
-                plan.PlaylistTrackIds.Count < plan.ConfiguredSongsCount;
-
-            if (plan.GameRoundNumber == state.CurrentGameRoundNumber && state.CurrentRound is not null)
-            {
-                updatedSongContext = new SongContextDto(
-                    state.CurrentRound.RoundId,
-                    state.CurrentGameRoundNumber,
-                    state.TotalRounds,
-                    state.CurrentSongNumber,
-                    plan.EffectiveSongsCount,
-                    plan.PlaylistName,
-                    state.ScoringMode);
-
-                if (state.Status == RoomStatus.SongSummary &&
-                    state.CurrentSongNumber >= plan.EffectiveSongsCount)
-                {
-                    plan.IsCompleted = true;
-                    bool isFinalRound = state.CurrentGameRoundNumber >= state.TotalRounds;
-                    SummaryKind summaryKind = isFinalRound ? SummaryKind.Game : SummaryKind.Round;
-                    RoomStatus nextStatus = isFinalRound ? RoomStatus.Finished : RoomStatus.RoundSummary;
-                    IReadOnlyList<PlayerScoreSnapshotRecord> snapshots = FinalizeRoundScoresUnderLock(
-                        state,
-                        state.CurrentGameRoundNumber,
-                        markCompleted: true);
-
-                    state.Status = nextStatus;
-                    state.RoundSummaryEnteredAtUtc = isFinalRound ? null : now;
-                    state.ScoreboardRevealCompleted = false;
-                    state.ScoreboardRevealCompletedAtUtc = null;
-                    (SummaryDetailsDto summary, _) = state.BuildDualScoreboards(summaryKind, nextStatus, state.CurrentRound);
-                    state.LastSummaryDetails = summary;
-
-                    finalizedSummary = summary;
-                    finalizedRoundId = state.CurrentRound.RoundId;
-                    finalizedGameEnded = isFinalRound;
-                    finalizedTotalRounds = state.TotalRounds;
-                    finalizedTop15 = state.BuildTopLeaderboard(GameGroupNames.MaxLeaderboardEntries);
-                    finalizedPersistence = new CompleteRoundPersistenceOptions(
-                        nextStatus,
-                        state.CurrentGameRoundNumber,
-                        state.CurrentSongNumber,
-                        PersistRoundSummaryScores: true,
-                        PlayerScores: snapshots);
-                }
-            }
-
-            updatedSpec = plan.ToSpec();
-            updatedQueue = BuildRoomQueueUnderLock(state);
-        }
-        finally
-        {
-            state.SyncLock.Release();
-        }
-
-        await _roundStore.UpdateRoundPlanConfigAsync(state.RoomCode, updatedSpec, cancellationToken);
-        if (finalizedPersistence is not null && finalizedRoundId != Guid.Empty)
-        {
-            await _roundStore.CompleteRoundAsync(state.RoomCode, finalizedRoundId, now, finalizedPersistence, cancellationToken);
-        }
-
-        await _hubContext.Clients.Group(GameGroupNames.HostGroup(state.RoomCode)).RoomQueueUpdated(updatedQueue);
-
-        IGameClient clients = RoomBroadcastClients(state.RoomCode);
-        if (updatedSongContext is not null)
-        {
-            await clients.SongContextUpdated(updatedSongContext);
-        }
-
-        if (finalizedSummary is not null)
-        {
-            await clients.StageSummaryUpdated(finalizedSummary);
-            if (finalizedGameEnded && finalizedTop15 is not null)
-            {
-                await clients.GameEnded(finalizedTotalRounds, finalizedTop15);
-            }
-        }
-
-        return updatedQueue;
-    }
-
-    public async Task<RoomQueueDto> ShuffleRoundQueueAsync(
-        string roomCode,
-        Guid hostUserId,
-        string hostToken,
-        int gameRoundNumber,
-        CancellationToken cancellationToken = default)
-    {
-        RoomRuntimeState state = RequireRoom(roomCode);
-        List<Guid> missingPoolMetadata = [];
-
-        await state.SyncLock.WaitAsync(cancellationToken);
-        try
-        {
-            VerifyHostCredentials(state, hostUserId, hostToken);
-            RoomRoundPlanState plan = RequireRoundPlanUnderLock(state, gameRoundNumber);
-            if (plan.PlaylistTrackIds is { Count: > 0 })
-            {
-                foreach (Guid id in plan.PlaylistTrackIds)
-                {
-                    if (!state.TrackMetadataById.ContainsKey(id))
-                    {
-                        missingPoolMetadata.Add(id);
-                    }
-                }
-            }
-        }
-        finally
-        {
-            state.SyncLock.Release();
-        }
-
-        if (missingPoolMetadata.Count > 0)
-        {
-            await HydrateMissingTrackMetadataAsync(state, missingPoolMetadata, cancellationToken);
-        }
-
-        RoomRoundPlanSpec updatedSpec;
-        RoomQueueDto updatedQueue;
-
-        await state.SyncLock.WaitAsync(cancellationToken);
-        try
-        {
-            VerifyHostCredentials(state, hostUserId, hostToken);
-            RoomRoundPlanState plan = RequireRoundPlanUnderLock(state, gameRoundNumber);
-
-            if (state.Status == RoomStatus.Finished ||
-                plan.IsCompleted ||
-                plan.GameRoundNumber < state.CurrentGameRoundNumber ||
-                (plan.GameRoundNumber == state.CurrentGameRoundNumber && state.Status == RoomStatus.RoundSummary))
-            {
-                throw new InvalidOperationException($"Round {gameRoundNumber} is already completed and cannot be shuffled.");
-            }
-
-            int lockedCount = GetLockedSlotCountUnderLock(state, plan);
-            int upcomingCount = plan.QueuedTrackIds.Count - lockedCount;
-            if (upcomingCount <= 0)
-            {
-                throw new InvalidOperationException($"Round {gameRoundNumber} has no upcoming songs to shuffle.");
-            }
-
-            HashSet<Guid> lockedSet = [];
-            List<Guid> lockedPrefix = new(lockedCount);
-            for (int i = 0; i < lockedCount; i++)
-            {
-                lockedPrefix.Add(plan.QueuedTrackIds[i]);
-                lockedSet.Add(plan.QueuedTrackIds[i]);
-            }
-
-            List<Guid> previousUpcoming = plan.QueuedTrackIds.GetRange(lockedCount, upcomingCount);
-            List<Guid> eligiblePool = plan.PlaylistTrackIds is { Count: > 0 }
-                ? plan.PlaylistTrackIds.Distinct().Where(id => !lockedSet.Contains(id)).ToList()
-                : [.. previousUpcoming];
-
-            if (eligiblePool.Count == 0)
-            {
-                throw new InvalidOperationException($"Round {gameRoundNumber} has no available tracks to shuffle.");
-            }
-
-            // Prefer brand-new tracks not in the previous upcoming slice or other rounds, then fill from remaining pool.
-            HashSet<Guid> preferAvoid = [.. previousUpcoming];
-            foreach (RoomRoundPlanState other in state.RoundPlans)
-            {
-                if (other.GameRoundNumber != gameRoundNumber)
-                {
-                    foreach (Guid id in other.QueuedTrackIds)
-                    {
-                        preferAvoid.Add(id);
-                    }
-                }
-            }
-
-            List<Guid> regenerated = RoomQueuePlanner.MaterializeRoundQueue(eligiblePool, upcomingCount, preferAvoid);
-            if (regenerated.Count == previousUpcoming.Count &&
-                regenerated.Count > 1 &&
-                regenerated.SequenceEqual(previousUpcoming))
-            {
-                // Guarantee visible change when shuffling the exact same multiset of >1 upcoming tracks
-                (regenerated[0], regenerated[^1]) = (regenerated[^1], regenerated[0]);
-            }
-
-            List<Guid> nextQueue = new(lockedCount + regenerated.Count);
-            nextQueue.AddRange(lockedPrefix);
-            nextQueue.AddRange(regenerated);
-            plan.QueuedTrackIds = nextQueue;
-
-            updatedSpec = plan.ToSpec();
-            updatedQueue = BuildRoomQueueUnderLock(state);
-        }
-        finally
-        {
-            state.SyncLock.Release();
-        }
-
-        await _roundStore.UpdateRoundPlanConfigAsync(state.RoomCode, updatedSpec, cancellationToken);
-        await _hubContext.Clients.Group(GameGroupNames.HostGroup(state.RoomCode)).RoomQueueUpdated(updatedQueue);
-        return updatedQueue;
-    }
-
-    public async Task<RoomQueueDto> UpdateRoundPlaylistAsync(
-        string roomCode,
-        Guid hostUserId,
-        string hostToken,
-        int gameRoundNumber,
-        string providerType,
-        string? externalPlaylistId,
-        string? playlistName,
-        CancellationToken cancellationToken = default)
-    {
-        if (_providerRegistry is null)
-        {
-            throw new InvalidOperationException("Music provider registry is not available for playlist switching.");
-        }
-
-        RoomRuntimeState state = RequireRoom(roomCode);
-        string normalizedProvider = _providerRegistry.NormalizeProviderType(providerType);
-        string? normalizedPlaylistId = string.IsNullOrWhiteSpace(externalPlaylistId)
-            ? null
-            : externalPlaylistId.Trim();
-        string? normalizedPlaylistName = string.IsNullOrWhiteSpace(playlistName)
-            ? (string.Equals(normalizedProvider, "local", StringComparison.OrdinalIgnoreCase) ? "Built-in Demo Pack" : null)
-            : playlistName.Trim();
-
-        await state.SyncLock.WaitAsync(cancellationToken);
-        try
-        {
-            VerifyHostCredentials(state, hostUserId, hostToken);
-            EnsureRoundUnstartedUnderLock(state, gameRoundNumber);
-        }
-        finally
-        {
-            state.SyncLock.Release();
-        }
-
-        IMusicProvider provider = _providerRegistry.GetRequiredProvider(normalizedProvider);
-        ResolvePlaylistOutcome playlistOutcome = await provider.ResolvePlaylistTracksAsync(
-            hostUserId,
-            normalizedPlaylistId,
-            cancellationToken);
-
-        IReadOnlyList<ResolvedMusicTrack> resolvedList = playlistOutcome switch
-        {
-            PlaylistResolutionSuccess success => success.Tracks,
-            PlaylistProviderNotConfigured notConfigured => throw new InvalidOperationException(notConfigured.Message),
-            PlaylistUserConnectionRequired connectionRequired => throw new InvalidOperationException(connectionRequired.Message),
-            PlaylistNotFoundOrInvalid notFound => throw new InvalidOperationException(notFound.Message),
-            PlaylistProviderError providerError => throw new InvalidOperationException(providerError.Message)
-        };
-
-        Guid[] distinctIds = resolvedList.Select(t => t.TrackId).Distinct().ToArray();
-        if (distinctIds.Length == 0)
-        {
-            throw new InvalidOperationException($"No playable tracks were found for Round {gameRoundNumber}'s selected playlist.");
-        }
-
-        RoomRoundPlanSpec updatedSpec;
-        RoomQueueDto updatedQueue;
-
-        await state.SyncLock.WaitAsync(cancellationToken);
-        try
-        {
-            VerifyHostCredentials(state, hostUserId, hostToken);
-            RoomRoundPlanState plan = EnsureRoundUnstartedUnderLock(state, gameRoundNumber);
-
-            foreach (ResolvedMusicTrack resolved in resolvedList)
-            {
-                state.TrackMetadataById[resolved.TrackId] = resolved.ToSelectedTrack();
-            }
-
-            HashSet<Guid> usedInOtherRounds = [];
-            foreach (RoomRoundPlanState other in state.RoundPlans)
-            {
-                if (other.GameRoundNumber != gameRoundNumber)
-                {
-                    foreach (Guid id in other.QueuedTrackIds)
-                    {
-                        usedInOtherRounds.Add(id);
-                    }
-                }
-            }
-
-            int configuredSongs = Math.Clamp(plan.ConfiguredSongsCount, 1, GameGroupNames.MaxSongsPerRound);
-            int effectiveSongs = Math.Min(configuredSongs, distinctIds.Length);
-            bool isCapped = distinctIds.Length < configuredSongs;
-            List<Guid> nextQueue = RoomQueuePlanner.MaterializeRoundQueue(distinctIds, effectiveSongs, usedInOtherRounds);
-
-            plan.ProviderType = normalizedProvider;
-            plan.ExternalPlaylistId = normalizedPlaylistId;
-            plan.PlaylistName = normalizedPlaylistName;
-            plan.PlaylistTrackIds = distinctIds;
-            plan.EffectiveSongsCount = nextQueue.Count;
-            plan.IsCappedToPlaylist = isCapped;
-            plan.QueuedTrackIds = nextQueue;
-
-            updatedSpec = plan.ToSpec();
-            updatedQueue = BuildRoomQueueUnderLock(state);
-        }
-        finally
-        {
-            state.SyncLock.Release();
-        }
-
-        await _roundStore.UpdateRoundPlanConfigAsync(state.RoomCode, updatedSpec, cancellationToken);
-        await _hubContext.Clients.Group(GameGroupNames.HostGroup(state.RoomCode)).RoomQueueUpdated(updatedQueue);
-        return updatedQueue;
-    }
-
-    public async Task<ModerationRosterPageDto> GetModerationRosterAsync(
-        string roomCode,
-        Guid hostUserId,
-        string hostToken,
-        string? search = null,
-        int page = 1,
-        int pageSize = 20,
-        CancellationToken cancellationToken = default)
-    {
-        RoomRuntimeState state = RequireRoom(roomCode);
-        int clampedPageSize = Math.Clamp(pageSize, 1, 50);
-        string trimmedSearch = search?.Trim() ?? string.Empty;
-
-        await state.SyncLock.WaitAsync(cancellationToken);
-        try
-        {
-            VerifyHostCredentials(state, hostUserId, hostToken);
-
-            IEnumerable<RoomPlayerState> filtered = state.PlayersBySessionId.Values;
-            if (!string.IsNullOrEmpty(trimmedSearch))
-            {
-                filtered = filtered.Where(p =>
-                    p.DisplayName.Contains(trimmedSearch, StringComparison.OrdinalIgnoreCase));
-            }
-
-            List<RoomPlayerState> sorted = filtered
-                .OrderByDescending(p => p.TotalScore)
-                .ThenByDescending(p => p.CurrentRoundScore)
-                .ThenBy(p => p.DisplayName, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(p => p.LastSeenUtc)
-                .ToList();
-
-            int totalCount = sorted.Count;
-            int totalPages = Math.Max(1, (int)Math.Ceiling(totalCount / (double)clampedPageSize));
-            int clampedPage = Math.Clamp(page, 1, totalPages);
-            int skip = (clampedPage - 1) * clampedPageSize;
-
-            ModerationPlayerDto[] pageItems = sorted
-                .Skip(skip)
-                .Take(clampedPageSize)
-                .Select(p => BuildModerationPlayerDtoUnderLock(state, p))
-                .ToArray();
-
-            return new ModerationRosterPageDto(
-                state.RoomCode,
-                state.CurrentGameRoundNumber,
-                state.ScoringMode,
-                totalCount,
-                clampedPage,
-                clampedPageSize,
-                totalPages,
-                pageItems);
-        }
-        finally
-        {
-            state.SyncLock.Release();
-        }
-    }
-
-    public async Task<ModerationPlayerDto> AdjustPlayerScoreAsync(
-        string roomCode,
-        Guid hostUserId,
-        string hostToken,
-        Guid playerId,
-        int gameRoundNumber,
-        int deltaPoints,
-        string? reason = null,
-        CancellationToken cancellationToken = default)
-    {
-        if (deltaPoints == 0)
-        {
-            throw new ArgumentException("Score adjustment delta must be non-zero.", nameof(deltaPoints));
-        }
-
-        if (deltaPoints is < -100_000 or > 100_000)
-        {
-            throw new ArgumentException("Score adjustment delta must be between -100,000 and +100,000.", nameof(deltaPoints));
-        }
-
-        RoomRuntimeState state = RequireRoom(roomCode);
-        string? normalizedReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
-        if (normalizedReason is { Length: > 200 })
-        {
-            normalizedReason = normalizedReason[..200];
-        }
-
-        ModerationPlayerDto updatedPlayerDto;
-        ScoreAdjustmentPersistenceRequest persistenceRequest;
-        SummaryDetailsDto? updatedSummary = null;
-        IReadOnlyList<PlayerSummaryDto> topPlayers;
-        int activePlayerCount;
-
-        await state.SyncLock.WaitAsync(cancellationToken);
-        try
-        {
-            VerifyHostCredentials(state, hostUserId, hostToken);
-            RoomPlayerState? target = state.FindPlayerByPublicId(playerId);
-            if (target is null)
-            {
-                throw new InvalidOperationException("Player was not found in this room.");
-            }
-
-            if (state.CurrentGameRoundNumber <= 0 ||
-                gameRoundNumber < 1 ||
-                gameRoundNumber > state.CurrentGameRoundNumber)
-            {
-                throw new InvalidOperationException(
-                    $"Score adjustments are only allowed for started or current rounds (1..{Math.Max(1, state.CurrentGameRoundNumber)}).");
-            }
-
-            bool isActiveRound = gameRoundNumber == state.CurrentGameRoundNumber;
-            bool isCompletedRound = gameRoundNumber < state.CurrentGameRoundNumber ||
-                state.Status is RoomStatus.RoundSummary or RoomStatus.Finished;
-
-            int previousRoundScore = isActiveRound
-                ? target.CurrentRoundScore
-                : target.RoundScoresByRound.GetValueOrDefault(gameRoundNumber, 0);
-            int nextRoundScore = Math.Max(0, previousRoundScore + deltaPoints);
-
-            if (isActiveRound)
-            {
-                target.CurrentRoundScore = nextRoundScore;
-            }
-
-            bool persistRoundSummaryScores = isCompletedRound || state.ScoringMode == ScoringMode.Absolute;
-            if (persistRoundSummaryScores)
-            {
-                target.RoundScoresByRound[gameRoundNumber] = nextRoundScore;
-                state.RecomputeAllGameScores();
-            }
-
-            if (state.Status is RoomStatus.SongSummary or RoomStatus.RoundSummary or RoomStatus.Finished)
-            {
-                SummaryKind summaryKind = state.Status switch
-                {
-                    RoomStatus.SongSummary => SummaryKind.Song,
-                    RoomStatus.RoundSummary => SummaryKind.Round,
-                    _ => SummaryKind.Game
-                };
-                (SummaryDetailsDto preview, _) = state.BuildDualScoreboards(summaryKind, state.Status, state.CurrentRound);
-                state.LastSummaryDetails = preview;
-                updatedSummary = preview;
-            }
-
-            topPlayers = state.BuildTopLeaderboard(GameGroupNames.MaxLeaderboardEntries);
-            activePlayerCount = state.ActiveConnectedPlayerCount;
-            updatedPlayerDto = BuildModerationPlayerDtoUnderLock(state, target);
-
-            IReadOnlyList<PlayerScoreSnapshotRecord> snapshots = BuildPlayerScoreSnapshotsUnderLock(state, gameRoundNumber);
-            persistenceRequest = new ScoreAdjustmentPersistenceRequest(
-                state.RoomCode,
-                target.PlayerSessionId,
-                target.PublicPlayerId,
-                gameRoundNumber,
-                deltaPoints,
-                nextRoundScore,
-                normalizedReason,
-                hostUserId,
-                UpdateActiveRoundScore: isActiveRound,
-                PersistRoundSummaryScores: persistRoundSummaryScores,
-                AllPlayerScores: snapshots);
-        }
-        finally
-        {
-            state.SyncLock.Release();
-        }
-
-        await _moderation.PersistScoreAdjustmentAsync(persistenceRequest, cancellationToken);
-        await HostAndDisplayClients(state.RoomCode).RoomRosterUpdated(activePlayerCount, topPlayers);
-        await RoomBroadcastClients(state.RoomCode).StandingsUpdated(updatedSummary, topPlayers);
-
-        return updatedPlayerDto;
-    }
-
-    public async Task KickPlayerAsync(
-        string roomCode,
-        Guid hostUserId,
-        string hostToken,
-        Guid playerId,
-        string? reason = null,
-        CancellationToken cancellationToken = default)
-    {
-        RoomRuntimeState state = RequireRoom(roomCode);
-        string? normalizedReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
-        if (normalizedReason is { Length: > 200 })
-        {
-            normalizedReason = normalizedReason[..200];
-        }
-
-        string targetSid;
-        Guid? targetUserId;
-        string[] evictedConnectionIds;
-        KickPlayerPersistenceRequest persistenceRequest;
-        SummaryDetailsDto? updatedSummary = null;
-        IReadOnlyList<PlayerSummaryDto> topPlayers;
-        int activePlayerCount;
-
-        await state.SyncLock.WaitAsync(cancellationToken);
-        try
-        {
-            VerifyHostCredentials(state, hostUserId, hostToken);
-            RoomPlayerState? target = state.FindPlayerByPublicId(playerId);
-            if (target is null)
-            {
-                throw new InvalidOperationException("Player was not found in this room.");
-            }
-
-            targetSid = target.PlayerSessionId;
-            targetUserId = target.UserId;
-            string targetDisplayName = target.DisplayName;
-            evictedConnectionIds = target.ConnectionIds.ToArray();
-
-            state.KickedSessionIds.Add(targetSid);
-            if (targetUserId.HasValue)
-            {
-                state.KickedUserIds.Add(targetUserId.Value);
-            }
-
-            state.PlayersBySessionId.Remove(targetSid);
-            state.SolvedTitlePlayers.Remove(targetSid);
-            state.SolvedArtistPlayers.Remove(targetSid);
-            state.WrongGuessLastAttemptUtc.Remove(targetSid);
-
-            foreach (string connId in evictedConnectionIds)
-            {
-                _connections.TryRemove(connId, out _);
-            }
-
-            state.RecomputeAllGameScores();
-
-            if (state.Status is RoomStatus.SongSummary or RoomStatus.RoundSummary or RoomStatus.Finished)
-            {
-                SummaryKind summaryKind = state.Status switch
-                {
-                    RoomStatus.SongSummary => SummaryKind.Song,
-                    RoomStatus.RoundSummary => SummaryKind.Round,
-                    _ => SummaryKind.Game
-                };
-                (SummaryDetailsDto preview, _) = state.BuildDualScoreboards(summaryKind, state.Status, state.CurrentRound);
-                state.LastSummaryDetails = preview;
-                updatedSummary = preview;
-            }
-
-            topPlayers = state.BuildTopLeaderboard(GameGroupNames.MaxLeaderboardEntries);
-            activePlayerCount = state.ActiveConnectedPlayerCount;
-
-            HashSet<int> completedRounds = [];
-            foreach (RoomPlayerState remaining in state.PlayersBySessionId.Values)
-            {
-                foreach (int r in remaining.RoundScoresByRound.Keys)
-                {
-                    completedRounds.Add(r);
-                }
-            }
-
-            List<(int GameRoundNumber, PlayerScoreSnapshotRecord Snapshot)> remainingRoundSnapshots = [];
-            foreach (int r in completedRounds.OrderBy(x => x))
-            {
-                foreach (PlayerScoreSnapshotRecord snap in BuildPlayerScoreSnapshotsUnderLock(state, r))
-                {
-                    remainingRoundSnapshots.Add((r, snap));
-                }
-            }
-
-            (string PlayerSessionId, int TotalScore)[] remainingTotals = state.PlayersBySessionId.Values
-                .Select(p => (p.PlayerSessionId, p.TotalScore))
-                .ToArray();
-
-            persistenceRequest = new KickPlayerPersistenceRequest(
-                state.RoomCode,
-                targetSid,
-                target.PublicPlayerId,
-                targetUserId,
-                targetDisplayName,
-                hostUserId,
-                normalizedReason,
-                completedRounds.OrderBy(x => x).ToArray(),
-                remainingRoundSnapshots,
-                remainingTotals);
-        }
-        finally
-        {
-            state.SyncLock.Release();
-        }
-
-        await _moderation.PersistPlayerKickAsync(persistenceRequest, cancellationToken);
-
-        foreach (string connId in evictedConnectionIds)
-        {
-            await _hubContext.Clients.Client(connId).KickedFromRoom(state.RoomCode, "Removed from room");
-            await _hubContext.Groups.RemoveFromGroupAsync(
-                connId,
-                GameGroupNames.PlayersGroup(state.RoomCode),
-                cancellationToken);
-        }
-
-        await HostAndDisplayClients(state.RoomCode).RoomRosterUpdated(activePlayerCount, topPlayers);
-        await RoomBroadcastClients(state.RoomCode).StandingsUpdated(updatedSummary, topPlayers);
-    }
-
-    private static ModerationPlayerDto BuildModerationPlayerDtoUnderLock(
-        RoomRuntimeState state,
-        RoomPlayerState player)
-    {
-        Dictionary<int, int> roundScores = new();
-        foreach ((int roundNum, int score) in player.RoundScoresByRound)
-        {
-            roundScores[roundNum] = score;
-        }
-
-        if (state.CurrentGameRoundNumber > 0)
-        {
-            roundScores[state.CurrentGameRoundNumber] = player.CurrentRoundScore;
-        }
-
-        return new ModerationPlayerDto(
-            player.PublicPlayerId,
-            player.DisplayName,
-            player.IsRegistered,
-            player.IsConnected,
-            player.CurrentSongScore,
-            player.CurrentRoundScore,
-            player.TotalScore,
-            state.SolvedTitlePlayers.ContainsKey(player.PlayerSessionId),
-            state.SolvedArtistPlayers.ContainsKey(player.PlayerSessionId),
-            roundScores);
-    }
-
-    private async Task HydrateMissingTrackMetadataAsync(
-        RoomRuntimeState state,
-        IReadOnlyCollection<Guid> missingIds,
-        CancellationToken cancellationToken)
-    {
-        if (missingIds.Count == 0)
-        {
-            return;
-        }
-
-        IReadOnlyList<SelectedTrack> fetched = await _roundStore.GetTracksByIdsAsync(missingIds, cancellationToken);
-        if (fetched.Count == 0)
-        {
-            return;
-        }
-
-        await state.SyncLock.WaitAsync(cancellationToken);
-        try
-        {
-            foreach (SelectedTrack track in fetched)
-            {
-                state.TrackMetadataById[track.TrackId] = track;
-            }
-        }
-        finally
-        {
-            state.SyncLock.Release();
-        }
-    }
-
-    private static void CollectMissingTrackIdsUnderLock(
-        RoomRuntimeState state,
-        List<Guid> missingIds,
-        bool includePools)
-    {
-        HashSet<Guid> seen = [];
-        foreach (RoomRoundPlanState plan in state.RoundPlans)
-        {
-            foreach (Guid id in plan.QueuedTrackIds)
-            {
-                if (!state.TrackMetadataById.ContainsKey(id) && seen.Add(id))
-                {
-                    missingIds.Add(id);
-                }
-            }
-
-            if (includePools && plan.PlaylistTrackIds is { Count: > 0 })
-            {
-                foreach (Guid id in plan.PlaylistTrackIds)
-                {
-                    if (!state.TrackMetadataById.ContainsKey(id) && seen.Add(id))
-                    {
-                        missingIds.Add(id);
-                    }
-                }
-            }
-        }
-    }
-
-    private static RoomRoundPlanState RequireRoundPlanUnderLock(RoomRuntimeState state, int gameRoundNumber)
-    {
-        RoomRoundPlanState? plan = state.GetRoundPlan(gameRoundNumber);
-        if (plan is null)
-        {
-            throw new InvalidOperationException($"Round {gameRoundNumber} configuration was not found.");
-        }
-
-        return plan;
-    }
-
-    private static RoomRoundPlanState EnsureRoundUnstartedUnderLock(RoomRuntimeState state, int gameRoundNumber)
-    {
-        RoomRoundPlanState plan = RequireRoundPlanUnderLock(state, gameRoundNumber);
-        if (state.Status == RoomStatus.Finished ||
-            plan.IsCompleted ||
-            plan.PlayedSongsCount > 0 ||
-            (state.CurrentGameRoundNumber > 0 && plan.GameRoundNumber <= state.CurrentGameRoundNumber))
-        {
-            throw new InvalidOperationException($"Round {gameRoundNumber} has already started and its playlist can no longer be changed.");
-        }
-
-        return plan;
-    }
-
-    private static void ValidateTrackInRoundPool(RoomRoundPlanState plan, Guid trackId)
-    {
-        if (plan.PlaylistTrackIds is not { Count: > 0 } || !plan.PlaylistTrackIds.Contains(trackId))
-        {
-            throw new InvalidOperationException(
-                $"Track is not part of Round {plan.GameRoundNumber}'s assigned playlist.");
-        }
-    }
-
-    private static int GetLockedSlotCountUnderLock(RoomRuntimeState state, RoomRoundPlanState plan)
-    {
-        if (state.Status == RoomStatus.Finished ||
-            plan.IsCompleted ||
-            plan.GameRoundNumber < state.CurrentGameRoundNumber)
-        {
-            return plan.QueuedTrackIds.Count;
-        }
-
-        if (plan.GameRoundNumber == state.CurrentGameRoundNumber && state.CurrentGameRoundNumber > 0)
-        {
-            int locked = Math.Max(state.CurrentSongNumber, plan.PlayedSongsCount);
-            return Math.Clamp(locked, 0, plan.QueuedTrackIds.Count);
-        }
-
-        return 0;
-    }
-
-    private static bool IsExactMultisetPermutation(IReadOnlyList<Guid> expected, IReadOnlyList<Guid> actual)
-    {
-        if (expected.Count != actual.Count)
-        {
-            return false;
-        }
-
-        Dictionary<Guid, int> counts = new(expected.Count);
-        foreach (Guid id in expected)
-        {
-            counts[id] = counts.TryGetValue(id, out int existing) ? existing + 1 : 1;
-        }
-
-        foreach (Guid id in actual)
-        {
-            if (!counts.TryGetValue(id, out int remaining) || remaining <= 0)
-            {
-                return false;
-            }
-
-            counts[id] = remaining - 1;
-        }
-
-        return true;
-    }
-
-    private static RoomQueueDto BuildRoomQueueUnderLock(RoomRuntimeState state)
-    {
-        List<RoundQueueGroupDto> rounds = new(state.RoundPlans.Count);
-        foreach (RoomRoundPlanState plan in state.RoundPlans.OrderBy(p => p.GameRoundNumber))
-        {
-            bool isStarted = state.CurrentGameRoundNumber > 0 &&
-                (plan.GameRoundNumber <= state.CurrentGameRoundNumber || plan.PlayedSongsCount > 0 || plan.IsCompleted);
-            bool isCompleted = plan.IsCompleted ||
-                state.Status == RoomStatus.Finished ||
-                (state.CurrentGameRoundNumber > 0 && plan.GameRoundNumber < state.CurrentGameRoundNumber) ||
-                (plan.GameRoundNumber == state.CurrentGameRoundNumber && state.Status == RoomStatus.RoundSummary);
-
-            List<QueuedSongSlotDto> slots = new(plan.QueuedTrackIds.Count);
-            for (int idx = 0; idx < plan.QueuedTrackIds.Count; idx++)
-            {
-                int songNum = idx + 1;
-                Guid trackId = plan.QueuedTrackIds[idx];
-                state.TrackMetadataById.TryGetValue(trackId, out SelectedTrack? meta);
-
-                string slotStatus;
-                if (isCompleted)
-                {
-                    slotStatus = "played";
-                }
-                else if (plan.GameRoundNumber == state.CurrentGameRoundNumber && state.CurrentGameRoundNumber > 0)
-                {
-                    if (songNum < state.CurrentSongNumber)
-                    {
-                        slotStatus = "played";
-                    }
-                    else if (songNum == state.CurrentSongNumber)
-                    {
-                        slotStatus = state.Status is RoomStatus.Buffering or RoomStatus.Playing or RoomStatus.Paused
-                            ? "playing"
-                            : "played";
-                    }
-                    else
-                    {
-                        slotStatus = "upcoming";
-                    }
-                }
-                else
-                {
-                    slotStatus = "upcoming";
-                }
-
-                slots.Add(new QueuedSongSlotDto(
-                    songNum,
-                    trackId,
-                    meta?.CleanTitle ?? $"Track {songNum}",
-                    meta?.ArtistName ?? "Unknown Artist",
-                    meta?.AlbumArtUrl,
-                    slotStatus));
-            }
-
-            HashSet<Guid> queuedSet = [.. plan.QueuedTrackIds];
-            int remainingPoolTracksCount = plan.PlaylistTrackIds is { Count: > 0 }
-                ? plan.PlaylistTrackIds.Distinct().Count(id => !queuedSet.Contains(id))
-                : 0;
-
-            rounds.Add(new RoundQueueGroupDto(
-                plan.GameRoundNumber,
-                plan.ProviderType,
-                plan.ExternalPlaylistId,
-                plan.PlaylistName,
-                plan.ConfiguredSongsCount,
-                plan.EffectiveSongsCount,
-                plan.IsCappedToPlaylist,
-                isStarted,
-                isCompleted,
-                slots,
-                remainingPoolTracksCount));
-        }
-
-        return new RoomQueueDto(
-            state.RoomCode,
-            state.CurrentGameRoundNumber,
-            state.CurrentSongNumber,
-            rounds);
-    }
 
     public async Task ConfirmPlaybackStartedAsync(
         string roomCode,
@@ -2795,7 +461,7 @@ public sealed class RoomEngineService : IDisposable
         Guid roundId,
         CancellationToken cancellationToken = default)
     {
-        RoomRuntimeState state = RequireRoom(roomCode);
+        RoomRuntimeState state = _registry.RequireRoom(roomCode);
         DateTimeOffset now = _timeProvider.GetUtcNow();
 
         int roundNumber;
@@ -2808,7 +474,7 @@ public sealed class RoomEngineService : IDisposable
         await state.SyncLock.WaitAsync(cancellationToken);
         try
         {
-            VerifyHostCredentials(state, hostUserId, hostToken);
+            HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
 
             if (state.Status != RoomStatus.Buffering || state.CurrentRound is null || state.CurrentRound.RoundId != roundId)
             {
@@ -2847,7 +513,7 @@ public sealed class RoomEngineService : IDisposable
 
         await _playbackState.MarkPlaybackStartedAsync(state.RoomCode, roundId, now, cancellationToken);
 
-        IGameClient clients = RoomBroadcastClients(state.RoomCode);
+        IGameClient clients = _broadcaster.Room(state.RoomCode);
         await clients.RoundStarted(roundId, roundNumber, totalRounds, initialTitleMask, initialArtistMask, durationMs);
         await clients.SongContextUpdated(songContext);
     }
@@ -2859,7 +525,7 @@ public sealed class RoomEngineService : IDisposable
         Guid roundId,
         CancellationToken cancellationToken = default)
     {
-        RoomRuntimeState state = RequireRoom(roomCode);
+        RoomRuntimeState state = _registry.RequireRoom(roomCode);
         DateTimeOffset now = _timeProvider.GetUtcNow();
         int elapsedMs;
         int lastKnownOffsetMs;
@@ -2867,7 +533,7 @@ public sealed class RoomEngineService : IDisposable
         await state.SyncLock.WaitAsync(cancellationToken);
         try
         {
-            VerifyHostCredentials(state, hostUserId, hostToken);
+            HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
             if (state.Status != RoomStatus.Playing || state.CurrentRound is null || state.CurrentRound.RoundId != roundId)
             {
                 throw new InvalidOperationException("Round is not currently playing.");
@@ -2891,7 +557,7 @@ public sealed class RoomEngineService : IDisposable
             lastKnownOffsetMs,
             cancellationToken);
 
-        await RoomBroadcastClients(state.RoomCode).RoundPaused(roundId, elapsedMs);
+        await _broadcaster.Room(state.RoomCode).RoundPaused(roundId, elapsedMs);
     }
 
     public async Task SkipCurrentSongAsync(
@@ -2901,14 +567,14 @@ public sealed class RoomEngineService : IDisposable
         Guid roundId,
         CancellationToken cancellationToken = default)
     {
-        RoomRuntimeState state = RequireRoom(roomCode);
+        RoomRuntimeState state = _registry.RequireRoom(roomCode);
         DateTimeOffset now = _timeProvider.GetUtcNow();
         EndRoundTickAction endAction;
 
         await state.SyncLock.WaitAsync(cancellationToken);
         try
         {
-            VerifyHostCredentials(state, hostUserId, hostToken);
+            HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
             if (state.Status is not (RoomStatus.Buffering or RoomStatus.Playing or RoomStatus.Paused) ||
                 state.CurrentRound is null ||
                 state.CurrentRound.RoundId != roundId)
@@ -2939,7 +605,7 @@ public sealed class RoomEngineService : IDisposable
         int audioCurrentTimeMs,
         CancellationToken cancellationToken = default)
     {
-        RoomRuntimeState state = RequireRoom(roomCode);
+        RoomRuntimeState state = _registry.RequireRoom(roomCode);
         bool driftAdjusted = false;
         int driftAdjustmentMs = 0;
         int lastKnownAudioOffsetMs = 0;
@@ -2947,7 +613,7 @@ public sealed class RoomEngineService : IDisposable
         await state.SyncLock.WaitAsync(cancellationToken);
         try
         {
-            VerifyHostCredentials(state, hostUserId, hostToken);
+            HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
 
             if (state.CurrentRound is null || state.CurrentRound.RoundId != roundId)
             {
@@ -2988,7 +654,7 @@ public sealed class RoomEngineService : IDisposable
         int audioCurrentTimeMs,
         CancellationToken cancellationToken = default)
     {
-        RoomRuntimeState state = RequireRoom(roomCode);
+        RoomRuntimeState state = _registry.RequireRoom(roomCode);
         int elapsedMs;
         int pausedDurationMs;
         bool driftAdjusted;
@@ -2998,7 +664,7 @@ public sealed class RoomEngineService : IDisposable
         await state.SyncLock.WaitAsync(cancellationToken);
         try
         {
-            VerifyHostCredentials(state, hostUserId, hostToken);
+            HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
 
             if (state.Status != RoomStatus.Paused || state.CurrentRound is null || state.CurrentRound.RoundId != roundId)
             {
@@ -3045,73 +711,10 @@ public sealed class RoomEngineService : IDisposable
                 cancellationToken);
         }
 
-        await RoomBroadcastClients(state.RoomCode)
+        await _broadcaster.Room(state.RoomCode)
             .RoundResumed(roundId, elapsedMs);
     }
 
-    public Task FinishGameAsync(
-        string roomCode,
-        Guid hostUserId,
-        string hostToken,
-        CancellationToken cancellationToken = default) =>
-        FinishGameCoreAsync(roomCode, hostUserId, hostToken, allowAutoAdvance: false, cancellationToken);
-
-    private async Task FinishGameCoreAsync(
-        string roomCode,
-        Guid hostUserId,
-        string? hostToken,
-        bool allowAutoAdvance,
-        CancellationToken cancellationToken)
-    {
-        RoomRuntimeState state = RequireRoom(roomCode);
-        int totalRounds;
-        SummaryDetailsDto summaryDetails;
-        IReadOnlyList<PlayerSummaryDto> finalLeaderboard;
-
-        await state.SyncLock.WaitAsync(cancellationToken);
-        try
-        {
-            if (!allowAutoAdvance)
-            {
-                VerifyHostCredentials(state, hostUserId, hostToken!);
-                if (state.IsStartingRound || state.IsAutoAdvancing)
-                {
-                    throw new InvalidOperationException("Round transition is already in progress.");
-                }
-            }
-
-            if (state.Status is not (RoomStatus.SongSummary or RoomStatus.RoundSummary))
-            {
-                throw new InvalidOperationException($"Cannot finish game while room status is {state.Status}.");
-            }
-
-            if (state.CurrentGameRoundNumber > 0)
-            {
-                FinalizeRoundScoresUnderLock(state, state.CurrentGameRoundNumber, markCompleted: true);
-            }
-
-            state.Status = RoomStatus.Finished;
-            state.RoundSummaryEnteredAtUtc = null;
-            state.ScoreboardRevealCompleted = false;
-            state.ScoreboardRevealCompletedAtUtc = null;
-            state.IsAutoAdvancing = false;
-            totalRounds = state.TotalRounds;
-
-            (summaryDetails, _) = state.BuildDualScoreboards(SummaryKind.Game, RoomStatus.Finished, state.CurrentRound);
-            state.LastSummaryDetails = summaryDetails;
-            finalLeaderboard = state.BuildTopLeaderboard(GameGroupNames.MaxLeaderboardEntries);
-        }
-        finally
-        {
-            state.SyncLock.Release();
-        }
-
-        await _roomLifecycle.FinishRoomAsync(state.RoomCode, cancellationToken);
-
-        IGameClient clients = RoomBroadcastClients(state.RoomCode);
-        await clients.StageSummaryUpdated(summaryDetails);
-        await clients.GameEnded(totalRounds, finalLeaderboard);
-    }
 
     /// <summary>
     /// Hot-path guess evaluation. Never performs synchronous or blocking database I/O.
@@ -3125,11 +728,11 @@ public sealed class RoomEngineService : IDisposable
         string? connectionId = null,
         CancellationToken cancellationToken = default)
     {
-        RoomRuntimeState state = RequireRoom(roomCode);
+        RoomRuntimeState state = _registry.RequireRoom(roomCode);
         string normalizedSid = RoomInputGuards.ValidatePlayerSessionIdOrThrow(playerSessionId);
         IGameClient targetCaller = caller
             ?? (connectionId is not null
-                ? _hubContext.Clients.Client(connectionId)
+                ? _broadcaster.Client(connectionId)
                 : throw new ArgumentException("Either caller or connectionId must be provided."));
 
         GuessOutcome outcome;
@@ -3293,8 +896,7 @@ public sealed class RoomEngineService : IDisposable
             accepted.TotalScore,
             accepted.RankInRound,
             accepted.FullySolved);
-        await _hubContext.Clients
-            .Group(GameGroupNames.HostGroup(roomCode))
+        await _broadcaster.Host(roomCode)
             .PlayerSolvedNotification(
                 accepted.PublicPlayerId,
                 accepted.DisplayName,
@@ -3305,68 +907,6 @@ public sealed class RoomEngineService : IDisposable
                 accepted.FullySolved);
     }
 
-    public async Task HandleDisconnectAsync(string connectionId, CancellationToken cancellationToken = default)
-    {
-        if (!_connections.TryRemove(connectionId, out ConnectionBinding? binding))
-        {
-            return;
-        }
-
-        if (!_rooms.TryGetValue(binding.RoomCode, out RoomRuntimeState? state))
-        {
-            return;
-        }
-
-        string? disconnectedPlayerSid = null;
-        int activePlayerCount = 0;
-        IReadOnlyList<PlayerSummaryDto>? topPlayers = null;
-
-        await state.SyncLock.WaitAsync(cancellationToken);
-        try
-        {
-            if (binding.Role == ConnectionRole.Host)
-            {
-                state.HostConnectionIds.Remove(connectionId);
-                if (state.HostConnectionIds.Count == 0 && state.Status == RoomStatus.Playing)
-                {
-                    state.HostDisconnectedAtUtc ??= _timeProvider.GetUtcNow();
-                }
-            }
-            else if (binding.Role == ConnectionRole.Display)
-            {
-                state.DisplayConnectionIds.Remove(connectionId);
-            }
-            else if (binding.PlayerSessionId is not null &&
-                     state.PlayersBySessionId.TryGetValue(binding.PlayerSessionId, out RoomPlayerState? player))
-            {
-                player.ConnectionIds.Remove(connectionId);
-                if (player.ConnectionIds.Count == 0)
-                {
-                    player.IsConnected = false;
-                    player.LastSeenUtc = _timeProvider.GetUtcNow();
-                    disconnectedPlayerSid = player.PlayerSessionId;
-                    activePlayerCount = state.ActiveConnectedPlayerCount;
-                    topPlayers = state.BuildTopLeaderboard(GameGroupNames.MaxLeaderboardEntries);
-                }
-            }
-        }
-        finally
-        {
-            state.SyncLock.Release();
-        }
-
-        if (disconnectedPlayerSid is not null)
-        {
-            await _playerPresence.UpdatePlayerConnectionAsync(
-                binding.RoomCode,
-                disconnectedPlayerSid,
-                isConnected: false,
-                cancellationToken);
-
-            await HostAndDisplayClients(binding.RoomCode)
-                .RoomRosterUpdated(activePlayerCount, topPlayers!);
-        }
-    }
 
     /// <summary>
     /// Executes one 250ms tick across all active rooms concurrently. Zero synchronous DB I/O; only dispatches
@@ -3378,7 +918,7 @@ public sealed class RoomEngineService : IDisposable
         bool singleIsSummary = false;
         List<Task>? tickTasks = null;
 
-        foreach (RoomRuntimeState state in _rooms.Values)
+        foreach (RoomRuntimeState state in _registry.Rooms.Values)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -3465,7 +1005,7 @@ public sealed class RoomEngineService : IDisposable
             await (outcome switch
             {
                 DeferSummaryAction => Task.CompletedTask,
-                FinishGameSummaryAction finish => FinishGameCoreAsync(
+                FinishGameSummaryAction finish => _roomLifecycleService.FinishGameCoreAsync(
                     state.RoomCode,
                     finish.HostUserId,
                     hostToken: null,
@@ -3569,7 +1109,7 @@ public sealed class RoomEngineService : IDisposable
     public async Task ProcessHeartbeatAndRecoveryAsync(CancellationToken cancellationToken = default)
     {
         List<string> activeRoomCodes = [];
-        foreach (RoomRuntimeState state in _rooms.Values)
+        foreach (RoomRuntimeState state in _registry.Rooms.Values)
         {
             if (state.Status is RoomStatus.Buffering or RoomStatus.Playing or RoomStatus.Paused or RoomStatus.SongSummary or RoomStatus.RoundSummary)
             {
@@ -3579,11 +1119,11 @@ public sealed class RoomEngineService : IDisposable
 
         if (activeRoomCodes.Count > 0)
         {
-            await _roomLifecycle.UpdateHeartbeatsAsync(activeRoomCodes, _ownerInstanceId, cancellationToken);
+            await _roomLifecycle.UpdateHeartbeatsAsync(activeRoomCodes, _registry.OwnerInstanceId, cancellationToken);
             DateTimeOffset now = _timeProvider.GetUtcNow();
             foreach (string code in activeRoomCodes)
             {
-                if (_rooms.TryGetValue(code, out RoomRuntimeState? state))
+                if (_registry.Rooms.TryGetValue(code, out RoomRuntimeState? state))
                 {
                     state.LastHeartbeatPersistedUtc = now;
                 }
@@ -3592,7 +1132,7 @@ public sealed class RoomEngineService : IDisposable
 
         bool isStartupSweep = Interlocked.Exchange(ref _hasCompletedStartupRecovery, 1) == 0;
         IReadOnlyList<RecoveredRoomRecord> claimed = await _roomRecovery.ClaimAbandonedActiveRoomsAsync(
-            _ownerInstanceId,
+            _registry.OwnerInstanceId,
             AbandonedRoomThreshold,
             includeOwnedOnStartup: isStartupSweep,
             cancellationToken);
@@ -3622,7 +1162,7 @@ public sealed class RoomEngineService : IDisposable
         {
             NoTickAction => Task.CompletedTask,
             PauseRoundTickAction pause => DispatchPauseTickAsync(state.RoomCode, now, pause, cancellationToken),
-            RevealCharactersTickAction reveal => BroadcastRevealChunksAsync(state.RoomCode, reveal.RoundId, reveal.Reveals),
+            RevealCharactersTickAction reveal => _broadcaster.BroadcastRevealChunksAsync(state.RoomCode, reveal.RoundId, reveal.Reveals),
             EndRoundTickAction end => DispatchEndRoundTickAsync(state.RoomCode, now, end, cancellationToken)
         });
     }
@@ -3717,13 +1257,13 @@ public sealed class RoomEngineService : IDisposable
         {
             summaryKind = SummaryKind.Song;
             nextStatus = RoomStatus.SongSummary;
-            snapshots = BuildPlayerScoreSnapshotsUnderLock(state, activeRound);
+            snapshots = state.BuildPlayerScoreSnapshots(activeRound);
         }
         else
         {
             summaryKind = isGameFinished ? SummaryKind.Game : SummaryKind.Round;
             nextStatus = isGameFinished ? RoomStatus.Finished : RoomStatus.RoundSummary;
-            snapshots = FinalizeRoundScoresUnderLock(state, activeRound, markCompleted: true);
+            snapshots = state.FinalizeRoundScores(activeRound, markCompleted: true);
         }
 
         state.Status = nextStatus;
@@ -3744,73 +1284,6 @@ public sealed class RoomEngineService : IDisposable
             legacyTop15);
     }
 
-    private static IReadOnlyList<PlayerScoreSnapshotRecord> FinalizeRoundScoresUnderLock(
-        RoomRuntimeState state,
-        int gameRoundNumber,
-        bool markCompleted)
-    {
-        if (markCompleted)
-        {
-            RoomRoundPlanState? plan = state.GetRoundPlan(gameRoundNumber);
-            if (plan is not null)
-            {
-                plan.IsCompleted = true;
-            }
-        }
-
-        foreach (RoomPlayerState player in state.PlayersBySessionId.Values)
-        {
-            player.RoundScoresByRound[gameRoundNumber] = player.CurrentRoundScore;
-        }
-
-        state.RecomputeAllGameScores();
-        return BuildPlayerScoreSnapshotsUnderLock(state, gameRoundNumber);
-    }
-
-    private static IReadOnlyList<PlayerScoreSnapshotRecord> BuildPlayerScoreSnapshotsUnderLock(
-        RoomRuntimeState state,
-        int gameRoundNumber)
-    {
-        if (state.PlayersBySessionId.Count == 0)
-        {
-            return [];
-        }
-
-        int maxRoundScore = 0;
-        if (state.ScoringMode == ScoringMode.Relative)
-        {
-            foreach (RoomPlayerState player in state.PlayersBySessionId.Values)
-            {
-                int roundScore = gameRoundNumber == state.CurrentGameRoundNumber
-                    ? player.CurrentRoundScore
-                    : player.RoundScoresByRound.GetValueOrDefault(gameRoundNumber, 0);
-                if (roundScore > maxRoundScore)
-                {
-                    maxRoundScore = roundScore;
-                }
-            }
-        }
-
-        List<PlayerScoreSnapshotRecord> snapshots = new(state.PlayersBySessionId.Count);
-        foreach (RoomPlayerState player in state.PlayersBySessionId.Values)
-        {
-            int roundScore = gameRoundNumber == state.CurrentGameRoundNumber
-                ? player.CurrentRoundScore
-                : player.RoundScoresByRound.GetValueOrDefault(gameRoundNumber, 0);
-            int gamePointsAwarded = state.ScoringMode == ScoringMode.Relative
-                ? ScoreCalculator.CalculateRelativeGameScore(roundScore, maxRoundScore)
-                : roundScore;
-            snapshots.Add(new PlayerScoreSnapshotRecord(
-                player.PlayerSessionId,
-                player.CurrentSongScore,
-                roundScore,
-                player.CurrentSongScore,
-                player.TotalScore,
-                gamePointsAwarded));
-        }
-
-        return snapshots;
-    }
 
     private async Task DispatchPauseTickAsync(
         string roomCode,
@@ -3825,7 +1298,7 @@ public sealed class RoomEngineService : IDisposable
             pause.LastKnownOffsetMs,
             cancellationToken);
 
-        await RoomBroadcastClients(roomCode)
+        await _broadcaster.Room(roomCode)
             .RoundPaused(pause.RoundId, pause.ElapsedMs);
     }
 
@@ -3844,7 +1317,7 @@ public sealed class RoomEngineService : IDisposable
 
         await _roundStore.CompleteRoundAsync(roomCode, end.RoundId, now, persistenceOptions, cancellationToken);
 
-        IGameClient clients = RoomBroadcastClients(roomCode);
+        IGameClient clients = _broadcaster.Room(roomCode);
         IReadOnlyList<PlayerSummaryDto> broadcastTop15 = end.RoundLeaderboardTop15 ?? end.Summary.PrimaryTop;
         await clients.RoundEnded(end.RoundId, end.CleanTitle, end.ArtistName, end.AlbumArtUrl, broadcastTop15);
         await clients.StageSummaryUpdated(end.Summary);
@@ -3853,7 +1326,7 @@ public sealed class RoomEngineService : IDisposable
             await clients.GameEnded(end.TotalRounds, broadcastTop15);
         }
 
-        if (_rooms.TryGetValue(roomCode, out RoomRuntimeState? state))
+        if (_registry.Rooms.TryGetValue(roomCode, out RoomRuntimeState? state))
         {
             RoomQueueDto? updatedQueue = null;
             await state.SyncLock.WaitAsync(cancellationToken);
@@ -3861,7 +1334,7 @@ public sealed class RoomEngineService : IDisposable
             {
                 if (state.RoundPlans.Count > 0)
                 {
-                    updatedQueue = BuildRoomQueueUnderLock(state);
+                    updatedQueue = QueueValidationHelpers.BuildRoomQueueUnderLock(state);
                 }
             }
             finally
@@ -3871,7 +1344,7 @@ public sealed class RoomEngineService : IDisposable
 
             if (updatedQueue is not null)
             {
-                await _hubContext.Clients.Group(GameGroupNames.HostGroup(roomCode)).RoomQueueUpdated(updatedQueue);
+                await _broadcaster.Host(roomCode).RoomQueueUpdated(updatedQueue);
             }
         }
     }
@@ -3881,7 +1354,7 @@ public sealed class RoomEngineService : IDisposable
         CancellationToken cancellationToken)
     {
         bool addedNew = false;
-        RoomRuntimeState state = _rooms.GetOrAdd(recovered.RoomCode, _ =>
+        RoomRuntimeState state = _registry.Rooms.GetOrAdd(recovered.RoomCode, _ =>
         {
             addedNew = true;
             RoomRuntimeState created = new(
@@ -3906,7 +1379,7 @@ public sealed class RoomEngineService : IDisposable
                 CurrentGameRoundNumber = recovered.CurrentGameRoundNumber,
                 CurrentSongNumber = recovered.CurrentSongNumber
             };
-            HydrateRoundPlansUnderLock(created, recovered.RoundPlans);
+            RoomRegistry.HydrateRoundPlansUnderLock(created, recovered.RoundPlans);
             return created;
         });
 
@@ -3939,8 +1412,8 @@ public sealed class RoomEngineService : IDisposable
             state.CurrentRoundNumber = recovered.CurrentRoundNumber;
             state.CurrentGameRoundNumber = recovered.CurrentGameRoundNumber;
             state.CurrentSongNumber = recovered.CurrentSongNumber;
-            HydrateRoundPlansUnderLock(state, recovered.RoundPlans);
-            SyncRoundPlanProgressFromRecoveryUnderLock(state);
+            RoomRegistry.HydrateRoundPlansUnderLock(state, recovered.RoundPlans);
+            RoomRegistry.SyncRoundPlanProgressFromRecoveryUnderLock(state);
 
             foreach (RecoveredRoomPlayer p in recovered.Players)
             {
@@ -4147,226 +1620,14 @@ public sealed class RoomEngineService : IDisposable
             recovered.RoomCode,
             recovered.Status,
             recovered.CurrentRoundNumber,
-            _ownerInstanceId);
+            _registry.OwnerInstanceId);
 
         if (catchUpReveals is { Count: > 0 } && roundId != Guid.Empty)
         {
-            await BroadcastRevealChunksAsync(recovered.RoomCode, roundId, catchUpReveals);
+            await _broadcaster.BroadcastRevealChunksAsync(recovered.RoomCode, roundId, catchUpReveals);
         }
     }
 
-    private async Task BroadcastRevealChunksAsync(
-        string roomCode,
-        Guid roundId,
-        List<CharRevealDto> reveals)
-    {
-        IGameClient targets = RoomBroadcastClients(roomCode);
 
-        for (int offset = 0; offset < reveals.Count; offset += RevealBatchChunkSize)
-        {
-            int count = Math.Min(RevealBatchChunkSize, reveals.Count - offset);
-            CharRevealDto[] chunk = new CharRevealDto[count];
-            reveals.CopyTo(offset, chunk, 0, count);
-            await targets.RevealCharacters(roundId, chunk);
-        }
-    }
-
-    private RoomRuntimeState GetOrCreateRoomFromSnapshot(
-        RoomSyncSnapshotDto snapshot,
-        Guid hostUserId,
-        string hostTokenHash,
-        RoomMusicSourceMetadata? musicSource = null) =>
-        _rooms.GetOrAdd(
-            snapshot.RoomCode,
-            code =>
-            {
-                RoomRuntimeState created = new(
-                    code,
-                    hostUserId,
-                    "Host",
-                    hostTokenHash,
-                    snapshot.TotalRounds,
-                    musicSource?.SongsPerRound ?? snapshot.SongsPerRound,
-                    musicSource?.ScoringMode ?? snapshot.ScoringMode)
-                {
-                    ProviderType = string.IsNullOrWhiteSpace(musicSource?.ProviderType) ? "local" : musicSource.ProviderType,
-                    ExternalPlaylistId = musicSource?.ExternalPlaylistId,
-                    PlaylistTrackIds = musicSource?.PlaylistTrackIds,
-                    DisplayTokenHash = musicSource?.DisplayTokenHash,
-                    EndSongEarlyEnabled = musicSource?.EndSongEarlyEnabled ?? snapshot.RoomOptions?.EndSongEarlyEnabled ?? true,
-                    AutoAdvanceEnabled = musicSource?.AutoAdvanceEnabled ?? snapshot.RoomOptions?.AutoAdvanceEnabled ?? false,
-                    SummaryDurationMs = musicSource?.SummaryDurationMs ?? snapshot.RoomOptions?.SummaryDurationMs ?? RoomRuntimeState.DefaultSummaryDurationMs,
-                    ScoreboardRevealIntervalMs = musicSource?.ScoreboardRevealIntervalMs ?? snapshot.RoomOptions?.ScoreboardRevealIntervalMs ?? ScoreCalculator.DefaultRevealStepIntervalMs,
-                    Status = snapshot.Status,
-                    CurrentRoundNumber = snapshot.RoundNumber,
-                    CurrentGameRoundNumber = snapshot.GameRoundNumber,
-                    CurrentSongNumber = snapshot.SongNumber
-                };
-                HydrateRoundPlansUnderLock(created, musicSource?.RoundPlans);
-                return created;
-            });
-
-    private static void ApplyMusicSourceIfMissingUnderLock(
-        RoomRuntimeState state,
-        RoomMusicSourceMetadata? musicSource)
-    {
-        if (musicSource is null)
-        {
-            return;
-        }
-
-        if (state.SongsPerRound <= 1 && musicSource.SongsPerRound > 1)
-        {
-            state.SongsPerRound = musicSource.SongsPerRound;
-        }
-
-        if (state.ScoringMode == ScoringMode.Absolute && musicSource.ScoringMode != ScoringMode.Absolute)
-        {
-            state.ScoringMode = musicSource.ScoringMode;
-        }
-
-        state.EndSongEarlyEnabled = musicSource.EndSongEarlyEnabled;
-        state.AutoAdvanceEnabled = musicSource.AutoAdvanceEnabled;
-        state.SummaryDurationMs = RoomRuntimeState.ClampSummaryDurationMs(musicSource.SummaryDurationMs);
-        state.ScoreboardRevealIntervalMs = ScoreCalculator.AllowedRevealStepIntervalsMs.Contains(musicSource.ScoreboardRevealIntervalMs)
-            ? musicSource.ScoreboardRevealIntervalMs
-            : ScoreCalculator.DefaultRevealStepIntervalMs;
-
-        if (!string.IsNullOrWhiteSpace(musicSource.ProviderType) &&
-            string.Equals(state.ProviderType, "local", StringComparison.OrdinalIgnoreCase))
-        {
-            state.ProviderType = musicSource.ProviderType;
-        }
-
-        state.ExternalPlaylistId ??= musicSource.ExternalPlaylistId;
-        state.PlaylistTrackIds ??= musicSource.PlaylistTrackIds;
-        state.DisplayTokenHash ??= musicSource.DisplayTokenHash;
-        HydrateRoundPlansUnderLock(state, musicSource.RoundPlans);
-    }
-
-    private static void HydrateRoundPlansUnderLock(
-        RoomRuntimeState state,
-        IReadOnlyList<RoomRoundPlanSpec>? specs)
-    {
-        if (state.RoundPlans.Count > 0 || specs is not { Count: > 0 })
-        {
-            return;
-        }
-
-        foreach (RoomRoundPlanSpec spec in specs.OrderBy(s => s.GameRoundNumber))
-        {
-            state.RoundPlans.Add(new RoomRoundPlanState
-            {
-                GameRoundNumber = spec.GameRoundNumber,
-                ProviderType = spec.ProviderType,
-                ExternalPlaylistId = spec.ExternalPlaylistId,
-                PlaylistName = spec.PlaylistName,
-                PlaylistTrackIds = spec.PlaylistTrackIds,
-                QueuedTrackIds = spec.QueuedTrackIds is { Count: > 0 } ? [.. spec.QueuedTrackIds] : [],
-                ConfiguredSongsCount = spec.ConfiguredSongsCount,
-                EffectiveSongsCount = spec.EffectiveSongsCount,
-                IsCappedToPlaylist = spec.IsCappedToPlaylist
-            });
-        }
-    }
-
-    private static void SyncRoundPlanProgressFromRecoveryUnderLock(RoomRuntimeState state)
-    {
-        foreach (RoomRoundPlanState plan in state.RoundPlans)
-        {
-            if (plan.GameRoundNumber < state.CurrentGameRoundNumber)
-            {
-                plan.IsCompleted = true;
-                plan.PlayedSongsCount = plan.EffectiveSongsCount;
-            }
-            else if (plan.GameRoundNumber == state.CurrentGameRoundNumber && state.CurrentGameRoundNumber > 0)
-            {
-                bool roundFinished = state.Status is RoomStatus.RoundSummary or RoomStatus.Finished;
-                plan.IsCompleted = roundFinished;
-                plan.PlayedSongsCount = state.Status is RoomStatus.SongSummary or RoomStatus.RoundSummary or RoomStatus.Finished
-                    ? state.CurrentSongNumber
-                    : Math.Max(0, state.CurrentSongNumber - 1);
-            }
-        }
-    }
-
-    private RoomRuntimeState RequireRoom(string roomCode)
-    {
-        string normalized = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
-        return _rooms.TryGetValue(normalized, out RoomRuntimeState? state)
-            ? state
-            : throw new InvalidOperationException($"Room '{normalized}' was not found.");
-    }
-
-    private static void VerifyHostCredentials(RoomRuntimeState state, Guid hostUserId, string hostToken)
-    {
-        if (state.HostUserId != hostUserId || !SecurityGuards.VerifyHostToken(hostToken, state.HostTokenHash))
-        {
-            throw new InvalidOperationException("Invalid host credentials for this room.");
-        }
-    }
-
-    private IGameClient RoomBroadcastClients(string roomCode) =>
-        _hubContext.Clients.Groups(
-            GameGroupNames.HostGroup(roomCode),
-            GameGroupNames.DisplayGroup(roomCode),
-            GameGroupNames.PlayersGroup(roomCode));
-
-    private IGameClient HostAndDisplayClients(string roomCode) =>
-        _hubContext.Clients.Groups(
-            GameGroupNames.HostGroup(roomCode),
-            GameGroupNames.DisplayGroup(roomCode));
-
-    private async Task BindHostConnectionAsync(
-        RoomRuntimeState state,
-        string connectionId,
-        CancellationToken cancellationToken)
-    {
-        await UnbindIfChangedAsync(connectionId, state.RoomCode, ConnectionRole.Host, playerSessionId: null, cancellationToken);
-
-        await state.SyncLock.WaitAsync(cancellationToken);
-        try
-        {
-            state.HostConnectionIds.Add(connectionId);
-            state.HostDisconnectedAtUtc = null;
-            _connections[connectionId] = new ConnectionBinding(state.RoomCode, ConnectionRole.Host, PlayerSessionId: null);
-        }
-        finally
-        {
-            state.SyncLock.Release();
-        }
-    }
-
-    private async Task UnbindIfChangedAsync(
-        string connectionId,
-        string targetRoomCode,
-        ConnectionRole role,
-        string? playerSessionId,
-        CancellationToken cancellationToken)
-    {
-        if (!_connections.TryGetValue(connectionId, out ConnectionBinding? existing))
-        {
-            return;
-        }
-
-        if (string.Equals(existing.RoomCode, targetRoomCode, StringComparison.Ordinal) &&
-            existing.Role == role &&
-            string.Equals(existing.PlayerSessionId, playerSessionId, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        await HandleDisconnectAsync(connectionId, cancellationToken);
-    }
-
-    public void Dispose()
-    {
-        foreach (RoomRuntimeState state in _rooms.Values)
-        {
-            state.Dispose();
-        }
-
-        _rooms.Clear();
-        _connections.Clear();
-    }
+    public void Dispose() => _registry.Dispose();
 }

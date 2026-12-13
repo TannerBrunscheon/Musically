@@ -2,6 +2,15 @@
 
 > **Retention policy:** 7 most recent milestones live in this hot file; older entries roll to [`archive/changelog-history.md`](../archive/changelog-history.md) — see [`RETENTION_RUNBOOK.md`](RETENTION_RUNBOOK.md). Maintained by the Archivist at mission close.
 
+## [#70] Slice 3 — Engine Kernel & Edge Feature Collaborators — 2026-12-13
+### Changed
+- **Shared Engine Kernel (`Musically.API/Game/Engine/`):** Extracted `RoomRegistry`, `RoomLockHandle`, `RoomBroadcaster`, `HostAuthorization`, `ConnectionRole`, and `ConnectionBinding` as a dependency-free runtime base shared across all game services, plus `AcquireLockAsync`, `BuildConnectedPlayersPage`, `FinalizeRoundScores`, and `BuildPlayerScoreSnapshots` helpers on `RoomRuntimeState`.
+- **Edge Collaborators (`Decide -> Release Lock -> Dispatch`):** Extracted `Lifecycle/` (`RoomLifecycleService`, `RoomCreationPlanner`, `LifecycleOutcomes`), `Stage/` (`StageDisplayService`, `StageDisplayOutcomes`), `Options/` (`RoomOptionsService`, `RoomOptionsOutcomes`), `Moderation/` (`RoomModerationService`, `ModerationOutcomes`), and `Queue/` (`RoundQueueService`, `QueuePlanMutationHelper`, `QueueValidationHelpers`, `QueueTrackResolver`, `QueueOutcomes`).
+- **DI & Boundary Routing:** Registered kernel + all 5 collaborators as singletons in `Program.cs`; rewired `GameHub` and `ProfileController` directly to the collaborators; reduced `RoomEngineService.cs` from `4,372` to `1,633` lines.
+- **Test Harness & Suite Split (`Musically.Tests/`):** Extracted shared doubles, Postgres fixture/collection, and `EngineTestHarness` into `Infrastructure/`; ported all 13 Slice 3 `[Fact]` tests 1:1 and added 8 pure `Decide*` TDD unit tests across `Game/{RoomLifecycleServiceTests,StageDisplayServiceTests,RoomOptionsServiceTests,RoomModerationServiceTests,RoundQueueServiceTests}.cs`.
+### Verified
+- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `229/229` xUnit (`221` + `8` pure `Decide*` tests against live Postgres 17 `musically_db_local`), `53/53` Vitest (`Musically.Web`), `0` oxlint issues, `0` frozen-oracle changes.
+
 ## [#70] Slice 2 — Persistence Role Segregation & Store Split — 2026-12-13
 ### Changed
 - **Persistence Role Interfaces (`Musically.API/Persistence/`):** Split monolithic `IRoomStateStore` and `IRoomDirectoryService` into 9 focused role interfaces across `Rooms/` (`IRoomCreationStore`, `IRoomMembershipStore`, `IRoomRosterReader`) and `RoomState/` (`IRoundStore`, `IPlaybackStateStore`, `IRoomLifecycleStore`, `IModerationStore`, `IPlayerPresenceStore`, `IRoomRecoveryStore`) with PostgreSQL and unified `InMemoryRoomDatabase` (`Shared/`) implementations, single ownership of options/token/kick persistence, and zero dead default shims.
@@ -48,10 +57,6 @@
 ## [#41] — 2026-12-06
 ### Added
 - OpenTelemetry distributed tracing across `Musically.API` (ASP.NET Core, `HttpClient`, `Npgsql` spans) and Caddy (`traceparent` forwarding).
-
-## [#32 / #33] — 2026-12-05
-### Added
-- Unique music-themed guest display name generator (`GET /api/players/suggest-name`), paginated Host lobby roster (`GetLobbyPlayersPage`), and clean reveal masking improvements.
 
 ---
 

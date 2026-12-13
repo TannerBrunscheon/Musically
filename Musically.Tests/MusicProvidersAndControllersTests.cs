@@ -1121,29 +1121,19 @@ public sealed class MusicProvidersAndControllersTests(MusicProvidersDatabaseFixt
                 30000,
                 true))).Value);
 
-        // 4. Create Spotify room via RoomEngineService -> rooms.provider_type='spotify' & StartNextRound draws ONLY spotify tracks
+        // 4. Create Spotify room via RoomLifecycleService -> rooms.provider_type='spotify' & StartNextRound draws ONLY spotify tracks
         PostgresStoreBundle stores = new(dbFixture.DataSource);
         LocalDemoMusicProvider localProvider = new(catalogService);
         MusicProviderRegistry registry = new([localProvider, spotifyProvider]);
         ConcurrentQueue<string> loadedProviders = new();
-        RoomEngineService engine = new(
-            stores.RoomCreation,
-            stores.RoomMembership,
-            stores.RoomRoster,
-            stores.RoundStore,
-            stores.PlaybackState,
-            stores.RoomLifecycle,
-            stores.Moderation,
-            stores.PlayerPresence,
-            stores.RoomRecovery,
+        using EngineTestHarness harness = stores.CreateHarness(
             new NoOpSolveEventSink(),
             new RecordingHubContext(loadedProviders),
-            null,
             TimeProvider.System,
             "pg-music-node",
             registry);
 
-        CreateRoomResultDto spRoom = await engine.CreateRoomAsync(
+        CreateRoomResultDto spRoom = await harness.Lifecycle.CreateRoomAsync(
             host.UserId,
             "PG Host",
             5,
@@ -1174,26 +1164,16 @@ public sealed class MusicProvidersAndControllersTests(MusicProvidersDatabaseFixt
 
         // 4b. Cold Lobby rehydration via RecoverHostTokenAsync preserves ProviderType, ExternalPlaylistId, and PlaylistTrackIds
         ConcurrentQueue<string> coldLoadedProviders = new();
-        using (RoomEngineService coldEngine = new(
-            stores.RoomCreation,
-            stores.RoomMembership,
-            stores.RoomRoster,
-            stores.RoundStore,
-            stores.PlaybackState,
-            stores.RoomLifecycle,
-            stores.Moderation,
-            stores.PlayerPresence,
-            stores.RoomRecovery,
+        using (EngineTestHarness coldHarness = stores.CreateHarness(
             new NoOpSolveEventSink(),
             new RecordingHubContext(coldLoadedProviders),
-            null,
             TimeProvider.System,
             "pg-cold-node",
             registry))
         {
             // Simulate cold player join before host recovery too
             string coldPlayerSid = Guid.NewGuid().ToString("D");
-            PlayerJoinResult coldPlayerJoin = await coldEngine.JoinRoomAsPlayerAsync(
+            PlayerJoinResult coldPlayerJoin = await coldHarness.Lifecycle.JoinRoomAsPlayerAsync(
                 spRoom.RoomCode,
                 coldPlayerSid,
                 null,
@@ -1202,20 +1182,20 @@ public sealed class MusicProvidersAndControllersTests(MusicProvidersDatabaseFixt
             Assert.Null(coldPlayerJoin.Snapshot.HostPlaybackProvider);
             Assert.Null(coldPlayerJoin.Snapshot.HostPlaybackUri);
 
-            (CreateRoomResultDto recoveredCreds, _) = await coldEngine.RecoverHostTokenAsync(
+            (CreateRoomResultDto recoveredCreds, _) = await coldHarness.Lifecycle.RecoverHostTokenAsync(
                 spRoom.RoomCode,
                 host.UserId,
                 "conn-cold-host");
             spRoom = recoveredCreds;
 
-            Assert.True(coldEngine.TryGetRoom(spRoom.RoomCode, out RoomRuntimeState? coldState));
+            Assert.True(coldHarness.Engine.TryGetRoom(spRoom.RoomCode, out RoomRuntimeState? coldState));
             Assert.NotNull(coldState);
             Assert.Equal("spotify", coldState.ProviderType);
             Assert.Equal("pl_trivia_90s", coldState.ExternalPlaylistId);
             Assert.NotNull(coldState.PlaylistTrackIds);
             Assert.Equal(expectedPlaylistIds, coldState.PlaylistTrackIds.OrderBy(id => id).ToArray());
 
-            await coldEngine.StartNextRoundAsync(spRoom.RoomCode, host.UserId, spRoom.HostToken);
+            await coldHarness.Engine.StartNextRoundAsync(spRoom.RoomCode, host.UserId, spRoom.HostToken);
             Assert.NotNull(coldState.CurrentRound);
             Assert.Equal("spotify", coldState.CurrentRound.ProviderType);
             Assert.Contains(coldState.CurrentRound.TrackId, expectedPlaylistIds);
@@ -1232,25 +1212,15 @@ public sealed class MusicProvidersAndControllersTests(MusicProvidersDatabaseFixt
         }
 
         ConcurrentQueue<string> crashLoadedProviders = new();
-        using RoomEngineService crashRecoveryEngine = new(
-            stores.RoomCreation,
-            stores.RoomMembership,
-            stores.RoomRoster,
-            stores.RoundStore,
-            stores.PlaybackState,
-            stores.RoomLifecycle,
-            stores.Moderation,
-            stores.PlayerPresence,
-            stores.RoomRecovery,
+        using EngineTestHarness crashRecoveryHarness = stores.CreateHarness(
             new NoOpSolveEventSink(),
             new RecordingHubContext(crashLoadedProviders),
-            null,
             TimeProvider.System,
             "pg-crash-recovery-node",
             registry);
 
-        await crashRecoveryEngine.ProcessHeartbeatAndRecoveryAsync();
-        Assert.True(crashRecoveryEngine.TryGetRoom(spRoom.RoomCode, out RoomRuntimeState? runtimeState));
+        await crashRecoveryHarness.Engine.ProcessHeartbeatAndRecoveryAsync();
+        Assert.True(crashRecoveryHarness.Engine.TryGetRoom(spRoom.RoomCode, out RoomRuntimeState? runtimeState));
         Assert.NotNull(runtimeState?.CurrentRound);
         Assert.Equal("spotify", runtimeState.ProviderType);
         Assert.Equal("pl_trivia_90s", runtimeState.ExternalPlaylistId);

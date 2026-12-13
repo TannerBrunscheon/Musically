@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Musically.API.Auth;
-using Musically.API.Game;
+using Musically.API.Game.Lifecycle;
 using Musically.API.Security;
 
 namespace Musically.API.Controllers;
@@ -56,7 +56,7 @@ public union GuestClaimOutcome(
 [Authorize]
 [Route("api/profile")]
 public sealed class ProfileController(
-    RoomEngineService roomEngine,
+    RoomLifecycleService roomLifecycle,
     IUserSyncService? userSync = null) : ControllerBase
 {
     [AllowAnonymous]
@@ -230,7 +230,7 @@ public sealed class ProfileController(
             request.AdoptGuestDisplayName,
             cancellationToken);
 
-        await roomEngine.LinkClaimedPlayerSessionAsync(
+        await roomLifecycle.LinkClaimedPlayerSessionAsync(
             normalizedSessionId,
             userId,
             cancellationToken);

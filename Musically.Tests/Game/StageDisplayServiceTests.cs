@@ -1,0 +1,150 @@
+using System.Collections.Concurrent;
+using Musically.API.Contracts;
+using Musically.API.Game;
+using Musically.API.Game.Engine;
+using Musically.API.Game.Stage;
+using Musically.API.Hubs;
+using Musically.API.Security;
+using Musically.Tests.Infrastructure;
+
+namespace Musically.Tests.Game;
+
+public sealed class StageDisplayServiceTests
+{
+    [Fact]
+    public async Task StageDisplay_TokenAuthRevocationAndZeroSpoilerIsolation_WorkEndToEnd()
+    {
+        ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 6, 20, 0, 0, TimeSpan.Zero));
+        InMemoryStoreBundle stores = new();
+        FakeHubContext hub = new();
+        using EngineTestHarness harness = stores.CreateHarness(new RecordingSolveEventSink(), hub, time, "node-stage-1");
+
+        Guid hostId = Guid.NewGuid();
+        CreateRoomResultDto created = await harness.Lifecycle.CreateRoomAsync(hostId, "DJ Host", totalRounds: 2, connectionId: "conn-host");
+        Assert.False(string.IsNullOrWhiteSpace(created.DisplayToken));
+
+        DisplayTokenResultDto fetched = await harness.StageDisplay.GetDisplayTokenAsync(created.RoomCode, hostId, created.HostToken);
+        Assert.Equal(created.DisplayToken, fetched.DisplayToken);
+
+        string aliceSid = Guid.NewGuid().ToString("D");
+        await harness.Lifecycle.JoinRoomAsPlayerAsync(created.RoomCode, aliceSid, null, "AliceStage", "conn-alice");
+
+        // Reject invalid display token
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            harness.StageDisplay.JoinRoomAsDisplayAsync(created.RoomCode, "wrong-token", "conn-display-bad"));
+
+        // Valid display joins and gets zero host playback/active-song secrets
+        RoomSyncSnapshotDto displayLobbySnap = await harness.StageDisplay.JoinRoomAsDisplayAsync(
+            created.RoomCode,
+            created.DisplayToken!,
+            "conn-display-1");
+        Assert.Null(displayLobbySnap.HostPlaybackProvider);
+        Assert.Null(displayLobbySnap.HostPlaybackUri);
+        Assert.Null(displayLobbySnap.HostStartOffsetMs);
+        Assert.Null(displayLobbySnap.HostActiveSong);
+
+        RoomPlayersPageDto displayPage = await harness.StageDisplay.GetDisplayPlayersPageAsync(
+            created.RoomCode,
+            created.DisplayToken!,
+            page: 1,
+            pageSize: 10);
+        Assert.Equal(1, displayPage.TotalCount);
+        Assert.Equal("AliceStage", displayPage.Players[0].DisplayName);
+
+        // Start song: LoadTrack and HostSongMetadataUpdated go ONLY to :host, never :display or :players
+        await harness.Engine.StartNextRoundAsync(created.RoomCode, hostId, created.HostToken);
+        RecordedBroadcast loadBroadcast = Assert.Single(hub.GetByMethod("LoadTrack"));
+        Assert.Equal(GameGroupNames.HostGroup(created.RoomCode), loadBroadcast.Target);
+
+        RecordedBroadcast metaBroadcast = Assert.Single(hub.GetByMethod("HostSongMetadataUpdated"));
+        Assert.Equal(GameGroupNames.HostGroup(created.RoomCode), metaBroadcast.Target);
+        HostActiveSongDto hostSong = Assert.IsType<HostActiveSongDto>(metaBroadcast.Args[0]);
+        Assert.False(string.IsNullOrWhiteSpace(hostSong.CleanTitle));
+
+        Guid roundId = (Guid)loadBroadcast.Args[0]!;
+        await harness.Engine.ConfirmPlaybackStartedAsync(created.RoomCode, hostId, created.HostToken, roundId);
+
+        // RoundStarted reaches :host, :display, :players
+        RecordedBroadcast startedBroadcast = Assert.Single(hub.GetByMethod("RoundStarted"));
+        Assert.Contains(GameGroupNames.DisplayGroup(created.RoomCode), startedBroadcast.Target);
+
+        // Host snapshot carries HostActiveSong; Display snapshot never carries HostActiveSong or PlaybackUri
+        RoomSyncSnapshotDto displayPlayingSnap = await harness.StageDisplay.JoinRoomAsDisplayAsync(
+            created.RoomCode,
+            created.DisplayToken!,
+            "conn-display-2");
+        Assert.Null(displayPlayingSnap.HostPlaybackUri);
+        Assert.Null(displayPlayingSnap.HostActiveSong);
+        Assert.Equal(RoomStatus.Playing, displayPlayingSnap.Status);
+
+        // Disconnecting a Stage Display does NOT pause the playing room
+        await harness.Lifecycle.HandleDisconnectAsync("conn-display-2");
+        time.Advance(TimeSpan.FromSeconds(4));
+        await harness.Engine.ProcessTickAsync();
+        Assert.True(harness.Engine.TryGetRoom(created.RoomCode, out RoomRuntimeState? liveState));
+        Assert.Equal(RoomStatus.Playing, liveState!.Status);
+
+        // Regenerating display token revokes active display connections & removes from DisplayGroup without interrupting gameplay
+        DisplayTokenResultDto rotated = await harness.StageDisplay.RegenerateDisplayTokenAsync(created.RoomCode, hostId, created.HostToken);
+        Assert.NotEqual(created.DisplayToken, rotated.DisplayToken);
+        Assert.Equal(RoomStatus.Playing, liveState.Status);
+
+        RecordedBroadcast revokedBroadcast = Assert.Single(hub.GetByMethod("DisplayTokenRevoked"));
+        Assert.Equal("client:conn-display-1", revokedBroadcast.Target);
+        Assert.Contains(
+            hub.GroupManager.Operations,
+            op => op.Action == "Remove" &&
+                  op.ConnectionId == "conn-display-1" &&
+                  op.GroupName == GameGroupNames.DisplayGroup(created.RoomCode));
+
+        // Old token rejected; new token accepted
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            harness.StageDisplay.JoinRoomAsDisplayAsync(created.RoomCode, created.DisplayToken!, "conn-display-old"));
+        RoomSyncSnapshotDto newDisplaySnap = await harness.StageDisplay.JoinRoomAsDisplayAsync(
+            created.RoomCode,
+            rotated.DisplayToken,
+            "conn-display-3");
+        Assert.Equal(RoomStatus.Playing, newDisplaySnap.Status);
+        Assert.Null(newDisplaySnap.HostActiveSong);
+    }
+
+    [Fact]
+    public void StageDisplayDecisions_DecideGetOrRotateDisplayToken_ReturnsCachedUnlessForced_AndEvictsDisplaysOnRotate()
+    {
+        Guid hostId = Guid.NewGuid();
+        string hostToken = SecurityGuards.GenerateHostToken();
+        string initialDisplayToken = SecurityGuards.GenerateHostToken();
+        using RoomRuntimeState state = new("STG1", hostId, "Host", SecurityGuards.HashHostToken(hostToken), 2)
+        {
+            DisplayToken = initialDisplayToken,
+            DisplayTokenHash = SecurityGuards.HashHostToken(initialDisplayToken)
+        };
+        state.DisplayConnectionIds.Add("disp-1");
+
+        ConcurrentDictionary<string, ConnectionBinding> connections = new(StringComparer.Ordinal)
+        {
+            ["disp-1"] = new("STG1", ConnectionRole.Display, null)
+        };
+
+        DisplayTokenOutcome cached = StageDisplayDecisions.DecideGetOrRotateDisplayToken(
+            state, hostId, hostToken, forceRotate: false, connections);
+        if (cached is not ExistingDisplayTokenValid existing)
+        {
+            Assert.Fail("Expected ExistingDisplayTokenValid.");
+            return;
+        }
+        Assert.Equal(initialDisplayToken, existing.Result.DisplayToken);
+
+        DisplayTokenOutcome rotatedOutcome = StageDisplayDecisions.DecideGetOrRotateDisplayToken(
+            state, hostId, hostToken, forceRotate: true, connections);
+        if (rotatedOutcome is not RotatedDisplayToken rotated)
+        {
+            Assert.Fail("Expected RotatedDisplayToken.");
+            return;
+        }
+        Assert.NotEqual(initialDisplayToken, rotated.Result.DisplayToken);
+        Assert.Equal(["disp-1"], rotated.RevokedConnectionIds);
+        Assert.Empty(state.DisplayConnectionIds);
+        Assert.False(connections.ContainsKey("disp-1"));
+    }
+}

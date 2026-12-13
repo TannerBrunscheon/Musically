@@ -1,0 +1,79 @@
+using System.Collections.Concurrent;
+using Musically.API.Contracts;
+using Musically.API.Game.Engine;
+using Musically.API.Security;
+
+namespace Musically.API.Game.Stage;
+
+public sealed record ExistingDisplayTokenValid(DisplayTokenResultDto Result);
+
+public sealed record RotatedDisplayToken(
+    string RoomCode,
+    DisplayTokenResultDto Result,
+    string NewHashToPersist,
+    string[] RevokedConnectionIds);
+
+public union DisplayTokenOutcome(ExistingDisplayTokenValid, RotatedDisplayToken);
+
+internal static class StageDisplayDecisions
+{
+    public static DisplayTokenOutcome DecideGetOrRotateDisplayToken(
+        RoomRuntimeState state,
+        Guid hostUserId,
+        string hostToken,
+        bool forceRotate,
+        ConcurrentDictionary<string, ConnectionBinding> connections)
+    {
+        HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
+        if (!forceRotate &&
+            !string.IsNullOrWhiteSpace(state.DisplayToken) &&
+            SecurityGuards.VerifyHostToken(state.DisplayToken, state.DisplayTokenHash))
+        {
+            return new ExistingDisplayTokenValid(new DisplayTokenResultDto(state.RoomCode, state.DisplayToken));
+        }
+
+        string activeToken = SecurityGuards.GenerateHostToken();
+        string nextHash = SecurityGuards.HashHostToken(activeToken);
+        state.DisplayToken = activeToken;
+        state.DisplayTokenHash = nextHash;
+
+        string[] revokedConnectionIds = [];
+        if (state.DisplayConnectionIds.Count > 0)
+        {
+            revokedConnectionIds = state.DisplayConnectionIds.ToArray();
+            state.DisplayConnectionIds.Clear();
+            foreach (string revokedId in revokedConnectionIds)
+            {
+                connections.TryRemove(revokedId, out _);
+            }
+        }
+
+        return new RotatedDisplayToken(
+            state.RoomCode,
+            new DisplayTokenResultDto(state.RoomCode, activeToken),
+            nextHash,
+            revokedConnectionIds);
+    }
+
+    public static RoomSyncSnapshotDto DecideJoinDisplay(
+        RoomRuntimeState state,
+        string displayToken,
+        string connectionId,
+        DateTimeOffset nowUtc,
+        IReadOnlyList<PlayerSummaryDto>? fallbackTopPlayers,
+        ConcurrentDictionary<string, ConnectionBinding> connections)
+    {
+        if (!SecurityGuards.VerifyHostToken(displayToken, state.DisplayTokenHash))
+        {
+            throw new InvalidOperationException("Invalid or revoked stage display link.");
+        }
+
+        state.DisplayConnectionIds.Add(connectionId);
+        connections[connectionId] = new ConnectionBinding(state.RoomCode, ConnectionRole.Display, PlayerSessionId: null);
+        return state.BuildSyncSnapshot(
+            callerPlayerSessionId: null,
+            includeHostPlayback: false,
+            nowUtc: nowUtc,
+            fallbackTopPlayers: fallbackTopPlayers);
+    }
+}

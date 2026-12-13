@@ -2,6 +2,7 @@ using Musically.API.Contracts;
 using Musically.API.Hubs;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.RoomState;
+using Musically.API.Persistence.Shared;
 
 namespace Musically.API.Game;
 
@@ -232,6 +233,12 @@ public sealed class RoomRuntimeState : IDisposable
     /// Dedicated per-room mutual exclusion lock guarding all mutable room, round, and song state.
     /// </summary>
     public SemaphoreSlim SyncLock { get; } = new(1, 1);
+
+    public async ValueTask<Engine.RoomLockHandle> AcquireLockAsync(CancellationToken cancellationToken = default)
+    {
+        await SyncLock.WaitAsync(cancellationToken);
+        return new Engine.RoomLockHandle(SyncLock);
+    }
 
     public string RoomCode { get; }
     public Guid HostUserId { get; internal set; }
@@ -587,6 +594,20 @@ public sealed class RoomRuntimeState : IDisposable
             .Select(p => p.ToSummaryDto())
             .ToArray();
 
+    public RoomPlayersPageDto BuildConnectedPlayersPage(int page, int pageSize)
+    {
+        IReadOnlyList<PlayerSummaryDto> ordered = PlayersBySessionId.Values
+            .Where(p => p.IsConnected)
+            .OrderByDescending(p => p.TotalScore)
+            .ThenBy(p => p.DisplayName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(p => p.LastSeenUtc)
+            .ThenBy(p => p.PublicPlayerId)
+            .Select(p => p.ToSummaryDto())
+            .ToArray();
+
+        return RoomInputGuards.BuildPageFromSortedRoster(RoomCode, ordered, page, pageSize);
+    }
+
     public IReadOnlyList<PlayerSummaryDto> BuildFullSongLeaderboard() =>
         PlayersBySessionId.Values
             .OrderByDescending(p => p.CurrentSongScore)
@@ -830,6 +851,71 @@ public sealed class RoomRuntimeState : IDisposable
             includeHostPlayback ? BuildHostActiveSong() : null,
             ScoreboardRevealCompleted,
             BuildRoomOptionsDto());
+    }
+
+    public IReadOnlyList<PlayerScoreSnapshotRecord> FinalizeRoundScores(
+        int gameRoundNumber,
+        bool markCompleted)
+    {
+        if (markCompleted)
+        {
+            RoomRoundPlanState? plan = GetRoundPlan(gameRoundNumber);
+            if (plan is not null)
+            {
+                plan.IsCompleted = true;
+            }
+        }
+
+        foreach (RoomPlayerState player in PlayersBySessionId.Values)
+        {
+            player.RoundScoresByRound[gameRoundNumber] = player.CurrentRoundScore;
+        }
+
+        RecomputeAllGameScores();
+        return BuildPlayerScoreSnapshots(gameRoundNumber);
+    }
+
+    public IReadOnlyList<PlayerScoreSnapshotRecord> BuildPlayerScoreSnapshots(int gameRoundNumber)
+    {
+        if (PlayersBySessionId.Count == 0)
+        {
+            return [];
+        }
+
+        int maxRoundScore = 0;
+        if (ScoringMode == ScoringMode.Relative)
+        {
+            foreach (RoomPlayerState player in PlayersBySessionId.Values)
+            {
+                int roundScore = gameRoundNumber == CurrentGameRoundNumber
+                    ? player.CurrentRoundScore
+                    : player.RoundScoresByRound.GetValueOrDefault(gameRoundNumber, 0);
+                if (roundScore > maxRoundScore)
+                {
+                    maxRoundScore = roundScore;
+                }
+            }
+        }
+
+        List<PlayerScoreSnapshotRecord> snapshots = new(PlayersBySessionId.Count);
+        foreach (RoomPlayerState player in PlayersBySessionId.Values)
+        {
+            int roundScore = gameRoundNumber == CurrentGameRoundNumber
+                ? player.CurrentRoundScore
+                : player.RoundScoresByRound.GetValueOrDefault(gameRoundNumber, 0);
+            int gamePointsAwarded = ScoringMode == ScoringMode.Relative
+                ? ScoreCalculator.CalculateRelativeGameScore(roundScore, maxRoundScore)
+                : roundScore;
+            snapshots.Add(new PlayerScoreSnapshotRecord(
+                player.PlayerSessionId,
+                player.CurrentSongScore,
+                roundScore,
+                player.CurrentSongScore,
+                player.TotalScore,
+                gamePointsAwarded));
+        }
+
+        return snapshots;
     }
 
     public void Dispose() => SyncLock.Dispose();

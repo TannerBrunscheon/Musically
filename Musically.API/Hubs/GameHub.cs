@@ -4,6 +4,11 @@ using Microsoft.AspNetCore.SignalR;
 using Musically.API.Auth;
 using Musically.API.Contracts;
 using Musically.API.Game;
+using Musically.API.Game.Lifecycle;
+using Musically.API.Game.Moderation;
+using Musically.API.Game.Options;
+using Musically.API.Game.Queue;
+using Musically.API.Game.Stage;
 using Musically.API.Persistence.Rooms;
 
 namespace Musically.API.Hubs;
@@ -13,7 +18,13 @@ namespace Musically.API.Hubs;
 /// Intentionally has no class-level [Authorize] so anonymous Guest Players can connect freely;
 /// all Host methods enforce [Authorize] individually via the Logto OIDC BFF cookie.
 /// </summary>
-public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
+public sealed class GameHub(
+    RoomEngineService roomEngine,
+    RoomLifecycleService roomLifecycle,
+    StageDisplayService stageDisplay,
+    RoomOptionsService roomOptions,
+    RoomModerationService roomModeration,
+    RoundQueueService roundQueue) : Hub<IGameClient>
 {
     [Authorize]
     public Task<CreateRoomResultDto> CreateRoom(
@@ -60,7 +71,7 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
         Guid hostUserId = RequireUserId();
         try
         {
-            CreateRoomResultDto result = await roomEngine.CreateRoomAsync(
+            CreateRoomResultDto result = await roomLifecycle.CreateRoomAsync(
                 hostUserId,
                 hostName,
                 totalRounds,
@@ -93,7 +104,7 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
         Guid hostUserId = RequireUserId();
         try
         {
-            RoomSyncSnapshotDto snapshot = await roomEngine.JoinRoomAsHostAsync(
+            RoomSyncSnapshotDto snapshot = await roomLifecycle.JoinRoomAsHostAsync(
                 roomCode,
                 hostToken,
                 hostUserId,
@@ -120,7 +131,7 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
         try
         {
             (CreateRoomResultDto credentials, RoomSyncSnapshotDto snapshot) =
-                await roomEngine.RecoverHostTokenAsync(
+                await roomLifecycle.RecoverHostTokenAsync(
                     roomCode,
                     hostUserId,
                     Context.ConnectionId,
@@ -145,7 +156,7 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
         Guid? userId = TryGetUserId();
         try
         {
-            PlayerJoinResult result = await roomEngine.JoinRoomAsPlayerAsync(
+            PlayerJoinResult result = await roomLifecycle.JoinRoomAsPlayerAsync(
                 roomCode,
                 playerSessionId,
                 userId,
@@ -174,7 +185,7 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
     {
         try
         {
-            RoomSyncSnapshotDto snapshot = await roomEngine.JoinRoomAsDisplayAsync(
+            RoomSyncSnapshotDto snapshot = await stageDisplay.JoinRoomAsDisplayAsync(
                 roomCode,
                 displayToken,
                 Context.ConnectionId,
@@ -201,7 +212,7 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
     {
         try
         {
-            return await roomEngine.GetDisplayPlayersPageAsync(
+            return await stageDisplay.GetDisplayPlayersPageAsync(
                 roomCode,
                 displayToken,
                 page,
@@ -220,7 +231,7 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
         Guid hostUserId = RequireUserId();
         try
         {
-            return await roomEngine.GetDisplayTokenAsync(
+            return await stageDisplay.GetDisplayTokenAsync(
                 roomCode,
                 hostUserId,
                 hostToken,
@@ -238,7 +249,7 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
         Guid hostUserId = RequireUserId();
         try
         {
-            return await roomEngine.RegenerateDisplayTokenAsync(
+            return await stageDisplay.RegenerateDisplayTokenAsync(
                 roomCode,
                 hostUserId,
                 hostToken,
@@ -256,7 +267,7 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
         Guid hostUserId = RequireUserId();
         try
         {
-            return await roomEngine.GetRoomPlayersPageAsync(
+            return await roomLifecycle.GetRoomPlayersPageAsync(
                 roomCode,
                 hostUserId,
                 page,
@@ -413,7 +424,7 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
         Guid hostUserId = RequireUserId();
         try
         {
-            return await roomEngine.GetUpcomingQueueAsync(
+            return await roundQueue.GetUpcomingQueueAsync(
                 roomCode,
                 hostUserId,
                 hostToken,
@@ -436,7 +447,7 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
         Guid hostUserId = RequireUserId();
         try
         {
-            return await roomEngine.SearchRoundPlaylistTracksAsync(
+            return await roundQueue.SearchRoundPlaylistTracksAsync(
                 roomCode,
                 hostUserId,
                 hostToken,
@@ -461,7 +472,7 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
         Guid hostUserId = RequireUserId();
         try
         {
-            return await roomEngine.ReorderRoundQueueAsync(
+            return await roundQueue.ReorderRoundQueueAsync(
                 roomCode,
                 hostUserId,
                 hostToken,
@@ -486,7 +497,7 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
         Guid hostUserId = RequireUserId();
         try
         {
-            return await roomEngine.ReplaceQueuedTrackAsync(
+            return await roundQueue.ReplaceQueuedTrackAsync(
                 roomCode,
                 hostUserId,
                 hostToken,
@@ -511,7 +522,7 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
         Guid hostUserId = RequireUserId();
         try
         {
-            return await roomEngine.AddTrackToRoundQueueAsync(
+            return await roundQueue.AddTrackToRoundQueueAsync(
                 roomCode,
                 hostUserId,
                 hostToken,
@@ -535,7 +546,7 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
         Guid hostUserId = RequireUserId();
         try
         {
-            return await roomEngine.RemoveQueuedTrackAsync(
+            return await roundQueue.RemoveQueuedTrackAsync(
                 roomCode,
                 hostUserId,
                 hostToken,
@@ -559,7 +570,7 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
         Guid hostUserId = RequireUserId();
         try
         {
-            return await roomEngine.SetRoundSongCountAsync(
+            return await roundQueue.SetRoundSongCountAsync(
                 roomCode,
                 hostUserId,
                 hostToken,
@@ -582,7 +593,7 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
         Guid hostUserId = RequireUserId();
         try
         {
-            return await roomEngine.ShuffleRoundQueueAsync(
+            return await roundQueue.ShuffleRoundQueueAsync(
                 roomCode,
                 hostUserId,
                 hostToken,
@@ -607,7 +618,7 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
         Guid hostUserId = RequireUserId();
         try
         {
-            return await roomEngine.UpdateRoundPlaylistAsync(
+            return await roundQueue.UpdateRoundPlaylistAsync(
                 roomCode,
                 hostUserId,
                 hostToken,
@@ -634,7 +645,7 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
         Guid hostUserId = RequireUserId();
         try
         {
-            return await roomEngine.GetModerationRosterAsync(
+            return await roomModeration.GetModerationRosterAsync(
                 roomCode,
                 hostUserId,
                 hostToken,
@@ -661,7 +672,7 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
         Guid hostUserId = RequireUserId();
         try
         {
-            return await roomEngine.AdjustPlayerScoreAsync(
+            return await roomModeration.AdjustPlayerScoreAsync(
                 roomCode,
                 hostUserId,
                 hostToken,
@@ -687,7 +698,7 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
         Guid hostUserId = RequireUserId();
         try
         {
-            await roomEngine.KickPlayerAsync(
+            await roomModeration.KickPlayerAsync(
                 roomCode,
                 hostUserId,
                 hostToken,
@@ -747,7 +758,7 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
         Guid hostUserId = RequireUserId();
         try
         {
-            await roomEngine.FinishGameAsync(
+            await roomLifecycle.FinishGameAsync(
                 roomCode,
                 hostUserId,
                 hostToken,
@@ -769,7 +780,7 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
         Guid hostUserId = RequireUserId();
         try
         {
-            await roomEngine.SetAutoAdvanceAsync(
+            await roomOptions.SetAutoAdvanceAsync(
                 roomCode,
                 hostUserId,
                 hostToken,
@@ -792,7 +803,7 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
         Guid hostUserId = RequireUserId();
         try
         {
-            return await roomEngine.UpdateRoomOptionsAsync(
+            return await roomOptions.UpdateRoomOptionsAsync(
                 roomCode,
                 hostUserId,
                 hostToken,
@@ -826,7 +837,7 @@ public sealed class GameHub(RoomEngineService roomEngine) : Hub<IGameClient>
 
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
-        await roomEngine.HandleDisconnectAsync(Context.ConnectionId, CancellationToken.None);
+        await roomLifecycle.HandleDisconnectAsync(Context.ConnectionId, CancellationToken.None);
         await base.OnDisconnectedAsync(exception);
     }
 

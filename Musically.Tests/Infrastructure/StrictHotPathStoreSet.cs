@@ -47,13 +47,13 @@ internal sealed class StrictHotPathStoreSet
 
     public int CallCount => _guard.CallCount;
 
-    public RoomEngineService CreateEngine(
+    public EngineTestHarness CreateHarness(
         ISolveEventSink solveEventSink,
         IHubContext<GameHub, IGameClient> hubContext,
         TimeProvider? timeProvider = null,
         string ownerInstanceId = "node-test-1",
         IMusicProviderRegistry? providerRegistry = null) =>
-        new(
+        EngineTestHarness.Create(
             RoomCreation,
             RoomMembership,
             RoomRoster,
@@ -65,10 +65,17 @@ internal sealed class StrictHotPathStoreSet
             RoomRecovery,
             solveEventSink,
             hubContext,
-            NullLogger<RoomEngineService>.Instance,
-            timeProvider ?? TimeProvider.System,
+            timeProvider,
             ownerInstanceId,
             providerRegistry);
+
+    public RoomEngineService CreateEngine(
+        ISolveEventSink solveEventSink,
+        IHubContext<GameHub, IGameClient> hubContext,
+        TimeProvider? timeProvider = null,
+        string ownerInstanceId = "node-test-1",
+        IMusicProviderRegistry? providerRegistry = null) =>
+        CreateHarness(solveEventSink, hubContext, timeProvider, ownerInstanceId, providerRegistry).Engine;
 
     private sealed class GuardedRoundStore(IRoundStore inner, HotPathCallGuard guard) : IRoundStore
     {
