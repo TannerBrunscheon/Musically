@@ -1,7 +1,8 @@
-import { computed, onScopeDispose, ref } from 'vue';
+import { computed, onScopeDispose, shallowRef } from 'vue';
 import type { RouteLocationNormalizedLoaded, Router } from 'vue-router';
 import { useRoundElapsedTimer } from '@/composables/useGameTimers';
 import { PENDING_GUEST_CLAIM_KEY } from '@/composables/useGuestClaim';
+import { useRoomLiveState } from '@/composables/useRoomLiveState';
 import { useScoreboards } from '@/composables/useScoreboards';
 import { gameHubClient } from '@/services/gameHubClient';
 import {
@@ -9,11 +10,9 @@ import {
   type PlayerSummaryDto,
   RoomStatus,
   type RoomSyncSnapshotDto,
-  ScoringMode,
   type SongContextDto,
   type SummaryDetailsDto,
 } from '@/types/game';
-import { applyRevealsToDualMasks, DEFAULT_ROUND_DURATION_MS } from '@/utils/maskUtils';
 import { getOrCreatePlayerSessionId, normalizeRoomCode } from '@/utils/sessionStorage';
 
 export const PLAYER_DISPLAY_NAME_KEY = 'musically.playerDisplayName';
@@ -69,59 +68,36 @@ function clearSavedActiveRoom(): void {
 export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Router) {
   const playerSessionId = getOrCreatePlayerSessionId();
 
-  const joining = ref(false);
-  const joinError = ref<string | null>(null);
-  const kickedMessage = ref<string | null>(null);
-  const joinedRoomCode = ref<string | null>(null);
-  const joinedDisplayName = ref('');
+  const joining = shallowRef(false);
+  const joinError = shallowRef<string | null>(null);
+  const kickedMessage = shallowRef<string | null>(null);
+  const joinedDisplayName = shallowRef('');
 
-  const status = ref<RoomStatus>(RoomStatus.Lobby);
-  const roundNumber = ref(0);
-  const totalRounds = ref(10);
-  const gameRoundNumber = ref(0);
-  const songsPerRound = ref(1);
-  const songNumber = ref(0);
-  const effectiveSongsInRound = ref(1);
-  const roundPlaylistName = ref<string | null>(null);
-  const scoringMode = ref<ScoringMode>(ScoringMode.Absolute);
-  const currentRoundId = ref<string | null>(null);
-  const currentTitleMask = ref('');
-  const currentArtistMask = ref('');
-  const elapsedMs = ref(0);
-  const durationMs = ref(DEFAULT_ROUND_DURATION_MS);
-
-  const hasSolvedTitle = ref(false);
-  const hasSolvedArtist = ref(false);
+  const hasSolvedTitle = shallowRef(false);
+  const hasSolvedArtist = shallowRef(false);
   const hasSolvedCurrentRound = computed(() => hasSolvedTitle.value && hasSolvedArtist.value);
-  const callerTotalScore = ref(0);
-  const callerRoundScore = ref(0);
-  const callerSongScore = ref(0);
-  const personalOutcome = ref<PlayerSolveOutcome | null>(null);
-  const roundsSolvedCount = ref(0);
+  const callerTotalScore = shallowRef(0);
+  const callerRoundScore = shallowRef(0);
+  const callerSongScore = shallowRef(0);
+  const personalOutcome = shallowRef<PlayerSolveOutcome | null>(null);
+  const roundsSolvedCount = shallowRef(0);
   const solvedRoundIds = new Set<string>();
 
-  const topPlayers = ref<PlayerSummaryDto[]>([]);
-  const finalStandings = ref<PlayerSummaryDto[]>([]);
-  const reconnecting = ref(false);
-
   const unsubscribers: Array<() => void> = [];
-  const { startUiTimer, stopUiTimer } = useRoundElapsedTimer(status, elapsedMs, durationMs);
+  const live = useRoomLiveState({ defaultTotalRounds: 10, defaultSongsPerRound: 1 });
+  const { startUiTimer, stopUiTimer } = useRoundElapsedTimer(
+    live.status,
+    live.elapsedMs,
+    live.durationMs,
+  );
   const scoreboards = useScoreboards({
-    roomCode: joinedRoomCode,
-    status,
-    gameRoundNumber,
-    roundNumber,
-    songNumber,
-    topPlayers,
-    finalStandings,
-  });
-
-  const timeRemainingMs = computed(() => Math.max(0, durationMs.value - elapsedMs.value));
-  const progressPercent = computed(() => {
-    if (durationMs.value <= 0) {
-      return 0;
-    }
-    return Math.min(100, Math.max(0, Math.round((elapsedMs.value / durationMs.value) * 100)));
+    roomCode: live.roomCode,
+    status: live.status,
+    gameRoundNumber: live.gameRoundNumber,
+    roundNumber: live.roundNumber,
+    songNumber: live.songNumber,
+    topPlayers: live.topPlayers,
+    finalStandings: live.finalStandings,
   });
 
   function findPlayerRank(list: readonly PlayerSummaryDto[]): number | null {
@@ -141,33 +117,17 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
     const list =
       scoreboards.secondaryBoardPlayers.value.length > 0
         ? scoreboards.secondaryBoardPlayers.value
-        : topPlayers.value;
+        : live.topPlayers.value;
     return findPlayerRank(list);
   });
 
   function applySnapshot(snapshot: RoomSyncSnapshotDto): void {
-    joinedRoomCode.value = snapshot.roomCode;
-    status.value = snapshot.status;
-    roundNumber.value = snapshot.roundNumber;
-    totalRounds.value = snapshot.totalRounds;
-    gameRoundNumber.value = snapshot.gameRoundNumber ?? (snapshot.roundNumber || 0);
-    songsPerRound.value = snapshot.songsPerRound ?? 1;
-    songNumber.value = snapshot.songNumber ?? (snapshot.roundNumber > 0 ? 1 : 0);
-    effectiveSongsInRound.value = snapshot.effectiveSongsInRound ?? songsPerRound.value;
-    roundPlaylistName.value = snapshot.roundPlaylistName ?? null;
-    scoringMode.value = snapshot.scoringMode ?? ScoringMode.Absolute;
-    currentRoundId.value = snapshot.currentRoundId;
-    currentTitleMask.value = snapshot.currentTitleMask ?? snapshot.currentMask ?? '';
-    currentArtistMask.value = snapshot.currentArtistMask ?? '';
-    elapsedMs.value = snapshot.elapsedMs;
-    durationMs.value = snapshot.durationMs || DEFAULT_ROUND_DURATION_MS;
+    live.applyCommonSnapshot(snapshot, scoreboards);
     hasSolvedTitle.value = snapshot.hasSolvedTitle ?? snapshot.hasSolvedCurrentRound;
     hasSolvedArtist.value = snapshot.hasSolvedArtist ?? snapshot.hasSolvedCurrentRound;
     callerTotalScore.value = snapshot.callerTotalScore;
     callerRoundScore.value = snapshot.callerRoundScore ?? snapshot.callerTotalScore;
     callerSongScore.value = snapshot.callerSongScore ?? 0;
-    topPlayers.value = snapshot.topPlayers;
-    scoreboards.applySummaryDetails(snapshot.summaryDetails);
 
     if ((hasSolvedTitle.value || hasSolvedArtist.value) && snapshot.currentRoundId) {
       solvedRoundIds.add(snapshot.currentRoundId);
@@ -180,11 +140,11 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
       stopUiTimer();
     }
 
-    if (snapshot.status === RoomStatus.SongSummary || snapshot.status === RoomStatus.RoundSummary) {
-      void scoreboards.fetchFullScoreboards();
-    }
-    if (snapshot.status === RoomStatus.Finished) {
-      finalStandings.value = snapshot.topPlayers;
+    if (
+      snapshot.status === RoomStatus.SongSummary ||
+      snapshot.status === RoomStatus.RoundSummary ||
+      snapshot.status === RoomStatus.Finished
+    ) {
       void scoreboards.fetchFullScoreboards();
     }
   }
@@ -209,14 +169,14 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
       await gameHubClient.joinRoomAsPlayer(normalizedCode, playerSessionId, trimmedName);
       joinedDisplayName.value = trimmedName;
       globalThis.localStorage?.setItem(PLAYER_DISPLAY_NAME_KEY, trimmedName);
-      joinedRoomCode.value = normalizedCode;
+      live.roomCode.value = normalizedCode;
       saveActiveRoom(normalizedCode, trimmedName);
       if (route.params.roomCode !== normalizedCode) {
         await router.replace({ name: 'play', params: { roomCode: normalizedCode } });
       }
     } catch (err) {
       clearSavedActiveRoom();
-      joinedRoomCode.value = null;
+      live.roomCode.value = null;
       joinError.value = err instanceof Error ? err.message : 'Could not join room.';
     } finally {
       joining.value = false;
@@ -226,9 +186,7 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
   function registerHubListeners(): void {
     unsubscribers.push(
       gameHubClient.setHandlers({
-        FullStateSync: (snapshot) => {
-          applySnapshot(snapshot);
-        },
+        FullStateSync: applySnapshot,
         RoundStarted: (
           roundId,
           roundNum,
@@ -237,59 +195,40 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
           initialArtistMask,
           roundDurationMs,
         ) => {
-          status.value = RoomStatus.Playing;
-          currentRoundId.value = roundId;
-          roundNumber.value = roundNum;
-          totalRounds.value = total;
-          currentTitleMask.value = initialTitleMask;
-          currentArtistMask.value = initialArtistMask;
-          elapsedMs.value = 0;
-          durationMs.value = roundDurationMs || DEFAULT_ROUND_DURATION_MS;
+          live.applyRoundStarted(
+            roundId,
+            roundNum,
+            total,
+            initialTitleMask,
+            initialArtistMask,
+            roundDurationMs,
+            scoreboards,
+          );
           hasSolvedTitle.value = false;
           hasSolvedArtist.value = false;
           personalOutcome.value = null;
-          scoreboards.clearScoreboards();
           callerSongScore.value = 0;
           startUiTimer();
         },
         SongContextUpdated: (context: SongContextDto) => {
-          gameRoundNumber.value = context.gameRoundNumber;
-          totalRounds.value = context.totalGameRounds;
-          songNumber.value = context.songNumber;
-          effectiveSongsInRound.value = context.effectiveSongsInRound;
-          roundPlaylistName.value = context.roundPlaylistName;
-          scoringMode.value = context.scoringMode;
+          live.applySongContextUpdated(context);
           if (context.songNumber === 1) {
             callerRoundScore.value = callerSongScore.value;
           }
         },
-        RevealCharacters: (roundId, reveals) => {
-          if (roundId === currentRoundId.value) {
-            const updated = applyRevealsToDualMasks(
-              currentTitleMask.value,
-              currentArtistMask.value,
-              reveals,
-            );
-            currentTitleMask.value = updated.titleMask;
-            currentArtistMask.value = updated.artistMask;
-          }
-        },
+        RevealCharacters: live.applyRevealCharacters,
         RoundPaused: (roundId, pausedElapsedMs) => {
-          if (!currentRoundId.value || roundId === currentRoundId.value) {
-            status.value = RoomStatus.Paused;
-            elapsedMs.value = pausedElapsedMs;
+          if (live.applyRoundPaused(roundId, pausedElapsedMs)) {
             stopUiTimer();
           }
         },
         RoundResumed: (roundId, resumedElapsedMs) => {
-          if (!currentRoundId.value || roundId === currentRoundId.value) {
-            status.value = RoomStatus.Playing;
-            elapsedMs.value = resumedElapsedMs;
+          if (live.applyRoundResumed(roundId, resumedElapsedMs)) {
             startUiTimer();
           }
         },
         GuessAccepted: (roundId, target, pointsAwarded, totalScore, rankInRound, fullySolved) => {
-          if (currentRoundId.value && roundId !== currentRoundId.value) {
+          if (live.currentRoundId.value && roundId !== live.currentRoundId.value) {
             return;
           }
           const normalizedTarget = target.toLowerCase();
@@ -322,30 +261,15 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
         },
         RoundEnded: (roundId, title, artist, albumArtUrl, leaderboard) => {
           stopUiTimer();
-          if (status.value !== RoomStatus.Finished && status.value !== RoomStatus.SongSummary) {
-            status.value = RoomStatus.RoundSummary;
-          }
-          scoreboards.roundSummary.value = { roundId, title, artist, albumArtUrl, leaderboard };
-          topPlayers.value = leaderboard;
+          live.applyRoundEnded(roundId, title, artist, albumArtUrl, leaderboard, scoreboards);
         },
         StageSummaryUpdated: (summary: SummaryDetailsDto) => {
           stopUiTimer();
-          status.value = summary.status;
-          gameRoundNumber.value = summary.gameRoundNumber;
-          totalRounds.value = summary.totalGameRounds;
-          songNumber.value = summary.songNumber;
-          effectiveSongsInRound.value = summary.effectiveSongsInRound;
-          roundPlaylistName.value = summary.roundPlaylistName;
-          scoringMode.value = summary.scoringMode;
-          scoreboards.applySummaryDetails(summary);
-          topPlayers.value = summary.secondaryTop;
-          if (summary.status === RoomStatus.Finished) {
-            finalStandings.value = summary.secondaryTop;
-          }
+          live.applyStageSummaryUpdated(summary, scoreboards);
           void scoreboards.fetchFullScoreboards();
         },
         StandingsUpdated: (summary, updatedTopPlayers) => {
-          topPlayers.value = updatedTopPlayers;
+          live.topPlayers.value = updatedTopPlayers;
           const selfMatch = updatedTopPlayers.find(
             (p) =>
               p.displayName.trim().toLowerCase() === joinedDisplayName.value.trim().toLowerCase(),
@@ -356,37 +280,25 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
           if (summary) {
             scoreboards.applySummaryDetails(summary);
             if (summary.status === RoomStatus.Finished) {
-              finalStandings.value = summary.secondaryTop;
+              live.finalStandings.value = summary.secondaryTop;
             }
           }
-          if (
-            status.value === RoomStatus.SongSummary ||
-            status.value === RoomStatus.RoundSummary ||
-            status.value === RoomStatus.Finished
-          ) {
+          if (live.isSummaryStage.value || live.status.value === RoomStatus.Finished) {
             void scoreboards.fetchFullScoreboards();
           }
         },
         KickedFromRoom: (_kickedRoomCode, reason) => {
           stopUiTimer();
           clearSavedActiveRoom();
-          joinedRoomCode.value = null;
-          currentRoundId.value = null;
-          currentTitleMask.value = '';
-          currentArtistMask.value = '';
+          live.resetLiveState();
           scoreboards.clearScoreboards();
-          topPlayers.value = [];
-          finalStandings.value = [];
           personalOutcome.value = null;
           kickedMessage.value = reason || 'Removed from room';
           joinError.value = reason || 'Removed from room';
         },
         GameEnded: (totalRoundsCount, finalLeaderboard) => {
           stopUiTimer();
-          status.value = RoomStatus.Finished;
-          totalRounds.value = totalRoundsCount;
-          finalStandings.value = finalLeaderboard;
-          topPlayers.value = finalLeaderboard;
+          live.applyGameEnded(totalRoundsCount, finalLeaderboard);
           void scoreboards.fetchFullScoreboards();
         },
       }),
@@ -394,23 +306,19 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
 
     unsubscribers.push(
       gameHubClient.onReconnecting(() => {
-        reconnecting.value = true;
+        live.reconnecting.value = true;
       }),
-    );
-    unsubscribers.push(
       gameHubClient.onClose(() => {
-        reconnecting.value = false;
+        live.reconnecting.value = false;
       }),
-    );
-    unsubscribers.push(
       gameHubClient.onReconnected(async () => {
-        reconnecting.value = false;
-        if (kickedMessage.value || !joinedRoomCode.value || !joinedDisplayName.value) {
+        live.reconnecting.value = false;
+        if (kickedMessage.value || !live.roomCode.value || !joinedDisplayName.value) {
           return;
         }
         try {
           await gameHubClient.joinRoomAsPlayer(
-            joinedRoomCode.value,
+            live.roomCode.value,
             playerSessionId,
             joinedDisplayName.value,
           );
@@ -425,15 +333,8 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
   function handleLeaveRoom(): void {
     stopUiTimer();
     clearSavedActiveRoom();
-    joinedRoomCode.value = null;
-    currentRoundId.value = null;
-    currentTitleMask.value = '';
-    currentArtistMask.value = '';
-    roundNumber.value = 0;
-    gameRoundNumber.value = 0;
-    songNumber.value = 0;
+    live.resetLiveState();
     scoreboards.clearScoreboards();
-    finalStandings.value = [];
     personalOutcome.value = null;
     hasSolvedTitle.value = false;
     hasSolvedArtist.value = false;
@@ -448,8 +349,8 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
   function handleAdoptedDisplayName(displayName: string): void {
     joinedDisplayName.value = displayName;
     globalThis.localStorage?.setItem(PLAYER_DISPLAY_NAME_KEY, displayName);
-    if (joinedRoomCode.value) {
-      saveActiveRoom(joinedRoomCode.value, displayName);
+    if (live.roomCode.value) {
+      saveActiveRoom(live.roomCode.value, displayName);
     }
   }
 
@@ -470,20 +371,20 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
     joining,
     joinError,
     kickedMessage,
-    joinedRoomCode,
+    joinedRoomCode: live.roomCode,
     joinedDisplayName,
-    status,
-    roundNumber,
-    totalRounds,
-    gameRoundNumber,
-    songsPerRound,
-    songNumber,
-    effectiveSongsInRound,
-    roundPlaylistName,
-    currentRoundId,
-    currentTitleMask,
-    currentArtistMask,
-    durationMs,
+    status: live.status,
+    roundNumber: live.roundNumber,
+    totalRounds: live.totalRounds,
+    gameRoundNumber: live.gameRoundNumber,
+    songsPerRound: live.songsPerRound,
+    songNumber: live.songNumber,
+    effectiveSongsInRound: live.effectiveSongsInRound,
+    roundPlaylistName: live.roundPlaylistName,
+    currentRoundId: live.currentRoundId,
+    currentTitleMask: live.currentTitleMask,
+    currentArtistMask: live.currentArtistMask,
+    durationMs: live.durationMs,
     hasSolvedTitle,
     hasSolvedArtist,
     hasSolvedCurrentRound,
@@ -491,10 +392,10 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
     callerRoundScore,
     personalOutcome,
     roundsSolvedCount,
-    topPlayers,
-    reconnecting,
-    timeRemainingMs,
-    progressPercent,
+    topPlayers: live.topPlayers,
+    reconnecting: live.reconnecting,
+    timeRemainingMs: live.timeRemainingMs,
+    progressPercent: live.progressPercent,
     primaryPlacementRank,
     secondaryPlacementRank,
     finalRank,

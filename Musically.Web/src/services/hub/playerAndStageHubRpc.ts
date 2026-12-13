@@ -1,0 +1,38 @@
+import type { HubInvokeFn } from '@/services/hub/hubContracts';
+import type { RoomPlayersPageDto, RoomScoreboardsDto } from '@/types/game';
+
+export function createPlayerAndStageHubRpc(invoke: HubInvokeFn) {
+  return {
+    joinRoomAsDisplay: (roomCode: string, displayToken: string): Promise<void> =>
+      invoke<void>('JoinRoomAsDisplay', roomCode, displayToken),
+
+    getDisplayPlayersPage: (
+      roomCode: string,
+      displayToken: string,
+      page = 1,
+      pageSize = 10,
+    ): Promise<RoomPlayersPageDto> =>
+      invoke<RoomPlayersPageDto>('GetDisplayPlayersPage', roomCode, displayToken, page, pageSize),
+
+    joinRoomAsPlayer: (
+      roomCode: string,
+      playerSessionId: string,
+      displayName: string,
+    ): Promise<void> =>
+      invoke<void>('JoinRoomAsPlayer', roomCode, playerSessionId, displayName),
+
+    notifyStageRevealCompleted: (roomCode: string, displayToken: string): Promise<void> =>
+      invoke<void>('NotifyStageRevealCompleted', roomCode, displayToken),
+
+    getRoomScoreboards: (roomCode: string): Promise<RoomScoreboardsDto> =>
+      invoke<RoomScoreboardsDto>('GetRoomScoreboards', roomCode),
+
+    submitGuess: (
+      roomCode: string,
+      playerSessionId: string,
+      roundId: string,
+      guessText: string,
+    ): Promise<void> =>
+      invoke<void>('SubmitGuess', roomCode, playerSessionId, roundId, guessText),
+  };
+}

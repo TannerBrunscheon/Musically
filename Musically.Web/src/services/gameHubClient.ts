@@ -1,142 +1,34 @@
+import { HubConnection, HubConnectionState } from '@microsoft/signalr';
+import { createHostHubRpc } from '@/services/hub/hostHubRpc';
 import {
-  HttpTransportType,
-  HubConnection,
-  HubConnectionBuilder,
-  HubConnectionState,
-  LogLevel,
-} from '@microsoft/signalr';
-import type {
-  CharRevealDto,
-  CreateRoomResultDto,
-  DisplayTokenResultDto,
-  HostActiveSongDto,
-  ModerationPlayerDto,
-  ModerationRosterPageDto,
-  MusicProviderType,
-  PlaylistTrackOptionDto,
-  PlayerSummaryDto,
-  RoomOptionsDto,
-  RoomPlayersPageDto,
-  RoomQueueDto,
-  RoomScoreboardsDto,
-  RoomSyncSnapshotDto,
-  RoundConfigInputDto,
-  ScoringMode,
-  SongContextDto,
-  SummaryDetailsDto,
-  UpdateRoomOptionsInputDto,
-} from '@/types/game';
-import {
-  DEFAULT_GAME_ROUNDS,
-  DEFAULT_SONGS_PER_ROUND,
-  DEFAULT_SUMMARY_DURATION_MS,
-  DEFAULT_TOTAL_ROUNDS,
-} from '@/utils/maskUtils';
+  type ClosedCallback,
+  createPinnedGameHubConnection,
+  type GameClientEventName,
+  type GameClientEvents,
+  type HubInvokeFn,
+  type ReconnectedCallback,
+  type ReconnectingCallback,
+  SERVER_EVENT_NAMES,
+} from '@/services/hub/hubContracts';
+import { createModerationHubRpc } from '@/services/hub/moderationHubRpc';
+import { createOptionsHubRpc } from '@/services/hub/optionsHubRpc';
+import { createPlayerAndStageHubRpc } from '@/services/hub/playerAndStageHubRpc';
+import { createQueueHubRpc } from '@/services/hub/queueHubRpc';
 
-export const GAME_HUB_URL = '/hubs/game';
-export const GAME_HUB_RECONNECT_DELAYS_MS = [0, 1000, 2000, 5000, 10000];
+export {
+  GAME_HUB_RECONNECT_DELAYS_MS,
+  GAME_HUB_URL,
+  type ClosedCallback,
+  type GameClientEventName,
+  type GameClientEvents,
+  type ReconnectedCallback,
+  type ReconnectingCallback,
+} from '@/services/hub/hubContracts';
 
-export interface GameClientEvents {
-  LoadTrack: (
-    roundId: string,
-    providerType: string,
-    playbackUri: string,
-    startOffsetMs: number,
-    durationMs: number,
-  ) => void;
-  PlayerSolvedNotification: (
-    playerId: string,
-    displayName: string,
-    target: string,
-    pointsAwarded: number,
-    totalScore: number,
-    solveTimeMs: number,
-    fullySolved: boolean,
-  ) => void;
-  RoomRosterUpdated: (activePlayerCount: number, topPlayers: PlayerSummaryDto[]) => void;
-  HostSongMetadataUpdated: (song: HostActiveSongDto) => void;
-  RoomQueueUpdated: (queue: RoomQueueDto) => void;
-  RoundStarted: (
-    roundId: string,
-    roundNumber: number,
-    totalRounds: number,
-    initialTitleMask: string,
-    initialArtistMask: string,
-    durationMs: number,
-  ) => void;
-  SongContextUpdated: (context: SongContextDto) => void;
-  RevealCharacters: (roundId: string, reveals: CharRevealDto[]) => void;
-  RoundPaused: (roundId: string, elapsedMs: number) => void;
-  RoundResumed: (roundId: string, elapsedMs: number) => void;
-  RoundEnded: (
-    roundId: string,
-    title: string,
-    artist: string,
-    albumArtUrl: string | null,
-    leaderboard: PlayerSummaryDto[],
-  ) => void;
-  StageSummaryUpdated: (summary: SummaryDetailsDto) => void;
-  StandingsUpdated: (
-    summary: SummaryDetailsDto | null,
-    topPlayers: PlayerSummaryDto[],
-  ) => void;
-  ScoreboardRevealCompleted: () => void;
-  RoomOptionsUpdated: (options: RoomOptionsDto) => void;
-  GameEnded: (totalRounds: number, finalLeaderboard: PlayerSummaryDto[]) => void;
-  GuessAccepted: (
-    roundId: string,
-    target: string,
-    pointsAwarded: number,
-    totalScore: number,
-    rankInRound: number,
-    fullySolved: boolean,
-  ) => void;
-  GuessRejected: (roundId: string, reason: string, cooldownMs: number) => void;
-  FullStateSync: (snapshot: RoomSyncSnapshotDto) => void;
-  KickedFromRoom: (roomCode: string, reason: string) => void;
-  DisplayTokenRevoked: (roomCode: string) => void;
-}
-
-export type GameClientEventName = keyof GameClientEvents;
-export type ReconnectedCallback = (connectionId?: string) => Promise<void> | void;
-export type ReconnectingCallback = (error?: Error) => void;
-export type ClosedCallback = (error?: Error) => void;
-
-const SERVER_EVENT_NAMES: readonly GameClientEventName[] = [
-  'LoadTrack',
-  'PlayerSolvedNotification',
-  'RoomRosterUpdated',
-  'HostSongMetadataUpdated',
-  'RoomQueueUpdated',
-  'RoundStarted',
-  'SongContextUpdated',
-  'RevealCharacters',
-  'RoundPaused',
-  'RoundResumed',
-  'RoundEnded',
-  'StageSummaryUpdated',
-  'StandingsUpdated',
-  'ScoreboardRevealCompleted',
-  'RoomOptionsUpdated',
-  'GameEnded',
-  'GuessAccepted',
-  'GuessRejected',
-  'FullStateSync',
-  'KickedFromRoom',
-  'DisplayTokenRevoked',
-];
-
-export function createPinnedGameHubConnection(): HubConnection {
-  return new HubConnectionBuilder()
-    .withUrl(GAME_HUB_URL, {
-      skipNegotiation: true,
-      transport: HttpTransportType.WebSockets,
-    })
-    .withAutomaticReconnect([...GAME_HUB_RECONNECT_DELAYS_MS])
-    .configureLogging(LogLevel.Information)
-    .build();
-}
-
+/**
+ * SignalR transport facade delegating feature RPCs to dedicated domain modules while
+ * preserving a single pinned WebSocket connection and typed server-event registry.
+ */
 export class GameHubClient {
   private readonly connectionFactory: () => HubConnection;
   private connection: HubConnection | null = null;
@@ -150,8 +42,105 @@ export class GameHubClient {
   private readonly reconnectingCallbacks = new Set<ReconnectingCallback>();
   private readonly closedCallbacks = new Set<ClosedCallback>();
 
+  private readonly hostRpc: ReturnType<typeof createHostHubRpc>;
+  private readonly queueRpc: ReturnType<typeof createQueueHubRpc>;
+  private readonly moderationRpc: ReturnType<typeof createModerationHubRpc>;
+  private readonly optionsRpc: ReturnType<typeof createOptionsHubRpc>;
+  private readonly playerAndStageRpc: ReturnType<typeof createPlayerAndStageHubRpc>;
+
+  createRoom: ReturnType<typeof createHostHubRpc>['createRoom'];
+  createGameRoom: ReturnType<typeof createHostHubRpc>['createGameRoom'];
+  joinRoomAsHost: ReturnType<typeof createHostHubRpc>['joinRoomAsHost'];
+  recoverHostToken: ReturnType<typeof createHostHubRpc>['recoverHostToken'];
+  getDisplayToken: ReturnType<typeof createHostHubRpc>['getDisplayToken'];
+  regenerateDisplayToken: ReturnType<typeof createHostHubRpc>['regenerateDisplayToken'];
+  startNextRound: ReturnType<typeof createHostHubRpc>['startNextRound'];
+  startNextSong: ReturnType<typeof createHostHubRpc>['startNextSong'];
+  completeScoreboardReveal: ReturnType<typeof createHostHubRpc>['completeScoreboardReveal'];
+  confirmPlaybackStarted: ReturnType<typeof createHostHubRpc>['confirmPlaybackStarted'];
+  pausePlayback: ReturnType<typeof createHostHubRpc>['pausePlayback'];
+  skipCurrentSong: ReturnType<typeof createHostHubRpc>['skipCurrentSong'];
+  resumePlayback: ReturnType<typeof createHostHubRpc>['resumePlayback'];
+  syncPlaybackTime: ReturnType<typeof createHostHubRpc>['syncPlaybackTime'];
+  finishGame: ReturnType<typeof createHostHubRpc>['finishGame'];
+
+  getUpcomingQueue: ReturnType<typeof createQueueHubRpc>['getUpcomingQueue'];
+  searchRoundPlaylistTracks: ReturnType<typeof createQueueHubRpc>['searchRoundPlaylistTracks'];
+  reorderRoundQueue: ReturnType<typeof createQueueHubRpc>['reorderRoundQueue'];
+  replaceQueuedTrack: ReturnType<typeof createQueueHubRpc>['replaceQueuedTrack'];
+  addTrackToRoundQueue: ReturnType<typeof createQueueHubRpc>['addTrackToRoundQueue'];
+  removeQueuedTrack: ReturnType<typeof createQueueHubRpc>['removeQueuedTrack'];
+  setRoundSongCount: ReturnType<typeof createQueueHubRpc>['setRoundSongCount'];
+  shuffleRoundQueue: ReturnType<typeof createQueueHubRpc>['shuffleRoundQueue'];
+  updateRoundPlaylist: ReturnType<typeof createQueueHubRpc>['updateRoundPlaylist'];
+
+  getRoomPlayersPage: ReturnType<typeof createModerationHubRpc>['getRoomPlayersPage'];
+  getModerationRoster: ReturnType<typeof createModerationHubRpc>['getModerationRoster'];
+  adjustPlayerScore: ReturnType<typeof createModerationHubRpc>['adjustPlayerScore'];
+  kickPlayer: ReturnType<typeof createModerationHubRpc>['kickPlayer'];
+
+  setAutoAdvance: ReturnType<typeof createOptionsHubRpc>['setAutoAdvance'];
+  updateRoomOptions: ReturnType<typeof createOptionsHubRpc>['updateRoomOptions'];
+
+  joinRoomAsDisplay: ReturnType<typeof createPlayerAndStageHubRpc>['joinRoomAsDisplay'];
+  getDisplayPlayersPage: ReturnType<typeof createPlayerAndStageHubRpc>['getDisplayPlayersPage'];
+  joinRoomAsPlayer: ReturnType<typeof createPlayerAndStageHubRpc>['joinRoomAsPlayer'];
+  notifyStageRevealCompleted: ReturnType<
+    typeof createPlayerAndStageHubRpc
+  >['notifyStageRevealCompleted'];
+  getRoomScoreboards: ReturnType<typeof createPlayerAndStageHubRpc>['getRoomScoreboards'];
+  submitGuess: ReturnType<typeof createPlayerAndStageHubRpc>['submitGuess'];
+
   constructor(connectionFactory: () => HubConnection = createPinnedGameHubConnection) {
     this.connectionFactory = connectionFactory;
+    const invoke: HubInvokeFn = (methodName, ...args) => this.invokeHub(methodName, ...args);
+
+    this.hostRpc = createHostHubRpc(invoke);
+    this.queueRpc = createQueueHubRpc(invoke);
+    this.moderationRpc = createModerationHubRpc(invoke);
+    this.optionsRpc = createOptionsHubRpc(invoke);
+    this.playerAndStageRpc = createPlayerAndStageHubRpc(invoke);
+
+    this.createRoom = this.hostRpc.createRoom;
+    this.createGameRoom = this.hostRpc.createGameRoom;
+    this.joinRoomAsHost = this.hostRpc.joinRoomAsHost;
+    this.recoverHostToken = this.hostRpc.recoverHostToken;
+    this.getDisplayToken = this.hostRpc.getDisplayToken;
+    this.regenerateDisplayToken = this.hostRpc.regenerateDisplayToken;
+    this.startNextRound = this.hostRpc.startNextRound;
+    this.startNextSong = this.hostRpc.startNextSong;
+    this.completeScoreboardReveal = this.hostRpc.completeScoreboardReveal;
+    this.confirmPlaybackStarted = this.hostRpc.confirmPlaybackStarted;
+    this.pausePlayback = this.hostRpc.pausePlayback;
+    this.skipCurrentSong = this.hostRpc.skipCurrentSong;
+    this.resumePlayback = this.hostRpc.resumePlayback;
+    this.syncPlaybackTime = this.hostRpc.syncPlaybackTime;
+    this.finishGame = this.hostRpc.finishGame;
+
+    this.getUpcomingQueue = this.queueRpc.getUpcomingQueue;
+    this.searchRoundPlaylistTracks = this.queueRpc.searchRoundPlaylistTracks;
+    this.reorderRoundQueue = this.queueRpc.reorderRoundQueue;
+    this.replaceQueuedTrack = this.queueRpc.replaceQueuedTrack;
+    this.addTrackToRoundQueue = this.queueRpc.addTrackToRoundQueue;
+    this.removeQueuedTrack = this.queueRpc.removeQueuedTrack;
+    this.setRoundSongCount = this.queueRpc.setRoundSongCount;
+    this.shuffleRoundQueue = this.queueRpc.shuffleRoundQueue;
+    this.updateRoundPlaylist = this.queueRpc.updateRoundPlaylist;
+
+    this.getRoomPlayersPage = this.moderationRpc.getRoomPlayersPage;
+    this.getModerationRoster = this.moderationRpc.getModerationRoster;
+    this.adjustPlayerScore = this.moderationRpc.adjustPlayerScore;
+    this.kickPlayer = this.moderationRpc.kickPlayer;
+
+    this.setAutoAdvance = this.optionsRpc.setAutoAdvance;
+    this.updateRoomOptions = this.optionsRpc.updateRoomOptions;
+
+    this.joinRoomAsDisplay = this.playerAndStageRpc.joinRoomAsDisplay;
+    this.getDisplayPlayersPage = this.playerAndStageRpc.getDisplayPlayersPage;
+    this.joinRoomAsPlayer = this.playerAndStageRpc.joinRoomAsPlayer;
+    this.notifyStageRevealCompleted = this.playerAndStageRpc.notifyStageRevealCompleted;
+    this.getRoomScoreboards = this.playerAndStageRpc.getRoomScoreboards;
+    this.submitGuess = this.playerAndStageRpc.submitGuess;
   }
 
   get state(): HubConnectionState {
@@ -258,441 +247,9 @@ export class GameHubClient {
     await this.ensureConnected();
   }
 
-  async createRoom(
-    hostName: string,
-    totalRounds = DEFAULT_TOTAL_ROUNDS,
-    providerType: MusicProviderType = 'local',
-    externalPlaylistId: string | null = null,
-  ): Promise<CreateRoomResultDto> {
+  private async invokeHub<T = void>(methodName: string, ...args: unknown[]): Promise<T> {
     await this.ensureConnected();
-    return this.requireConnection().invoke<CreateRoomResultDto>(
-      'CreateRoom',
-      hostName,
-      totalRounds,
-      providerType,
-      externalPlaylistId,
-    );
-  }
-
-  async createGameRoom(
-    hostName: string,
-    totalRounds = DEFAULT_GAME_ROUNDS,
-    songsPerRound = DEFAULT_SONGS_PER_ROUND,
-    providerType: MusicProviderType = 'local',
-    externalPlaylistId: string | null = null,
-    roundConfigs: RoundConfigInputDto[] | null = null,
-    scoringMode: ScoringMode = 0,
-  ): Promise<CreateRoomResultDto> {
-    await this.ensureConnected();
-    return this.requireConnection().invoke<CreateRoomResultDto>(
-      'CreateGameRoom',
-      hostName,
-      totalRounds,
-      songsPerRound,
-      providerType,
-      externalPlaylistId,
-      roundConfigs,
-      scoringMode,
-    );
-  }
-
-  async joinRoomAsHost(roomCode: string, hostToken: string): Promise<void> {
-    await this.ensureConnected();
-    await this.requireConnection().invoke('JoinRoomAsHost', roomCode, hostToken);
-  }
-
-  async recoverHostToken(roomCode: string): Promise<CreateRoomResultDto> {
-    await this.ensureConnected();
-    return this.requireConnection().invoke<CreateRoomResultDto>('RecoverHostToken', roomCode);
-  }
-
-  async getDisplayToken(roomCode: string, hostToken: string): Promise<DisplayTokenResultDto> {
-    await this.ensureConnected();
-    return this.requireConnection().invoke<DisplayTokenResultDto>(
-      'GetDisplayToken',
-      roomCode,
-      hostToken,
-    );
-  }
-
-  async regenerateDisplayToken(
-    roomCode: string,
-    hostToken: string,
-  ): Promise<DisplayTokenResultDto> {
-    await this.ensureConnected();
-    return this.requireConnection().invoke<DisplayTokenResultDto>(
-      'RegenerateDisplayToken',
-      roomCode,
-      hostToken,
-    );
-  }
-
-  async joinRoomAsDisplay(roomCode: string, displayToken: string): Promise<void> {
-    await this.ensureConnected();
-    await this.requireConnection().invoke('JoinRoomAsDisplay', roomCode, displayToken);
-  }
-
-  async getDisplayPlayersPage(
-    roomCode: string,
-    displayToken: string,
-    page = 1,
-    pageSize = 10,
-  ): Promise<RoomPlayersPageDto> {
-    await this.ensureConnected();
-    return this.requireConnection().invoke<RoomPlayersPageDto>(
-      'GetDisplayPlayersPage',
-      roomCode,
-      displayToken,
-      page,
-      pageSize,
-    );
-  }
-
-  async getRoomPlayersPage(
-    roomCode: string,
-    page = 1,
-    pageSize = 10,
-  ): Promise<RoomPlayersPageDto> {
-    await this.ensureConnected();
-    return this.requireConnection().invoke<RoomPlayersPageDto>(
-      'GetRoomPlayersPage',
-      roomCode,
-      page,
-      pageSize,
-    );
-  }
-
-  async joinRoomAsPlayer(
-    roomCode: string,
-    playerSessionId: string,
-    displayName: string,
-  ): Promise<void> {
-    await this.ensureConnected();
-    await this.requireConnection().invoke(
-      'JoinRoomAsPlayer',
-      roomCode,
-      playerSessionId,
-      displayName,
-    );
-  }
-
-  async startNextRound(roomCode: string, hostToken: string): Promise<void> {
-    await this.ensureConnected();
-    await this.requireConnection().invoke('StartNextRound', roomCode, hostToken);
-  }
-
-  async startNextSong(roomCode: string, hostToken: string): Promise<void> {
-    await this.ensureConnected();
-    await this.requireConnection().invoke('StartNextSong', roomCode, hostToken);
-  }
-
-  async completeScoreboardReveal(roomCode: string, hostToken: string): Promise<void> {
-    await this.ensureConnected();
-    await this.requireConnection().invoke('CompleteScoreboardReveal', roomCode, hostToken);
-  }
-
-  async notifyStageRevealCompleted(roomCode: string, displayToken: string): Promise<void> {
-    await this.ensureConnected();
-    await this.requireConnection().invoke('NotifyStageRevealCompleted', roomCode, displayToken);
-  }
-
-  async getRoomScoreboards(roomCode: string): Promise<RoomScoreboardsDto> {
-    await this.ensureConnected();
-    return this.requireConnection().invoke<RoomScoreboardsDto>('GetRoomScoreboards', roomCode);
-  }
-
-  async confirmPlaybackStarted(
-    roomCode: string,
-    hostToken: string,
-    roundId: string,
-  ): Promise<void> {
-    await this.ensureConnected();
-    await this.requireConnection().invoke(
-      'ConfirmPlaybackStarted',
-      roomCode,
-      hostToken,
-      roundId,
-    );
-  }
-
-  async pausePlayback(roomCode: string, hostToken: string, roundId: string): Promise<void> {
-    await this.ensureConnected();
-    await this.requireConnection().invoke('PausePlayback', roomCode, hostToken, roundId);
-  }
-
-  async skipCurrentSong(roomCode: string, hostToken: string, roundId: string): Promise<void> {
-    await this.ensureConnected();
-    await this.requireConnection().invoke('SkipCurrentSong', roomCode, hostToken, roundId);
-  }
-
-  async resumePlayback(
-    roomCode: string,
-    hostToken: string,
-    roundId: string,
-    audioCurrentTimeMs: number,
-  ): Promise<void> {
-    await this.ensureConnected();
-    await this.requireConnection().invoke(
-      'ResumePlayback',
-      roomCode,
-      hostToken,
-      roundId,
-      Math.max(0, Math.round(audioCurrentTimeMs)),
-    );
-  }
-
-  async syncPlaybackTime(
-    roomCode: string,
-    hostToken: string,
-    roundId: string,
-    audioCurrentTimeMs: number,
-  ): Promise<void> {
-    await this.ensureConnected();
-    await this.requireConnection().invoke(
-      'SyncPlaybackTime',
-      roomCode,
-      hostToken,
-      roundId,
-      Math.max(0, Math.round(audioCurrentTimeMs)),
-    );
-  }
-
-  async finishGame(roomCode: string, hostToken: string): Promise<void> {
-    await this.ensureConnected();
-    await this.requireConnection().invoke('FinishGame', roomCode, hostToken);
-  }
-
-  async getUpcomingQueue(roomCode: string, hostToken: string): Promise<RoomQueueDto> {
-    await this.ensureConnected();
-    return this.requireConnection().invoke<RoomQueueDto>('GetUpcomingQueue', roomCode, hostToken);
-  }
-
-  async searchRoundPlaylistTracks(
-    roomCode: string,
-    hostToken: string,
-    gameRoundNumber: number,
-    query: string | null = null,
-    limit = 25,
-  ): Promise<PlaylistTrackOptionDto[]> {
-    await this.ensureConnected();
-    return this.requireConnection().invoke<PlaylistTrackOptionDto[]>(
-      'SearchRoundPlaylistTracks',
-      roomCode,
-      hostToken,
-      gameRoundNumber,
-      query,
-      limit,
-    );
-  }
-
-  async reorderRoundQueue(
-    roomCode: string,
-    hostToken: string,
-    gameRoundNumber: number,
-    orderedUpcomingTrackIds: string[],
-  ): Promise<RoomQueueDto> {
-    await this.ensureConnected();
-    return this.requireConnection().invoke<RoomQueueDto>(
-      'ReorderRoundQueue',
-      roomCode,
-      hostToken,
-      gameRoundNumber,
-      orderedUpcomingTrackIds,
-    );
-  }
-
-  async replaceQueuedTrack(
-    roomCode: string,
-    hostToken: string,
-    gameRoundNumber: number,
-    songNumber: number,
-    replacementTrackId: string,
-  ): Promise<RoomQueueDto> {
-    await this.ensureConnected();
-    return this.requireConnection().invoke<RoomQueueDto>(
-      'ReplaceQueuedTrack',
-      roomCode,
-      hostToken,
-      gameRoundNumber,
-      songNumber,
-      replacementTrackId,
-    );
-  }
-
-  async addTrackToRoundQueue(
-    roomCode: string,
-    hostToken: string,
-    gameRoundNumber: number,
-    trackId: string,
-  ): Promise<RoomQueueDto> {
-    await this.ensureConnected();
-    return this.requireConnection().invoke<RoomQueueDto>(
-      'AddTrackToRoundQueue',
-      roomCode,
-      hostToken,
-      gameRoundNumber,
-      trackId,
-    );
-  }
-
-  async removeQueuedTrack(
-    roomCode: string,
-    hostToken: string,
-    gameRoundNumber: number,
-    songNumber: number,
-  ): Promise<RoomQueueDto> {
-    await this.ensureConnected();
-    return this.requireConnection().invoke<RoomQueueDto>(
-      'RemoveQueuedTrack',
-      roomCode,
-      hostToken,
-      gameRoundNumber,
-      songNumber,
-    );
-  }
-
-  async setRoundSongCount(
-    roomCode: string,
-    hostToken: string,
-    gameRoundNumber: number,
-    targetSongCount: number,
-  ): Promise<RoomQueueDto> {
-    await this.ensureConnected();
-    return this.requireConnection().invoke<RoomQueueDto>(
-      'SetRoundSongCount',
-      roomCode,
-      hostToken,
-      gameRoundNumber,
-      Math.round(targetSongCount),
-    );
-  }
-
-  async shuffleRoundQueue(
-    roomCode: string,
-    hostToken: string,
-    gameRoundNumber: number,
-  ): Promise<RoomQueueDto> {
-    await this.ensureConnected();
-    return this.requireConnection().invoke<RoomQueueDto>(
-      'ShuffleRoundQueue',
-      roomCode,
-      hostToken,
-      gameRoundNumber,
-    );
-  }
-
-  async updateRoundPlaylist(
-    roomCode: string,
-    hostToken: string,
-    gameRoundNumber: number,
-    providerType: MusicProviderType,
-    externalPlaylistId: string | null,
-    playlistName: string | null,
-  ): Promise<RoomQueueDto> {
-    await this.ensureConnected();
-    return this.requireConnection().invoke<RoomQueueDto>(
-      'UpdateRoundPlaylist',
-      roomCode,
-      hostToken,
-      gameRoundNumber,
-      providerType,
-      externalPlaylistId,
-      playlistName,
-    );
-  }
-
-  async getModerationRoster(
-    roomCode: string,
-    hostToken: string,
-    search: string | null = null,
-    page = 1,
-    pageSize = 20,
-  ): Promise<ModerationRosterPageDto> {
-    await this.ensureConnected();
-    return this.requireConnection().invoke<ModerationRosterPageDto>(
-      'GetModerationRoster',
-      roomCode,
-      hostToken,
-      search,
-      page,
-      pageSize,
-    );
-  }
-
-  async adjustPlayerScore(
-    roomCode: string,
-    hostToken: string,
-    playerId: string,
-    gameRoundNumber: number,
-    deltaPoints: number,
-    reason: string | null = null,
-  ): Promise<ModerationPlayerDto> {
-    await this.ensureConnected();
-    return this.requireConnection().invoke<ModerationPlayerDto>(
-      'AdjustPlayerScore',
-      roomCode,
-      hostToken,
-      playerId,
-      gameRoundNumber,
-      Math.round(deltaPoints),
-      reason,
-    );
-  }
-
-  async kickPlayer(
-    roomCode: string,
-    hostToken: string,
-    playerId: string,
-    reason: string | null = null,
-  ): Promise<void> {
-    await this.ensureConnected();
-    await this.requireConnection().invoke('KickPlayer', roomCode, hostToken, playerId, reason);
-  }
-
-  async setAutoAdvance(
-    roomCode: string,
-    hostToken: string,
-    enabled: boolean,
-    summaryDurationMs = DEFAULT_SUMMARY_DURATION_MS,
-  ): Promise<void> {
-    await this.ensureConnected();
-    await this.requireConnection().invoke(
-      'SetAutoAdvance',
-      roomCode,
-      hostToken,
-      enabled,
-      Math.round(summaryDurationMs),
-    );
-  }
-
-  async updateRoomOptions(
-    roomCode: string,
-    hostToken: string,
-    options: UpdateRoomOptionsInputDto,
-  ): Promise<RoomOptionsDto> {
-    await this.ensureConnected();
-    return this.requireConnection().invoke<RoomOptionsDto>(
-      'UpdateRoomOptions',
-      roomCode,
-      hostToken,
-      options,
-    );
-  }
-
-  async submitGuess(
-    roomCode: string,
-    playerSessionId: string,
-    roundId: string,
-    guessText: string,
-  ): Promise<void> {
-    await this.ensureConnected();
-    await this.requireConnection().invoke(
-      'SubmitGuess',
-      roomCode,
-      playerSessionId,
-      roundId,
-      guessText,
-    );
+    return this.requireConnection().invoke<T>(methodName, ...args);
   }
 
   private getOrCreateConnection(): HubConnection {

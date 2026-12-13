@@ -1,5 +1,5 @@
-import { computed, ref, shallowRef, type Ref } from 'vue';
-import { gameHubClient } from '@/services/gameHubClient';
+import { computed, shallowRef, type DeepReadonly, type Ref } from 'vue';
+import { type GameHubClient, gameHubClient } from '@/services/gameHubClient';
 import type {
   MusicProviderType,
   PlaylistTrackOptionDto,
@@ -7,8 +7,9 @@ import type {
 } from '@/types/game';
 
 export interface UseHostQueueOptions {
-  roomCode: Ref<string | null>;
+  roomCode: DeepReadonly<Ref<string | null>>;
   requireHostToken: () => string;
+  hub?: GameHubClient;
 }
 
 /**
@@ -51,10 +52,11 @@ export function computeWithinRoundUpcomingOrder(
  * search-and-add, and unstarted-round playlist switching.
  */
 export function useHostQueue(options: UseHostQueueOptions) {
+  const hub = options.hub ?? gameHubClient;
   const queue = shallowRef<RoomQueueDto | null>(null);
-  const queueLoading = ref(false);
-  const queueBusy = ref(false);
-  const queueError = ref<string | null>(null);
+  const queueLoading = shallowRef(false);
+  const queueBusy = shallowRef(false);
+  const queueError = shallowRef<string | null>(null);
 
   const upcomingSongCount = computed(() => {
     if (!queue.value) {
@@ -82,18 +84,36 @@ export function useHostQueue(options: UseHostQueueOptions) {
     queueError.value = null;
   }
 
+  async function runQueueMutation(
+    fallbackError: string,
+    operation: (roomCode: string, hostToken: string) => Promise<RoomQueueDto>,
+  ): Promise<boolean> {
+    const code = options.roomCode.value;
+    if (!code) {
+      return false;
+    }
+    queueBusy.value = true;
+    queueError.value = null;
+    try {
+      queue.value = await operation(code, options.requireHostToken());
+      return true;
+    } catch (err) {
+      queueError.value = err instanceof Error ? err.message : fallbackError;
+      return false;
+    } finally {
+      queueBusy.value = false;
+    }
+  }
+
   async function loadQueue(): Promise<void> {
-    if (!options.roomCode.value) {
+    const code = options.roomCode.value;
+    if (!code) {
       return;
     }
     queueLoading.value = true;
     queueError.value = null;
     try {
-      const loaded = await gameHubClient.getUpcomingQueue(
-        options.roomCode.value,
-        options.requireHostToken(),
-      );
-      queue.value = loaded;
+      queue.value = await hub.getUpcomingQueue(code, options.requireHostToken());
     } catch (err) {
       queueError.value = err instanceof Error ? err.message : 'Unable to load upcoming song queue.';
     } finally {
@@ -101,30 +121,13 @@ export function useHostQueue(options: UseHostQueueOptions) {
     }
   }
 
-  async function reorderRound(
+  function reorderRound(
     gameRoundNumber: number,
     orderedUpcomingTrackIds: string[],
   ): Promise<boolean> {
-    if (!options.roomCode.value) {
-      return false;
-    }
-    queueBusy.value = true;
-    queueError.value = null;
-    try {
-      const updated = await gameHubClient.reorderRoundQueue(
-        options.roomCode.value,
-        options.requireHostToken(),
-        gameRoundNumber,
-        orderedUpcomingTrackIds,
-      );
-      queue.value = updated;
-      return true;
-    } catch (err) {
-      queueError.value = err instanceof Error ? err.message : 'Unable to reorder round queue.';
-      return false;
-    } finally {
-      queueBusy.value = false;
-    }
+    return runQueueMutation('Unable to reorder round queue.', (code, token) =>
+      hub.reorderRoundQueue(code, token, gameRoundNumber, orderedUpcomingTrackIds),
+    );
   }
 
   async function moveSongInRound(
@@ -149,12 +152,13 @@ export function useHostQueue(options: UseHostQueueOptions) {
     query: string,
     limit = 25,
   ): Promise<PlaylistTrackOptionDto[]> {
-    if (!options.roomCode.value) {
+    const code = options.roomCode.value;
+    if (!code) {
       return [];
     }
     try {
-      return await gameHubClient.searchRoundPlaylistTracks(
-        options.roomCode.value,
+      return await hub.searchRoundPlaylistTracks(
+        code,
         options.requireHostToken(),
         gameRoundNumber,
         query.trim() || null,
@@ -166,157 +170,56 @@ export function useHostQueue(options: UseHostQueueOptions) {
     }
   }
 
-  async function replaceSongInRound(
+  function replaceSongInRound(
     gameRoundNumber: number,
     songNumber: number,
     replacementTrackId: string,
   ): Promise<boolean> {
-    if (!options.roomCode.value) {
-      return false;
-    }
-    queueBusy.value = true;
-    queueError.value = null;
-    try {
-      const updated = await gameHubClient.replaceQueuedTrack(
-        options.roomCode.value,
-        options.requireHostToken(),
-        gameRoundNumber,
-        songNumber,
-        replacementTrackId,
-      );
-      queue.value = updated;
-      return true;
-    } catch (err) {
-      queueError.value = err instanceof Error ? err.message : 'Unable to replace queued song.';
-      return false;
-    } finally {
-      queueBusy.value = false;
-    }
+    return runQueueMutation('Unable to replace queued song.', (code, token) =>
+      hub.replaceQueuedTrack(code, token, gameRoundNumber, songNumber, replacementTrackId),
+    );
   }
 
-  async function addSongToRound(gameRoundNumber: number, trackId: string): Promise<boolean> {
-    if (!options.roomCode.value) {
-      return false;
-    }
-    queueBusy.value = true;
-    queueError.value = null;
-    try {
-      const updated = await gameHubClient.addTrackToRoundQueue(
-        options.roomCode.value,
-        options.requireHostToken(),
-        gameRoundNumber,
-        trackId,
-      );
-      queue.value = updated;
-      return true;
-    } catch (err) {
-      queueError.value = err instanceof Error ? err.message : 'Unable to add song to round.';
-      return false;
-    } finally {
-      queueBusy.value = false;
-    }
+  function addSongToRound(gameRoundNumber: number, trackId: string): Promise<boolean> {
+    return runQueueMutation('Unable to add song to round.', (code, token) =>
+      hub.addTrackToRoundQueue(code, token, gameRoundNumber, trackId),
+    );
   }
 
-  async function removeSongFromRound(gameRoundNumber: number, songNumber: number): Promise<boolean> {
-    if (!options.roomCode.value) {
-      return false;
-    }
-    queueBusy.value = true;
-    queueError.value = null;
-    try {
-      const updated = await gameHubClient.removeQueuedTrack(
-        options.roomCode.value,
-        options.requireHostToken(),
-        gameRoundNumber,
-        songNumber,
-      );
-      queue.value = updated;
-      return true;
-    } catch (err) {
-      queueError.value = err instanceof Error ? err.message : 'Unable to remove song from round.';
-      return false;
-    } finally {
-      queueBusy.value = false;
-    }
+  function removeSongFromRound(gameRoundNumber: number, songNumber: number): Promise<boolean> {
+    return runQueueMutation('Unable to remove song from round.', (code, token) =>
+      hub.removeQueuedTrack(code, token, gameRoundNumber, songNumber),
+    );
   }
 
-  async function setRoundSongCount(
-    gameRoundNumber: number,
-    targetSongCount: number,
-  ): Promise<boolean> {
-    if (!options.roomCode.value) {
-      return false;
-    }
-    queueBusy.value = true;
-    queueError.value = null;
-    try {
-      const updated = await gameHubClient.setRoundSongCount(
-        options.roomCode.value,
-        options.requireHostToken(),
-        gameRoundNumber,
-        targetSongCount,
-      );
-      queue.value = updated;
-      return true;
-    } catch (err) {
-      queueError.value =
-        err instanceof Error ? err.message : 'Unable to update round song count.';
-      return false;
-    } finally {
-      queueBusy.value = false;
-    }
+  function setRoundSongCount(gameRoundNumber: number, targetSongCount: number): Promise<boolean> {
+    return runQueueMutation('Unable to update round song count.', (code, token) =>
+      hub.setRoundSongCount(code, token, gameRoundNumber, targetSongCount),
+    );
   }
 
-  async function shuffleRound(gameRoundNumber: number): Promise<boolean> {
-    if (!options.roomCode.value) {
-      return false;
-    }
-    queueBusy.value = true;
-    queueError.value = null;
-    try {
-      const updated = await gameHubClient.shuffleRoundQueue(
-        options.roomCode.value,
-        options.requireHostToken(),
-        gameRoundNumber,
-      );
-      queue.value = updated;
-      return true;
-    } catch (err) {
-      queueError.value = err instanceof Error ? err.message : 'Unable to shuffle round songs.';
-      return false;
-    } finally {
-      queueBusy.value = false;
-    }
+  function shuffleRound(gameRoundNumber: number): Promise<boolean> {
+    return runQueueMutation('Unable to shuffle round songs.', (code, token) =>
+      hub.shuffleRoundQueue(code, token, gameRoundNumber),
+    );
   }
 
-  async function changeRoundPlaylist(
+  function changeRoundPlaylist(
     gameRoundNumber: number,
     providerType: MusicProviderType,
     externalPlaylistId: string | null,
     playlistName: string | null,
   ): Promise<boolean> {
-    if (!options.roomCode.value) {
-      return false;
-    }
-    queueBusy.value = true;
-    queueError.value = null;
-    try {
-      const updated = await gameHubClient.updateRoundPlaylist(
-        options.roomCode.value,
-        options.requireHostToken(),
+    return runQueueMutation('Unable to switch round playlist.', (code, token) =>
+      hub.updateRoundPlaylist(
+        code,
+        token,
         gameRoundNumber,
         providerType,
         externalPlaylistId,
         playlistName,
-      );
-      queue.value = updated;
-      return true;
-    } catch (err) {
-      queueError.value = err instanceof Error ? err.message : 'Unable to switch round playlist.';
-      return false;
-    } finally {
-      queueBusy.value = false;
-    }
+      ),
+    );
   }
 
   return {

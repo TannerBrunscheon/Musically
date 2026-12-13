@@ -1,18 +1,21 @@
 <script setup lang="ts">
 import QRCode from 'qrcode';
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import PaginatedLobbyRoster from '@/components/PaginatedLobbyRoster.vue';
+import { useOptionalHostSession } from '@/composables/host/hostSessionContext';
+import { useHostTransport } from '@/composables/host/useHostTransport';
+import { LOBBY_PAGE_SIZE } from '@/composables/useLobbyRoster';
 import type { PlayerSummaryDto } from '@/types/game';
 
 const props = defineProps<{
-  roomCode: string;
-  joinUrl: string;
-  busyAction: boolean;
-  players: PlayerSummaryDto[];
-  activePlayerCount: number;
-  page: number;
-  totalPages: number;
-  pageSize: number;
+  roomCode?: string;
+  joinUrl?: string;
+  busyAction?: boolean;
+  players?: PlayerSummaryDto[];
+  activePlayerCount?: number;
+  page?: number;
+  totalPages?: number;
+  pageSize?: number;
 }>();
 
 const emit = defineEmits<{
@@ -20,10 +23,52 @@ const emit = defineEmits<{
   (e: 'update:page', page: number): void;
 }>();
 
+const session = useOptionalHostSession();
+const sessionTransport = session
+  ? useHostTransport({
+      hub: session.hub,
+      roomCode: session.roomCode,
+      status: session.live.status,
+      currentRoundId: session.live.currentRoundId,
+      isSummaryStage: session.live.isSummaryStage,
+      requireHostToken: session.requireHostToken,
+      setBusyAction: session.ui.setBusyAction,
+      setErrorMessage: session.ui.setErrorMessage,
+      setAudioErrorMessage: session.audio.setAudioErrorMessage,
+      unlockFromGesture: session.audio.unlockFromGesture,
+      resumePlayback: session.audio.resumePlayback,
+      syncFromPauseEvent: session.audio.syncFromPauseEvent,
+      fadeOutForNextStep: session.audio.fadeOutForNextStep,
+      startUiTimer: session.audio.startUiTimer,
+      stopSummaryTimer: session.summary.stopSummaryTimer,
+    })
+  : null;
+
+const resolvedRoomCode = computed(() =>
+  session ? (session.roomCode.value ?? '') : (props.roomCode ?? ''),
+);
+const resolvedJoinUrl = computed(() =>
+  session ? session.stage.joinUrl.value : (props.joinUrl ?? ''),
+);
+const resolvedBusyAction = computed(() =>
+  session ? session.ui.busyAction.value : Boolean(props.busyAction),
+);
+const resolvedPlayers = computed(() =>
+  session ? session.lobby.lobbyPlayersPage.value : (props.players ?? []),
+);
+const resolvedActivePlayerCount = computed(() =>
+  session ? session.live.activePlayerCount.value : (props.activePlayerCount ?? 0),
+);
+const resolvedPage = computed(() => (session ? session.lobby.lobbyPage.value : (props.page ?? 1)));
+const resolvedTotalPages = computed(() =>
+  session ? session.lobby.lobbyTotalPages.value : (props.totalPages ?? 1),
+);
+const resolvedPageSize = computed(() => props.pageSize ?? LOBBY_PAGE_SIZE);
+
 const qrCodeDataUrl = ref<string | null>(null);
 
 watch(
-  () => props.joinUrl,
+  resolvedJoinUrl,
   async (url, _, onCleanup) => {
     let stale = false;
     onCleanup(() => {
@@ -52,6 +97,22 @@ watch(
   },
   { immediate: true },
 );
+
+function handleStartRoundOne(): void {
+  if (sessionTransport) {
+    void sessionTransport.handleEnableAudioAndStart();
+    return;
+  }
+  emit('start-round-one');
+}
+
+function handlePageUpdate(nextPage: number): void {
+  if (session) {
+    void session.lobby.loadLobbyPlayersPage(nextPage);
+    return;
+  }
+  emit('update:page', nextPage);
+}
 </script>
 
 <template>
@@ -61,17 +122,17 @@ watch(
         <div>
           <h2 class="h5 fw-bold mb-1">Invite Players</h2>
           <p class="text-secondary small mb-3">
-            Scan the QR code or share <code>/play/{{ roomCode }}</code>
+            Scan the QR code or share <code>/play/{{ resolvedRoomCode }}</code>
           </p>
           <div v-if="qrCodeDataUrl" class="ms-qr-frame mb-3">
             <img
               :src="qrCodeDataUrl"
-              :alt="`QR code to join room ${roomCode}`"
+              :alt="`QR code to join room ${resolvedRoomCode}`"
               width="200"
               height="200"
             />
           </div>
-          <div class="small text-secondary text-break">{{ joinUrl }}</div>
+          <div class="small text-secondary text-break">{{ resolvedJoinUrl }}</div>
         </div>
 
         <p class="small text-secondary mb-0">
@@ -82,10 +143,10 @@ watch(
         <button
           type="button"
           class="btn btn-warning btn-lg fw-bold text-dark w-100"
-          :disabled="busyAction"
-          @click="emit('start-round-one')"
+          :disabled="resolvedBusyAction"
+          @click="handleStartRoundOne"
         >
-          <span v-if="busyAction" class="spinner-border spinner-border-sm me-2"></span>
+          <span v-if="resolvedBusyAction" class="spinner-border spinner-border-sm me-2"></span>
           <i v-else class="bi bi-volume-up-fill me-2"></i>Enable Audio &amp; Start Round 1
         </button>
       </section>
@@ -94,13 +155,13 @@ watch(
     <div class="col-12 col-lg-7">
       <section class="ms-card p-4 h-100">
         <PaginatedLobbyRoster
-          :players="players"
-          :total-count="activePlayerCount"
-          :page="page"
-          :total-pages="totalPages"
-          :page-size="pageSize"
+          :players="resolvedPlayers"
+          :total-count="resolvedActivePlayerCount"
+          :page="resolvedPage"
+          :total-pages="resolvedTotalPages"
+          :page-size="resolvedPageSize"
           empty-text="Waiting for players to scan the QR code or enter the room code..."
-          @update:page="emit('update:page', $event)"
+          @update:page="handlePageUpdate"
         />
       </section>
     </div>

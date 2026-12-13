@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onMounted, onScopeDispose, shallowRef } from 'vue';
+import { useOptionalHostSession } from '@/composables/host/hostSessionContext';
+import { useHostModeration } from '@/composables/useHostModeration';
 import {
   type ModerationPlayerDto,
   type ModerationRosterPageDto,
@@ -8,14 +10,14 @@ import {
 } from '@/types/game';
 
 const props = defineProps<{
-  roster: ModerationRosterPageDto | null;
-  status: RoomStatus;
-  loading: boolean;
-  busy: boolean;
-  errorMessage: string | null;
+  roster?: ModerationRosterPageDto | null;
+  status?: RoomStatus;
+  loading?: boolean;
+  busy?: boolean;
+  errorMessage?: string | null;
 }>();
 
-const searchQuery = defineModel<string>('searchQuery', { required: true });
+const searchQuery = defineModel<string>('searchQuery', { default: '' });
 
 const emit = defineEmits<{
   refresh: [page?: number];
@@ -30,13 +32,49 @@ const emit = defineEmits<{
   'kick-player': [playerId: string, reason: string | null];
 }>();
 
-const editingPlayerId = ref<string | null>(null);
-const editRoundNumber = ref(1);
-const editAmount = ref(100);
+const session = useOptionalHostSession();
+const sessionMod = session
+  ? useHostModeration({
+      hub: session.hub,
+      roomCode: session.roomCode,
+      requireHostToken: session.requireHostToken,
+    })
+  : null;
+
+const resolvedRoster = computed(() =>
+  sessionMod ? sessionMod.moderationRoster.value : (props.roster ?? null),
+);
+const resolvedStatus = computed(() =>
+  session ? session.live.status.value : (props.status ?? RoomStatus.Lobby),
+);
+const resolvedLoading = computed(() =>
+  sessionMod ? sessionMod.moderationLoading.value : Boolean(props.loading),
+);
+const resolvedBusy = computed(() =>
+  sessionMod ? sessionMod.moderationBusy.value : Boolean(props.busy),
+);
+const resolvedErrorMessage = computed(() =>
+  sessionMod ? sessionMod.moderationError.value : (props.errorMessage ?? null),
+);
+const resolvedSearchValue = computed({
+  get: () => (sessionMod ? sessionMod.moderationSearch.value : searchQuery.value),
+  set: (value: string) => {
+    if (sessionMod) {
+      sessionMod.moderationSearch.value = value;
+      return;
+    }
+    searchQuery.value = value;
+  },
+});
+
+const editingPlayerId = shallowRef<string | null>(null);
+const editRoundNumber = shallowRef(1);
+const editAmount = shallowRef(100);
+const confirmingKickPlayerId = shallowRef<string | null>(null);
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 
 const availableRounds = computed<number[]>(() => {
-  const maxRound = props.roster?.currentGameRoundNumber ?? 0;
+  const maxRound = resolvedRoster.value?.currentGameRoundNumber ?? 0;
   if (maxRound <= 0) {
     return [];
   }
@@ -45,10 +83,18 @@ const availableRounds = computed<number[]>(() => {
 
 const isActivePlay = computed(
   () =>
-    props.status === RoomStatus.Buffering ||
-    props.status === RoomStatus.Playing ||
-    props.status === RoomStatus.Paused,
+    resolvedStatus.value === RoomStatus.Buffering ||
+    resolvedStatus.value === RoomStatus.Playing ||
+    resolvedStatus.value === RoomStatus.Paused,
 );
+
+function dispatchSearch(query: string): void {
+  if (sessionMod) {
+    void sessionMod.loadModerationRoster(1, query);
+    return;
+  }
+  emit('search', query);
+}
 
 function handleSearchInput(): void {
   if (searchTimer !== null) {
@@ -56,32 +102,47 @@ function handleSearchInput(): void {
   }
   searchTimer = setTimeout(() => {
     searchTimer = null;
-    emit('search', searchQuery.value);
+    dispatchSearch(resolvedSearchValue.value);
   }, 180);
 }
 
-const confirmingKickPlayerId = ref<string | null>(null);
+function handleRefresh(): void {
+  const page = resolvedRoster.value?.page ?? 1;
+  if (sessionMod) {
+    void sessionMod.loadModerationRoster(page);
+    return;
+  }
+  emit('refresh', page);
+}
+
+function handlePageChange(page: number): void {
+  if (sessionMod) {
+    void sessionMod.loadModerationRoster(page);
+    return;
+  }
+  emit('page-change', page);
+}
 
 function openScoreEditor(player: ModerationPlayerDto): void {
   if (editingPlayerId.value === player.playerId) {
-    closeScoreEditor();
+    editingPlayerId.value = null;
     return;
   }
   confirmingKickPlayerId.value = null;
   editingPlayerId.value = player.playerId;
-  editRoundNumber.value = Math.max(1, props.roster?.currentGameRoundNumber ?? 1);
+  editRoundNumber.value = Math.max(1, resolvedRoster.value?.currentGameRoundNumber ?? 1);
   if (!Number.isFinite(editAmount.value) || editAmount.value <= 0) {
     editAmount.value = 100;
   }
 }
 
-function closeScoreEditor(): void {
-  editingPlayerId.value = null;
-}
-
 function submitScoreAdjustment(playerId: string, sign: 1 | -1): void {
   const magnitude = Math.abs(Math.round(Number(editAmount.value)));
-  if (!Number.isFinite(magnitude) || magnitude <= 0 || props.busy) {
+  if (!Number.isFinite(magnitude) || magnitude <= 0 || resolvedBusy.value) {
+    return;
+  }
+  if (sessionMod) {
+    void sessionMod.adjustPlayerScore(playerId, editRoundNumber.value, sign * magnitude, null);
     return;
   }
   emit('adjust-score', playerId, editRoundNumber.value, sign * magnitude, null);
@@ -92,15 +153,15 @@ function startKickConfirm(playerId: string): void {
   confirmingKickPlayerId.value = playerId;
 }
 
-function cancelKickConfirm(): void {
-  confirmingKickPlayerId.value = null;
-}
-
 function confirmKick(playerId: string): void {
-  if (props.busy) {
+  if (resolvedBusy.value) {
     return;
   }
   confirmingKickPlayerId.value = null;
+  if (sessionMod) {
+    void sessionMod.kickPlayer(playerId, null);
+    return;
+  }
   emit('kick-player', playerId, null);
 }
 
@@ -120,6 +181,19 @@ function solveSummaryLabel(player: ModerationPlayerDto): string {
 function roundScoreFor(player: ModerationPlayerDto, roundNumber: number): number {
   return player.roundScores[String(roundNumber)] ?? 0;
 }
+
+onMounted(() => {
+  if (sessionMod) {
+    void sessionMod.loadModerationRoster(sessionMod.moderationPage.value);
+  }
+});
+
+onScopeDispose(() => {
+  if (searchTimer !== null) {
+    clearTimeout(searchTimer);
+    searchTimer = null;
+  }
+});
 </script>
 
 <template>
@@ -130,7 +204,7 @@ function roundScoreFor(player: ModerationPlayerDto, roundNumber: number): number
         <div class="small text-secondary">
           Search players, adjust round scores (
           {{
-            roster?.scoringMode === ScoringMode.Relative
+            resolvedRoster?.scoringMode === ScoringMode.Relative
               ? 'Relative 1,000-pt rollup recomputes live'
               : 'Absolute totals recompute live'
           }}
@@ -140,16 +214,16 @@ function roundScoreFor(player: ModerationPlayerDto, roundNumber: number): number
       <button
         type="button"
         class="btn btn-sm ms-btn-ghost"
-        :disabled="loading || busy"
-        @click="emit('refresh', roster?.page ?? 1)"
+        :disabled="resolvedLoading || resolvedBusy"
+        @click="handleRefresh"
       >
-        {{ loading ? 'Refreshing...' : 'Refresh Roster' }}
+        {{ resolvedLoading ? 'Refreshing...' : 'Refresh Roster' }}
       </button>
     </div>
 
     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
       <input
-        v-model="searchQuery"
+        v-model="resolvedSearchValue"
         type="search"
         class="form-control form-control-sm bg-dark text-light border-secondary"
         style="max-width: 22rem"
@@ -157,26 +231,30 @@ function roundScoreFor(player: ModerationPlayerDto, roundNumber: number): number
         aria-label="Search players by display name"
         @input="handleSearchInput"
       />
-      <span v-if="roster" class="small text-secondary font-monospace">
-        {{ roster.totalCount }} player{{ roster.totalCount === 1 ? '' : 's' }}
+      <span v-if="resolvedRoster" class="small text-secondary font-monospace">
+        {{ resolvedRoster.totalCount }} player{{ resolvedRoster.totalCount === 1 ? '' : 's' }}
       </span>
     </div>
 
-    <div v-if="errorMessage" class="alert alert-danger py-2 small mb-0">
-      {{ errorMessage }}
+    <div v-if="resolvedErrorMessage" class="alert alert-danger py-2 small mb-0">
+      {{ resolvedErrorMessage }}
     </div>
 
-    <div v-if="loading && !roster" class="text-secondary small py-4 text-center">
+    <div v-if="resolvedLoading && !resolvedRoster" class="text-secondary small py-4 text-center">
       Loading player roster...
     </div>
 
-    <div v-else-if="!roster || roster.players.length === 0" class="text-secondary small py-3">
-      {{ searchQuery.trim() ? 'No players match your search.' : 'No players have joined this room yet.' }}
+    <div v-else-if="!resolvedRoster || resolvedRoster.players.length === 0" class="text-secondary small py-3">
+      {{
+        resolvedSearchValue.trim()
+          ? 'No players match your search.'
+          : 'No players have joined this room yet.'
+      }}
     </div>
 
     <div v-else class="d-flex flex-column gap-2">
       <div
-        v-for="player in roster.players"
+        v-for="player in resolvedRoster.players"
         :key="player.playerId"
         class="ms-subcard p-3 d-flex flex-column gap-2"
       >
@@ -232,7 +310,7 @@ function roundScoreFor(player: ModerationPlayerDto, roundNumber: number): number
               <button
                 type="button"
                 class="btn btn-sm ms-btn-ghost py-0 px-2"
-                :disabled="busy || availableRounds.length === 0"
+                :disabled="resolvedBusy || availableRounds.length === 0"
                 :title="
                   availableRounds.length === 0
                     ? 'Score adjustments unlock once Round 1 begins'
@@ -247,7 +325,7 @@ function roundScoreFor(player: ModerationPlayerDto, roundNumber: number): number
                 <button
                   type="button"
                   class="btn btn-sm btn-danger py-0 px-2 fw-semibold"
-                  :disabled="busy"
+                  :disabled="resolvedBusy"
                   @click="confirmKick(player.playerId)"
                 >
                   Confirm Kick
@@ -255,8 +333,8 @@ function roundScoreFor(player: ModerationPlayerDto, roundNumber: number): number
                 <button
                   type="button"
                   class="btn btn-sm ms-btn-ghost py-0 px-2"
-                  :disabled="busy"
-                  @click="cancelKickConfirm"
+                  :disabled="resolvedBusy"
+                  @click="confirmingKickPlayerId = null"
                 >
                   Cancel
                 </button>
@@ -265,7 +343,7 @@ function roundScoreFor(player: ModerationPlayerDto, roundNumber: number): number
                 v-else
                 type="button"
                 class="btn btn-sm ms-btn-ghost text-danger py-0 px-2"
-                :disabled="busy"
+                :disabled="resolvedBusy"
                 :aria-label="`Kick ${player.displayName}`"
                 @click="startKickConfirm(player.playerId)"
               >
@@ -286,7 +364,7 @@ function roundScoreFor(player: ModerationPlayerDto, roundNumber: number): number
             class="form-select form-select-sm bg-dark text-light border-secondary"
             style="width: auto"
             :aria-label="`Round for ${player.displayName} score adjustment`"
-            :disabled="busy"
+            :disabled="resolvedBusy"
           >
             <option v-for="r in availableRounds" :key="r" :value="r">
               Round {{ r }} ({{ roundScoreFor(player, r) }} pts)
@@ -301,13 +379,13 @@ function roundScoreFor(player: ModerationPlayerDto, roundNumber: number): number
             class="form-control form-control-sm bg-dark text-light border-secondary font-monospace"
             style="width: 6.5rem"
             aria-label="Points amount"
-            :disabled="busy"
+            :disabled="resolvedBusy"
           />
 
           <button
             type="button"
             class="btn btn-sm ms-btn-ghost fw-bold px-3"
-            :disabled="busy || !editAmount || editAmount <= 0"
+            :disabled="resolvedBusy || !editAmount || editAmount <= 0"
             :aria-label="`Subtract points from ${player.displayName}`"
             @click="submitScoreAdjustment(player.playerId, -1)"
           >
@@ -317,7 +395,7 @@ function roundScoreFor(player: ModerationPlayerDto, roundNumber: number): number
           <button
             type="button"
             class="btn btn-sm ms-btn-ghost fw-bold px-3"
-            :disabled="busy || !editAmount || editAmount <= 0"
+            :disabled="resolvedBusy || !editAmount || editAmount <= 0"
             :aria-label="`Add points to ${player.displayName}`"
             @click="submitScoreAdjustment(player.playerId, 1)"
           >
@@ -328,26 +406,26 @@ function roundScoreFor(player: ModerationPlayerDto, roundNumber: number): number
 
       <!-- Pagination -->
       <div
-        v-if="roster.totalPages > 1"
+        v-if="resolvedRoster.totalPages > 1"
         class="d-flex justify-content-between align-items-center pt-2"
       >
         <span class="small text-secondary font-monospace">
-          Page {{ roster.page }} of {{ roster.totalPages }}
+          Page {{ resolvedRoster.page }} of {{ resolvedRoster.totalPages }}
         </span>
         <div class="d-flex gap-2">
           <button
             type="button"
             class="btn btn-sm ms-btn-ghost"
-            :disabled="loading || busy || roster.page <= 1"
-            @click="emit('page-change', roster.page - 1)"
+            :disabled="resolvedLoading || resolvedBusy || resolvedRoster.page <= 1"
+            @click="handlePageChange(resolvedRoster.page - 1)"
           >
             Previous
           </button>
           <button
             type="button"
             class="btn btn-sm ms-btn-ghost"
-            :disabled="loading || busy || roster.page >= roster.totalPages"
-            @click="emit('page-change', roster.page + 1)"
+            :disabled="resolvedLoading || resolvedBusy || resolvedRoster.page >= resolvedRoster.totalPages"
+            @click="handlePageChange(resolvedRoster.page + 1)"
           >
             Next
           </button>

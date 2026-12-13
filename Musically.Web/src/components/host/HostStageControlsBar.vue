@@ -1,8 +1,11 @@
 <script setup lang="ts">
-defineProps<{
-  stageUrl: string;
-  copiedStageLink: boolean;
-  busyAction: boolean;
+import { computed } from 'vue';
+import { useOptionalHostSession } from '@/composables/host/hostSessionContext';
+
+const props = defineProps<{
+  stageUrl?: string;
+  copiedStageLink?: boolean;
+  busyAction?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -10,6 +13,42 @@ const emit = defineEmits<{
   'copy-stage-link': [];
   'regenerate-stage-link': [];
 }>();
+
+const session = useOptionalHostSession();
+
+const resolvedStageUrl = computed(() =>
+  session ? session.stage.stageUrl.value : (props.stageUrl ?? ''),
+);
+const resolvedCopiedStageLink = computed(() =>
+  session ? session.stage.copiedStageLink.value : Boolean(props.copiedStageLink),
+);
+const resolvedBusyAction = computed(() =>
+  session ? session.ui.busyAction.value : Boolean(props.busyAction),
+);
+
+function handleOpenStage(): void {
+  if (session) {
+    void session.stage.openStageDisplay();
+    return;
+  }
+  emit('open-stage');
+}
+
+function handleCopyStageLink(): void {
+  if (session) {
+    void session.stage.copyStageLink();
+    return;
+  }
+  emit('copy-stage-link');
+}
+
+function handleRegenerateStageLink(): void {
+  if (session) {
+    void session.stage.regenerateDisplayLink();
+    return;
+  }
+  emit('regenerate-stage-link');
+}
 </script>
 
 <template>
@@ -20,25 +59,25 @@ const emit = defineEmits<{
         <button
           type="button"
           class="btn btn-sm btn-warning fw-semibold text-dark"
-          :disabled="busyAction"
-          @click="emit('open-stage')"
+          :disabled="resolvedBusyAction"
+          @click="handleOpenStage"
         >
           Open Stage Display
         </button>
         <button
           type="button"
           class="btn btn-sm ms-btn-ghost"
-          :disabled="busyAction || !stageUrl"
-          @click="emit('copy-stage-link')"
+          :disabled="resolvedBusyAction || !resolvedStageUrl"
+          @click="handleCopyStageLink"
         >
-          {{ copiedStageLink ? 'Stage Link Copied' : 'Copy Stage Link' }}
+          {{ resolvedCopiedStageLink ? 'Stage Link Copied' : 'Copy Stage Link' }}
         </button>
         <button
           type="button"
           class="btn btn-sm ms-btn-ghost"
-          :disabled="busyAction"
+          :disabled="resolvedBusyAction"
           title="Rotate display token and immediately disconnect prior Stage screens"
-          @click="emit('regenerate-stage-link')"
+          @click="handleRegenerateStageLink"
         >
           Regenerate Display Link
         </button>

@@ -1,90 +1,51 @@
 <script setup lang="ts">
-import { onMounted, ref, shallowRef, watch } from 'vue';
+import { onMounted, onScopeDispose, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import HostAdminMonitorPanel from '@/components/host/HostAdminMonitorPanel.vue';
 import HostLobbyPanel from '@/components/host/HostLobbyPanel.vue';
 import HostModerationPanel from '@/components/host/HostModerationPanel.vue';
 import HostQueueEditorPanel from '@/components/host/HostQueueEditorPanel.vue';
-import HostSettingsPanel, {
-  type HostSettingsSavePayload,
-} from '@/components/host/HostSettingsPanel.vue';
+import HostSettingsPanel from '@/components/host/HostSettingsPanel.vue';
 import HostSetupPanel from '@/components/host/HostSetupPanel.vue';
 import HostStageControlsBar from '@/components/host/HostStageControlsBar.vue';
+import { provideHostSession } from '@/composables/host/hostSessionContext';
 import { useHostGame } from '@/composables/useHostGame';
-import { LOBBY_PAGE_SIZE } from '@/composables/useLobbyRoster';
+import { gameHubClient } from '@/services/gameHubClient';
 import { useAuthStore } from '@/stores/useAuthStore';
-import {
-  type MusicProviderInfo,
-  RoomStatus,
-  ScoringMode,
-  type SpotifyPlaylistSummary,
-} from '@/types/game';
-import { fetchJson } from '@/utils/sessionStorage';
+import { type RoomQueueDto, RoomStatus, ScoringMode } from '@/types/game';
 
 const route = useRoute();
 const router = useRouter();
 const authStore = useAuthStore();
 
 const host = useHostGame(route, router, authStore);
-const activeConsoleTab = ref<'console' | 'queue' | 'players' | 'settings'>('console');
-const savingSettings = ref(false);
-const spotifyConnectedForQueue = ref(false);
-const spotifyPlaylistsForQueue = shallowRef<SpotifyPlaylistSummary[]>([]);
-let loadedQueuePlaylists = false;
+provideHostSession(host.sessionContext);
 
-async function ensureQueuePlaylistsLoaded(): Promise<void> {
-  if (loadedQueuePlaylists || !authStore.isAuthenticated) {
-    return;
-  }
-  loadedQueuePlaylists = true;
-  try {
-    const providers = await fetchJson<MusicProviderInfo[]>('/api/music/providers');
-    const spotify = providers.find((p) => p.providerType === 'spotify');
-    spotifyConnectedForQueue.value = Boolean(spotify?.configured && spotify?.connected);
-    if (spotifyConnectedForQueue.value) {
-      spotifyPlaylistsForQueue.value = await fetchJson<SpotifyPlaylistSummary[]>(
-        '/api/music/spotify/playlists',
-      );
+const activeConsoleTab = shallowRef<'console' | 'queue' | 'players' | 'settings'>('console');
+const upcomingSongCount = shallowRef(0);
+
+function countUpcomingSongs(queue: RoomQueueDto): number {
+  let count = 0;
+  for (const round of queue.rounds) {
+    for (const slot of round.songs) {
+      if (slot.status === 'upcoming') {
+        count += 1;
+      }
     }
-  } catch {
-    spotifyConnectedForQueue.value = false;
-    spotifyPlaylistsForQueue.value = [];
   }
+  return count;
 }
 
-function selectConsoleTab(tab: 'console' | 'queue' | 'players' | 'settings'): void {
-  activeConsoleTab.value = tab;
-  if (tab === 'queue') {
-    if (!host.queue.value && !host.queueLoading.value) {
-      void host.loadQueue();
-    }
-    void ensureQueuePlaylistsLoaded();
-  } else if (tab === 'players') {
-    void host.loadModerationRoster(host.moderationPage.value);
-  } else if (tab === 'settings') {
-    void host.refreshOutputDevices();
-  }
-}
-
-async function handleSaveSettings(payload: HostSettingsSavePayload): Promise<void> {
-  savingSettings.value = true;
-  try {
-    if (payload.speakerDeviceId) {
-      await host.setSpeakerDevice(payload.speakerDeviceId);
-    }
-    if (payload.options) {
-      await host.handleUpdateRoomOptions(payload.options);
-    }
-  } finally {
-    savingSettings.value = false;
-  }
-}
+const unsubscribeQueueBadge = gameHubClient.on('RoomQueueUpdated', (nextQueue) => {
+  upcomingSongCount.value = countUpcomingSongs(nextQueue);
+});
 
 watch(
   () => host.roomCode.value,
   (code) => {
     if (!code) {
       activeConsoleTab.value = 'console';
+      upcomingSongCount.value = 0;
     }
   },
 );
@@ -102,6 +63,10 @@ onMounted(() => {
   if (host.status.value === RoomStatus.Lobby && host.roomCode.value) {
     void host.loadLobbyPlayersPage(1);
   }
+});
+
+onScopeDispose(() => {
+  unsubscribeQueueBadge();
 });
 
 defineExpose({
@@ -124,8 +89,6 @@ defineExpose({
   lobbyPage: host.lobbyPage,
   lobbyTotalPages: host.lobbyTotalPages,
   loadLobbyPlayersPage: host.loadLobbyPlayersPage,
-  queue: host.queue,
-  moderationRoster: host.moderationRoster,
   scoringMode: host.scoringMode,
   endSongEarlyEnabled: host.endSongEarlyEnabled,
   autoAdvanceEnabled: host.autoAdvanceEnabled,
@@ -303,14 +266,7 @@ defineExpose({
         </div>
       </section>
 
-      <HostStageControlsBar
-        :stage-url="host.stageUrl.value"
-        :copied-stage-link="host.copiedStageLink.value"
-        :busy-action="host.busyAction.value"
-        @open-stage="host.openStageDisplay"
-        @copy-stage-link="host.copyStageLink"
-        @regenerate-stage-link="host.handleRegenerateDisplayLink"
-      />
+      <HostStageControlsBar />
 
       <!-- Console / Song Queue View Switcher -->
       <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
@@ -321,7 +277,7 @@ defineExpose({
             class="ms-tab-btn"
             :class="{ 'ms-tab-btn--active': activeConsoleTab === 'console' }"
             :aria-selected="activeConsoleTab === 'console'"
-            @click="selectConsoleTab('console')"
+            @click="activeConsoleTab = 'console'"
           >
             {{ host.status.value === RoomStatus.Lobby ? 'Lobby' : 'Live Console' }}
           </button>
@@ -331,11 +287,11 @@ defineExpose({
             class="ms-tab-btn"
             :class="{ 'ms-tab-btn--active': activeConsoleTab === 'queue' }"
             :aria-selected="activeConsoleTab === 'queue'"
-            @click="selectConsoleTab('queue')"
+            @click="activeConsoleTab = 'queue'"
           >
             Song Queue
-            <span v-if="host.upcomingSongCount.value > 0" class="text-secondary ms-1 font-monospace">
-              ({{ host.upcomingSongCount.value }})
+            <span v-if="upcomingSongCount > 0" class="text-secondary ms-1 font-monospace">
+              ({{ upcomingSongCount }})
             </span>
           </button>
           <button
@@ -344,7 +300,7 @@ defineExpose({
             class="ms-tab-btn"
             :class="{ 'ms-tab-btn--active': activeConsoleTab === 'players' }"
             :aria-selected="activeConsoleTab === 'players'"
-            @click="selectConsoleTab('players')"
+            @click="activeConsoleTab = 'players'"
           >
             Players
             <span class="text-secondary ms-1 font-monospace">
@@ -357,116 +313,22 @@ defineExpose({
             class="ms-tab-btn"
             :class="{ 'ms-tab-btn--active': activeConsoleTab === 'settings' }"
             :aria-selected="activeConsoleTab === 'settings'"
-            @click="selectConsoleTab('settings')"
+            @click="activeConsoleTab = 'settings'"
           >
             <i class="bi bi-sliders me-1"></i>Settings
           </button>
         </div>
       </div>
 
-      <HostQueueEditorPanel
-        v-if="activeConsoleTab === 'queue'"
-        :queue="host.queue.value"
-        :loading="host.queueLoading.value"
-        :busy="host.queueBusy.value"
-        :error-message="host.queueError.value"
-        :spotify-connected="spotifyConnectedForQueue"
-        :spotify-playlists="spotifyPlaylistsForQueue"
-        :search-round-tracks="host.searchRoundTracks"
-        @refresh="host.loadQueue"
-        @move-song="host.moveSongInRound"
-        @replace-song="host.replaceSongInRound"
-        @add-song="host.addSongToRound"
-        @remove-song="host.removeSongFromRound"
-        @set-song-count="host.setRoundSongCount"
-        @shuffle-round="host.shuffleRound"
-        @change-playlist="host.changeRoundPlaylist"
-      />
+      <HostQueueEditorPanel v-if="activeConsoleTab === 'queue'" />
 
-      <HostModerationPanel
-        v-else-if="activeConsoleTab === 'players'"
-        v-model:search-query="host.moderationSearch.value"
-        :roster="host.moderationRoster.value"
-        :status="host.status.value"
-        :loading="host.moderationLoading.value"
-        :busy="host.moderationBusy.value"
-        :error-message="host.moderationError.value"
-        @refresh="(page) => host.loadModerationRoster(page)"
-        @search="(q) => host.loadModerationRoster(1, q)"
-        @page-change="(page) => host.loadModerationRoster(page)"
-        @adjust-score="host.adjustPlayerScore"
-        @kick-player="host.kickPlayer"
-      />
+      <HostModerationPanel v-else-if="activeConsoleTab === 'players'" />
 
-      <HostSettingsPanel
-        v-else-if="activeConsoleTab === 'settings'"
-        :status="host.status.value"
-        :busy-action="host.busyAction.value || savingSettings"
-        :scoring-mode="host.scoringMode.value"
-        :end-song-early-enabled="host.endSongEarlyEnabled.value"
-        :auto-advance-enabled="host.autoAdvanceEnabled.value"
-        :summary-delay-seconds="host.summaryDelaySeconds.value"
-        :scoreboard-reveal-interval-ms="host.scoreboardRevealIntervalMs.value"
-        :playback-provider="host.playbackProvider.value"
-        :audio-status="host.audioStatus.value"
-        :can-select-speaker="host.canSelectSpeaker.value"
-        :output-devices="host.outputDevices.value"
-        :selected-output-device-id="host.selectedOutputDeviceId.value"
-        @save-settings="handleSaveSettings"
-        @refresh-speakers="host.refreshOutputDevices"
-      />
+      <HostSettingsPanel v-else-if="activeConsoleTab === 'settings'" />
 
-      <HostLobbyPanel
-        v-else-if="host.status.value === RoomStatus.Lobby"
-        :room-code="host.roomCode.value"
-        :join-url="host.joinUrl.value"
-        :busy-action="host.busyAction.value"
-        :players="host.lobbyPlayersPage.value"
-        :active-player-count="host.activePlayerCount.value"
-        :page="host.lobbyPage.value"
-        :total-pages="host.lobbyTotalPages.value"
-        :page-size="LOBBY_PAGE_SIZE"
-        @start-round-one="host.handleEnableAudioAndStart"
-        @update:page="host.loadLobbyPlayersPage"
-      />
+      <HostLobbyPanel v-else-if="host.status.value === RoomStatus.Lobby" />
 
-      <HostAdminMonitorPanel
-        v-else
-        :status="host.status.value"
-        :game-round-number="host.gameRoundNumber.value"
-        :round-number="host.roundNumber.value"
-        :total-rounds="host.totalRounds.value"
-        :song-number="host.songNumber.value"
-        :effective-songs-in-round="host.effectiveSongsInRound.value"
-        :has-more-songs-in-round="host.hasMoreSongsInRound.value"
-        :is-final-round="host.isFinalRound.value"
-        :time-remaining-ms="host.timeRemainingMs.value"
-        :progress-percent="host.progressPercent.value"
-        :current-title-mask="host.currentTitleMask.value"
-        :current-artist-mask="host.currentArtistMask.value"
-        :audio-status="host.audioStatus.value"
-        :host-active-song="host.hostActiveSong.value"
-        :live-solve-feed="host.liveSolveFeed.value"
-        :round-summary="host.roundSummary.value"
-        :primary-board-title="host.primaryBoardTitle.value"
-        :secondary-board-title="host.secondaryBoardTitle.value"
-        :primary-board-players="host.primaryBoardPlayers.value"
-        :secondary-board-players="host.secondaryBoardPlayers.value"
-        :top-players="host.topPlayers.value"
-        :summary-remaining-ms="host.summaryRemainingMs.value"
-        :scoreboard-revealed="host.scoreboardRevealed.value"
-        :auto-advance-enabled="host.autoAdvanceEnabled.value"
-        :summary-delay-seconds="host.summaryDelaySeconds.value"
-        :busy-action="host.busyAction.value"
-        @pause-playback="host.handlePausePlayback"
-        @resume-audio="host.handleResumeAudioClick"
-        @skip-song="host.handleSkipCurrentSong"
-        @next-song="host.handleNextSong"
-        @next-round="host.handleNextRound"
-        @finish-game="host.handleFinishGame"
-        @reveal-scoreboard="host.handleRevealScoreboard"
-        @play-again="host.handlePlayAgain"
-      />
+      <HostAdminMonitorPanel v-else />
     </template>
   </div>
 </template>

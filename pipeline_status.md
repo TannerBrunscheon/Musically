@@ -5,14 +5,14 @@
 | Category | Status / Value |
 | :--- | :--- |
 | **Integrity Score** | 🟢 [Integrity: 100%] |
-| **Mission State** | [IN-FLIGHT: architect] — Issue `#70` (`[Card 028]`, Slice 6 next) |
+| **Mission State** | [IN-FLIGHT: architect] — Issue `#70` (`[Card 028]`, Slice 7 next) |
 | **Active Persona** | 🏛️ Architect |
 | **Active Mission** | `#70` — `[Card 028] Refactor Oversized Files to .NET & Vue Best Practices (Zero Behavior Change)` (Major) |
-| **Pipeline Phase** | Phase 1 — Architect, Step 1 `/lfe-architect` (Slice 6: Frontend Decomposition & Spec Split) |
+| **Pipeline Phase** | Phase 1 — Architect (Slice 7: Integration Test Split, Engineering Standards & LoadTest Gate next) |
 | **Coordination Files** | 01 ✅  02 ✅  03 ✅  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
 | **Session Count** | 8 |
 | **Last Architecture Sweep** | 5 (2026-12-13) |
-| **Authorized Scope** | (none) — reset cleanly at mission close (`LLM_AGENT_GUIDE.md` §10) |
+| **Authorized Scope** | `(none)` |
 
 ---
 
@@ -27,9 +27,9 @@
 5. **Skill Authority:** Brain types `/lfe-boot`, `/lfe-whats-next`, `/lfe-scout`, `/lfe-extract-domain`, or `LFE-FORCE`.
 
 ## 📜 Recent Missions (max 3 — full history: [.docs/quality/CHANGELOG.md](.docs/quality/CHANGELOG.md) → [.docs/archive/changelog-history.md](.docs/archive/changelog-history.md))
+- `#70` — Refactor Oversized Files (Slice 6: Frontend Decomposition & Spec Split, 59/59 Vitest, 292/292 xUnit) → `.docs/quality/CHANGELOG.md` (`#70` Slice 6)
 - `#70` — Refactor Oversized Files (Slice 5: Contracts, Music, Auth, Core Rules/State & DI Extensions, 292/292 xUnit) → `.docs/quality/CHANGELOG.md` (`#70` Slice 5)
 - `#70` — Refactor Oversized Files (Slice 4: Hot-Path Collaborators, Explicit FSM, Engine Deletion & Thin GameHub, 288/288 xUnit) → `.docs/quality/CHANGELOG.md` (`#70` Slice 4)
-- `#70` — Refactor Oversized Files (Slice 3: Engine Kernel + 5 Edge Collaborators, 229/229 xUnit) → `.docs/quality/CHANGELOG.md` (`#70` Slice 3)
 
 ---
 
