@@ -59,13 +59,13 @@
 - **Decision:** Model settings in an extensible `RoomOptionsDto` (`UpdateRoomOptions` + `RoomOptionsUpdated` delta + `V10` persistence + `RoomSyncSnapshotDto`) backing one modular `HostSettingsPanel.vue` organized into **Live Pacing/Audio** and **Lobby-Locked Game Rules** (`ScoringMode`) with draft-and-save semantics, while per-round queue adjustments stay dedicated in `HostQueueEditorPanel.vue`.
 - **Consequences:** Adding future settings (duration, dynamic rounds `#48`, Stage reveal modes `#49`) extends one payload and panel without Hub/UI sprawl or inconsistent post-start mutations.
 
----
-
-**Archive:** Older entries are in [archive/architecture-decisions-history.md](../archive/architecture-decisions-history.md). Last archive sweep: session 0.
-
 ## ADR 8: Facade-Free Engine Collaborators, Role-Segregated Stores & Decide-Then-Dispatch
 
 **Status:** Proposed (`#70`, Card 028)
 **Date:** 2026-12-08
 
 `RoomEngineService` (4.3k lines) is decomposed into DI-registered collaborators over a shared `RoomRegistry` / `AcquireLockAsync` / `RoomBroadcaster` core with **no facade** — `GameHub`, `RoomTickHostedService`, and tests consume collaborators directly. Fat `IRoomStateStore` / `IRoomDirectoryService` are segregated into role interfaces (one owner per operation). Every collaborator follows **decide-then-dispatch**: a pure transition under the per-room lock returns an outcome `union`; broadcasts/persistence run after release in explicit code order. An in-process event bus and an event-sourced round log were rejected: bus subscription order would hide wire-observable broadcast sequencing, and event sourcing requires schema changes and hot-path writes; revisit only for multi-replica owner-forwarding or replay/audit needs. Zero-behavior-change is proven by frozen hub-level characterization tests plus the `Musically.LoadTest` gate.
+
+---
+
+**Archive:** Older entries are in [archive/architecture-decisions-history.md](../archive/architecture-decisions-history.md). Last archive sweep: session 5.
