@@ -4,7 +4,7 @@ step: 2_prd
 status: complete
 timestamp: 2026-12-08T21:45:00-06:00
 source: .plans/01_grill_summary.md
-mission: "#70 — [Card 028] Refactor Oversized Files (Zero Behavior Change)"
+mission: "#70 — Refactor Oversized Files (Zero Behavior Change)"
 ---
 
 ## Problem Statement
