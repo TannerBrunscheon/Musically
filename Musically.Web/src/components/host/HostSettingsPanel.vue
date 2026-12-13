@@ -1,34 +1,39 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, shallowRef } from 'vue';
+import { useOptionalHostSession } from '@/composables/host/hostSessionContext';
+import {
+  type HostSettingsSavePayload,
+  useHostSettingsDraft,
+} from '@/composables/host/useHostSettingsDraft';
 import {
   type AudioOutputDeviceOption,
   type HostAudioStatus,
   type MusicProviderType,
   RoomStatus,
   ScoringMode,
-  type UpdateRoomOptionsInputDto,
 } from '@/types/game';
-import { MAX_SUMMARY_DURATION_MS, MIN_SUMMARY_DURATION_MS } from '@/utils/maskUtils';
-import { REVEAL_SPEED_PRESETS } from '@/utils/scoreboardReveal';
+import {
+  DEFAULT_SUMMARY_DURATION_MS,
+  MAX_SUMMARY_DURATION_MS,
+  MIN_SUMMARY_DURATION_MS,
+} from '@/utils/maskUtils';
+import { DEFAULT_REVEAL_INTERVAL_MS, REVEAL_SPEED_PRESETS } from '@/utils/scoreboardReveal';
 
-export interface HostSettingsSavePayload {
-  options: UpdateRoomOptionsInputDto | null;
-  speakerDeviceId: string | null;
-}
+export type { HostSettingsSavePayload };
 
 const props = defineProps<{
-  status: RoomStatus;
-  busyAction: boolean;
-  scoringMode: ScoringMode;
-  endSongEarlyEnabled: boolean;
-  autoAdvanceEnabled: boolean;
-  summaryDelaySeconds: number;
-  scoreboardRevealIntervalMs: number;
-  playbackProvider: MusicProviderType;
-  audioStatus: HostAudioStatus;
-  canSelectSpeaker: boolean;
-  outputDevices: AudioOutputDeviceOption[];
-  selectedOutputDeviceId: string;
+  status?: RoomStatus;
+  busyAction?: boolean;
+  scoringMode?: ScoringMode;
+  endSongEarlyEnabled?: boolean;
+  autoAdvanceEnabled?: boolean;
+  summaryDelaySeconds?: number;
+  scoreboardRevealIntervalMs?: number;
+  playbackProvider?: MusicProviderType;
+  audioStatus?: HostAudioStatus;
+  canSelectSpeaker?: boolean;
+  outputDevices?: AudioOutputDeviceOption[];
+  selectedOutputDeviceId?: string;
 }>();
 
 const emit = defineEmits<{
@@ -36,171 +41,126 @@ const emit = defineEmits<{
   'refresh-speakers': [];
 }>();
 
-const isLobby = computed(() => props.status === RoomStatus.Lobby);
-const isFinished = computed(() => props.status === RoomStatus.Finished);
-const normalizedSelectedSpeakerId = computed(() => props.selectedOutputDeviceId || 'default');
+const session = useOptionalHostSession();
+const savingSettings = shallowRef(false);
 
-const draftSpeakerDeviceId = ref(normalizedSelectedSpeakerId.value);
-const draftEndSongEarly = ref(props.endSongEarlyEnabled);
-const draftAutoAdvance = ref(props.autoAdvanceEnabled);
-const draftSummaryDelaySeconds = ref(props.summaryDelaySeconds);
-const draftRevealIntervalMs = ref(props.scoreboardRevealIntervalMs);
-const draftScoringMode = ref(props.scoringMode);
-
-watch(
-  () => props.scoringMode,
-  (next, prev) => {
-    if (draftScoringMode.value === prev) {
-      draftScoringMode.value = next;
-    }
-  },
+const resolvedStatus = computed(() =>
+  session ? session.live.status.value : (props.status ?? RoomStatus.Lobby),
+);
+const resolvedBusyAction = computed(() =>
+  session
+    ? session.ui.busyAction.value || savingSettings.value
+    : Boolean(props.busyAction) || savingSettings.value,
+);
+const resolvedScoringMode = computed(() =>
+  session ? session.live.scoringMode.value : (props.scoringMode ?? ScoringMode.Absolute),
+);
+const resolvedEndSongEarly = computed(() =>
+  session ? session.options.endSongEarlyEnabled.value : (props.endSongEarlyEnabled ?? true),
+);
+const resolvedAutoAdvance = computed(() =>
+  session ? session.options.autoAdvanceEnabled.value : Boolean(props.autoAdvanceEnabled),
+);
+const resolvedSummaryDelaySeconds = computed(() =>
+  session
+    ? session.options.summaryDelaySeconds.value
+    : (props.summaryDelaySeconds ?? DEFAULT_SUMMARY_DURATION_MS / 1000),
+);
+const resolvedRevealIntervalMs = computed(() =>
+  session
+    ? session.options.scoreboardRevealIntervalMs.value
+    : (props.scoreboardRevealIntervalMs ?? DEFAULT_REVEAL_INTERVAL_MS),
+);
+const resolvedPlaybackProvider = computed(() =>
+  session ? session.audio.playbackProvider.value : (props.playbackProvider ?? 'local'),
+);
+const resolvedAudioStatus = computed(() =>
+  session ? session.audio.audioStatus.value : (props.audioStatus ?? 'idle'),
+);
+const resolvedCanSelectSpeaker = computed(() =>
+  session ? session.audio.canSelectSpeaker.value : Boolean(props.canSelectSpeaker),
+);
+const resolvedOutputDevices = computed(() =>
+  session ? session.audio.outputDevices.value : (props.outputDevices ?? []),
+);
+const resolvedSelectedOutputDeviceId = computed(() =>
+  session ? session.audio.selectedOutputDeviceId.value : (props.selectedOutputDeviceId ?? 'default'),
 );
 
-watch(
-  () => props.status,
-  () => {
-    if (!isLobby.value) {
-      draftScoringMode.value = props.scoringMode;
-    }
-  },
-);
-
-watch(
-  () => props.endSongEarlyEnabled,
-  (next, prev) => {
-    if (draftEndSongEarly.value === prev) {
-      draftEndSongEarly.value = next;
-    }
-  },
-);
-
-watch(
-  () => props.autoAdvanceEnabled,
-  (next, prev) => {
-    if (draftAutoAdvance.value === prev) {
-      draftAutoAdvance.value = next;
-    }
-  },
-);
-
-watch(
-  () => props.summaryDelaySeconds,
-  (next, prev) => {
-    if (draftSummaryDelaySeconds.value === prev) {
-      draftSummaryDelaySeconds.value = next;
-    }
-  },
-);
-
-watch(
-  () => props.scoreboardRevealIntervalMs,
-  (next, prev) => {
-    if (draftRevealIntervalMs.value === prev) {
-      draftRevealIntervalMs.value = next;
-    }
-  },
-);
-
-watch(
-  normalizedSelectedSpeakerId,
-  (next, prev) => {
-    if (draftSpeakerDeviceId.value === prev) {
-      draftSpeakerDeviceId.value = next;
-    }
-  },
-);
-
+const isFinished = computed(() => resolvedStatus.value === RoomStatus.Finished);
 const hasDefaultSpeakerOption = computed(() =>
-  props.outputDevices.some((device) => device.deviceId === 'default'),
+  resolvedOutputDevices.value.some((device) => device.deviceId === 'default'),
 );
 
-const scoringModeDirty = computed(
-  () => isLobby.value && draftScoringMode.value !== props.scoringMode,
-);
-const endSongEarlyDirty = computed(() => draftEndSongEarly.value !== props.endSongEarlyEnabled);
-const autoAdvanceDirty = computed(() => draftAutoAdvance.value !== props.autoAdvanceEnabled);
-const summaryDelayDirty = computed(
-  () => draftAutoAdvance.value && draftSummaryDelaySeconds.value !== props.summaryDelaySeconds,
-);
-const revealIntervalDirty = computed(
-  () => draftRevealIntervalMs.value !== props.scoreboardRevealIntervalMs,
-);
-const speakerDirty = computed(
-  () => props.canSelectSpeaker && draftSpeakerDeviceId.value !== normalizedSelectedSpeakerId.value,
+async function dispatchSavePayload(payload: HostSettingsSavePayload): Promise<void> {
+  if (!session) {
+    emit('save-settings', payload);
+    return;
+  }
+
+  savingSettings.value = true;
+  try {
+    if (payload.speakerDeviceId) {
+      await session.audio.setSpeakerDevice(payload.speakerDeviceId);
+    }
+    if (payload.options) {
+      await session.options.updateRoomOptions(payload.options);
+    }
+  } finally {
+    savingSettings.value = false;
+  }
+}
+
+const draft = useHostSettingsDraft(
+  {
+    status: () => resolvedStatus.value,
+    busyAction: () => resolvedBusyAction.value,
+    scoringMode: () => resolvedScoringMode.value,
+    endSongEarlyEnabled: () => resolvedEndSongEarly.value,
+    autoAdvanceEnabled: () => resolvedAutoAdvance.value,
+    summaryDelaySeconds: () => resolvedSummaryDelaySeconds.value,
+    scoreboardRevealIntervalMs: () => resolvedRevealIntervalMs.value,
+    canSelectSpeaker: () => resolvedCanSelectSpeaker.value,
+    selectedOutputDeviceId: () => resolvedSelectedOutputDeviceId.value,
+  },
+  (payload) => {
+    void dispatchSavePayload(payload);
+  },
 );
 
-const dirtyChangeCount = computed(
-  () =>
-    (scoringModeDirty.value ? 1 : 0) +
-    (endSongEarlyDirty.value ? 1 : 0) +
-    (autoAdvanceDirty.value ? 1 : 0) +
-    (summaryDelayDirty.value ? 1 : 0) +
-    (revealIntervalDirty.value ? 1 : 0) +
-    (speakerDirty.value ? 1 : 0),
-);
-
-const hasUnsavedChanges = computed(() => !isFinished.value && dirtyChangeCount.value > 0);
+const {
+  isLobby,
+  draftSpeakerDeviceId,
+  draftEndSongEarly,
+  draftAutoAdvance,
+  draftSummaryDelaySeconds,
+  draftRevealIntervalMs,
+  draftScoringMode,
+  dirtyChangeCount,
+  hasUnsavedChanges,
+  handleCustomSummaryInput: handleSummaryDelayInput,
+  discardChanges,
+  saveSettings,
+} = draft;
 
 function handleSpeakerDraftChange(event: Event): void {
   const target = event.target as HTMLSelectElement | null;
   draftSpeakerDeviceId.value = target?.value || 'default';
 }
 
-function handleSummaryDelayInput(event: Event): void {
-  const target = event.target as HTMLInputElement | null;
-  const parsed = Number(target?.value ?? draftSummaryDelaySeconds.value);
-  if (Number.isFinite(parsed)) {
-    draftSummaryDelaySeconds.value = parsed;
-  }
-}
-
-function discardChanges(): void {
-  draftSpeakerDeviceId.value = normalizedSelectedSpeakerId.value;
-  draftEndSongEarly.value = props.endSongEarlyEnabled;
-  draftAutoAdvance.value = props.autoAdvanceEnabled;
-  draftSummaryDelaySeconds.value = props.summaryDelaySeconds;
-  draftRevealIntervalMs.value = props.scoreboardRevealIntervalMs;
-  draftScoringMode.value = props.scoringMode;
-}
-
-function saveSettings(): void {
-  if (!hasUnsavedChanges.value || props.busyAction) {
+function handleRefreshSpeakers(): void {
+  if (session) {
+    void session.audio.refreshOutputDevices();
     return;
   }
-
-  const options: UpdateRoomOptionsInputDto = {};
-  let hasOptionPatch = false;
-
-  if (scoringModeDirty.value) {
-    options.scoringMode = draftScoringMode.value;
-    hasOptionPatch = true;
-  }
-  if (endSongEarlyDirty.value) {
-    options.endSongEarlyEnabled = draftEndSongEarly.value;
-    hasOptionPatch = true;
-  }
-  if (autoAdvanceDirty.value) {
-    options.autoAdvanceEnabled = draftAutoAdvance.value;
-    hasOptionPatch = true;
-  }
-  if (summaryDelayDirty.value || (autoAdvanceDirty.value && draftAutoAdvance.value)) {
-    const clampedMs = Math.min(
-      MAX_SUMMARY_DURATION_MS,
-      Math.max(MIN_SUMMARY_DURATION_MS, Math.round(draftSummaryDelaySeconds.value) * 1000),
-    );
-    options.summaryDurationMs = clampedMs;
-    hasOptionPatch = true;
-  }
-  if (revealIntervalDirty.value) {
-    options.scoreboardRevealIntervalMs = draftRevealIntervalMs.value;
-    hasOptionPatch = true;
-  }
-
-  emit('save-settings', {
-    options: hasOptionPatch ? options : null,
-    speakerDeviceId: speakerDirty.value ? draftSpeakerDeviceId.value : null,
-  });
+  emit('refresh-speakers');
 }
+
+onMounted(() => {
+  if (session) {
+    void session.audio.refreshOutputDevices();
+  }
+});
 
 defineExpose({
   draftSpeakerDeviceId,
@@ -230,7 +190,7 @@ defineExpose({
           </p>
         </div>
         <span class="badge text-bg-dark border border-secondary px-2 py-1 text-light">
-          Audio: {{ audioStatus }}
+          Audio: {{ resolvedAudioStatus }}
         </span>
       </div>
 
@@ -243,26 +203,28 @@ defineExpose({
                 <span class="fw-semibold small text-light">
                   <i class="bi bi-speaker me-1 text-info"></i>Speaker Output Device
                 </span>
-                <span class="small text-secondary text-capitalize">{{ playbackProvider }}</span>
+                <span class="small text-secondary text-capitalize">
+                  {{ resolvedPlaybackProvider }}
+                </span>
               </div>
               <p class="small text-secondary mb-2">
                 Route room playback to a specific browser audio output where supported.
               </p>
             </div>
 
-            <div v-if="canSelectSpeaker" class="d-flex align-items-center gap-2">
+            <div v-if="resolvedCanSelectSpeaker" class="d-flex align-items-center gap-2">
               <select
                 aria-label="Speaker output device"
                 class="form-select form-select-sm bg-dark text-light border-secondary"
                 :value="draftSpeakerDeviceId"
-                :disabled="busyAction"
+                :disabled="resolvedBusyAction"
                 @change="handleSpeakerDraftChange"
               >
                 <option v-if="!hasDefaultSpeakerOption" value="default">
                   System Default Speaker
                 </option>
                 <option
-                  v-for="device in outputDevices"
+                  v-for="device in resolvedOutputDevices"
                   :key="device.deviceId"
                   :value="device.deviceId"
                 >
@@ -273,14 +235,14 @@ defineExpose({
                 type="button"
                 class="btn btn-sm ms-btn-ghost flex-shrink-0"
                 title="Refresh audio devices"
-                @click="emit('refresh-speakers')"
+                @click="handleRefreshSpeakers"
               >
                 <i class="bi bi-arrow-clockwise me-1"></i>Refresh
               </button>
             </div>
             <div v-else class="small text-light">
               <i class="bi bi-volume-up me-1 text-secondary"></i>Managed by OS
-              <span v-if="playbackProvider === 'spotify'" class="text-secondary">
+              <span v-if="resolvedPlaybackProvider === 'spotify'" class="text-secondary">
                 (Spotify Connect routes through your active Spotify device)
               </span>
             </div>
@@ -297,7 +259,7 @@ defineExpose({
                 class="form-check-input"
                 type="checkbox"
                 role="switch"
-                :disabled="busyAction || isFinished"
+                :disabled="resolvedBusyAction || isFinished"
               />
               <label class="form-check-label fw-semibold text-light" for="settingsEndSongEarly">
                 End Song Early When All Solved
@@ -321,7 +283,7 @@ defineExpose({
                   class="form-check-input"
                   type="checkbox"
                   role="switch"
-                  :disabled="busyAction || isFinished"
+                  :disabled="resolvedBusyAction || isFinished"
                 />
                 <label class="form-check-label fw-semibold text-light" for="settingsAutoAdvance">
                   Auto-Advance Summary
@@ -349,7 +311,7 @@ defineExpose({
                 step="1"
                 class="form-range"
                 :value="draftSummaryDelaySeconds"
-                :disabled="busyAction || isFinished"
+                :disabled="resolvedBusyAction || isFinished"
                 @input="handleSummaryDelayInput"
               />
             </div>
@@ -376,7 +338,7 @@ defineExpose({
                 class="ms-choice-card text-start p-2"
                 :class="{ 'ms-choice-card--active': draftRevealIntervalMs === preset.intervalMs }"
                 :aria-pressed="draftRevealIntervalMs === preset.intervalMs"
-                :disabled="busyAction || isFinished"
+                :disabled="resolvedBusyAction || isFinished"
                 @click="draftRevealIntervalMs = preset.intervalMs"
               >
                 <span class="d-flex justify-content-between align-items-center gap-1 mb-1">
@@ -431,7 +393,7 @@ defineExpose({
             class="ms-choice-card w-100 h-100 text-start"
             :class="{ 'ms-choice-card--active': draftScoringMode === ScoringMode.Absolute }"
             :aria-pressed="draftScoringMode === ScoringMode.Absolute"
-            :disabled="!isLobby || busyAction"
+            :disabled="!isLobby || resolvedBusyAction"
             @click="draftScoringMode = ScoringMode.Absolute"
           >
             <span class="d-flex justify-content-between align-items-center gap-2 mb-1">
@@ -456,7 +418,7 @@ defineExpose({
             class="ms-choice-card w-100 h-100 text-start"
             :class="{ 'ms-choice-card--active': draftScoringMode === ScoringMode.Relative }"
             :aria-pressed="draftScoringMode === ScoringMode.Relative"
-            :disabled="!isLobby || busyAction"
+            :disabled="!isLobby || resolvedBusyAction"
             @click="draftScoringMode = ScoringMode.Relative"
           >
             <span class="d-flex justify-content-between align-items-center gap-2 mb-1">
@@ -494,7 +456,7 @@ defineExpose({
         <button
           type="button"
           class="btn btn-sm ms-btn-ghost"
-          :disabled="busyAction"
+          :disabled="resolvedBusyAction"
           @click="discardChanges"
         >
           Discard
@@ -502,10 +464,10 @@ defineExpose({
         <button
           type="button"
           class="btn btn-sm btn-warning fw-bold text-dark px-3"
-          :disabled="busyAction"
+          :disabled="resolvedBusyAction"
           @click="saveSettings"
         >
-          <span v-if="busyAction" class="spinner-border spinner-border-sm me-1"></span>
+          <span v-if="resolvedBusyAction" class="spinner-border spinner-border-sm me-1"></span>
           Save Changes
         </button>
       </div>

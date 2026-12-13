@@ -4,7 +4,7 @@ import type { PlayerSummaryDto } from '@/types/game';
 
 const props = withDefaults(
   defineProps<{
-    players: PlayerSummaryDto[];
+    players: readonly PlayerSummaryDto[];
     totalCount: number;
     page: number;
     totalPages: number;

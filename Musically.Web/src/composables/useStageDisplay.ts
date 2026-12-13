@@ -1,22 +1,15 @@
-import { computed, onScopeDispose, ref, shallowRef } from 'vue';
+import { computed, onScopeDispose, shallowRef } from 'vue';
 import type { RouteLocationNormalizedLoaded } from 'vue-router';
 import { useRoundElapsedTimer } from '@/composables/useGameTimers';
+import { useRoomLiveState } from '@/composables/useRoomLiveState';
 import { useScoreboards } from '@/composables/useScoreboards';
 import { gameHubClient } from '@/services/gameHubClient';
 import {
   type PlayerSummaryDto,
   RoomStatus,
   type RoomSyncSnapshotDto,
-  ScoringMode,
-  type SongContextDto,
   type SummaryDetailsDto,
 } from '@/types/game';
-import {
-  applyRevealsToDualMasks,
-  DEFAULT_GAME_ROUNDS,
-  DEFAULT_ROUND_DURATION_MS,
-  DEFAULT_SONGS_PER_ROUND,
-} from '@/utils/maskUtils';
 import { clampRevealIntervalMs, DEFAULT_REVEAL_INTERVAL_MS } from '@/utils/scoreboardReveal';
 import { normalizeRoomCode } from '@/utils/sessionStorage';
 
@@ -28,35 +21,15 @@ const STAGE_LOBBY_AUTO_SCROLL_MS = 5000;
  * Drives Lobby QR/roster, Active Play masks/timer, and Summary/Finished dual scoreboards purely from server events.
  */
 export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
-  const roomCode = shallowRef<string | null>(null);
   const displayToken = shallowRef<string | null>(null);
   const connected = shallowRef(false);
   const connecting = shallowRef(false);
-  const reconnecting = shallowRef(false);
   const revoked = shallowRef(false);
   const errorMessage = shallowRef<string | null>(null);
 
-  const status = ref<RoomStatus>(RoomStatus.Lobby);
-  const roundNumber = ref(0);
-  const totalRounds = ref(DEFAULT_GAME_ROUNDS);
-  const gameRoundNumber = ref(0);
-  const songsPerRound = ref(DEFAULT_SONGS_PER_ROUND);
-  const songNumber = ref(0);
-  const effectiveSongsInRound = ref(DEFAULT_SONGS_PER_ROUND);
-  const roundPlaylistName = ref<string | null>(null);
-  const scoringMode = ref<ScoringMode>(ScoringMode.Absolute);
-  const currentRoundId = ref<string | null>(null);
-  const currentTitleMask = ref('');
-  const currentArtistMask = ref('');
-  const elapsedMs = ref(0);
-  const durationMs = ref(DEFAULT_ROUND_DURATION_MS);
-  const activePlayerCount = ref(0);
-  const topPlayers = ref<PlayerSummaryDto[]>([]);
-  const finalStandings = ref<PlayerSummaryDto[]>([]);
-  const scoreboardRevealed = ref(false);
-  const scoreboardRevealIntervalMs = ref(DEFAULT_REVEAL_INTERVAL_MS);
-
-  const lobbyPlayersPage = ref<PlayerSummaryDto[]>([]);
+  const scoreboardRevealed = shallowRef(false);
+  const scoreboardRevealIntervalMs = shallowRef(DEFAULT_REVEAL_INTERVAL_MS);
+  const lobbyPlayersPage = shallowRef<PlayerSummaryDto[]>([]);
   const lobbyPage = shallowRef(1);
   const lobbyTotalPages = shallowRef(1);
 
@@ -64,32 +37,28 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
   let lobbyScrollTimerId: ReturnType<typeof setInterval> | null = null;
   const unsubscribers: Array<() => void> = [];
 
+  const live = useRoomLiveState();
   const scoreboards = useScoreboards({
-    roomCode,
-    status,
-    gameRoundNumber,
-    roundNumber,
-    songNumber,
-    topPlayers,
-    finalStandings,
+    roomCode: live.roomCode,
+    status: live.status,
+    gameRoundNumber: live.gameRoundNumber,
+    roundNumber: live.roundNumber,
+    songNumber: live.songNumber,
+    topPlayers: live.topPlayers,
+    finalStandings: live.finalStandings,
   });
-
-  const { startUiTimer, stopUiTimer } = useRoundElapsedTimer(status, elapsedMs, durationMs);
+  const { startUiTimer, stopUiTimer } = useRoundElapsedTimer(
+    live.status,
+    live.elapsedMs,
+    live.durationMs,
+  );
 
   const joinUrl = computed(() => {
-    if (!roomCode.value) {
+    if (!live.roomCode.value) {
       return '';
     }
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    return `${origin}/play/${roomCode.value}`;
-  });
-
-  const timeRemainingMs = computed(() => Math.max(0, durationMs.value - elapsedMs.value));
-  const progressPercent = computed(() => {
-    if (durationMs.value <= 0) {
-      return 0;
-    }
-    return Math.min(100, Math.max(0, Math.round((elapsedMs.value / durationMs.value) * 100)));
+    return `${origin}/play/${live.roomCode.value}`;
   });
 
   function stopLobbyAutoScroll(): void {
@@ -101,11 +70,11 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
 
   function syncLobbyAutoScroll(): void {
     stopLobbyAutoScroll();
-    if (status.value !== RoomStatus.Lobby || lobbyTotalPages.value <= 1 || revoked.value) {
+    if (live.status.value !== RoomStatus.Lobby || lobbyTotalPages.value <= 1 || revoked.value) {
       return;
     }
     lobbyScrollTimerId = setInterval(() => {
-      if (status.value !== RoomStatus.Lobby || lobbyTotalPages.value <= 1 || revoked.value) {
+      if (live.status.value !== RoomStatus.Lobby || lobbyTotalPages.value <= 1 || revoked.value) {
         stopLobbyAutoScroll();
         return;
       }
@@ -116,9 +85,9 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
 
   async function loadLobbyPlayersPage(requestedPage = lobbyPage.value): Promise<void> {
     if (
-      !roomCode.value ||
+      !live.roomCode.value ||
       !displayToken.value ||
-      status.value !== RoomStatus.Lobby ||
+      live.status.value !== RoomStatus.Lobby ||
       revoked.value
     ) {
       return;
@@ -130,15 +99,15 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
 
     try {
       const pageResult = await gameHubClient.getDisplayPlayersPage(
-        roomCode.value,
+        live.roomCode.value,
         displayToken.value,
         targetPage,
         STAGE_LOBBY_PAGE_SIZE,
       );
       if (
         seq !== lobbyRequestSeq ||
-        status.value !== RoomStatus.Lobby ||
-        !roomCode.value ||
+        live.status.value !== RoomStatus.Lobby ||
+        !live.roomCode.value ||
         revoked.value
       ) {
         return;
@@ -147,7 +116,7 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
       lobbyPlayersPage.value = pageResult.players;
       lobbyPage.value = pageResult.page;
       lobbyTotalPages.value = pageResult.totalPages;
-      activePlayerCount.value = pageResult.totalCount;
+      live.activePlayerCount.value = pageResult.totalCount;
       syncLobbyAutoScroll();
     } catch {
       // Retain existing roster view during transient reconnects.
@@ -155,33 +124,20 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
   }
 
   function applySnapshot(snapshot: RoomSyncSnapshotDto): void {
-    roomCode.value = snapshot.roomCode;
     connected.value = true;
     revoked.value = false;
     errorMessage.value = null;
-    status.value = snapshot.status;
-    roundNumber.value = snapshot.roundNumber;
-    totalRounds.value = snapshot.totalRounds;
-    gameRoundNumber.value = snapshot.gameRoundNumber ?? (snapshot.roundNumber || 0);
-    songsPerRound.value = snapshot.songsPerRound ?? DEFAULT_SONGS_PER_ROUND;
-    songNumber.value = snapshot.songNumber ?? (snapshot.roundNumber > 0 ? 1 : 0);
-    effectiveSongsInRound.value = snapshot.effectiveSongsInRound ?? songsPerRound.value;
-    roundPlaylistName.value = snapshot.roundPlaylistName ?? null;
-    scoringMode.value = snapshot.scoringMode ?? ScoringMode.Absolute;
-    currentRoundId.value = snapshot.currentRoundId;
-    currentTitleMask.value = snapshot.currentTitleMask ?? snapshot.currentMask ?? '';
-    currentArtistMask.value = snapshot.currentArtistMask ?? '';
-    elapsedMs.value = snapshot.elapsedMs;
-    durationMs.value = snapshot.durationMs || DEFAULT_ROUND_DURATION_MS;
-    topPlayers.value = snapshot.topPlayers;
-    activePlayerCount.value = Math.max(activePlayerCount.value, snapshot.topPlayers.length);
+    live.applyCommonSnapshot(snapshot, scoreboards);
+    live.activePlayerCount.value = Math.max(
+      live.activePlayerCount.value,
+      snapshot.topPlayers.length,
+    );
     scoreboardRevealed.value = Boolean(snapshot.scoreboardRevealCompleted);
     if (snapshot.roomOptions) {
       scoreboardRevealIntervalMs.value = clampRevealIntervalMs(
         snapshot.roomOptions.scoreboardRevealIntervalMs,
       );
     }
-    scoreboards.applySummaryDetails(snapshot.summaryDetails);
 
     if (snapshot.status === RoomStatus.Lobby) {
       stopUiTimer();
@@ -189,21 +145,12 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
     } else if (snapshot.status === RoomStatus.Playing) {
       stopLobbyAutoScroll();
       startUiTimer();
-    } else if (snapshot.status === RoomStatus.Paused || snapshot.status === RoomStatus.Buffering) {
+    } else {
       stopLobbyAutoScroll();
       stopUiTimer();
-    } else if (
-      snapshot.status === RoomStatus.SongSummary ||
-      snapshot.status === RoomStatus.RoundSummary
-    ) {
-      stopLobbyAutoScroll();
-      stopUiTimer();
-      void scoreboards.fetchFullScoreboards();
-    } else if (snapshot.status === RoomStatus.Finished) {
-      stopLobbyAutoScroll();
-      stopUiTimer();
-      finalStandings.value = snapshot.topPlayers;
-      void scoreboards.fetchFullScoreboards();
+      if (live.isSummaryStage.value || snapshot.status === RoomStatus.Finished) {
+        void scoreboards.fetchFullScoreboards();
+      }
     }
   }
 
@@ -220,7 +167,7 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
       return;
     }
 
-    roomCode.value = normalizedCode;
+    live.roomCode.value = normalizedCode;
     displayToken.value = rawToken;
     connecting.value = true;
     revoked.value = false;
@@ -240,13 +187,11 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
   function registerHubListeners(): void {
     unsubscribers.push(
       gameHubClient.setHandlers({
-        FullStateSync: (snapshot) => {
-          applySnapshot(snapshot);
-        },
+        FullStateSync: applySnapshot,
         RoomRosterUpdated: (count, players) => {
-          activePlayerCount.value = count;
-          topPlayers.value = players;
-          if (status.value === RoomStatus.Lobby) {
+          live.activePlayerCount.value = count;
+          live.topPlayers.value = players;
+          if (live.status.value === RoomStatus.Lobby) {
             void loadLobbyPlayersPage(lobbyPage.value);
           }
         },
@@ -259,97 +204,60 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
           roundDurationMs,
         ) => {
           stopLobbyAutoScroll();
-          status.value = RoomStatus.Playing;
           scoreboardRevealed.value = false;
-          currentRoundId.value = roundId;
-          roundNumber.value = roundNum;
-          totalRounds.value = total;
-          currentTitleMask.value = initialTitleMask;
-          currentArtistMask.value = initialArtistMask;
-          elapsedMs.value = 0;
-          durationMs.value = roundDurationMs || DEFAULT_ROUND_DURATION_MS;
-          scoreboards.clearScoreboards();
+          live.applyRoundStarted(
+            roundId,
+            roundNum,
+            total,
+            initialTitleMask,
+            initialArtistMask,
+            roundDurationMs,
+            scoreboards,
+          );
           startUiTimer();
         },
-        SongContextUpdated: (context: SongContextDto) => {
-          gameRoundNumber.value = context.gameRoundNumber;
-          totalRounds.value = context.totalGameRounds;
-          songNumber.value = context.songNumber;
-          effectiveSongsInRound.value = context.effectiveSongsInRound;
-          roundPlaylistName.value = context.roundPlaylistName;
-          scoringMode.value = context.scoringMode;
-        },
-        RevealCharacters: (roundId, reveals) => {
-          if (roundId === currentRoundId.value) {
-            const updated = applyRevealsToDualMasks(
-              currentTitleMask.value,
-              currentArtistMask.value,
-              reveals,
-            );
-            currentTitleMask.value = updated.titleMask;
-            currentArtistMask.value = updated.artistMask;
-          }
-        },
+        SongContextUpdated: live.applySongContextUpdated,
+        RevealCharacters: live.applyRevealCharacters,
         RoundPaused: (roundId, pausedElapsedMs) => {
-          if (!currentRoundId.value || roundId === currentRoundId.value) {
-            status.value = RoomStatus.Paused;
-            elapsedMs.value = pausedElapsedMs;
+          if (live.applyRoundPaused(roundId, pausedElapsedMs)) {
             stopUiTimer();
           }
         },
         RoundResumed: (roundId, resumedElapsedMs) => {
-          if (!currentRoundId.value || roundId === currentRoundId.value) {
-            status.value = RoomStatus.Playing;
-            elapsedMs.value = resumedElapsedMs;
+          if (live.applyRoundResumed(roundId, resumedElapsedMs)) {
             startUiTimer();
           }
         },
         RoundEnded: (roundId, title, artist, albumArtUrl, leaderboard) => {
           stopUiTimer();
-          if (status.value !== RoomStatus.Finished && status.value !== RoomStatus.SongSummary) {
-            status.value = RoomStatus.RoundSummary;
+          if (
+            live.applyRoundEnded(roundId, title, artist, albumArtUrl, leaderboard, scoreboards)
+          ) {
             scoreboardRevealed.value = false;
           }
-          scoreboards.roundSummary.value = { roundId, title, artist, albumArtUrl, leaderboard };
-          topPlayers.value = leaderboard;
         },
         StageSummaryUpdated: (summary: SummaryDetailsDto) => {
           stopLobbyAutoScroll();
           stopUiTimer();
           const isNewSummary =
-            status.value !== summary.status ||
-            gameRoundNumber.value !== summary.gameRoundNumber ||
-            songNumber.value !== summary.songNumber;
+            live.status.value !== summary.status ||
+            live.gameRoundNumber.value !== summary.gameRoundNumber ||
+            live.songNumber.value !== summary.songNumber;
           if (isNewSummary) {
             scoreboardRevealed.value = false;
           }
-          status.value = summary.status;
-          gameRoundNumber.value = summary.gameRoundNumber;
-          totalRounds.value = summary.totalGameRounds;
-          songNumber.value = summary.songNumber;
-          effectiveSongsInRound.value = summary.effectiveSongsInRound;
-          roundPlaylistName.value = summary.roundPlaylistName;
-          scoringMode.value = summary.scoringMode;
-          scoreboards.applySummaryDetails(summary);
-          topPlayers.value = summary.secondaryTop;
-          if (summary.status === RoomStatus.Finished) {
-            finalStandings.value = summary.secondaryTop;
-          }
+          live.applyStageSummaryUpdated(summary, scoreboards);
           void scoreboards.fetchFullScoreboards();
         },
         StandingsUpdated: (summary, updatedTopPlayers) => {
-          topPlayers.value = updatedTopPlayers;
+          live.topPlayers.value = updatedTopPlayers;
           if (summary) {
             scoreboards.applySummaryDetails(summary);
             if (summary.status === RoomStatus.Finished) {
-              finalStandings.value = summary.secondaryTop;
+              live.finalStandings.value = summary.secondaryTop;
             }
           }
-          if (
-            status.value === RoomStatus.SongSummary ||
-            status.value === RoomStatus.RoundSummary ||
-            status.value === RoomStatus.Finished
-          ) {
+          if (live.isSummaryStage.value || live.status.value === RoomStatus.Finished) {
             void scoreboards.fetchFullScoreboards();
           }
         },
@@ -357,22 +265,21 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
           scoreboardRevealed.value = true;
         },
         RoomOptionsUpdated: (options) => {
-          scoreboardRevealIntervalMs.value = clampRevealIntervalMs(options.scoreboardRevealIntervalMs);
+          scoreboardRevealIntervalMs.value = clampRevealIntervalMs(
+            options.scoreboardRevealIntervalMs,
+          );
         },
         GameEnded: (totalRoundsCount, finalLeaderboard) => {
           stopLobbyAutoScroll();
           stopUiTimer();
-          if (status.value !== RoomStatus.Finished) {
+          if (live.status.value !== RoomStatus.Finished) {
             scoreboardRevealed.value = false;
           }
-          status.value = RoomStatus.Finished;
-          totalRounds.value = totalRoundsCount;
-          finalStandings.value = finalLeaderboard;
-          topPlayers.value = finalLeaderboard;
+          live.applyGameEnded(totalRoundsCount, finalLeaderboard);
           void scoreboards.fetchFullScoreboards();
         },
         DisplayTokenRevoked: (revokedRoomCode) => {
-          if (!roomCode.value || revokedRoomCode === roomCode.value) {
+          if (!live.roomCode.value || revokedRoomCode === live.roomCode.value) {
             stopLobbyAutoScroll();
             stopUiTimer();
             connected.value = false;
@@ -387,19 +294,15 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
     unsubscribers.push(
       gameHubClient.onReconnecting(() => {
         if (!revoked.value) {
-          reconnecting.value = true;
+          live.reconnecting.value = true;
         }
       }),
-    );
-    unsubscribers.push(
       gameHubClient.onClose(() => {
-        reconnecting.value = false;
+        live.reconnecting.value = false;
       }),
-    );
-    unsubscribers.push(
       gameHubClient.onReconnected(async () => {
-        reconnecting.value = false;
-        if (!revoked.value && roomCode.value && displayToken.value) {
+        live.reconnecting.value = false;
+        if (!revoked.value && live.roomCode.value && displayToken.value) {
           await connectFromRoute();
         }
       }),
@@ -408,17 +311,15 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
 
   async function notifyRevealCompleted(): Promise<void> {
     if (
-      !roomCode.value ||
+      !live.roomCode.value ||
       !displayToken.value ||
       scoreboardRevealed.value ||
-      (status.value !== RoomStatus.SongSummary &&
-        status.value !== RoomStatus.RoundSummary &&
-        status.value !== RoomStatus.Finished)
+      (!live.isSummaryStage.value && live.status.value !== RoomStatus.Finished)
     ) {
       return;
     }
     try {
-      await gameHubClient.notifyStageRevealCompleted(roomCode.value, displayToken.value);
+      await gameHubClient.notifyStageRevealCompleted(live.roomCode.value, displayToken.value);
     } catch {
       // Ignore transient disconnect/race when advancing summary stages.
     }
@@ -434,41 +335,41 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
   });
 
   return {
-    roomCode,
+    roomCode: live.roomCode,
     connected,
     connecting,
-    reconnecting,
+    reconnecting: live.reconnecting,
     revoked,
     errorMessage,
-    status,
-    roundNumber,
-    totalRounds,
-    gameRoundNumber,
-    songsPerRound,
-    songNumber,
-    effectiveSongsInRound,
-    roundPlaylistName,
-    scoringMode,
-    currentRoundId,
-    currentTitleMask,
-    currentArtistMask,
-    elapsedMs,
-    durationMs,
-    activePlayerCount,
-    topPlayers,
-    finalStandings,
+    status: live.status,
+    roundNumber: live.roundNumber,
+    totalRounds: live.totalRounds,
+    gameRoundNumber: live.gameRoundNumber,
+    songsPerRound: live.songsPerRound,
+    songNumber: live.songNumber,
+    effectiveSongsInRound: live.effectiveSongsInRound,
+    roundPlaylistName: live.roundPlaylistName,
+    scoringMode: live.scoringMode,
+    currentRoundId: live.currentRoundId,
+    currentTitleMask: live.currentTitleMask,
+    currentArtistMask: live.currentArtistMask,
+    elapsedMs: live.elapsedMs,
+    durationMs: live.durationMs,
+    activePlayerCount: live.activePlayerCount,
+    topPlayers: live.topPlayers,
+    finalStandings: live.finalStandings,
     scoreboardRevealed,
     scoreboardRevealIntervalMs,
     lobbyPlayersPage,
     lobbyPage,
     lobbyTotalPages,
     joinUrl,
-    timeRemainingMs,
-    progressPercent,
+    timeRemainingMs: live.timeRemainingMs,
+    progressPercent: live.progressPercent,
     ...scoreboards,
+    loadLobbyPlayersPage,
     registerHubListeners,
     connectFromRoute,
-    loadLobbyPlayersPage,
     notifyRevealCompleted,
   };
 }

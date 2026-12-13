@@ -1,12 +1,13 @@
-import { ref, shallowRef, type Ref } from 'vue';
-import { gameHubClient } from '@/services/gameHubClient';
+import { shallowRef, type DeepReadonly, type Ref } from 'vue';
+import { type GameHubClient, gameHubClient } from '@/services/gameHubClient';
 import type { ModerationRosterPageDto } from '@/types/game';
 
 export const MODERATION_PAGE_SIZE = 20;
 
 export interface UseHostModerationOptions {
-  roomCode: Ref<string | null>;
+  roomCode: DeepReadonly<Ref<string | null>>;
   requireHostToken: () => string;
+  hub?: GameHubClient;
 }
 
 /**
@@ -14,12 +15,13 @@ export interface UseHostModerationOptions {
  * public-ID round score adjustments, and kick actions.
  */
 export function useHostModeration(options: UseHostModerationOptions) {
+  const hub = options.hub ?? gameHubClient;
   const moderationRoster = shallowRef<ModerationRosterPageDto | null>(null);
-  const moderationSearch = ref('');
-  const moderationPage = ref(1);
-  const moderationLoading = ref(false);
-  const moderationBusy = ref(false);
-  const moderationError = ref<string | null>(null);
+  const moderationSearch = shallowRef('');
+  const moderationPage = shallowRef(1);
+  const moderationLoading = shallowRef(false);
+  const moderationBusy = shallowRef(false);
+  const moderationError = shallowRef<string | null>(null);
 
   function resetModeration(): void {
     moderationRoster.value = null;
@@ -31,7 +33,8 @@ export function useHostModeration(options: UseHostModerationOptions) {
   }
 
   async function loadModerationRoster(targetPage?: number, searchOverride?: string): Promise<void> {
-    if (!options.roomCode.value) {
+    const code = options.roomCode.value;
+    if (!code) {
       return;
     }
 
@@ -42,8 +45,8 @@ export function useHostModeration(options: UseHostModerationOptions) {
     moderationLoading.value = true;
     moderationError.value = null;
     try {
-      const result = await gameHubClient.getModerationRoster(
-        options.roomCode.value,
+      const result = await hub.getModerationRoster(
+        code,
         options.requireHostToken(),
         moderationSearch.value.trim() || null,
         pageToLoad,
@@ -59,58 +62,50 @@ export function useHostModeration(options: UseHostModerationOptions) {
     }
   }
 
-  async function adjustPlayerScore(
-    playerId: string,
-    gameRoundNumber: number,
-    deltaPoints: number,
-    reason?: string | null,
+  async function runModerationAction(
+    fallbackError: string,
+    operation: (roomCode: string, hostToken: string) => Promise<void>,
   ): Promise<boolean> {
-    if (!options.roomCode.value) {
+    const code = options.roomCode.value;
+    if (!code) {
       return false;
     }
     moderationBusy.value = true;
     moderationError.value = null;
     try {
-      await gameHubClient.adjustPlayerScore(
-        options.roomCode.value,
-        options.requireHostToken(),
-        playerId,
-        gameRoundNumber,
-        deltaPoints,
-        reason?.trim() || null,
-      );
+      await operation(code, options.requireHostToken());
       await loadModerationRoster(moderationPage.value);
       return true;
     } catch (err) {
-      moderationError.value =
-        err instanceof Error ? err.message : 'Unable to adjust player score.';
+      moderationError.value = err instanceof Error ? err.message : fallbackError;
       return false;
     } finally {
       moderationBusy.value = false;
     }
   }
 
-  async function kickPlayer(playerId: string, reason?: string | null): Promise<boolean> {
-    if (!options.roomCode.value) {
-      return false;
-    }
-    moderationBusy.value = true;
-    moderationError.value = null;
-    try {
-      await gameHubClient.kickPlayer(
-        options.roomCode.value,
-        options.requireHostToken(),
+  function adjustPlayerScore(
+    playerId: string,
+    gameRoundNumber: number,
+    deltaPoints: number,
+    reason?: string | null,
+  ): Promise<boolean> {
+    return runModerationAction('Unable to adjust player score.', async (code, token) => {
+      await hub.adjustPlayerScore(
+        code,
+        token,
         playerId,
+        gameRoundNumber,
+        deltaPoints,
         reason?.trim() || null,
       );
-      await loadModerationRoster(moderationPage.value);
-      return true;
-    } catch (err) {
-      moderationError.value = err instanceof Error ? err.message : 'Unable to kick player.';
-      return false;
-    } finally {
-      moderationBusy.value = false;
-    }
+    });
+  }
+
+  function kickPlayer(playerId: string, reason?: string | null): Promise<boolean> {
+    return runModerationAction('Unable to kick player.', (code, token) =>
+      hub.kickPlayer(code, token, playerId, reason?.trim() || null),
+    );
   }
 
   return {

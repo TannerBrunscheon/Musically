@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import HostRevealPreviewCard from '@/components/host/HostRevealPreviewCard.vue';
 import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
+import { useOptionalHostSession } from '@/composables/host/hostSessionContext';
+import { useHostTransport } from '@/composables/host/useHostTransport';
 import {
   type HostActiveSongDto,
   type HostAudioStatus,
@@ -9,35 +12,40 @@ import {
   RoomStatus,
   type RoundSummaryInfo,
 } from '@/types/game';
-import { buildHostRevealRow, formatDurationMs } from '@/utils/maskUtils';
+import {
+  DEFAULT_GAME_ROUNDS,
+  DEFAULT_SONGS_PER_ROUND,
+  DEFAULT_SUMMARY_DURATION_MS,
+  formatDurationMs,
+} from '@/utils/maskUtils';
 
 const props = defineProps<{
-  status: RoomStatus;
-  gameRoundNumber: number;
-  roundNumber: number;
-  totalRounds: number;
-  songNumber: number;
-  effectiveSongsInRound: number;
-  hasMoreSongsInRound: boolean;
-  isFinalRound: boolean;
-  timeRemainingMs: number;
-  progressPercent: number;
-  currentTitleMask: string;
-  currentArtistMask: string;
-  audioStatus: HostAudioStatus;
-  hostActiveSong: HostActiveSongDto | null;
-  liveSolveFeed: LiveSolveFeedEntry[];
-  roundSummary: RoundSummaryInfo | null;
-  primaryBoardTitle: string;
-  secondaryBoardTitle: string;
-  primaryBoardPlayers: PlayerSummaryDto[];
-  secondaryBoardPlayers: PlayerSummaryDto[];
-  topPlayers: PlayerSummaryDto[];
-  summaryRemainingMs: number;
+  status?: RoomStatus;
+  gameRoundNumber?: number;
+  roundNumber?: number;
+  totalRounds?: number;
+  songNumber?: number;
+  effectiveSongsInRound?: number;
+  hasMoreSongsInRound?: boolean;
+  isFinalRound?: boolean;
+  timeRemainingMs?: number;
+  progressPercent?: number;
+  currentTitleMask?: string;
+  currentArtistMask?: string;
+  audioStatus?: HostAudioStatus;
+  hostActiveSong?: HostActiveSongDto | null;
+  liveSolveFeed?: LiveSolveFeedEntry[];
+  roundSummary?: RoundSummaryInfo | null;
+  primaryBoardTitle?: string;
+  secondaryBoardTitle?: string;
+  primaryBoardPlayers?: PlayerSummaryDto[];
+  secondaryBoardPlayers?: PlayerSummaryDto[];
+  topPlayers?: PlayerSummaryDto[];
+  summaryRemainingMs?: number;
   scoreboardRevealed?: boolean;
-  busyAction: boolean;
-  autoAdvanceEnabled: boolean;
-  summaryDelaySeconds: number;
+  busyAction?: boolean;
+  autoAdvanceEnabled?: boolean;
+  summaryDelaySeconds?: number;
 }>();
 
 const emit = defineEmits<{
@@ -51,50 +59,163 @@ const emit = defineEmits<{
   'play-again': [];
 }>();
 
+const session = useOptionalHostSession();
+const sessionTransport = session
+  ? useHostTransport({
+      hub: session.hub,
+      roomCode: session.roomCode,
+      status: session.live.status,
+      currentRoundId: session.live.currentRoundId,
+      isSummaryStage: session.live.isSummaryStage,
+      requireHostToken: session.requireHostToken,
+      setBusyAction: session.ui.setBusyAction,
+      setErrorMessage: session.ui.setErrorMessage,
+      setAudioErrorMessage: session.audio.setAudioErrorMessage,
+      unlockFromGesture: session.audio.unlockFromGesture,
+      resumePlayback: session.audio.resumePlayback,
+      syncFromPauseEvent: session.audio.syncFromPauseEvent,
+      fadeOutForNextStep: session.audio.fadeOutForNextStep,
+      startUiTimer: session.audio.startUiTimer,
+      stopSummaryTimer: session.summary.stopSummaryTimer,
+    })
+  : null;
+
+const resolvedStatus = computed(() =>
+  session ? session.live.status.value : (props.status ?? RoomStatus.Lobby),
+);
+const resolvedGameRoundNumber = computed(() =>
+  session ? session.live.gameRoundNumber.value : (props.gameRoundNumber ?? 0),
+);
+const resolvedRoundNumber = computed(() =>
+  session ? session.live.roundNumber.value : (props.roundNumber ?? 0),
+);
+const resolvedTotalRounds = computed(() =>
+  session ? session.live.totalRounds.value : (props.totalRounds ?? DEFAULT_GAME_ROUNDS),
+);
+const resolvedSongNumber = computed(() =>
+  session ? session.live.songNumber.value : (props.songNumber ?? 0),
+);
+const resolvedEffectiveSongsInRound = computed(() =>
+  session
+    ? session.live.effectiveSongsInRound.value
+    : (props.effectiveSongsInRound ?? DEFAULT_SONGS_PER_ROUND),
+);
+const resolvedHasMoreSongsInRound = computed(() =>
+  session ? session.live.hasMoreSongsInRound.value : Boolean(props.hasMoreSongsInRound),
+);
+const resolvedIsFinalRound = computed(() =>
+  session ? session.live.isFinalRound.value : Boolean(props.isFinalRound),
+);
+const resolvedTimeRemainingMs = computed(() =>
+  session ? session.live.timeRemainingMs.value : (props.timeRemainingMs ?? 0),
+);
+const resolvedProgressPercent = computed(() =>
+  session ? session.live.progressPercent.value : (props.progressPercent ?? 0),
+);
+const resolvedTitleMask = computed(() =>
+  session ? session.live.currentTitleMask.value : (props.currentTitleMask ?? ''),
+);
+const resolvedArtistMask = computed(() =>
+  session ? session.live.currentArtistMask.value : (props.currentArtistMask ?? ''),
+);
+const resolvedAudioStatus = computed(() =>
+  session ? session.audio.audioStatus.value : (props.audioStatus ?? 'idle'),
+);
+const resolvedHostActiveSong = computed(() =>
+  session ? session.summary.hostActiveSong.value : (props.hostActiveSong ?? null),
+);
+const resolvedLiveSolveFeed = computed(() =>
+  session ? session.summary.liveSolveFeed.value : (props.liveSolveFeed ?? []),
+);
+const resolvedRoundSummary = computed(() =>
+  session ? session.scoreboards.roundSummary.value : (props.roundSummary ?? null),
+);
+const resolvedPrimaryBoardTitle = computed(() =>
+  session ? session.scoreboards.primaryBoardTitle.value : (props.primaryBoardTitle ?? ''),
+);
+const resolvedSecondaryBoardTitle = computed(() =>
+  session ? session.scoreboards.secondaryBoardTitle.value : (props.secondaryBoardTitle ?? ''),
+);
+const resolvedPrimaryBoardPlayers = computed(() =>
+  session ? session.scoreboards.primaryBoardPlayers.value : (props.primaryBoardPlayers ?? []),
+);
+const resolvedSecondaryBoardPlayers = computed(() =>
+  session ? session.scoreboards.secondaryBoardPlayers.value : (props.secondaryBoardPlayers ?? []),
+);
+const resolvedTopPlayers = computed(() =>
+  session ? session.live.topPlayers.value : (props.topPlayers ?? []),
+);
+const resolvedSummaryRemainingMs = computed(() =>
+  session ? session.summary.summaryRemainingMs.value : (props.summaryRemainingMs ?? 0),
+);
+const resolvedScoreboardRevealed = computed(() =>
+  session ? session.summary.scoreboardRevealed.value : Boolean(props.scoreboardRevealed),
+);
+const resolvedBusyAction = computed(() =>
+  session ? session.ui.busyAction.value : Boolean(props.busyAction),
+);
+const resolvedAutoAdvanceEnabled = computed(() =>
+  session ? session.options.autoAdvanceEnabled.value : Boolean(props.autoAdvanceEnabled),
+);
+const resolvedSummaryDelaySeconds = computed(() =>
+  session
+    ? session.options.summaryDelaySeconds.value
+    : (props.summaryDelaySeconds ?? DEFAULT_SUMMARY_DURATION_MS / 1000),
+);
+
 const isActivePlay = computed(
   () =>
-    props.status === RoomStatus.Buffering ||
-    props.status === RoomStatus.Playing ||
-    props.status === RoomStatus.Paused,
+    resolvedStatus.value === RoomStatus.Buffering ||
+    resolvedStatus.value === RoomStatus.Playing ||
+    resolvedStatus.value === RoomStatus.Paused,
 );
 
 const isSummaryStage = computed(
-  () => props.status === RoomStatus.SongSummary || props.status === RoomStatus.RoundSummary,
+  () =>
+    resolvedStatus.value === RoomStatus.SongSummary ||
+    resolvedStatus.value === RoomStatus.RoundSummary,
 );
 
 const displayTitle = computed(
-  () => props.hostActiveSong?.cleanTitle ?? props.roundSummary?.title ?? 'Loading track...',
+  () =>
+    resolvedHostActiveSong.value?.cleanTitle ??
+    resolvedRoundSummary.value?.title ??
+    'Loading track...',
 );
 
 const displayArtist = computed(
-  () => props.hostActiveSong?.artistName ?? props.roundSummary?.artist ?? '',
+  () => resolvedHostActiveSong.value?.artistName ?? resolvedRoundSummary.value?.artist ?? '',
 );
 
 const displayAlbumArtUrl = computed(
-  () => props.hostActiveSong?.albumArtUrl ?? props.roundSummary?.albumArtUrl ?? null,
+  () =>
+    resolvedHostActiveSong.value?.albumArtUrl ?? resolvedRoundSummary.value?.albumArtUrl ?? null,
 );
 
-const titleReveal = computed(() =>
-  buildHostRevealRow(props.currentTitleMask, props.hostActiveSong?.cleanTitle),
-);
-
-const artistReveal = computed(() =>
-  buildHostRevealRow(props.currentArtistMask, props.hostActiveSong?.artistName),
-);
+function dispatchAction(
+  sessionAction: (() => void | Promise<void>) | undefined,
+  fallbackEmit: () => void,
+): void {
+  if (sessionAction) {
+    void sessionAction();
+    return;
+  }
+  fallbackEmit();
+}
 </script>
 
 <template>
   <div class="row g-3">
     <!-- Left Column: Private Live Song Monitor & Transport Controls -->
     <div class="col-12 col-lg-7 d-flex flex-column gap-3">
-      <section v-if="status !== RoomStatus.Finished" class="ms-card p-4">
+      <section v-if="resolvedStatus !== RoomStatus.Finished" class="ms-card p-4">
         <div class="d-flex justify-content-between align-items-center mb-3 gap-2 flex-wrap">
           <span class="small text-secondary fw-semibold">Now Playing</span>
           <span v-if="isActivePlay" class="fw-bold font-monospace">
-            {{ formatDurationMs(timeRemainingMs) }} left
+            {{ formatDurationMs(resolvedTimeRemainingMs) }} left
           </span>
           <span v-else class="small text-secondary">
-            {{ status === RoomStatus.SongSummary ? 'Song Summary' : 'Round Summary' }}
+            {{ resolvedStatus === RoomStatus.SongSummary ? 'Song Summary' : 'Round Summary' }}
           </span>
         </div>
 
@@ -110,8 +231,9 @@ const artistReveal = computed(() =>
           </div>
           <div class="min-w-0 flex-grow-1">
             <div class="small text-secondary mb-1">
-              Round {{ gameRoundNumber || roundNumber || 1 }} of {{ totalRounds }} &middot; Song
-              {{ songNumber || 1 }} of {{ effectiveSongsInRound }}
+              Round {{ resolvedGameRoundNumber || resolvedRoundNumber || 1 }} of
+              {{ resolvedTotalRounds }} &middot; Song {{ resolvedSongNumber || 1 }} of
+              {{ resolvedEffectiveSongsInRound }}
             </div>
             <h2 class="h4 fw-bold mb-1 text-truncate">{{ displayTitle }}</h2>
             <div class="text-secondary text-truncate">{{ displayArtist }}</div>
@@ -122,108 +244,29 @@ const artistReveal = computed(() =>
           <div class="progress bg-dark mb-3" style="height: 0.5rem">
             <div
               class="progress-bar"
-              :class="status === RoomStatus.Paused ? 'bg-warning' : 'bg-info'"
+              :class="resolvedStatus === RoomStatus.Paused ? 'bg-warning' : 'bg-info'"
               role="progressbar"
-              :style="{ width: `${progressPercent}%` }"
-              :aria-valuenow="progressPercent"
+              :style="{ width: `${resolvedProgressPercent}%` }"
+              :aria-valuenow="resolvedProgressPercent"
               aria-valuemin="0"
               aria-valuemax="100"
             ></div>
           </div>
 
-          <div class="ms-subcard p-3 mb-3">
-            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-              <span class="small text-secondary fw-semibold">Visible on Stage &amp; Player Screens</span>
-              <span class="small text-secondary d-inline-flex align-items-center gap-3">
-                <span class="d-inline-flex align-items-center gap-1">
-                  <span class="ms-host-hint-swatch ms-host-hint-swatch--revealed"></span>
-                  <span>Shown</span>
-                </span>
-                <span class="d-inline-flex align-items-center gap-1">
-                  <span class="ms-host-hint-swatch ms-host-hint-swatch--hidden"></span>
-                  <span>Hidden</span>
-                </span>
-              </span>
-            </div>
-
-            <div class="d-flex flex-column gap-3">
-              <div>
-                <div class="d-flex justify-content-between align-items-center mb-1">
-                  <span class="small text-secondary">Title</span>
-                  <span
-                    v-if="titleReveal.totalLetters > 0"
-                    class="small text-secondary font-monospace"
-                  >
-                    {{ titleReveal.revealedLetters }}/{{ titleReveal.totalLetters }}
-                  </span>
-                </div>
-                <div
-                  v-if="titleReveal.words.length > 0"
-                  class="ms-host-hint-words"
-                  role="region"
-                  aria-label="Host preview of visible title letters"
-                >
-                  <div
-                    v-for="(word, wordIdx) in titleReveal.words"
-                    :key="`t-${wordIdx}-${word.length}`"
-                    class="ms-host-hint-word"
-                  >
-                    <span
-                      v-for="(slot, slotIdx) in word"
-                      :key="`t-${wordIdx}-${slotIdx}`"
-                      class="ms-host-hint-tile"
-                      :class="`ms-host-hint-tile--${slot.state}`"
-                    >
-                      {{ slot.char }}
-                    </span>
-                  </div>
-                </div>
-                <div v-else class="small text-secondary">Preparing reveal board...</div>
-              </div>
-
-              <div>
-                <div class="d-flex justify-content-between align-items-center mb-1">
-                  <span class="small text-secondary">Artist</span>
-                  <span
-                    v-if="artistReveal.totalLetters > 0"
-                    class="small text-secondary font-monospace"
-                  >
-                    {{ artistReveal.revealedLetters }}/{{ artistReveal.totalLetters }}
-                  </span>
-                </div>
-                <div
-                  v-if="artistReveal.words.length > 0"
-                  class="ms-host-hint-words"
-                  role="region"
-                  aria-label="Host preview of visible artist letters"
-                >
-                  <div
-                    v-for="(word, wordIdx) in artistReveal.words"
-                    :key="`a-${wordIdx}-${word.length}`"
-                    class="ms-host-hint-word"
-                  >
-                    <span
-                      v-for="(slot, slotIdx) in word"
-                      :key="`a-${wordIdx}-${slotIdx}`"
-                      class="ms-host-hint-tile"
-                      :class="`ms-host-hint-tile--${slot.state}`"
-                    >
-                      {{ slot.char }}
-                    </span>
-                  </div>
-                </div>
-                <div v-else class="small text-secondary">Preparing reveal board...</div>
-              </div>
-            </div>
-          </div>
+          <HostRevealPreviewCard
+            :current-title-mask="resolvedTitleMask"
+            :current-artist-mask="resolvedArtistMask"
+            :clean-title="resolvedHostActiveSong?.cleanTitle"
+            :artist-name="resolvedHostActiveSong?.artistName"
+          />
 
           <div class="d-flex flex-wrap gap-2">
             <button
-              v-if="status === RoomStatus.Playing"
+              v-if="resolvedStatus === RoomStatus.Playing"
               type="button"
               class="btn btn-warning fw-semibold text-dark"
-              :disabled="busyAction"
-              @click="emit('pause-playback')"
+              :disabled="resolvedBusyAction"
+              @click="dispatchAction(sessionTransport?.handlePausePlayback, () => emit('pause-playback'))"
             >
               <i class="bi bi-pause-fill me-1"></i>Pause
             </button>
@@ -231,16 +274,16 @@ const artistReveal = computed(() =>
               v-else
               type="button"
               class="btn btn-success fw-semibold"
-              :disabled="busyAction"
-              @click="emit('resume-audio')"
+              :disabled="resolvedBusyAction"
+              @click="dispatchAction(sessionTransport?.handleResumeAudioClick, () => emit('resume-audio'))"
             >
               <i class="bi bi-play-fill me-1"></i>Resume Audio
             </button>
             <button
               type="button"
               class="btn ms-btn-ghost"
-              :disabled="busyAction"
-              @click="emit('skip-song')"
+              :disabled="resolvedBusyAction"
+              @click="dispatchAction(sessionTransport?.handleSkipCurrentSong, () => emit('skip-song'))"
             >
               Skip Song
             </button>
@@ -250,46 +293,46 @@ const artistReveal = computed(() =>
         <template v-else-if="isSummaryStage">
           <div class="d-flex flex-wrap gap-2 mb-3">
             <button
-              v-if="hasMoreSongsInRound"
+              v-if="resolvedHasMoreSongsInRound"
               type="button"
               class="btn btn-warning fw-bold text-dark"
-              :disabled="busyAction"
-              @click="emit('next-song')"
+              :disabled="resolvedBusyAction"
+              @click="dispatchAction(sessionTransport?.handleNextSong, () => emit('next-song'))"
             >
-              <span v-if="busyAction" class="spinner-border spinner-border-sm me-2"></span>
-              <i v-else class="bi bi-skip-forward-fill me-1"></i>Next Song ({{ songNumber + 1 }} /
-              {{ effectiveSongsInRound }})
+              <span v-if="resolvedBusyAction" class="spinner-border spinner-border-sm me-2"></span>
+              <i v-else class="bi bi-skip-forward-fill me-1"></i
+              >{{ `Next Song (${resolvedSongNumber + 1} / ${resolvedEffectiveSongsInRound})` }}
             </button>
             <button
-              v-else-if="!isFinalRound"
+              v-else-if="!resolvedIsFinalRound"
               type="button"
               class="btn btn-warning fw-bold text-dark"
-              :disabled="busyAction"
-              @click="emit('next-round')"
+              :disabled="resolvedBusyAction"
+              @click="dispatchAction(sessionTransport?.handleNextRound, () => emit('next-round'))"
             >
-              <span v-if="busyAction" class="spinner-border spinner-border-sm me-2"></span>
-              <i v-else class="bi bi-skip-forward-fill me-1"></i>Next Round ({{
-                (gameRoundNumber || roundNumber) + 1
+              <span v-if="resolvedBusyAction" class="spinner-border spinner-border-sm me-2"></span>
+              <i v-else class="bi bi-skip-forward-fill me-1"></i
+              >{{
+                `Next Round (${(resolvedGameRoundNumber || resolvedRoundNumber) + 1} / ${resolvedTotalRounds})`
               }}
-              / {{ totalRounds }})
             </button>
             <button
               type="button"
               class="btn fw-semibold"
-              :class="isFinalRound ? 'btn-warning text-dark' : 'ms-btn-ghost'"
-              :disabled="busyAction"
-              @click="emit('finish-game')"
+              :class="resolvedIsFinalRound ? 'btn-warning text-dark' : 'ms-btn-ghost'"
+              :disabled="resolvedBusyAction"
+              @click="dispatchAction(sessionTransport?.handleFinishGame, () => emit('finish-game'))"
             >
               Finish Game
             </button>
             <button
               type="button"
               class="btn ms-btn-ghost fw-semibold"
-              :disabled="busyAction || scoreboardRevealed"
-              @click="emit('reveal-scoreboard')"
+              :disabled="resolvedBusyAction || resolvedScoreboardRevealed"
+              @click="dispatchAction(session?.summary.revealScoreboard, () => emit('reveal-scoreboard'))"
             >
               <i class="bi bi-eye-fill me-1"></i
-              >{{ scoreboardRevealed ? 'Board Revealed' : 'Reveal All' }}
+              >{{ resolvedScoreboardRevealed ? 'Board Revealed' : 'Reveal All' }}
             </button>
           </div>
         </template>
@@ -297,21 +340,22 @@ const artistReveal = computed(() =>
         <!-- Read-only Pacing & Audio Status (editable in Settings) -->
         <div class="ms-subcard px-3 py-2 mt-3 d-flex justify-content-between align-items-center flex-wrap gap-2 small">
           <div class="text-secondary">
-            <template v-if="autoAdvanceEnabled">
+            <template v-if="resolvedAutoAdvanceEnabled">
               <i class="bi bi-hourglass-split text-info me-1"></i>
-              <template v-if="isSummaryStage && scoreboardRevealed">
+              <template v-if="isSummaryStage && resolvedScoreboardRevealed">
                 <span class="text-info">
-                  Board revealed &mdash; advancing in {{ Math.ceil(summaryRemainingMs / 1000) }}s...
+                  Board revealed &mdash; advancing in
+                  {{ Math.ceil(resolvedSummaryRemainingMs / 1000) }}s...
                 </span>
               </template>
               <template v-else-if="isSummaryStage">
                 <span class="text-info">
-                  Waiting for Stage leaderboard reveal (holds {{ summaryDelaySeconds }}s once
-                  revealed)...
+                  Waiting for Stage leaderboard reveal (holds {{ resolvedSummaryDelaySeconds }}s
+                  once revealed)...
                 </span>
               </template>
               <template v-else>
-                Auto-Advance on ({{ summaryDelaySeconds }}s hold)
+                Auto-Advance on ({{ resolvedSummaryDelaySeconds }}s hold)
               </template>
             </template>
             <template v-else>
@@ -319,7 +363,7 @@ const artistReveal = computed(() =>
             </template>
           </div>
           <span class="text-secondary">
-            <i class="bi bi-broadcast me-1"></i>Audio: {{ audioStatus }}
+            <i class="bi bi-broadcast me-1"></i>Audio: {{ resolvedAudioStatus }}
           </span>
         </div>
       </section>
@@ -330,23 +374,25 @@ const artistReveal = computed(() =>
           <div>
             <div class="small text-secondary mb-1">Game Complete</div>
             <h2 class="h4 fw-bold mb-0">
-              Final Standings ({{ totalRounds }} Round{{ totalRounds === 1 ? '' : 's' }})
+              Final Standings ({{ resolvedTotalRounds }} Round{{
+                resolvedTotalRounds === 1 ? '' : 's'
+              }})
             </h2>
           </div>
           <div class="d-flex flex-wrap gap-2">
             <button
               type="button"
               class="btn ms-btn-ghost fw-semibold"
-              :disabled="busyAction || scoreboardRevealed"
-              @click="emit('reveal-scoreboard')"
+              :disabled="resolvedBusyAction || resolvedScoreboardRevealed"
+              @click="dispatchAction(session?.summary.revealScoreboard, () => emit('reveal-scoreboard'))"
             >
               <i class="bi bi-eye-fill me-1"></i
-              >{{ scoreboardRevealed ? 'Board Revealed' : 'Reveal All' }}
+              >{{ resolvedScoreboardRevealed ? 'Board Revealed' : 'Reveal All' }}
             </button>
             <button
               type="button"
               class="btn btn-warning fw-bold text-dark px-4"
-              @click="emit('play-again')"
+              @click="dispatchAction(session?.ui.playAgain, () => emit('play-again'))"
             >
               Play Again
             </button>
@@ -355,21 +401,21 @@ const artistReveal = computed(() =>
       </section>
 
       <!-- Compact Standings Overview on Summary / Finished -->
-      <section v-if="isSummaryStage || status === RoomStatus.Finished" class="ms-card p-4">
+      <section v-if="isSummaryStage || resolvedStatus === RoomStatus.Finished" class="ms-card p-4">
         <div class="row g-3">
           <div class="col-12 col-md-6">
             <LeaderboardPanel
-              :players="primaryBoardPlayers"
-              :title="primaryBoardTitle"
-              :max-entries="Math.max(15, primaryBoardPlayers.length)"
+              :players="resolvedPrimaryBoardPlayers"
+              :title="resolvedPrimaryBoardTitle"
+              :max-entries="Math.max(15, resolvedPrimaryBoardPlayers.length)"
               show-last-round-points
             />
           </div>
           <div class="col-12 col-md-6">
             <LeaderboardPanel
-              :players="secondaryBoardPlayers"
-              :title="secondaryBoardTitle"
-              :max-entries="Math.max(15, secondaryBoardPlayers.length)"
+              :players="resolvedSecondaryBoardPlayers"
+              :title="resolvedSecondaryBoardTitle"
+              :max-entries="Math.max(15, resolvedSecondaryBoardPlayers.length)"
               show-last-round-points
             />
           </div>
@@ -382,16 +428,16 @@ const artistReveal = computed(() =>
       <section class="ms-card p-4">
         <div class="d-flex justify-content-between align-items-center mb-3">
           <h3 class="h6 text-secondary fw-semibold mb-0">Live Solve Feed</h3>
-          <span class="small text-secondary font-monospace">{{ liveSolveFeed.length }}</span>
+          <span class="small text-secondary font-monospace">{{ resolvedLiveSolveFeed.length }}</span>
         </div>
 
-        <p v-if="liveSolveFeed.length === 0" class="text-secondary small mb-0">
+        <p v-if="resolvedLiveSolveFeed.length === 0" class="text-secondary small mb-0">
           Correct Title &amp; Artist solves appear here in real time.
         </p>
 
         <ul v-else class="list-group list-group-flush ms-solve-feed">
           <li
-            v-for="entry in liveSolveFeed"
+            v-for="entry in resolvedLiveSolveFeed"
             :key="entry.id"
             class="list-group-item bg-transparent text-light border-secondary-subtle px-0 py-2 d-flex justify-content-between align-items-center gap-2"
           >
@@ -413,7 +459,7 @@ const artistReveal = computed(() =>
 
       <section v-if="isActivePlay" class="ms-card p-4">
         <LeaderboardPanel
-          :players="topPlayers"
+          :players="resolvedTopPlayers"
           title="Current Top Standings"
           :max-entries="10"
           empty-text="No players have scored yet."
