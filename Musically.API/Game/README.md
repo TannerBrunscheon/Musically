@@ -102,6 +102,87 @@ flowchart TD
 | `Musically.API.Game.{Stage, Options, Moderation, Queue, Playback, Guessing, Recovery, Replay}` | `3` | Layers `0–2` + same namespace (zero cross-namespace sibling edges) | `EngineArchitectureDagTests` |
 | `Musically.API.Game.Grains` | `4` | Layers `0–3` + same namespace | `EngineArchitectureDagTests` |
 
+### End-to-End Layer Call Walkthroughs
+
+The sequences below illustrate how Edge (`GameHub`), Layer `1–3` stateless coordinators, Layer `0` contracts (`IRoomGrain`), and Layer `4` Orleans grains collaborate without deadlocks or upward dependencies:
+
+1. **Fast Hot Path (`SubmitGuess`):** Direct Edge -> `IRoomGrain` (`Layer 0`) -> `RoomGrain` (`Layer 4`) -> `GuessEvaluationDecisions` (`Layer 3`) -> Layer `0` rules & async `Channel` sinks (`0` sync DB calls).
+
+```mermaid
+sequenceDiagram
+    participant Hub as "Edge: GameHub.SubmitGuess"
+    participant Contract as "[L0] IRoomGrain"
+    participant Grain as "[L4] RoomGrain / RoomGrainPlaybackHandler"
+    participant GuessL3 as "[L3] GuessEvaluationDecisions"
+    participant Kernel as "[L0] RoomRuntimeState / GuessMatcher / RoomEventStream"
+    participant Sinks as "[L0] ISolveEventSink & RoomBroadcaster"
+
+    Hub->>Contract: grains.GetGrain(roomCode).SubmitGuessAsync(...)
+    Note over Grain: Orleans FIFO single-threaded actor turn begins
+    Contract->>Grain: dispatch turn
+    Grain->>GuessL3: EvaluateGuess(state, sid, roundId, guessText, nowUtc)
+    GuessL3->>Kernel: GuessMatcher / ScoreCalculator / RecordAndApplyEvent(...)
+    Kernel-->>GuessL3: GuessDecisionResult
+    GuessL3-->>Grain: result
+    opt Correct solve
+        Grain->>Sinks: solveEventSink.TryEnqueue(result.SolveEvent)
+    end
+    Grain->>Sinks: targetCaller.GuessAccepted / GuessRejected + Host notify
+```
+
+2. **Pre-Grain External I/O (`UpdateRoundPlaylist`):** `RoundQueueService` (`Layer 3`) performs a fast validation turn, exits the grain for external Spotify HTTP & catalog persistence, then commits via `IRoomGrain`.
+
+```mermaid
+sequenceDiagram
+    participant Hub as "Edge: GameHub.UpdateRoundPlaylist"
+    participant QSvc as "[L3] RoundQueueService & QueueTrackResolver"
+    participant Contract as "[L0] IRoomGrain"
+    participant Grain as "[L4] RoomGrain & RoomGrainEdgeHandler"
+    participant QL3 as "[L3] QueuePlanMutationHelper"
+    participant Kernel as "[L0] RoomRuntimeState / RoomEventStream / RoomBroadcaster"
+
+    Hub->>QSvc: UpdateRoundPlaylistAsync(...)
+    QSvc->>Contract: EnsureHostAndUnstartedRoundAsync(...)
+    Contract->>Grain: Validate host & unstarted round (turn exits)
+    Note over QSvc: Outside grain turn — safe for external HTTP / SQL
+    QSvc->>QSvc: ResolvePlaylistAsync(...)
+    QSvc->>Contract: CommitUpdatedRoundPlaylistAsync(CommitUpdatedPlaylistRequest)
+    Contract->>Grain: Dispatch to RoomGrainEdgeHandler
+    Grain->>QL3: DecideUpdatePlaylist(...)
+    QL3->>Kernel: RecordAndApplyEvent(RoundPlaylistUpdatedEvent)
+    QL3-->>Grain: QueueMutationDispatch
+    Grain->>Kernel: IRoundStore DB write + broadcaster.RoomQueueUpdated(...)
+```
+
+3. **Per-Grain `250 ms` Timer & Off-Turn Auto-Advance (`OnGrainTickTimerAsync`):** Pure Layer `4` tick evaluators call down to Layer `2` `GameFlowDecisions` and return `GrainTickStepResult` (`Layer 0`) so heavy round-start DB/music work executes off-turn before re-entering `RoomGrain`.
+
+```mermaid
+sequenceDiagram
+    participant Grain as "[L4] RoomGrain (250 ms IGrainTimer)"
+    participant Handler as "[L4] RoomGrainRoundHandler"
+    participant TickL4 as "[L4] RoomTickDecisions / SummaryTickDecisions"
+    participant FlowL2 as "[L2] GameFlowDecisions"
+    participant Kernel as "[L0] RoomRuntimeState / IRoomGrain / RoomBroadcaster"
+    participant OffTurn as "Off-Turn Task.Run (IRoundStore + IMusicProvider)"
+
+    Grain->>Handler: RunTickStepAsync(state, SyncTimers)
+    alt Playing
+        Handler->>TickL4: EvaluateRoomTick(state, now)
+        TickL4->>FlowL2: TransitionToRoundSummary(...)
+        FlowL2->>Kernel: RecordAndApplyEvent + EndRoundTickAction
+        Handler->>Kernel: BroadcastRevealChunks / CompleteRound + RoundEnded
+    else SummaryPhase and AutoAdvanceEnabled
+        Handler->>TickL4: EvaluateSummaryTick(state, now)
+        TickL4-->>Handler: AdvanceRoundSummaryAction
+        Handler->>FlowL2: PrepareStartNextRound(...) -> StartRoundPreparation
+        Handler-->>Grain: GrainTickStepResult(RequiresAutoAdvanceStart: true)
+        Note over Grain: Actor turn yields before DB / Spotify resolution
+        Grain->>Handler: QueueExternalAutoAdvance(...)
+        Handler->>OffTurn: StartRoundForAutoAdvanceAsync + ResolvePlaybackAsync
+        OffTurn->>Kernel: grain.CommitStartedRoundAsync(...)
+    end
+```
+
 ---
 
 ## Explicit `7x7` Room Finite State Machine (`RoomStateMachine`)
