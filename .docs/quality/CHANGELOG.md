@@ -2,6 +2,33 @@
 
 > **Retention policy:** 7 most recent milestones live in this hot file; older entries roll to [`archive/changelog-history.md`](../archive/changelog-history.md) — see [`RETENTION_RUNBOOK.md`](RETENTION_RUNBOOK.md). Maintained by the Archivist at mission close.
 
+## [2026-12-14] — Production Rollup (`origin/develop` -> `origin/main`)
+### Included Issues
+- **#22:** Repository Bootstrap, Architecture Docs & Walking Skeleton
+- **#23:** Core Solution, DB Schema & PostgreSignalR Backplane
+- **#24:** In-Memory Room Engine & String Matcher
+- **#25:** Host & Player Web Clients
+- **#26:** Pluggable Music Providers (Demo Seeds & Native Spotify Premium)
+- **#27:** Load Testing & Crash Recovery Verification
+- **#29:** Bootstrap Railway `test` Environment via GitOps
+- **#30:** Live Environment Smoke Suite & Test Walkthrough
+- **#31:** Automated Compose & Post-Deploy Smoke + README Badges
+- **#32:** Browser Audio Unlock & MPEG-1 MP3 Compatibility
+- **#33:** 60s Rounds, Start-From-Beginning Playback & Dual Title/Artist Bag Guessing
+- **#34:** Automated Demo Game Runner & Realistic Bot Crowd
+- **#35:** Paginated Full-Player Lobby & Clean Reveal-Only Play Screen
+- **#36:** Game -> Rounds -> Songs Hierarchy & Dual Bottom-Up Chunked Scoreboards
+- **#37:** Separate Host Admin Console, Live Moderation & Upcoming Song Queue Editor
+- **#38:** Room & Round Options Panel (Host Setup & Live Admin Controls)
+- **#39:** Globally Unique Usernames & Music-Themed Random Guest Names
+- **#41:** OpenTelemetry Distributed Tracing on Railway (`test`)
+- **#70:** Refactor Oversized Files to .NET & Vue Best Practices (Zero Behavior Change)
+- **#75:** Event-Sourced Room Timeline, Deterministic Simulation Harness & Game Tape Replay
+- **#76:** Microsoft Orleans Virtual Actors (Zero-Lock Room Grains)
+- **#83:** Miscellaneous Architecture Deepening (GameHubClient RPCs & RoomLifecycle Split)
+- **#85:** Eliminate late-bound summary-timer closures in Host composables
+- **#103:** 4-Layer Pure N-Level Kernel (0..3) & Storage/Flow Separation
+
 ## [#103] Slice 4 — Strict `0..3` Infrastructure-Purity DAG Guards, Docs Sync & `Musically.LoadTest` Final Gate — 2026-12-14
 ### Changed
 - **Strict Layer `0–3` Infrastructure-Purity Enforcement (`Musically.Tests/Game/EngineArchitectureDagTests.cs`):** Added `EngineTier_DefinesStrictFourLayerHierarchy_0Through3`, expanded `CollectInspectedDependencyTypes` across base types, interfaces, and private fields, and enforced `AssertInfrastructurePurity` so **Layers `0–2`** reference zero `Musically.API.Persistence.*`, `Npgsql.*`, `Orleans.*` runtime types, `Microsoft.AspNetCore.SignalR.*`, `Musically.API.Hubs.*`, `Musically.API.Music.*`, or `Musically.API.Gateways.*`, and **Layer `3` (`Grains/`)** references zero `Musically.API.Persistence.*`, `Npgsql.*`, `Musically.API.Music.*`, or `Musically.API.Gateways.*` implementations (`GrainGatewayPorts` only).
@@ -48,14 +75,6 @@
 - **Architecture Docs & Test Harness (`Musically.API/`, `Musically.Tests/`, `.docs/`):** Marked **ADR 10** `Accepted`, updated `.docs/architecture/runtime-topology.md`, `engineering-standards.md`, `Musically.API/AGENTS.md`, and Shelf Indexes, and upgraded `EngineTestHarness` + `CharacterizationHubFixture` + grain recovery/replay integration tests.
 ### Verified
 - `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build` InMemory (**`323/323` passed**), `MUSICALLY_TEST_DB=... dotnet test Musically.sln --no-build` against PostgreSQL 17 + Flyway (**`323/323` passed** prior to a 1-line integration-test comment edit verified by InMemory `323/323`), `Musically.Web` (`lint:oxlint` `0` errors across `96` files, `vue-tsc` + `vite build` clean, `vitest` **`13/13` files, `64/64` passed**), and `./scripts/run-loadtest.sh compose standard` (**PASS** — `20` hosts + `1000` players, `SubmitGuess:RoundTrip` `4000/4000` Ok, p50 `1.0 ms`, p95 `1.6 ms`, max `16.5 ms`, `0` payload budget violations, `4000/4000` DB parity, `SIGKILL` crash recovery `1526 ms`).
-
-## [#76] Slice 3 — Edge Collaborators (`Stage`, `Options`, `Moderation`, `Queue`) & Pre-Grain Spotify Coordinators — 2026-12-14
-### Changed
-- **Orleans Contracts & Layer `0` Extensions (`Music/`, `Game/Engine/`):** Annotated `ResolvedMusicTrack` with Orleans serializer IDs, added `GrainEdgeContracts` (`DisplayJoinCheckOutcome`, `DisplayPlayersPageOutcome`, `CommitUpdatedPlaylistRequest`) at Layer `0`, and extended `IRoomGrain` with Stage, Options, Moderation, and Queue RPCs.
-- **Non-`partial` `RoomGrainEdgeHandler` & Lock-Free Coordinators (`Game/Grains/`, `Stage/`, `Options/`, `Moderation/`, `Queue/`):** Added focused Layer `4` `RoomGrainEdgeHandler` (`381`L, preserving non-`partial` grain architecture and calling `SyncTickTimer()` on option/shrink transitions) wired into `RoomGrain`, `GameEngineServiceCollectionExtensions`, and `EngineTestHarness`; converted `StageDisplayService`, `RoomOptionsService`, `RoomModerationService`, `RoundQueueService`, and `QueueTrackResolver` to lock-free pre-grain coordinators executing cold display DB lookups, missing-track DB fetches, and external Spotify playlist resolution outside grain turns.
-- **Tests & Shelf Indexes:** Added slow external playlist non-blocking concurrency test (`RoundQueueServiceTests`), live auto-advance timer re-sync test (`RoomOptionsServiceTests`), and display roster grain fast-path test (`StageDisplayServiceTests`); updated `Engine/`, `Grains/`, `Queue/`, and `Game/` Shelf Indexes.
-### Verified
-- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build` InMemory (**`320/320` passed**), `MUSICALLY_TEST_DB=... dotnet test Musically.sln --no-build` against PostgreSQL 17 + Flyway (**`320/320` passed**), and `Musically.Web` (`lint:oxlint` `0` errors across `96` files, `vue-tsc` + `vite build` clean, `vitest` **`13/13` files, `64/64` passed**).
 
 ---
 
