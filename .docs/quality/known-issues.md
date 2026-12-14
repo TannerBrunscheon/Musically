@@ -10,4 +10,4 @@
 
 ---
 
-**Archive:** Older entries are in [archive/known-issues-history.md](../archive/known-issues-history.md). Last archive sweep: session 5.
+**Archive:** Older entries are in [archive/known-issues-history.md](../archive/known-issues-history.md). Last archive sweep: session 10.

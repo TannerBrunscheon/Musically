@@ -8,4 +8,4 @@
 
 ---
 
-**Archive:** Older entries are in [archive/protocol-debt-history.md](../archive/protocol-debt-history.md). Last archive sweep: session 5.
+**Archive:** Older entries are in [archive/protocol-debt-history.md](../archive/protocol-debt-history.md). Last archive sweep: session 10.
