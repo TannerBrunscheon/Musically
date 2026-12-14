@@ -1,6 +1,7 @@
 using Musically.API.Game;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Flow;
+using Musically.API.Game.Grains;
 using Musically.API.Game.Guessing;
 using Musically.API.Game.Hosting;
 using Musically.API.Game.Lifecycle;
@@ -38,6 +39,9 @@ public static class GameEngineServiceCollectionExtensions
         services.AddSingleton<PlaybackCoordinator>();
         services.AddSingleton<GuessEvaluationService>();
         services.AddSingleton<SummaryAutoAdvanceService>();
+        services.AddSingleton<RoomGrainLifecycleHandler>();
+        services.AddSingleton<RoomGrainPlaybackHandler>();
+        services.AddSingleton<RoomGrainRoundHandler>();
         services.AddSingleton<RoomTickProcessor>();
         services.AddSingleton<RoomRecoveryService>();
         services.AddSingleton<RoomReplayService>();

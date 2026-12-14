@@ -9,6 +9,7 @@ using Musically.API.Contracts;
 using Musically.API.Game;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Flow;
+using Musically.API.Game.Grains;
 using Musically.API.Game.Guessing;
 using Musically.API.Game.Hosting;
 using Musically.API.Game.Lifecycle;
@@ -120,6 +121,9 @@ internal sealed record EngineTestHarness(
         hostBuilder.Services.AddSingleton(playerPresence);
         hostBuilder.Services.AddSingleton(roomRecovery);
         hostBuilder.Services.AddSingleton(solveEventSink);
+        hostBuilder.Services.AddSingleton<RoomGrainLifecycleHandler>();
+        hostBuilder.Services.AddSingleton<RoomGrainPlaybackHandler>();
+        hostBuilder.Services.AddSingleton<RoomGrainRoundHandler>();
         if (providerRegistry is not null)
         {
             hostBuilder.Services.AddSingleton(providerRegistry);

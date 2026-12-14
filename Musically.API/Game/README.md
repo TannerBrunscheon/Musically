@@ -17,7 +17,7 @@ Hosts the in-memory room state container, explicit FSM transition table, pure ga
 | [`Flow/`](Flow/) | 2 | `GameFlowService` & `GameFlowDecisions` (round/song progression & reveal completion) | Active |
 | `Stage/`, `Options/`, `Moderation/`, `Queue/`, `Playback/`, `Guessing/`, `Recovery/`, `Replay/` | 3 | Mutual-isolation feature, playback, guessing, crash-recovery, and post-game replay collaborators | Active |
 | [`Hosting/`](Hosting/) | 0 / 3 / 4 | `RoundSolveEvent`, `RoomEventPersistenceHostedService` & `RoundPersistenceHostedService` (0), `SummaryAutoAdvanceService` (3), `RoomTickProcessor` & `RoomTickHostedService` (4) | Active |
-| [`Grains/`](Grains/) | 4 | `RoomGrain` & `RoomGrain.Gameplay` (Orleans virtual actors implementing Layer `0` `IRoomGrain`, ADR 10) | Active |
+| [`Grains/`](Grains/) | 4 | `RoomGrain` & focused Layer `4` handlers (`RoomGrainLifecycleHandler`, `RoomGrainRoundHandler`, `RoomGrainPlaybackHandler`) implementing Layer `0` `IRoomGrain` (ADR 10) | Active |
 
 ---
 

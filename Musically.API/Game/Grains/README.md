@@ -7,7 +7,9 @@ Layer `4` Microsoft Orleans room virtual actors (`RoomGrain`) implementing Layer
 
 | File | Purpose | Status |
 |---|---|---|
-| `RoomGrain.cs` | Single-threaded room grain implementation with `OnActivateAsync` `#75` hydration, per-grain `IGrainTimer` lifecycle, and Slice 1 lifecycle RPCs | Active |
-| `RoomGrain.Gameplay.cs` | Layer `4` grain turn implementations for flow, playback, guess evaluation, non-blocking tick steps, and off-turn auto-advance orchestration | Active |
+| `RoomGrain.cs` | Single-file, non-partial Orleans grain entrypoint owning state activation, `250 ms` `IGrainTimer`, and thin `IRoomGrain` dispatch | Active |
+| `RoomGrainLifecycleHandler.cs` | Layer `4` grain lifecycle, activation `#75` recovery hydration, membership bind, and finish-game turn handler | Active |
+| `RoomGrainRoundHandler.cs` | Layer `4` grain round progression, scoreboard reveal, tick evaluation, and off-turn auto-advance handler | Active |
+| `RoomGrainPlaybackHandler.cs` | Layer `4` grain playback synchronization, hot-path guess evaluation, and shared pause/end dispatch handler | Active |
 
 > **Note to AI**: This is a local index — the project holds more files than these, though these are the only files in this specific directory. For a file not listed here, consult the Master Floor Map at [`.docs/README.md`](../../../.docs/README.md).
