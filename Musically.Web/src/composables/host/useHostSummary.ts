@@ -1,4 +1,4 @@
-import { shallowRef, type Ref } from 'vue';
+import { shallowRef, watch, type Ref } from 'vue';
 import { useSummaryCountdown } from '@/composables/useGameTimers';
 import type { GameHubClient } from '@/services/gameHubClient';
 import {
@@ -36,6 +36,21 @@ export function useHostSummary(options: UseHostSummaryOptions) {
     options.isSummaryStage,
     options.autoAdvanceEnabled,
     options.summaryDurationMs,
+  );
+
+  watch(
+    [options.autoAdvanceEnabled, options.summaryDurationMs],
+    ([autoAdvance]) => {
+      if (!options.isSummaryStage.value) {
+        return;
+      }
+      if (!autoAdvance) {
+        stopSummaryTimer();
+      } else if (scoreboardRevealed.value) {
+        startSummaryCountdown(0);
+      }
+    },
+    { flush: 'sync' },
   );
 
   function recordSolveNotification(

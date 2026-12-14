@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createSSRApp, defineComponent, effectScope, h, shallowRef } from 'vue';
+import { computed, createSSRApp, defineComponent, effectScope, h, shallowRef } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import type { RouteLocationNormalizedLoaded } from 'vue-router';
 import {
@@ -8,7 +8,9 @@ import {
   provideHostSession,
   useOptionalHostSession,
 } from '@/composables/host/hostSessionContext';
+import { useHostRoomOptions } from '@/composables/host/useHostRoomOptions';
 import { useHostSettingsDraft } from '@/composables/host/useHostSettingsDraft';
+import { useHostSummary } from '@/composables/host/useHostSummary';
 import { useHostTransport } from '@/composables/host/useHostTransport';
 import { useHostModeration } from '@/composables/useHostModeration';
 import { computeWithinRoundUpcomingOrder, useHostQueue } from '@/composables/useHostQueue';
@@ -379,5 +381,99 @@ describe('host & room composables', () => {
       createSSRApp({ render: () => h(Provider, null, { default: () => h(InsideConsumer) }) }),
     );
     expect(html).toContain('CTX1');
+  });
+
+  it('useHostSummary reacts to autoAdvanceEnabled and summaryDurationMs changes without timer callbacks on useHostRoomOptions', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-13T20:00:00Z'));
+
+    const updateSpy = vi.spyOn(gameHubClient, 'updateRoomOptions');
+    const roomCode = shallowRef<string | null>('SUM1');
+    const status = shallowRef<RoomStatus>(RoomStatus.SongSummary);
+    const isSummaryStage = computed(
+      () => status.value === RoomStatus.SongSummary || status.value === RoomStatus.RoundSummary,
+    );
+    const scoringMode = shallowRef<ScoringMode>(ScoringMode.Absolute);
+
+    const scope = effectScope();
+    try {
+      const { roomOptions, summary } = scope.run(() => {
+        const roomOptions = useHostRoomOptions({
+          hub: gameHubClient,
+          roomCode,
+          scoringMode,
+          requireHostToken: () => 'ht-sum',
+          setErrorMessage: vi.fn(),
+        });
+        const summary = useHostSummary({
+          hub: gameHubClient,
+          roomCode,
+          status,
+          isSummaryStage,
+          autoAdvanceEnabled: roomOptions.autoAdvanceEnabled,
+          summaryDurationMs: roomOptions.summaryDurationMs,
+          requireHostToken: () => 'ht-sum',
+          setBusyAction: vi.fn(),
+          setErrorMessage: vi.fn(),
+        });
+        return { roomOptions, summary };
+      })!;
+
+      // Reveal completes while autoAdvanceEnabled is still false -> countdown stays 0
+      summary.applyScoreboardRevealedLocally();
+      expect(summary.summaryRemainingMs.value).toBe(0);
+
+      // Remote RoomOptionsUpdated enables autoAdvance (12s) -> countdown starts immediately
+      roomOptions.applyRoomOptions({
+        scoringMode: ScoringMode.Absolute,
+        endSongEarlyEnabled: true,
+        autoAdvanceEnabled: true,
+        summaryDurationMs: 12000,
+        scoreboardRevealIntervalMs: 1500,
+      });
+      expect(summary.summaryRemainingMs.value).toBe(12000);
+
+      // Advance 3s, then save an unrelated option (endSongEarlyEnabled) -> must NOT reset countdown
+      vi.advanceTimersByTime(3000);
+      const remainingBeforeUnrelated = summary.summaryRemainingMs.value;
+      expect(remainingBeforeUnrelated).toBeLessThan(12000);
+
+      updateSpy.mockResolvedValueOnce({
+        scoringMode: ScoringMode.Absolute,
+        endSongEarlyEnabled: false,
+        autoAdvanceEnabled: true,
+        summaryDurationMs: 12000,
+        scoreboardRevealIntervalMs: 1500,
+      });
+      await roomOptions.handleUpdateRoomOptions({ endSongEarlyEnabled: false });
+      expect(summary.summaryRemainingMs.value).toBe(remainingBeforeUnrelated);
+
+      // Changing summaryDurationMs live restarts countdown to the new duration
+      updateSpy.mockResolvedValueOnce({
+        scoringMode: ScoringMode.Absolute,
+        endSongEarlyEnabled: false,
+        autoAdvanceEnabled: true,
+        summaryDurationMs: 18000,
+        scoreboardRevealIntervalMs: 1500,
+      });
+      await roomOptions.handleUpdateRoomOptions({ summaryDurationMs: 18000 });
+      expect(summary.summaryRemainingMs.value).toBe(18000);
+
+      // Disabling autoAdvance stops the summary timer (remaining stops decaying)
+      updateSpy.mockResolvedValueOnce({
+        scoringMode: ScoringMode.Absolute,
+        endSongEarlyEnabled: false,
+        autoAdvanceEnabled: false,
+        summaryDurationMs: 18000,
+        scoreboardRevealIntervalMs: 1500,
+      });
+      await roomOptions.handleUpdateRoomOptions({ autoAdvanceEnabled: false });
+      const stoppedAt = summary.summaryRemainingMs.value;
+      vi.advanceTimersByTime(3000);
+      expect(summary.summaryRemainingMs.value).toBe(stoppedAt);
+    } finally {
+      scope.stop();
+      vi.useRealTimers();
+    }
   });
 });
