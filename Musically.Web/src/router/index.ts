@@ -8,6 +8,7 @@ import HomeView from '@/views/HomeView.vue';
 import HostView from '@/views/HostView.vue';
 import PlayerView from '@/views/PlayerView.vue';
 import ProfileView from '@/views/ProfileView.vue';
+import ReplayView from '@/views/ReplayView.vue';
 import StageView from '@/views/StageView.vue';
 
 export const routes: RouteRecordRaw[] = [
@@ -31,6 +32,11 @@ export const routes: RouteRecordRaw[] = [
     path: '/play/:roomCode?',
     name: 'play',
     component: PlayerView,
+  },
+  {
+    path: '/replay/:roomCode',
+    name: 'replay',
+    component: ReplayView,
   },
   {
     path: '/profile',

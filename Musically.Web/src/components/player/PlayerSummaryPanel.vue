@@ -2,6 +2,7 @@
 import { useRoute } from 'vue-router';
 import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
 import { useGuestClaim } from '@/composables/useGuestClaim';
+import { useReplayNavigation } from '@/composables/useReplayNavigation';
 import { useAuthStore } from '@/stores/useAuthStore';
 import {
   type PlayerSolveOutcome,
@@ -11,6 +12,7 @@ import {
 } from '@/types/game';
 
 const props = defineProps<{
+  roomCode?: string;
   playerSessionId: string;
   status: RoomStatus;
   gameRoundNumber: number;
@@ -42,6 +44,9 @@ const route = useRoute();
 const authStore = useAuthStore();
 const guestClaim = useGuestClaim(authStore, props.playerSessionId, (name) =>
   emit('adopted-display-name', name),
+);
+const { replayHref, openReplay } = useReplayNavigation(
+  () => props.roomCode || (typeof route?.params?.roomCode === 'string' ? route.params.roomCode : ''),
 );
 </script>
 
@@ -214,8 +219,18 @@ const guestClaim = useGuestClaim(authStore, props.playerSessionId, (name) =>
       :highlight-display-name="joinedDisplayName"
     />
 
-    <button type="button" class="btn btn-outline-light" @click="emit('leave-room')">
-      <i class="bi bi-arrow-left me-2"></i>Join Another Room
-    </button>
+    <div class="d-flex flex-wrap gap-2">
+      <a
+        v-if="replayHref"
+        :href="replayHref"
+        class="btn btn-outline-info fw-semibold"
+        @click.prevent="openReplay"
+      >
+        <i class="bi bi-film me-2"></i>Watch Replay
+      </a>
+      <button type="button" class="btn btn-outline-light flex-grow-1" @click="emit('leave-room')">
+        <i class="bi bi-arrow-left me-2"></i>Join Another Room
+      </button>
+    </div>
   </section>
 </template>

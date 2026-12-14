@@ -209,6 +209,7 @@ defineExpose({
 
       <PlayerSummaryPanel
         v-else
+        :room-code="player.joinedRoomCode.value"
         :player-session-id="player.playerSessionId"
         :status="player.status.value"
         :game-round-number="player.gameRoundNumber.value"

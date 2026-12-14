@@ -7,6 +7,7 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
+| `#70` Slice 7 | 2026-12-13 | Integration Test Split, Engineering Standards & LoadTest Gate (`292/292` xUnit, `59/59` Vitest) | 11 |
 | `#70` Slice 6 | 2026-12-13 | Frontend Decomposition & Spec Split (`59/59` Vitest, `292/292` xUnit, Visual Sign-off) | 11 |
 | `#70` Slice 5 | 2026-12-13 | Contracts, Music, Auth, Core Rules/State & DI Extensions (`292/292` xUnit) | 11 |
 | `#70` Slice 4 | 2026-12-13 | Hot-Path Collaborators, Explicit FSM, Engine Deletion & Thin `GameHub` (`288/288` xUnit) | 11 |
@@ -24,6 +25,14 @@
 | `#22` | 2026-12-01 | Repository bootstrap, Docker Compose stack, Railway IaC, and health probes | 1 |
 
 ---
+
+## [#70] Slice 7 — Integration Test Split, Engineering Standards & LoadTest Gate — 2026-12-13
+### Changed
+- **Integration Test Split (`Musically.Tests/Integration/`):** Unfroze and split `Musically.Tests/ApiIntegrationTests.cs` (`792` lines, deleted) into `ApiIntegrationTestBase.cs` (`129`L), `AuthIntegrationTests.cs` (`188`L, 5 `[Fact]`s), `GameHubAndWebSocketIntegrationTests.cs` (`117`L, 2 `[Fact]`s), and `ProfileAndTelemetryIntegrationTests.cs` (`342`L, 3 `[Fact]`s) plus Shelf Index `README.md`, preserving all 10 integration tests verbatim.
+- **Engineering Standards & ADR 8 Closeout (`.docs/architecture/`):** Documented File, Class & Method Size Budgets, Folder & Namespace Conventions (including C# 15 union-file and `partial` restrictions), Decide-Then-Dispatch Standard, and Vue Component/Composable Boundary Rules in `engineering-standards.md`, marked ADR 8 `Accepted` in `architecture-decisions.md`, and updated `architecture/README.md`.
+- **Whole-Repo Size Audit:** Confirmed zero files exceed `500` lines across `Musically.API`, `Musically.Tests`, and `Musically.Web/src` (max: `RoomRuntimeState.cs` `495`L, `HostAdminMonitorPanel.vue` `477`L, `RoundQueueServiceTests.cs` `420`L).
+### Verified
+- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `292/292` xUnit (`0` failed/skipped, both without DB and with Postgres 17; `12/12` Characterization, `10/10` Integration), `oxlint` (`0` warnings/errors across `89` files), `vue-tsc --build` + `vite build`, `59/59` Vitest (`12` test files), `npm run typecheck`, and `./scripts/run-loadtest.sh compose standard` (`20x50` = `1,020` WS, 2 rounds, API SIGKILL crash recovery -> **PASS**, `0.00%` error rate, `SubmitGuess:RoundTrip` `1.0 ms` p95, `RevealCharacters` `166 B` max, `RoundEnded/Roster` `2,254 B` max, DB parity `4000/4000`, crash recovery `985 ms`, recorded in `.docs/quality/validation-baselines.md`).
 
 ## [#70] Slice 6 — Frontend Decomposition & Spec Split — 2026-12-13
 ### Changed

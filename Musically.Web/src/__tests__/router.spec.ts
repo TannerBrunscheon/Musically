@@ -15,6 +15,10 @@ describe('Router configuration', () => {
     expect(r.currentRoute.value.name).toBe('play');
     expect(r.currentRoute.value.params.roomCode).toBe('XYZ9');
 
+    await r.push('/replay/PLAY');
+    expect(r.currentRoute.value.name).toBe('replay');
+    expect(r.currentRoute.value.params.roomCode).toBe('PLAY');
+
     await r.push('/profile');
     expect(r.currentRoute.value.name).toBe('profile');
 
