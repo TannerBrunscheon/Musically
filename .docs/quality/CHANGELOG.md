@@ -2,6 +2,12 @@
 
 > **Retention policy:** 7 most recent milestones live in this hot file; older entries roll to [`archive/changelog-history.md`](../archive/changelog-history.md) — see [`RETENTION_RUNBOOK.md`](RETENTION_RUNBOOK.md). Maintained by the Archivist at mission close.
 
+## [#85] Reactive Host Summary Countdown & Closure Removal — 2026-12-13
+### Changed
+- **Reactive Timer Ownership (`Musically.Web/src/composables/`):** Removed `isSummaryStage`, `scoreboardRevealed`, `startSummaryCountdown`, and `stopSummaryTimer` callbacks from `UseHostRoomOptionsParams` (`useHostRoomOptions.ts`), moved summary countdown start/stop reactions into `useHostSummary.ts` via `watch([autoAdvanceEnabled, summaryDurationMs], ..., { flush: 'sync' })`, and eliminated late-bound placeholder closures (`startSummaryCountdownFn`, `stopSummaryTimerFn`) from `useHostGame.ts`.
+### Verified
+- `npm --prefix Musically.Web run lint:oxlint` (`0` warnings/errors across `89` files), `npm --prefix Musically.Web run build` (`vue-tsc --build` + `vite build` clean), `npm --prefix Musically.Web test -- --run` (`12` files, `60/60` passed including new `useHostSummary` reactivity & non-interference tests), `dotnet test Musically.sln --no-restore` (`292/292` passed).
+
 ## [Scout] GitHub Issue Board Normalization — 2026-12-13
 ### Changed
 - **GitHub Issues (`33` open issues):** Stripped legacy `[Card XXX]` / `(Milestone N)` prefixes from every title, created and applied primary type labels (`feature`, `refactor`, `core`, `chore`) alongside preserved `status:*` and complete `area:*` labels per `LLM_AGENT_GUIDE.md` §10, and standardized all descriptions to `## Goal` + `- **Depends On:**` + `## Scope` + `## Acceptance Criteria` with `#<issue>` cross-references (removing redundant in-body status/kanban migration footers).
@@ -53,14 +59,6 @@
 - **Test Harness & Suite Split (`Musically.Tests/`):** Extracted shared doubles, Postgres fixture/collection, and `EngineTestHarness` into `Infrastructure/`; ported all 13 Slice 3 `[Fact]` tests 1:1 and added 8 pure `Decide*` TDD unit tests across `Game/{RoomLifecycleServiceTests,StageDisplayServiceTests,RoomOptionsServiceTests,RoomModerationServiceTests,RoundQueueServiceTests}.cs`.
 ### Verified
 - `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `229/229` xUnit (`221` + `8` pure `Decide*` tests against live Postgres 17 `musically_db_local`), `53/53` Vitest (`Musically.Web`), `0` oxlint issues, `0` frozen-oracle changes.
-
-## [#70] Slice 2 — Persistence Role Segregation & Store Split — 2026-12-13
-### Changed
-- **Persistence Role Interfaces (`Musically.API/Persistence/`):** Split monolithic `IRoomStateStore` and `IRoomDirectoryService` into 9 focused role interfaces across `Rooms/` (`IRoomCreationStore`, `IRoomMembershipStore`, `IRoomRosterReader`) and `RoomState/` (`IRoundStore`, `IPlaybackStateStore`, `IRoomLifecycleStore`, `IModerationStore`, `IPlayerPresenceStore`, `IRoomRecoveryStore`) with PostgreSQL and unified `InMemoryRoomDatabase` (`Shared/`) implementations, single ownership of options/token/kick persistence, and zero dead default shims.
-- **Engine & Track Catalog Wiring:** Updated `RoomEngineService`, `InMemoryTrackCatalogService`, and `Program.cs` DI to consume the 9 role interfaces + `InMemoryRoomDatabase` without `is InMemory*` type casts or duplicate store calls.
-- **Test Suites & Shared Infrastructure (`Musically.Tests/`):** Extracted shared fixtures, collections, store bundles, and single-role decorators into `Infrastructure/`; split `RoundPersistenceTests` and `PostgresPersistenceTests` into 6 cohesive suites; fixed connected-player roster parity in `InMemoryRoomRosterReader` & `InMemoryRoomMembershipStore` (`3` new unit tests).
-### Verified
-- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `221/221` xUnit (`218` + `3` new Slice 2 tests; Postgres facts compile cleanly and early-return when `MUSICALLY_TEST_DB` unset), `53/53` Vitest, `0` oxlint issues, `0` frozen-oracle changes.
 
 ---
 
