@@ -7,6 +7,7 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
+| `#76` Slice 2 | 2026-12-14 | Layer `0` Grain Contract Inversion, Gameplay Execution & Per-Grain `250 ms` `IGrainTimer` (`317/317` xUnit, `64/64` Vitest) | 16 |
 | `#76` Slice 1 | 2026-12-14 | Orleans Silo Host, `IRoomGrain` Foundation & Lifecycle/Membership Cutover (`314/314` xUnit, `64/64` Vitest) | 16 |
 | `#83` Slice 2 | 2026-12-14 | Grouped `GameHubClient` Domain RPC Namespaces (`64/64` Vitest, `312/312` xUnit) | 15 |
 | `#83` Slice 1 | 2026-12-14 | Three-Way Layer `1` Lifecycle Split (`312/312` xUnit, `64/64` Vitest) | 14 |
@@ -35,6 +36,14 @@
 | `#22` | 2026-12-01 | Repository bootstrap, Docker Compose stack, Railway IaC, and health probes | 1 |
 
 ---
+
+## [#76] Slice 2 — Layer `0` Grain Contract Inversion, Gameplay Execution & Per-Grain `250 ms` `IGrainTimer` — 2026-12-14
+### Changed
+- **Layer `0` Contracts & Tier Metadata (`Musically.API/Game/Engine/`, `Persistence/RoomState/`):** Relocated `IRoomGrain` and `InitializeCreatedRoomRequest` to Layer `0` (`Engine`), added `EngineLayer` (`EngineTier` `0..4`) + `GrainGameplayContracts` (`StartRoundPreparation`, `GrainTickStepResult`), annotated `StartedRoundRecord` with Orleans serializer IDs, removed all `Grains` imports outside `Game/Grains/`, and updated `EngineArchitectureDagTests` to inspect method parameter and return types (`Task<>` / `ValueTask<>` unwrapped) with `Game.Rules` at Layer `0`.
+- **Lock-Free Gameplay & Per-Grain `250 ms` `IGrainTimer` (`Game/Grains/`, `Flow/`, `Playback/`, `Guessing/`, `Hosting/`, `Hubs/`):** Decomposed `RoomGrain` into a thin non-`partial` actor entrypoint plus `RoomGrainLifecycleHandler`, `RoomGrainRoundHandler`, and `RoomGrainPlaybackHandler` (`<= ~286`L per file) with off-turn external round start/playback resolution; converted `GameFlowService`, `PlaybackCoordinator`, `GuessEvaluationService`, `SummaryAutoAdvanceService`, `RoomTickProcessor`, and `GameHub.Gameplay` to route via `IRoomGrain` with zero per-room mutexes; disabled the legacy global `250 ms` loop in `RoomTickHostedService`'s production DI constructor in favor of per-grain timers armed only while playing or summary auto-advancing.
+- **Tests & Shelf Indexes:** Added per-grain timer, pause-disposal, concurrent guess+pause serialization, and auto-advance timer tests in `RoomTickProcessorTests` and `SummaryAutoAdvanceServiceTests`; updated `Engine/`, `Grains/`, `Guessing/`, `Hosting/`, and `Game/` Shelf Indexes.
+### Verified
+- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build` InMemory (**`317/317` passed**), `MUSICALLY_TEST_DB=... dotnet test Musically.sln --no-build` against PostgreSQL 17 + Flyway (**`317/317` passed**), and `Musically.Web` (`lint:oxlint` `0` errors across `96` files, `vue-tsc` + `vite build` clean, `vitest` **`13/13` files, `64/64` passed**).
 
 ## [#76] Slice 1 — Orleans Silo Host, `IRoomGrain` Foundation & Lifecycle/Membership Cutover — 2026-12-14
 ### Changed

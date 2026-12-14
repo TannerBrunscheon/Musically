@@ -5,6 +5,7 @@ using Musically.API.Game;
 using Musically.API.Hubs;
 using Musically.API.Music;
 using Musically.API.Persistence.Projectors;
+using Musically.API.Persistence.Projectors.InMemory;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.Rooms.InMemory;
 using Musically.API.Persistence.RoomState;

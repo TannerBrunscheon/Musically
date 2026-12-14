@@ -59,21 +59,21 @@ jobs:
           if [ "$API_CHANGED" = "true" ]; then
             echo "API changed; waiting for $TARGET_URL/api/health commitSha=$EXPECTED_SHA..."
             matched=false
-            for i in $(seq 1 40); do
+            for i in $(seq 1 60); do
               body=$(curl -fsS -m 10 "$TARGET_URL/api/health" 2>/dev/null || true)
               if printf '%s' "$body" | python3 -c "import json,sys; d=json.loads(sys.stdin.read()); sys.exit(0 if d.get('database')=='connected' and d.get('commitSha')=='$EXPECTED_SHA' else 1)" 2>/dev/null; then
                 echo "Live API rolled out commitSha=$EXPECTED_SHA"
                 matched=true
                 break
               fi
-              sleep 10
+              sleep 15
             done
             if [ "$matched" != "true" ]; then
               echo "::warning::Timed out waiting for commitSha=$EXPECTED_SHA on /api/health; running smoke suite against current live deployment anyway."
             fi
           elif [ "$WEB_CHANGED" = "true" ]; then
-            echo "Web changed; waiting 75s for Railway Web build & rollout..."
-            sleep 75
+            echo "Web changed; waiting 210s for CI checks + Railway Web rollout..."
+            sleep 210
           fi
 
           node scripts/smoke-test.mjs "$TARGET_URL"

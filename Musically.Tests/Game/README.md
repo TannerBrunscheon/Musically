@@ -7,7 +7,7 @@ Focused unit and integration suites for all extracted game engine collaborators,
 
 | File | Purpose | Status |
 |---|---|---|
-| `EngineArchitectureDagTests.cs` | Reflection check enforcing uniform Layers `0..4` (`targetLayer < sourceLayer` or same namespace), `[EngineLayer]` parity, zero unregistered namespaces, zero `SemaphoreSlim` room locks, zero legacy registries/scanners, zero cycles, and zero `IServiceProvider` locators | Active |
+| `EngineArchitectureDagTests.cs` | Reflection check enforcing uniform Layers `0..3` (`targetLayer < sourceLayer` or same namespace), `[EngineLayer]` parity, zero unregistered namespaces, zero `Persistence.*`/`Npgsql`/`Orleans.*`/`SignalR`/`Hubs` in Layers `0–2`, zero direct DB/music stores in Layer `3` (`Grains/`), zero `SemaphoreSlim` room locks, zero legacy registries/scanners, zero cycles, and zero `IServiceProvider` locators | Active |
 | `RoomStateMachineTests.cs` | Full `7x7` `AllowedTransitions` matrix `[Theory]` and atomic `RoomRuntimeState` transition tests | Active |
 | `GameHubExceptionFilterTests.cs` | Unit tests for `InvokeMethodAsync` verbatim translation, `HubException` passthrough, and `OnDisconnectedAsync` logging | Active |
 | `GameHubSlice4Tests.cs` | End-to-end SignalR WebSocket round lifecycle test through thin `GameHub` | Active |
