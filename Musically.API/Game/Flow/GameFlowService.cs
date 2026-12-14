@@ -1,6 +1,6 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
-using Musically.API.Game.Queue;
+using Musically.API.Game.Events;
 using Musically.API.Hubs;
 using Musically.API.Music;
 using Musically.API.Persistence.RoomState;
@@ -129,7 +129,7 @@ public sealed class GameFlowService(
             {
                 if (state.RoundPlans.Count > 0)
                 {
-                    updatedQueue = QueueValidationHelpers.BuildRoomQueueUnderLock(state);
+                    updatedQueue = state.BuildRoomQueue();
                 }
                 roomLock.Release(); // Hot-path invariant: release per-room lock before broadcasting updated host queue.
             }
@@ -214,23 +214,20 @@ public sealed class GameFlowService(
                 }
             }
 
-            state.IsStartingRound = false;
-            state.TrackMetadataById[resolvedTrack.TrackId] = resolvedTrack;
-            RoomRoundPlanState? startedPlan = state.GetRoundPlan(roundConfig.GameRoundNumber);
-            if (startedPlan is not null &&
-                startedPlan.QueuedTrackIds.Count >= roundConfig.SongNumber &&
-                roundConfig.SongNumber >= 1 &&
-                startedPlan.QueuedTrackIds[roundConfig.SongNumber - 1] != resolvedTrack.TrackId)
-            {
-                startedPlan.QueuedTrackIds[roundConfig.SongNumber - 1] = resolvedTrack.TrackId;
-            }
+            state.RecordAndApplyEvent(
+                new RoundStartedEvent(
+                    roundConfig.RoundId,
+                    roundConfig.RoundNumber,
+                    roundConfig.GameRoundNumber,
+                    roundConfig.SongNumber,
+                    resolvedTrack,
+                    roundConfig.RevealSeed),
+                timeProvider.GetUtcNow());
 
-            state.BeginBufferingRound(roundConfig);
-            state.LastHostHeartbeatUtc = timeProvider.GetUtcNow();
             hostActiveSong = state.BuildHostActiveSong();
             if (state.RoundPlans.Count > 0)
             {
-                updatedQueue = QueueValidationHelpers.BuildRoomQueueUnderLock(state);
+                updatedQueue = state.BuildRoomQueue();
             }
 
             commitLock.Release(); // Hot-path invariant: release per-room lock before LoadTrack / host broadcasts.

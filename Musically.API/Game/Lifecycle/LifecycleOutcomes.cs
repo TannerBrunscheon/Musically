@@ -1,6 +1,8 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
+using Musically.API.Game.Events;
 using Musically.API.Hubs;
+using Musically.API.Security;
 
 namespace Musically.API.Game.Lifecycle;
 
@@ -34,13 +36,14 @@ internal static class LifecycleDecisions
     public static LinkClaimedPlayerOutcome DecideLinkClaimedPlayer(
         RoomRuntimeState state,
         string normalizedSid,
-        Guid userId)
+        Guid userId,
+        DateTimeOffset? nowUtc = null)
     {
-        if (state.PlayersBySessionId.TryGetValue(normalizedSid, out RoomPlayerState? player))
+        if (state.PlayersBySessionId.TryGetValue(normalizedSid, out RoomPlayerState? player) &&
+            !player.UserId.HasValue)
         {
-            Guid? previousUserId = player.UserId;
-            player.UserId ??= userId;
-            if (!previousUserId.HasValue && player.UserId.HasValue)
+            state.RecordAndApplyEvent(new PlayerClaimedEvent(normalizedSid, userId), nowUtc ?? DateTimeOffset.UtcNow);
+            if (player.UserId.HasValue)
             {
                 return new ClaimedPlayerUpdated(
                     state.RoomCode,
@@ -56,7 +59,8 @@ internal static class LifecycleDecisions
         RoomRuntimeState state,
         Guid hostUserId,
         string? hostToken,
-        bool allowAutoAdvance)
+        bool allowAutoAdvance,
+        DateTimeOffset? nowUtc = null)
     {
         if (!allowAutoAdvance)
         {
@@ -72,15 +76,9 @@ internal static class LifecycleDecisions
             throw new InvalidOperationException($"Cannot finish game while room status is {state.Status}.");
         }
 
-        if (state.CurrentGameRoundNumber > 0)
-        {
-            state.FinalizeRoundScores(state.CurrentGameRoundNumber, markCompleted: true);
-        }
+        state.RecordAndApplyEvent(new GameFinishedEvent(hostUserId), nowUtc ?? DateTimeOffset.UtcNow);
 
-        state.FinishFromSummary();
-
-        (SummaryDetailsDto summaryDetails, _) = state.BuildDualScoreboards(SummaryKind.Game, RoomStatus.Finished, state.CurrentRound);
-        state.LastSummaryDetails = summaryDetails;
+        SummaryDetailsDto summaryDetails = state.LastSummaryDetails!;
         IReadOnlyList<PlayerSummaryDto> finalLeaderboard = state.BuildTopLeaderboard(GameGroupNames.MaxLeaderboardEntries);
 
         return new FinishGameDispatch(state.RoomCode, state.TotalRounds, summaryDetails, finalLeaderboard);
@@ -95,10 +93,10 @@ internal static class LifecycleDecisions
         if (binding.Role == ConnectionRole.Host)
         {
             state.HostConnectionIds.Remove(connectionId);
-            if (state.HostConnectionIds.Count == 0 && state.IsPlaying)
-            {
-                state.HostDisconnectedAtUtc ??= nowUtc;
-            }
+            bool enteredPlayingGrace = state.HostConnectionIds.Count == 0 && state.IsPlaying;
+            state.RecordAndApplyEvent(
+                new HostOrDisplayDisconnectedEvent(IsHost: true, EnteredPlayingGrace: enteredPlayingGrace),
+                nowUtc);
 
             return new DisconnectedHostOrDisplay();
         }
@@ -106,6 +104,9 @@ internal static class LifecycleDecisions
         if (binding.Role == ConnectionRole.Display)
         {
             state.DisplayConnectionIds.Remove(connectionId);
+            state.RecordAndApplyEvent(
+                new HostOrDisplayDisconnectedEvent(IsHost: false, EnteredPlayingGrace: false),
+                nowUtc);
             return new DisconnectedHostOrDisplay();
         }
 
@@ -115,8 +116,7 @@ internal static class LifecycleDecisions
             player.ConnectionIds.Remove(connectionId);
             if (player.ConnectionIds.Count == 0)
             {
-                player.IsConnected = false;
-                player.LastSeenUtc = nowUtc;
+                state.RecordAndApplyEvent(new PlayerDisconnectedEvent(player.PlayerSessionId), nowUtc);
                 return new DisconnectedPlayerPresence(
                     binding.RoomCode,
                     player.PlayerSessionId,

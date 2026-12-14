@@ -352,4 +352,110 @@ public static class RoomStateProjections
 
         return maxRound;
     }
+
+    public static RoomQueueDto BuildRoomQueue(this RoomRuntimeState state)
+    {
+        List<RoundQueueGroupDto> rounds = new(state.RoundPlans.Count);
+        foreach (RoomRoundPlanState plan in state.RoundPlans.OrderBy(p => p.GameRoundNumber))
+        {
+            bool isStarted = state.CurrentGameRoundNumber > 0 &&
+                (plan.GameRoundNumber <= state.CurrentGameRoundNumber || plan.PlayedSongsCount > 0 || plan.IsCompleted);
+            bool isCompleted = plan.IsCompleted ||
+                state.IsFinished ||
+                (state.CurrentGameRoundNumber > 0 && plan.GameRoundNumber < state.CurrentGameRoundNumber) ||
+                (plan.GameRoundNumber == state.CurrentGameRoundNumber && state.Status == RoomStatus.RoundSummary);
+
+            List<QueuedSongSlotDto> slots = new(plan.QueuedTrackIds.Count);
+            for (int idx = 0; idx < plan.QueuedTrackIds.Count; idx++)
+            {
+                int songNum = idx + 1;
+                Guid trackId = plan.QueuedTrackIds[idx];
+                state.TrackMetadataById.TryGetValue(trackId, out SelectedTrack? meta);
+
+                string slotStatus = ResolveQueueSlotStatus(state, plan, isCompleted, songNum);
+                slots.Add(new QueuedSongSlotDto(
+                    songNum,
+                    trackId,
+                    meta?.CleanTitle ?? $"Track {songNum}",
+                    meta?.ArtistName ?? "Unknown Artist",
+                    meta?.AlbumArtUrl,
+                    slotStatus));
+            }
+
+            HashSet<Guid> queuedSet = [.. plan.QueuedTrackIds];
+            int remainingPoolTracksCount = plan.PlaylistTrackIds is { Count: > 0 }
+                ? plan.PlaylistTrackIds.Distinct().Count(id => !queuedSet.Contains(id))
+                : 0;
+
+            rounds.Add(new RoundQueueGroupDto(
+                plan.GameRoundNumber,
+                plan.ProviderType,
+                plan.ExternalPlaylistId,
+                plan.PlaylistName,
+                plan.ConfiguredSongsCount,
+                plan.EffectiveSongsCount,
+                plan.IsCappedToPlaylist,
+                isStarted,
+                isCompleted,
+                slots,
+                remainingPoolTracksCount));
+        }
+
+        return new RoomQueueDto(
+            state.RoomCode,
+            state.CurrentGameRoundNumber,
+            state.CurrentSongNumber,
+            rounds);
+    }
+
+    private static string ResolveQueueSlotStatus(
+        RoomRuntimeState state,
+        RoomRoundPlanState plan,
+        bool isCompleted,
+        int songNum)
+    {
+        if (isCompleted)
+        {
+            return "played";
+        }
+
+        if (plan.GameRoundNumber != state.CurrentGameRoundNumber || state.CurrentGameRoundNumber <= 0)
+        {
+            return "upcoming";
+        }
+
+        if (songNum < state.CurrentSongNumber)
+        {
+            return "played";
+        }
+
+        if (songNum == state.CurrentSongNumber)
+        {
+            return state.IsActiveSongPhase
+                ? "playing"
+                : "played";
+        }
+
+        return "upcoming";
+    }
+
+    public static HostActiveSongDto? BuildHostActiveSong(this RoomRuntimeState state)
+    {
+        if (state.CurrentRound is null)
+        {
+            return null;
+        }
+
+        int activeGameRound = Math.Max(1, state.CurrentRound.GameRoundNumber);
+        return new HostActiveSongDto(
+            state.CurrentRound.RoundId,
+            state.CurrentRound.CleanTitle,
+            state.CurrentRound.RawTitle,
+            state.CurrentRound.ArtistName,
+            state.CurrentRound.AlbumArtUrl,
+            state.CurrentRound.ProviderType,
+            activeGameRound,
+            Math.Max(1, state.CurrentRound.SongNumber),
+            state.GetEffectiveSongsInRound(activeGameRound));
+    }
 }

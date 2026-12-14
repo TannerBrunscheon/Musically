@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Microsoft.Extensions.DependencyInjection;
 using Musically.API.Contracts;
+using Musically.API.Game.Events;
 using Musically.API.Hubs;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.Shared;
@@ -174,16 +175,14 @@ public sealed class RoomRegistry : IDisposable
         string hostTokenHash,
         string connectionId,
         DateTimeOffset nowUtc,
-        IReadOnlyList<PlayerSummaryDto> fallbackTopPlayers)
+        IReadOnlyList<PlayerSummaryDto> fallbackTopPlayers,
+        bool isRecovery = false)
     {
-        state.HostUserId = callerUserId;
-        state.HostTokenHash = hostTokenHash;
+        RoomEvent evt = isRecovery
+            ? new HostTokenRecoveredEvent(callerUserId, hostTokenHash)
+            : new HostJoinedEvent(callerUserId, hostTokenHash);
+        state.RecordAndApplyEvent(evt, nowUtc);
         state.HostConnectionIds.Add(connectionId);
-        state.HostDisconnectedAtUtc = null;
-        if (state.IsPlaying)
-        {
-            state.LastHostHeartbeatUtc = nowUtc;
-        }
 
         Connections[connectionId] = new ConnectionBinding(state.RoomCode, ConnectionRole.Host, PlayerSessionId: null);
         return state.BuildSyncSnapshot(

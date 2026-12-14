@@ -14,6 +14,7 @@ All mutating cookie-authenticated `/api/*` endpoints verify `Origin` / `X-Reques
 | `GET /api/profile/me/stats` | Auth Cookie | Lifetime games played, rounds solved, total points, average solve time. |
 | `POST /api/profile/claim-guest` | Auth + CSRF | Rate-limited; links unclaimed guest `playerSessionId` rows + active room state to user. |
 | `GET /api/players/suggest-name` | Anonymous | Generates non-colliding music-themed guest display name. |
+| `GET /api/rooms/{roomCode}/replay` | Anonymous (`Finished` only) | Returns public-safe Game Tape Replay timeline from `room_events` once `RoomStatus.Finished` (`409`/`404` while active; omits `playerSessionId` & `playbackUri`). |
 | `GET /media/{trackId}` | Anonymous | Range-enabled demo MP3 streaming (`EnableRangeProcessing: true`). |
 | `GET /api/music/providers` | Auth Cookie | Lists `IMusicProvider` adapters (`local`, `spotify`) and link status. |
 | `GET /api/music/spotify/connect`, `callback`, `DELETE disconnect` | Auth (+ CSRF on DELETE) | OAuth links encrypted Spotify Premium refresh token (`127.0.0.1` loopback in local dev). |

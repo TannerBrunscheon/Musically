@@ -84,7 +84,8 @@ internal sealed record EngineTestHarness(
         RoomModerationService roomModeration = new(
             registry,
             broadcaster,
-            moderation);
+            moderation,
+            resolvedTime);
 
         RoundQueueService roundQueue = new(
             registry,

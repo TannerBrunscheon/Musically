@@ -5,11 +5,11 @@
 | Category | Status / Value |
 | :--- | :--- |
 | **Integrity Score** | 🟢 [Integrity: 100%] |
-| **Mission State** | [MISSION COMPLETE] |
-| **Active Persona** | Archivist |
-| **Active Mission** | `(none — #85 complete; select next mission via /lfe-boot)` |
-| **Pipeline Phase** | Mission Complete — Ready for next mission via `/lfe-boot` |
-| **Coordination Files** | 01 ⬜  02 ⬜  03 ⬜  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
+| **Mission State** | [IN-FLIGHT: architect] — Issue `#75` (Slice 2) |
+| **Active Persona** | Architect |
+| **Active Mission** | `#75` — Event-Sourced Room Timeline, Deterministic Simulation Harness & Game Tape Replay (Major) |
+| **Pipeline Phase** | Phase 1 — Architect (Slice 2: Deterministic Simulation Harness (`>= 1,000` Seeded Runs) & `#55`/`#56` Docs) |
+| **Coordination Files** | 01 ✅  02 ✅  03 ✅  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
 | **Session Count** | 11 |
 | **Last Architecture Sweep** | 10 (2026-12-13) |
 | **Authorized Scope** | `(none)` |

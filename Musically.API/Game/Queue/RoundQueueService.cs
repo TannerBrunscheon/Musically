@@ -32,7 +32,7 @@ public sealed class RoundQueueService(
             QueueValidationHelpers.CollectMissingTrackIdsUnderLock(state, missingIds, includePools: false);
             if (missingIds.Count == 0)
             {
-                return QueueValidationHelpers.BuildRoomQueueUnderLock(state);
+                return state.BuildRoomQueue();
             }
             roomLock.Release(); // Hot-path invariant: release per-room lock before awaiting track store lookup.
         }
@@ -41,7 +41,7 @@ public sealed class RoundQueueService(
 
         await using RoomLockHandle postLock = await state.AcquireLockAsync(cancellationToken);
         HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
-        return QueueValidationHelpers.BuildRoomQueueUnderLock(state);
+        return state.BuildRoomQueue();
     }
 
     public async Task<IReadOnlyList<PlaylistTrackOptionDto>> SearchRoundPlaylistTracksAsync(
@@ -92,7 +92,7 @@ public sealed class RoundQueueService(
 
         await using (RoomLockHandle roomLock = await state.AcquireLockAsync(cancellationToken))
         {
-            dispatch = QueuePlanMutationHelper.DecideReorder(state, hostUserId, hostToken, gameRoundNumber, orderedUpcomingTrackIds);
+            dispatch = QueuePlanMutationHelper.DecideReorder(state, hostUserId, hostToken, gameRoundNumber, orderedUpcomingTrackIds, timeProvider.GetUtcNow());
             roomLock.Release(); // Hot-path invariant: release per-room lock before awaiting DB persistence and SignalR broadcasts.
         }
 
@@ -114,7 +114,7 @@ public sealed class RoundQueueService(
         QueueMutationDispatch dispatch;
         await using (RoomLockHandle roomLock = await state.AcquireLockAsync(cancellationToken))
         {
-            dispatch = QueuePlanMutationHelper.DecideReplace(state, hostUserId, hostToken, gameRoundNumber, songNumber, replacementTrackId);
+            dispatch = QueuePlanMutationHelper.DecideReplace(state, hostUserId, hostToken, gameRoundNumber, songNumber, replacementTrackId, timeProvider.GetUtcNow());
             roomLock.Release(); // Hot-path invariant: release per-room lock before awaiting DB persistence and SignalR broadcasts.
         }
 
@@ -135,7 +135,7 @@ public sealed class RoundQueueService(
         QueueMutationDispatch dispatch;
         await using (RoomLockHandle roomLock = await state.AcquireLockAsync(cancellationToken))
         {
-            dispatch = QueuePlanMutationHelper.DecideAdd(state, hostUserId, hostToken, gameRoundNumber, trackId);
+            dispatch = QueuePlanMutationHelper.DecideAdd(state, hostUserId, hostToken, gameRoundNumber, trackId, timeProvider.GetUtcNow());
             roomLock.Release(); // Hot-path invariant: release per-room lock before awaiting DB persistence and SignalR broadcasts.
         }
 
@@ -198,7 +198,7 @@ public sealed class RoundQueueService(
         QueueMutationDispatch dispatch;
         await using (RoomLockHandle roomLock = await state.AcquireLockAsync(cancellationToken))
         {
-            dispatch = QueuePlanMutationHelper.DecideShuffle(state, hostUserId, hostToken, gameRoundNumber);
+            dispatch = QueuePlanMutationHelper.DecideShuffle(state, hostUserId, hostToken, gameRoundNumber, timeProvider.GetUtcNow());
             roomLock.Release(); // Hot-path invariant: release per-room lock before awaiting DB persistence and SignalR broadcasts.
         }
 
@@ -253,7 +253,8 @@ public sealed class RoundQueueService(
                 normalizedPlaylistId,
                 normalizedPlaylistName,
                 resolvedList,
-                distinctIds);
+                distinctIds,
+                timeProvider.GetUtcNow());
             roomLock.Release(); // Hot-path invariant: release per-room lock before awaiting DB persistence and SignalR broadcasts.
         }
 

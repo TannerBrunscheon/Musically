@@ -1,8 +1,10 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
+using Musically.API.Game.Events;
 using Musically.API.Hubs;
 using Musically.API.Music;
 using Musically.API.Persistence.Rooms;
+using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game.Queue;
 
@@ -13,7 +15,8 @@ internal static class QueuePlanMutationHelper
         Guid hostUserId,
         string hostToken,
         int gameRoundNumber,
-        IReadOnlyList<Guid> orderedUpcomingTrackIds)
+        IReadOnlyList<Guid> orderedUpcomingTrackIds,
+        DateTimeOffset? nowUtc = null)
     {
         HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
         RoomRoundPlanState plan = QueueValidationHelpers.RequireRoundPlanUnderLock(state, gameRoundNumber);
@@ -37,11 +40,18 @@ internal static class QueuePlanMutationHelper
         }
 
         nextQueue.AddRange(orderedUpcomingTrackIds);
-        plan.QueuedTrackIds = nextQueue;
+        state.RecordAndApplyEvent(
+            new RoundQueueUpdatedEvent(
+                plan.GameRoundNumber,
+                nextQueue,
+                plan.ConfiguredSongsCount,
+                plan.EffectiveSongsCount,
+                plan.IsCappedToPlaylist),
+            nowUtc ?? DateTimeOffset.UtcNow);
         return new QueueMutationDispatch(
             state.RoomCode,
             plan.ToSpec(),
-            QueueValidationHelpers.BuildRoomQueueUnderLock(state));
+            state.BuildRoomQueue());
     }
 
     public static QueueMutationDispatch DecideReplace(
@@ -50,7 +60,8 @@ internal static class QueuePlanMutationHelper
         string hostToken,
         int gameRoundNumber,
         int songNumber,
-        Guid replacementTrackId)
+        Guid replacementTrackId,
+        DateTimeOffset? nowUtc = null)
     {
         HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
         RoomRoundPlanState plan = QueueValidationHelpers.RequireRoundPlanUnderLock(state, gameRoundNumber);
@@ -75,11 +86,24 @@ internal static class QueuePlanMutationHelper
             }
         }
 
-        plan.QueuedTrackIds[songNumber - 1] = replacementTrackId;
+        List<Guid> nextQueue = [.. plan.QueuedTrackIds];
+        nextQueue[songNumber - 1] = replacementTrackId;
+        SelectedTrack[]? additionalTracks = state.TrackMetadataById.TryGetValue(replacementTrackId, out SelectedTrack? track)
+            ? [track]
+            : null;
+        state.RecordAndApplyEvent(
+            new RoundQueueUpdatedEvent(
+                plan.GameRoundNumber,
+                nextQueue,
+                plan.ConfiguredSongsCount,
+                plan.EffectiveSongsCount,
+                plan.IsCappedToPlaylist,
+                additionalTracks),
+            nowUtc ?? DateTimeOffset.UtcNow);
         return new QueueMutationDispatch(
             state.RoomCode,
             plan.ToSpec(),
-            QueueValidationHelpers.BuildRoomQueueUnderLock(state));
+            state.BuildRoomQueue());
     }
 
     public static QueueMutationDispatch DecideAdd(
@@ -87,7 +111,8 @@ internal static class QueuePlanMutationHelper
         Guid hostUserId,
         string hostToken,
         int gameRoundNumber,
-        Guid trackId)
+        Guid trackId,
+        DateTimeOffset? nowUtc = null)
     {
         HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
         RoomRoundPlanState plan = QueueValidationHelpers.RequireRoundPlanUnderLock(state, gameRoundNumber);
@@ -109,13 +134,25 @@ internal static class QueuePlanMutationHelper
             throw new InvalidOperationException($"That song is already queued in Round {gameRoundNumber}.");
         }
 
-        plan.QueuedTrackIds.Add(trackId);
-        plan.EffectiveSongsCount = plan.QueuedTrackIds.Count;
-        plan.ConfiguredSongsCount = Math.Max(plan.ConfiguredSongsCount, plan.EffectiveSongsCount);
-        if (plan.PlaylistTrackIds is { Count: > 0 })
-        {
-            plan.IsCappedToPlaylist = plan.PlaylistTrackIds.Count < plan.ConfiguredSongsCount;
-        }
+        List<Guid> nextQueue = [.. plan.QueuedTrackIds, trackId];
+        int nextEffective = nextQueue.Count;
+        int nextConfigured = Math.Max(plan.ConfiguredSongsCount, nextEffective);
+        bool nextCapped = plan.PlaylistTrackIds is { Count: > 0 }
+            ? plan.PlaylistTrackIds.Count < nextConfigured
+            : plan.IsCappedToPlaylist;
+        SelectedTrack[]? additionalTracks = state.TrackMetadataById.TryGetValue(trackId, out SelectedTrack? track)
+            ? [track]
+            : null;
+
+        state.RecordAndApplyEvent(
+            new RoundQueueUpdatedEvent(
+                plan.GameRoundNumber,
+                nextQueue,
+                nextConfigured,
+                nextEffective,
+                nextCapped,
+                additionalTracks),
+            nowUtc ?? DateTimeOffset.UtcNow);
 
         SongContextDto? updatedSongContext = plan.GameRoundNumber == state.CurrentGameRoundNumber && state.CurrentRound is not null
             ? new SongContextDto(
@@ -131,7 +168,7 @@ internal static class QueuePlanMutationHelper
         return new QueueMutationDispatch(
             state.RoomCode,
             plan.ToSpec(),
-            QueueValidationHelpers.BuildRoomQueueUnderLock(state),
+            state.BuildRoomQueue(),
             updatedSongContext);
     }
 
@@ -167,11 +204,20 @@ internal static class QueuePlanMutationHelper
             throw new InvalidOperationException($"Song {songNumber} in Round {gameRoundNumber} is locked and cannot be removed.");
         }
 
-        plan.QueuedTrackIds.RemoveAt(songNumber - 1);
-        plan.EffectiveSongsCount = plan.QueuedTrackIds.Count;
-        plan.ConfiguredSongsCount = plan.EffectiveSongsCount;
-        plan.IsCappedToPlaylist = plan.PlaylistTrackIds is { Count: > 0 } &&
-            plan.PlaylistTrackIds.Count < plan.ConfiguredSongsCount;
+        List<Guid> nextQueue = [.. plan.QueuedTrackIds];
+        nextQueue.RemoveAt(songNumber - 1);
+        int nextEffective = nextQueue.Count;
+        bool nextCapped = plan.PlaylistTrackIds is { Count: > 0 } &&
+            plan.PlaylistTrackIds.Count < nextEffective;
+
+        state.RecordAndApplyEvent(
+            new RoundQueueUpdatedEvent(
+                plan.GameRoundNumber,
+                nextQueue,
+                nextEffective,
+                nextEffective,
+                nextCapped),
+            nowUtc);
 
         (SongContextDto? songContext, ShrinkFinalizedRoundDispatch? shrinkFinalized) =
             QueueOutcomeBuilder.BuildSongContextAndMaybeFinalizeOnShrink(state, plan, nowUtc);
@@ -179,7 +225,7 @@ internal static class QueuePlanMutationHelper
         return new QueueMutationDispatch(
             state.RoomCode,
             plan.ToSpec(),
-            QueueValidationHelpers.BuildRoomQueueUnderLock(state),
+            state.BuildRoomQueue(),
             songContext,
             shrinkFinalized);
     }
@@ -213,10 +259,12 @@ internal static class QueuePlanMutationHelper
                 $"Round {gameRoundNumber} song count must be between {minAllowed} and {maxAllowed}.");
         }
 
-        if (targetSongCount > plan.QueuedTrackIds.Count)
+        List<Guid> nextQueue = [.. plan.QueuedTrackIds];
+        List<SelectedTrack>? additionalTracks = null;
+        if (targetSongCount > nextQueue.Count)
         {
-            int needed = targetSongCount - plan.QueuedTrackIds.Count;
-            HashSet<Guid> alreadyInRound = [.. plan.QueuedTrackIds];
+            int needed = targetSongCount - nextQueue.Count;
+            HashSet<Guid> alreadyInRound = [.. nextQueue];
             List<Guid> unusedPool = plan.PlaylistTrackIds is { Count: > 0 }
                 ? plan.PlaylistTrackIds.Distinct().Where(id => !alreadyInRound.Contains(id)).ToList()
                 : [];
@@ -228,18 +276,36 @@ internal static class QueuePlanMutationHelper
             }
 
             HashSet<Guid> usedInOtherRounds = QueueValidationHelpers.CollectUsedTrackIdsInOtherRounds(state, gameRoundNumber);
-            plan.QueuedTrackIds.AddRange(RoomQueuePlanner.MaterializeRoundQueue(unusedPool, needed, usedInOtherRounds));
+            List<Guid> addedIds = RoomQueuePlanner.MaterializeRoundQueue(unusedPool, needed, usedInOtherRounds);
+            nextQueue.AddRange(addedIds);
+            foreach (Guid addedId in addedIds)
+            {
+                if (state.TrackMetadataById.TryGetValue(addedId, out SelectedTrack? addedTrack))
+                {
+                    additionalTracks ??= [];
+                    additionalTracks.Add(addedTrack);
+                }
+            }
         }
-        else if (targetSongCount < plan.QueuedTrackIds.Count)
+        else if (targetSongCount < nextQueue.Count)
         {
             // Shrink from the bottom, keeping locked and earlier upcoming slots intact
-            plan.QueuedTrackIds.RemoveRange(targetSongCount, plan.QueuedTrackIds.Count - targetSongCount);
+            nextQueue.RemoveRange(targetSongCount, nextQueue.Count - targetSongCount);
         }
 
-        plan.EffectiveSongsCount = plan.QueuedTrackIds.Count;
-        plan.ConfiguredSongsCount = plan.EffectiveSongsCount;
-        plan.IsCappedToPlaylist = plan.PlaylistTrackIds is { Count: > 0 } &&
-            plan.PlaylistTrackIds.Count < plan.ConfiguredSongsCount;
+        int nextEffective = nextQueue.Count;
+        bool nextCapped = plan.PlaylistTrackIds is { Count: > 0 } &&
+            plan.PlaylistTrackIds.Count < nextEffective;
+
+        state.RecordAndApplyEvent(
+            new RoundQueueUpdatedEvent(
+                plan.GameRoundNumber,
+                nextQueue,
+                nextEffective,
+                nextEffective,
+                nextCapped,
+                additionalTracks),
+            nowUtc);
 
         (SongContextDto? songContext, ShrinkFinalizedRoundDispatch? shrinkFinalized) =
             QueueOutcomeBuilder.BuildSongContextAndMaybeFinalizeOnShrink(state, plan, nowUtc);
@@ -247,7 +313,7 @@ internal static class QueuePlanMutationHelper
         return new QueueMutationDispatch(
             state.RoomCode,
             plan.ToSpec(),
-            QueueValidationHelpers.BuildRoomQueueUnderLock(state),
+            state.BuildRoomQueue(),
             songContext,
             shrinkFinalized);
     }
@@ -256,7 +322,8 @@ internal static class QueuePlanMutationHelper
         RoomRuntimeState state,
         Guid hostUserId,
         string hostToken,
-        int gameRoundNumber)
+        int gameRoundNumber,
+        DateTimeOffset? nowUtc = null)
     {
         HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
         RoomRoundPlanState plan = QueueValidationHelpers.RequireRoundPlanUnderLock(state, gameRoundNumber);
@@ -308,12 +375,19 @@ internal static class QueuePlanMutationHelper
         List<Guid> nextQueue = new(lockedCount + regenerated.Count);
         nextQueue.AddRange(lockedPrefix);
         nextQueue.AddRange(regenerated);
-        plan.QueuedTrackIds = nextQueue;
+        state.RecordAndApplyEvent(
+            new RoundQueueUpdatedEvent(
+                plan.GameRoundNumber,
+                nextQueue,
+                plan.ConfiguredSongsCount,
+                plan.EffectiveSongsCount,
+                plan.IsCappedToPlaylist),
+            nowUtc ?? DateTimeOffset.UtcNow);
 
         return new QueueMutationDispatch(
             state.RoomCode,
             plan.ToSpec(),
-            QueueValidationHelpers.BuildRoomQueueUnderLock(state));
+            state.BuildRoomQueue());
     }
 
     public static QueueMutationDispatch DecideUpdatePlaylist(
@@ -325,14 +399,16 @@ internal static class QueuePlanMutationHelper
         string? normalizedPlaylistId,
         string? normalizedPlaylistName,
         IReadOnlyList<ResolvedMusicTrack> resolvedList,
-        Guid[] distinctIds)
+        Guid[] distinctIds,
+        DateTimeOffset? nowUtc = null)
     {
         HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
         RoomRoundPlanState plan = QueueValidationHelpers.EnsureRoundUnstartedUnderLock(state, gameRoundNumber);
 
-        foreach (ResolvedMusicTrack resolved in resolvedList)
+        SelectedTrack[] resolvedTracks = new SelectedTrack[resolvedList.Count];
+        for (int i = 0; i < resolvedList.Count; i++)
         {
-            state.TrackMetadataById[resolved.TrackId] = resolved.ToSelectedTrack();
+            resolvedTracks[i] = resolvedList[i].ToSelectedTrack();
         }
 
         HashSet<Guid> usedInOtherRounds = QueueValidationHelpers.CollectUsedTrackIdsInOtherRounds(state, gameRoundNumber);
@@ -341,17 +417,23 @@ internal static class QueuePlanMutationHelper
         bool isCapped = distinctIds.Length < configuredSongs;
         List<Guid> nextQueue = RoomQueuePlanner.MaterializeRoundQueue(distinctIds, effectiveSongs, usedInOtherRounds);
 
-        plan.ProviderType = normalizedProvider;
-        plan.ExternalPlaylistId = normalizedPlaylistId;
-        plan.PlaylistName = normalizedPlaylistName;
-        plan.PlaylistTrackIds = distinctIds;
-        plan.EffectiveSongsCount = nextQueue.Count;
-        plan.IsCappedToPlaylist = isCapped;
-        plan.QueuedTrackIds = nextQueue;
+        state.RecordAndApplyEvent(
+            new RoundPlaylistUpdatedEvent(
+                plan.GameRoundNumber,
+                normalizedProvider,
+                normalizedPlaylistId,
+                normalizedPlaylistName,
+                distinctIds,
+                nextQueue,
+                configuredSongs,
+                nextQueue.Count,
+                isCapped,
+                resolvedTracks),
+            nowUtc ?? DateTimeOffset.UtcNow);
 
         return new QueueMutationDispatch(
             state.RoomCode,
             plan.ToSpec(),
-            QueueValidationHelpers.BuildRoomQueueUnderLock(state));
+            state.BuildRoomQueue());
     }
 }

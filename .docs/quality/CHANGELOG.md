@@ -2,6 +2,14 @@
 
 > **Retention policy:** 7 most recent milestones live in this hot file; older entries roll to [`archive/changelog-history.md`](../archive/changelog-history.md) — see [`RETENTION_RUNBOOK.md`](RETENTION_RUNBOOK.md). Maintained by the Archivist at mission close.
 
+## [#75] Slice 1 — Immutable `RoomEvent` Log & Pure `Apply` Left-Fold Engine — 2026-12-13
+### Changed
+- **Layer `0` Event Log & Pure Reducer (`Musically.API/Game/Events/`):** Added 28 immutable `RoomEvent` records across `RoomLifecycleEvents`, `RoomGameplayEvents`, and `RoomControlEvents`, C# 15 `RoomEvent` union, `RoomEventEnvelope` (`Seq`, `OccurredAtUtc`, `SchemaVersion = 1`), pure static `RoomEventReducer.Apply` + split domain appliers (`0` DB/I/O, `0` `DateTimeOffset.UtcNow`), and `RoomEventStream` (`AppendAndApply`, `Replay` via `events.Aggregate`).
+- **`RoomRuntimeState` & Collaborator Migration (`Musically.API/Game/`):** Added `EventStream`, `RecordAndApplyEvent`, and deterministic `createdAtUtc` to `RoomRuntimeState`, locked event-owned setters to `internal set`, extracted `BuildHostActiveSong` / `BuildRoomQueue` into `RoomStateProjections` (`461`L) and `RecomputeAllGameScores` into `RoomScoringExtensions`, slimmed `RoomRuntimeState.cs` (`495` -> `437`L), and migrated Layers `1–3` (`Engine`, `Lifecycle`, `Flow`, `Stage`, `Options`, `Moderation`, `Queue`, `Playback`, `Guessing`, `Hosting`) to emit events via `RecordAndApplyEvent`.
+- **DAG Cleanup & Documentation:** Removed `Flow -> Queue` (`BuildRoomQueueUnderLock` moved to Layer `0`), moved `RoomTickHostedService` into `namespace Musically.API.Game.Hosting;` (removing its override in `EngineArchitectureDagTests`), updated `CONTEXT.md`, `.docs/domain/{glossary,http-endpoints}.md`, `ADR 9` (`.docs/architecture/architecture-decisions.md`), `Musically.API/Game/README.md`, `State/README.md`, and `Events/README.md`.
+### Verified
+- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build` (`296/296` passed without `MUSICALLY_TEST_DB`, including `4/4` new `RoomEventReplayTests` covering all 28 event types, `1..N` prefix replay, `Relative` & `Absolute` scoring, and `EngineArchitectureDagTests`), `npm --prefix Musically.Web run lint:oxlint` (`0` issues), `npm --prefix Musically.Web run build` (clean), and `npm --prefix Musically.Web test -- --run` (`60/60` passed).
+
 ## [#85] Reactive Host Summary Countdown & Closure Removal — 2026-12-13
 ### Changed
 - **Reactive Timer Ownership (`Musically.Web/src/composables/`):** Removed `isSummaryStage`, `scoreboardRevealed`, `startSummaryCountdown`, and `stopSummaryTimer` callbacks from `UseHostRoomOptionsParams` (`useHostRoomOptions.ts`), moved summary countdown start/stop reactions into `useHostSummary.ts` via `watch([autoAdvanceEnabled, summaryDurationMs], ..., { flush: 'sync' })`, and eliminated late-bound placeholder closures (`startSummaryCountdownFn`, `stopSummaryTimerFn`) from `useHostGame.ts`.
@@ -51,15 +59,6 @@
 ### Verified
 - `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `288/288` xUnit against live Postgres 17 (`musically_db_local`, up from `229`), `53/53` Vitest (`Musically.Web`), `0` oxlint issues, `0` un-authorized oracle changes (`ApiIntegrationTests.cs` lines 22–23 & 686–690 only).
 
-## [#70] Slice 3 — Engine Kernel & Edge Feature Collaborators — 2026-12-13
-### Changed
-- **Shared Engine Kernel (`Musically.API/Game/Engine/`):** Extracted `RoomRegistry`, `RoomLockHandle`, `RoomBroadcaster`, `HostAuthorization`, `ConnectionRole`, and `ConnectionBinding` as a dependency-free runtime base shared across all game services, plus `AcquireLockAsync`, `BuildConnectedPlayersPage`, `FinalizeRoundScores`, and `BuildPlayerScoreSnapshots` helpers on `RoomRuntimeState`.
-- **Edge Collaborators (`Decide -> Release Lock -> Dispatch`):** Extracted `Lifecycle/` (`RoomLifecycleService`, `RoomCreationPlanner`, `LifecycleOutcomes`), `Stage/` (`StageDisplayService`, `StageDisplayOutcomes`), `Options/` (`RoomOptionsService`, `RoomOptionsOutcomes`), `Moderation/` (`RoomModerationService`, `ModerationOutcomes`), and `Queue/` (`RoundQueueService`, `QueuePlanMutationHelper`, `QueueValidationHelpers`, `QueueTrackResolver`, `QueueOutcomes`).
-- **DI & Boundary Routing:** Registered kernel + all 5 collaborators as singletons in `Program.cs`; rewired `GameHub` and `ProfileController` directly to the collaborators; reduced `RoomEngineService.cs` from `4,372` to `1,633` lines.
-- **Test Harness & Suite Split (`Musically.Tests/`):** Extracted shared doubles, Postgres fixture/collection, and `EngineTestHarness` into `Infrastructure/`; ported all 13 Slice 3 `[Fact]` tests 1:1 and added 8 pure `Decide*` TDD unit tests across `Game/{RoomLifecycleServiceTests,StageDisplayServiceTests,RoomOptionsServiceTests,RoomModerationServiceTests,RoundQueueServiceTests}.cs`.
-### Verified
-- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `229/229` xUnit (`221` + `8` pure `Decide*` tests against live Postgres 17 `musically_db_local`), `53/53` Vitest (`Musically.Web`), `0` oxlint issues, `0` frozen-oracle changes.
-
 ---
 
-**Archive:** Older entries are in [archive/changelog-history.md](../archive/changelog-history.md). Last archive sweep: session 10.
+**Archive:** Older entries are in [archive/changelog-history.md](../archive/changelog-history.md). Last archive sweep: session 11.

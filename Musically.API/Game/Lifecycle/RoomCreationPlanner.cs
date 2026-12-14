@@ -1,4 +1,5 @@
 using Musically.API.Contracts;
+using Musically.API.Game.Events;
 using Musically.API.Hubs;
 using Musically.API.Music;
 using Musically.API.Persistence.Rooms;
@@ -197,8 +198,10 @@ internal static class RoomCreationPlanner
         int clampedSummaryDurationMs,
         bool endSongEarlyEnabled,
         int validatedRevealIntervalMs,
-        BuiltRoomPlanResult plan)
+        BuiltRoomPlanResult plan,
+        DateTimeOffset? createdAtUtc = null)
     {
+        DateTimeOffset timestampUtc = createdAtUtc ?? DateTimeOffset.UtcNow;
         RoomRuntimeState state = new(
             roomCode,
             hostUserId,
@@ -206,27 +209,29 @@ internal static class RoomCreationPlanner
             hostTokenHash,
             clampedRounds,
             clampedSongsPerRound,
-            scoringMode)
-        {
-            DisplayToken = displayToken,
-            DisplayTokenHash = displayTokenHash,
-            ProviderType = plan.NormalizedDefaultProvider,
-            ExternalPlaylistId = plan.NormalizedDefaultPlaylistId,
-            PlaylistTrackIds = plan.PrimaryPlaylistTrackIds,
-            AutoAdvanceEnabled = autoAdvance,
-            SummaryDurationMs = clampedSummaryDurationMs,
-            EndSongEarlyEnabled = endSongEarlyEnabled,
-            ScoreboardRevealIntervalMs = validatedRevealIntervalMs
-        };
-        state.RoundPlans.AddRange(plan.RoundPlanStates);
-        if (plan.AllResolvedSelectedTracks is { Count: > 0 })
-        {
-            foreach (SelectedTrack track in plan.AllResolvedSelectedTracks)
-            {
-                state.TrackMetadataById[track.TrackId] = track;
-            }
-        }
+            scoringMode,
+            timestampUtc);
 
+        RoomCreatedEvent createdEvent = new(
+            hostUserId,
+            sanitizedHostName,
+            hostTokenHash,
+            clampedRounds,
+            clampedSongsPerRound,
+            scoringMode,
+            displayToken,
+            displayTokenHash,
+            plan.NormalizedDefaultProvider,
+            plan.NormalizedDefaultPlaylistId,
+            plan.PrimaryPlaylistTrackIds,
+            autoAdvance,
+            clampedSummaryDurationMs,
+            endSongEarlyEnabled,
+            validatedRevealIntervalMs,
+            plan.RoundPlanStates.Select(p => p.ToSpec()).ToArray(),
+            plan.AllResolvedSelectedTracks);
+
+        state.RecordAndApplyEvent(createdEvent, timestampUtc);
         return state;
     }
 }

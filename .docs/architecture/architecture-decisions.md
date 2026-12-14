@@ -14,6 +14,7 @@
 | ADR 6 | 2026-12-06 | Read-Only Silent Stage Display, Within-Round Queue & Public-ID Moderation | Accepted | hot |
 | ADR 7 | 2026-12-07 | Extensible `RoomOptionsDto` Contract & Mutability-Tier Separation | Accepted | hot |
 | ADR 8 | 2026-12-08 | Facade-Free Engine Collaborators, Role-Segregated Stores & Decide-Then-Dispatch | Accepted | hot |
+| ADR 9 | 2026-12-13 | Event-Sourced Room Timeline with Async Causal Persistence & Relational Projections | Proposed | hot |
 
 ---
 
@@ -68,6 +69,14 @@
 
 - **Explicit FSM & Layer `0..4` DAG (Implemented in Slice 4):** `RoomRuntimeState.Status` is `private set`, guarded by `RoomStateMachine.AllowedTransitions` (`7x7`) and atomic transition methods (`RoomStateMachineTests`). Engine collaborators form a strict downward Layer `0..4` DAG (`Kernel/Engine 0 -> Lifecycle 1 -> Flow 2 -> Stage/Options/Moderation/Queue/Playback/Guessing/Recovery 3 -> Hosting 4`) with zero sibling Layer 3 dependencies and zero `IServiceProvider` locators, enforced by `EngineArchitectureDagTests`. Full Mermaid DAG, layer table, and `7x7` FSM transition table live in [`Musically.API/Game/README.md`](../../Musically.API/Game/README.md).
 - **Slice 5 Addendum (`RoomRuntimeState` Size Budget):** Moving the 5 co-located types (`RoomRoundConfig`, `RoomRoundPlanState`, `RoomQueuePlanner`, `RoomPlayerState`, `RoundSolveRecord`) out of `RoomRuntimeState.cs` into `Game/State/` leaves ~818 lines because DTO/leaderboard/persistence snapshot builders (`Build*`, `FinalizeRoundScores`, `BuildPlayerScoreSnapshots`, ~332 lines) remain on `RoomRuntimeState`. Slice 5 will both move those types into one-type-per-file `Game/State/` and extract the ~332-line projection/snapshot builders so `RoomRuntimeState.cs` drops to ~485 lines (`<= ~500`).
+
+## ADR 9: Event-Sourced Room Timeline with Async Causal Persistence & Relational Projections
+
+**Status:** Proposed (`#75`) · **Date:** 2026-12-13
+
+- **Context:** **ADR 8** deferred an event-sourced round log for v1 to avoid schema changes and hot-path DB writes. Issue `#75` introduces deterministic simulation testing, event-log replay recovery, and post-game Game Tape Replay ahead of `#76` (Orleans `JournaledGrain`), while preserving `< 100 ms` guess latency (`1.0 ms` p95 baseline), `Musically.Tests/Characterization/**`, and relational Profile/LoadTest queries.
+- **Decision:** Keep all `RoomRuntimeState` transitions driven by pure `Decide*` -> immutable `RoomEvent` records -> pure left-fold `Apply(state, event)` in memory under the per-room `SemaphoreSlim(1, 1)`. Persist causal domain events (and round-boundary `room_snapshots`) asynchronously via bounded `Channel` batching to `V11` PostgreSQL tables (`room_events`, `room_snapshots`) rather than writing synchronously on the hot path or persisting per-tick `CharRevealed` rows (character reveals are derived deterministically during replay from `RoundStarted` `revealSeed` + clock/pause/drift events). Existing relational tables (`rooms`, `rounds`, `room_players`, `round_results`) remain updated as read projections, while crash recovery replays `snapshot + tail room_events` (falling back to relational recovery only for legacy pre-`V11` rooms).
+- **Consequences:** Preserves zero sync DB I/O on `SubmitGuess` and `250 ms` ticks, unlocks `>= 1,000`-seed deterministic simulation testing and post-game `GET /api/rooms/{roomCode}/replay` (public-safe once `Finished`), and prepares a drop-in `Decide`/`Apply` core for `#76` Orleans grains; requires keeping relational projection writes and event-log sequence order aligned until `#76`/`#77`.
 
 ---
 

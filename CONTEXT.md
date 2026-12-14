@@ -47,3 +47,12 @@
 
 ### Room Options (`RoomOptionsDto`)
 - **Definition**: The extensible room configuration contract grouping Lobby-locked rules (`ScoringMode`), live pacing controls (`EndSongEarlyEnabled`, `AutoAdvanceEnabled`, `SummaryDurationMs`, `ScoreboardRevealIntervalMs`), and per-round source/song-count settings (`GameRound` playlist & `songsPerRound`), plus client-side Host Speaker routing.
+
+### Room Event (`RoomEvent` / `room_events`)
+- **Definition**: An immutable, sequence-ordered (`seq = 1..N`) domain fact emitted by a `Decide*` state transition on a `Game` and folded deterministically into `RoomRuntimeState` via `Apply(state, event)`.
+
+### Room Snapshot (`room_snapshots`)
+- **Definition**: A periodic serialized checkpoint of `RoomRuntimeState` keyed by `(roomCode, seq)` so crash recovery replays `snapshot + tail room_events` without scanning from `seq = 0`.
+
+### Game Tape Replay (`/replay/:roomCode`)
+- **Definition**: A strictly read-only, post-game (`RoomStatus.Finished`) timeline reconstruction built from a room's `room_events` stream, projecting public `playerId` solves, score swings, and deterministic letter reveals without exposing `playerSessionId` or `playbackUri`.

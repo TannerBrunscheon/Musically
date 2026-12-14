@@ -1,5 +1,6 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
+using Musically.API.Game.Events;
 using Musically.API.Hubs;
 using Musically.API.Music;
 using Musically.API.Persistence.Rooms;
@@ -121,7 +122,8 @@ public sealed class RoomLifecycleService(
             clampedSummaryDurationMs,
             endSongEarlyEnabled,
             validatedRevealIntervalMs,
-            built);
+            built,
+            timeProvider.GetUtcNow());
 
         registry.Rooms[result.RoomCode] = state;
         await BindHostConnectionAsync(state, connectionId, cancellationToken);
@@ -180,7 +182,8 @@ public sealed class RoomLifecycleService(
             newHash,
             connectionId,
             timeProvider.GetUtcNow(),
-            dbSnapshot.TopPlayers);
+            dbSnapshot.TopPlayers,
+            isRecovery: true);
         return (credentials, snapshot);
     }
 
@@ -234,29 +237,16 @@ public sealed class RoomLifecycleService(
         }
 
         DateTimeOffset now = timeProvider.GetUtcNow();
-        if (!state.PlayersBySessionId.TryGetValue(normalizedSid, out RoomPlayerState? player))
-        {
-            player = new RoomPlayerState
-            {
-                PlayerSessionId = normalizedSid,
-                PublicPlayerId = directoryResult.CallerPublicPlayerId,
-                UserId = userId,
-                DisplayName = sanitizedName,
-                TotalScore = directoryResult.Snapshot.CallerTotalScore,
-                IsConnected = true,
-                LastSeenUtc = now
-            };
-            state.PlayersBySessionId[normalizedSid] = player;
-        }
-        else
-        {
-            player.DisplayName = sanitizedName;
-            player.UserId ??= userId;
-            player.TotalScore = Math.Max(player.TotalScore, directoryResult.Snapshot.CallerTotalScore);
-            player.IsConnected = true;
-            player.LastSeenUtc = now;
-        }
+        state.RecordAndApplyEvent(
+            new PlayerJoinedEvent(
+                normalizedSid,
+                directoryResult.CallerPublicPlayerId,
+                userId,
+                sanitizedName,
+                directoryResult.Snapshot.CallerTotalScore),
+            now);
 
+        RoomPlayerState player = state.PlayersBySessionId[normalizedSid];
         player.ConnectionIds.Add(connectionId);
         registry.Connections[connectionId] = new ConnectionBinding(normalizedCode, ConnectionRole.Player, normalizedSid);
 
@@ -312,7 +302,7 @@ public sealed class RoomLifecycleService(
             LinkClaimedPlayerOutcome outcome;
             await using (RoomLockHandle roomLock = await state.AcquireLockAsync(cancellationToken))
             {
-                outcome = LifecycleDecisions.DecideLinkClaimedPlayer(state, normalizedSid, userId);
+                outcome = LifecycleDecisions.DecideLinkClaimedPlayer(state, normalizedSid, userId, timeProvider.GetUtcNow());
                 roomLock.Release(); // Hot-path invariant: release per-room lock before awaiting SignalR broadcast.
             }
 
@@ -343,7 +333,7 @@ public sealed class RoomLifecycleService(
 
         await using (RoomLockHandle roomLock = await state.AcquireLockAsync(cancellationToken))
         {
-            dispatch = LifecycleDecisions.DecideFinishGame(state, hostUserId, hostToken, allowAutoAdvance);
+            dispatch = LifecycleDecisions.DecideFinishGame(state, hostUserId, hostToken, allowAutoAdvance, timeProvider.GetUtcNow());
             roomLock.Release(); // Hot-path invariant: release per-room lock before awaiting DB persistence and SignalR broadcasts.
         }
 
@@ -405,8 +395,8 @@ public sealed class RoomLifecycleService(
         await UnbindIfChangedAsync(connectionId, state.RoomCode, ConnectionRole.Host, playerSessionId: null, cancellationToken);
 
         await using RoomLockHandle roomLock = await state.AcquireLockAsync(cancellationToken);
+        state.RecordAndApplyEvent(new HostJoinedEvent(state.HostUserId, state.HostTokenHash), timeProvider.GetUtcNow());
         state.HostConnectionIds.Add(connectionId);
-        state.HostDisconnectedAtUtc = null;
         registry.Connections[connectionId] = new ConnectionBinding(state.RoomCode, ConnectionRole.Host, PlayerSessionId: null);
     }
 }

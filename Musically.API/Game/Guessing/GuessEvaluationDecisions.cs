@@ -1,4 +1,5 @@
 using Musically.API.Contracts;
+using Musically.API.Game.Events;
 using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game.Guessing;
@@ -70,44 +71,40 @@ internal static class GuessEvaluationDecisions
         }
         else
         {
-            state.RecordWrongGuessAttempt(normalizedSid, nowUtc);
+            state.RecordAndApplyEvent(
+                new GuessRejectedEvent(round.RoundId, normalizedSid, "WrongGuess", RoomRuntimeState.WrongGuessCooldownMs),
+                nowUtc);
             return new GuessDecisionResult(new GuessRejectedOutcome("WrongGuess", RoomRuntimeState.WrongGuessCooldownMs));
         }
 
         int solveTimeMs = state.ComputeEffectiveElapsedMs(nowUtc);
         int pointsAwarded = ScoreCalculator.CalculatePartPoints(solveTimeMs, round.DurationMs);
-        player.CurrentSongScore += pointsAwarded;
-        player.LastSongPoints = player.CurrentSongScore;
-        player.CurrentRoundScore += pointsAwarded;
-        player.LastRoundPoints = player.CurrentSongScore;
-        if (state.ScoringMode == ScoringMode.Absolute)
-        {
-            player.RoundScoresByRound[round.GameRoundNumber] = player.CurrentRoundScore;
-            state.RecomputeAllGameScores();
-        }
-        player.LastSeenUtc = nowUtc;
 
         Dictionary<string, RoundSolveRecord> targetSolves = matchedTarget == RevealTarget.Artist
             ? state.SolvedArtistPlayers
             : state.SolvedTitlePlayers;
 
-        int totalScore = player.TotalScore;
         int rankInRound = targetSolves.Count + 1;
         Guid publicPlayerId = player.PublicPlayerId;
         string displayName = player.DisplayName;
         bool fullySolved = matchedTarget == RevealTarget.Title ? solvedArtist : solvedTitle;
         string wireTarget = matchedTarget.ToWire();
 
-        targetSolves[normalizedSid] = new RoundSolveRecord(
-            normalizedSid,
-            publicPlayerId,
-            player.UserId,
-            displayName,
-            solveTimeMs,
-            pointsAwarded,
-            totalScore,
-            rankInRound,
+        state.RecordAndApplyEvent(
+            new PartSolvedEvent(
+                round.RoundId,
+                round.GameRoundNumber,
+                normalizedSid,
+                publicPlayerId,
+                player.UserId,
+                displayName,
+                matchedTarget,
+                solveTimeMs,
+                pointsAwarded,
+                rankInRound),
             nowUtc);
+
+        int totalScore = player.TotalScore;
 
         RoundSolveEvent solveEvent = new(
             roundId,

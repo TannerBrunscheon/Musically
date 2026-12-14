@@ -1,0 +1,104 @@
+namespace Musically.API.Game.Events;
+
+/// <summary>
+/// Pure deterministic state-transition reducer applying an ordered <see cref="RoomEventEnvelope"/>
+/// onto <see cref="RoomRuntimeState"/> without wall-clock calls or I/O.
+/// </summary>
+public static class RoomEventReducer
+{
+    public static void Apply(RoomRuntimeState state, RoomEventEnvelope envelope)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        ArgumentNullException.ThrowIfNull(envelope);
+
+        switch (envelope.Payload)
+        {
+            case RoomCreatedEvent created:
+                RoomLifecycleEventApplier.ApplyRoomCreated(state, created);
+                break;
+            case HostJoinedEvent hostJoined:
+                RoomLifecycleEventApplier.ApplyHostJoined(state, envelope, hostJoined);
+                break;
+            case HostTokenRecoveredEvent recovered:
+                RoomLifecycleEventApplier.ApplyHostTokenRecovered(state, envelope, recovered);
+                break;
+            case DisplayTokenRotatedEvent rotated:
+                RoomLifecycleEventApplier.ApplyDisplayTokenRotated(state, rotated);
+                break;
+            case DisplayJoinedEvent displayJoined:
+                RoomLifecycleEventApplier.ApplyDisplayJoined(state, envelope, displayJoined);
+                break;
+            case PlayerJoinedEvent playerJoined:
+                RoomLifecycleEventApplier.ApplyPlayerJoined(state, envelope, playerJoined);
+                break;
+            case PlayerClaimedEvent playerClaimed:
+                RoomLifecycleEventApplier.ApplyPlayerClaimed(state, playerClaimed);
+                break;
+            case PlayerDisconnectedEvent playerDisconnected:
+                RoomLifecycleEventApplier.ApplyPlayerDisconnected(state, envelope, playerDisconnected);
+                break;
+            case HostOrDisplayDisconnectedEvent hostOrDisplayDisconnected:
+                RoomLifecycleEventApplier.ApplyHostOrDisplayDisconnected(state, envelope, hostOrDisplayDisconnected);
+                break;
+            case GameFinishedEvent gameFinished:
+                RoomLifecycleEventApplier.ApplyGameFinished(state, gameFinished);
+                break;
+            case RoundStartedEvent roundStarted:
+                RoomGameplayEventApplier.ApplyRoundStarted(state, envelope, roundStarted);
+                break;
+            case PlaybackStartedEvent playbackStarted:
+                RoomGameplayEventApplier.ApplyPlaybackStarted(state, envelope, playbackStarted);
+                break;
+            case CharRevealedEvent charRevealed:
+                RoomGameplayEventApplier.ApplyCharRevealed(state, charRevealed);
+                break;
+            case GuessRejectedEvent guessRejected:
+                RoomGameplayEventApplier.ApplyGuessRejected(state, envelope, guessRejected);
+                break;
+            case PartSolvedEvent partSolved:
+                RoomGameplayEventApplier.ApplyPartSolved(state, envelope, partSolved);
+                break;
+            case PlaybackPausedEvent playbackPaused:
+                RoomGameplayEventApplier.ApplyPlaybackPaused(state, envelope, playbackPaused);
+                break;
+            case PlaybackResumedEvent playbackResumed:
+                RoomGameplayEventApplier.ApplyPlaybackResumed(state, envelope, playbackResumed);
+                break;
+            case PlaybackDriftAdjustedEvent playbackDriftAdjusted:
+                RoomGameplayEventApplier.ApplyPlaybackDriftAdjusted(state, envelope, playbackDriftAdjusted);
+                break;
+            case RoundCompletedEvent roundCompleted:
+                RoomGameplayEventApplier.ApplyRoundCompleted(state, envelope, roundCompleted);
+                break;
+            case ScoreboardRevealCompletedEvent:
+                RoomGameplayEventApplier.ApplyScoreboardRevealCompleted(state, envelope);
+                break;
+            case SummaryAutoAdvanceStartedEvent:
+                RoomGameplayEventApplier.ApplySummaryAutoAdvanceStarted(state);
+                break;
+            case SummaryAutoAdvanceResetEvent autoAdvanceReset:
+                RoomGameplayEventApplier.ApplySummaryAutoAdvanceReset(state, envelope, autoAdvanceReset);
+                break;
+            case RoomOptionsUpdatedEvent optionsUpdated:
+                RoomControlEventApplier.ApplyRoomOptionsUpdated(state, envelope, optionsUpdated);
+                break;
+            case ScoreAdjustedEvent scoreAdjusted:
+                RoomControlEventApplier.ApplyScoreAdjusted(state, scoreAdjusted);
+                break;
+            case PlayerKickedEvent playerKicked:
+                RoomControlEventApplier.ApplyPlayerKicked(state, playerKicked);
+                break;
+            case RoundQueueUpdatedEvent queueUpdated:
+                RoomControlEventApplier.ApplyRoundQueueUpdated(state, queueUpdated);
+                break;
+            case RoundPlaylistUpdatedEvent playlistUpdated:
+                RoomControlEventApplier.ApplyRoundPlaylistUpdated(state, playlistUpdated);
+                break;
+            case QueueShrunkSummaryCompletedEvent shrinkCompleted:
+                RoomControlEventApplier.ApplyQueueShrunkSummaryCompleted(state, envelope, shrinkCompleted);
+                break;
+            default:
+                throw new InvalidOperationException($"Unsupported room event payload: {envelope.Payload.GetType().Name}.");
+        }
+    }
+}

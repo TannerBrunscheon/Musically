@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Musically.API.Game.Events;
 
 namespace Musically.API.Game.Hosting;
 
@@ -48,24 +49,17 @@ internal static class SummaryTickDecisions
         bool shouldFinishGame = !hasMoreSongsInRound && activeRound >= state.TotalRounds;
         if (!shouldFinishGame && state.HostConnectionIds.Count == 0)
         {
-            state.RoundSummaryEnteredAtUtc = nowUtc;
+            state.RecordAndApplyEvent(new SummaryAutoAdvanceResetEvent(ResetSummaryTimer: true), nowUtc);
             logger?.LogDebug("Deferring auto-advance for room {RoomCode} while no host connection is active.", state.RoomCode);
             return new DeferSummaryAction();
         }
 
-        state.IsAutoAdvancing = true;
+        state.RecordAndApplyEvent(new SummaryAutoAdvanceStartedEvent(), nowUtc);
         return shouldFinishGame
             ? new FinishGameSummaryAction(state.HostUserId)
             : new AdvanceRoundSummaryAction(state.HostUserId);
     }
 
-    public static void ResetAutoAdvanceAfterFailure(RoomRuntimeState state, DateTimeOffset nowUtc)
-    {
-        if (state.IsSummaryPhase)
-        {
-            state.RoundSummaryEnteredAtUtc = nowUtc;
-        }
-
-        state.IsAutoAdvancing = false;
-    }
+    public static void ResetAutoAdvanceAfterFailure(RoomRuntimeState state, DateTimeOffset nowUtc) =>
+        state.RecordAndApplyEvent(new SummaryAutoAdvanceResetEvent(ResetSummaryTimer: state.IsSummaryPhase), nowUtc);
 }

@@ -10,6 +10,7 @@ Hosts the in-memory room state container, explicit FSM transition table, pure ga
 | File / Subfolder | Layer | Purpose | Status |
 |---|---|---|---|
 | [`State/`](State/) | 0 | `RoomStateMachine`, slim `RoomRuntimeState`, `RoomStateProjections`, and 1-type-per-file room/player/plan models | Active |
+| [`Events/`](Events/) | 0 | Immutable `RoomEvent` log, `RoomEventEnvelope`, `RoomEventReducer` / `Apply`, and `RoomEventStream.Replay` | Active |
 | [`Rules/`](Rules/) | 0 | Pure `GuessMatcher`, `RevealScheduleBuilder`, `ScoreCalculator`, and `TitleSanitizer` | Active |
 | [`Engine/`](Engine/) | 0 | Shared Kernel (`RoomRegistry`, `RoomLockHandle`, `RoomBroadcaster`, `HostAuthorization`, bindings) | Active |
 | [`Lifecycle/`](Lifecycle/) | 1 | `RoomLifecycleService` (create, join, recover token, finish game, disconnect) | Active |
@@ -59,8 +60,8 @@ flowchart TD
         Lifecycle["Lifecycle / RoomLifecycleService"]
     end
 
-    subgraph L0["Layer 0 — Kernel & Rules"]
-        Kernel["Engine/ (RoomRegistry, RoomLockHandle, RoomBroadcaster, HostAuthorization) + RoomRuntimeState + RoomStateMachine"]
+    subgraph L0["Layer 0 — Kernel, State, Events & Rules"]
+        Kernel["Engine/ + State/ + Events/ + Rules/"]
     end
 
     TickHosted --> Recovery
@@ -73,7 +74,6 @@ flowchart TD
     Playback --> Flow
 
     Flow --> Lifecycle
-    Flow --> Queue
     Flow --> Kernel
 
     Stage --> Kernel
@@ -89,9 +89,9 @@ flowchart TD
 
 | Namespace / Type | Layer | Allowed Dependencies | Enforced By |
 |---|---|---|---|
-| `Musically.API.Game` (except `RoomTickHostedService`), `Musically.API.Game.Engine` | `0` | Layer `0` only | `EngineArchitectureDagTests` |
+| `Musically.API.Game`, `Musically.API.Game.Engine`, `Musically.API.Game.Events` | `0` | Layer `0` only | `EngineArchitectureDagTests` |
 | `Musically.API.Game.Lifecycle` | `1` | Layer `0` | `EngineArchitectureDagTests` |
-| `Musically.API.Game.Flow` | `2` | Layers `0–2` (only `QueueValidationHelpers` data/queue projection from `Queue`) | `EngineArchitectureDagTests` |
+| `Musically.API.Game.Flow` | `2` | Layers `0–2` | `EngineArchitectureDagTests` |
 | `Musically.API.Game.{Stage, Options, Moderation, Queue, Playback, Guessing, Recovery}` + `SummaryAutoAdvanceService` | `3` | Layers `0–2` + same namespace only (zero sibling Layer 3 edges) | `EngineArchitectureDagTests` |
 | `Musically.API.Game.Hosting.RoomTickProcessor` + `RoomTickHostedService` | `4` | Layers `0–3` | `EngineArchitectureDagTests` |
 
