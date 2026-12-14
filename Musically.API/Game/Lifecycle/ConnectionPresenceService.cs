@@ -1,44 +1,25 @@
 using Musically.API.Game.Engine;
-using Musically.API.Persistence.RoomState;
+using Musically.API.Game.Grains;
 
 namespace Musically.API.Game.Lifecycle;
 
 /// <summary>
-/// Manages SignalR connection bindings, room-switch unbinds, and player disconnect presence transitions
-/// over <see cref="RoomRegistry"/>.
+/// Tracks SignalR edge transport bindings and routes disconnect/room-switch unbinds to the owning <see cref="IRoomGrain"/>.
 /// </summary>
 public sealed class ConnectionPresenceService(
-    RoomRegistry registry,
-    RoomBroadcaster broadcaster,
-    IPlayerPresenceStore playerPresence,
-    TimeProvider timeProvider)
+    ConnectionBindingRegistry connectionBindings,
+    IGrainFactory grains)
 {
     public async Task HandleDisconnectAsync(string connectionId, CancellationToken cancellationToken = default)
     {
-        if (!registry.Connections.TryRemove(connectionId, out ConnectionBinding? binding) ||
-            !registry.Rooms.TryGetValue(binding.RoomCode, out RoomRuntimeState? state))
+        _ = cancellationToken;
+        if (!connectionBindings.TryRemove(connectionId, out ConnectionBinding? binding))
         {
             return;
         }
 
-        DisconnectOutcome outcome;
-        await using (RoomLockHandle roomLock = await state.AcquireLockAsync(cancellationToken))
-        {
-            outcome = LifecycleDecisions.DecideDisconnect(state, binding, connectionId, timeProvider.GetUtcNow());
-            roomLock.Release(); // Hot-path invariant: release per-room lock before awaiting DB persistence and SignalR broadcasts.
-        }
-
-        if (outcome is DisconnectedPlayerPresence player)
-        {
-            await playerPresence.UpdatePlayerConnectionAsync(
-                player.RoomCode,
-                player.PlayerSessionId,
-                isConnected: false,
-                cancellationToken);
-
-            await broadcaster.HostAndDisplay(player.RoomCode)
-                .RoomRosterUpdated(player.ActivePlayerCount, player.TopPlayers);
-        }
+        await grains.GetGrain<IRoomGrain>(binding.RoomCode)
+            .HandleDisconnectAsync(binding, connectionId);
     }
 
     internal async Task UnbindIfChangedAsync(
@@ -48,7 +29,7 @@ public sealed class ConnectionPresenceService(
         string? playerSessionId,
         CancellationToken cancellationToken)
     {
-        if (registry.IsSameBinding(connectionId, targetRoomCode, role, playerSessionId))
+        if (connectionBindings.IsSameBinding(connectionId, targetRoomCode, role, playerSessionId))
         {
             return;
         }

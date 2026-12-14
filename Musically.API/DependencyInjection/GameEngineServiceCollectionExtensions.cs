@@ -23,6 +23,8 @@ public static class GameEngineServiceCollectionExtensions
     public static IServiceCollection AddMusicallyGameEngine(this IServiceCollection services)
     {
         services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<ConnectionBindingRegistry>();
+        services.AddSingleton<ActiveRoomRegistry>();
         services.AddSingleton<RoomRegistry>();
         services.AddSingleton<RoomBroadcaster>();
         services.AddSingleton<ConnectionPresenceService>();

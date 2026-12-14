@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Musically.API.Auth;
+using Musically.Tests.Infrastructure;
 
 namespace Musically.Tests.Integration;
 
@@ -63,10 +64,15 @@ public abstract class ApiIntegrationTestBase
             builder.UseEnvironment(environmentName);
             builder.ConfigureAppConfiguration((_, configBuilder) =>
             {
+                (int siloPort, int gatewayPort) = EngineTestHarness.AllocateOrleansPortPair();
                 Dictionary<string, string?> settings = new()
                 {
                     ["DBConnectionString"] = null,
-                    ["Cors:AllowedOrigins:0"] = "https://musically.test"
+                    ["Cors:AllowedOrigins:0"] = "https://musically.test",
+                    ["Orleans:SiloPort"] = siloPort.ToString(),
+                    ["Orleans:GatewayPort"] = gatewayPort.ToString(),
+                    ["Orleans:ClusterId"] = $"int-{Guid.NewGuid():N}",
+                    ["Orleans:ServiceId"] = "musically-int"
                 };
 
                 if (extraConfig is not null)

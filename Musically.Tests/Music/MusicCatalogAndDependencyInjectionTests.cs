@@ -55,19 +55,23 @@ public sealed class MusicCatalogAndDependencyInjectionTests
     [Fact]
     public void ServiceCollectionExtensions_RegisterInMemoryPersistenceProvidersAndEngineCleanly()
     {
-        ServiceCollection services = new();
-        IConfiguration config = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?>())
-            .Build();
-
-        services.AddDataProtection();
-        services.AddSignalR();
-        services.AddMusicallyPersistence(config, out var dataSource);
-        services.AddMusicallyMusicProviders(config);
-        services.AddMusicallyGameEngine();
+        (int siloPort, int gatewayPort) = Musically.Tests.Infrastructure.EngineTestHarness.AllocateOrleansPortPair();
+        HostApplicationBuilder builder = Host.CreateApplicationBuilder();
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>());
+        builder.Services.AddDataProtection();
+        builder.Services.AddSignalR();
+        builder.Services.AddMusicallyPersistence(builder.Configuration, out var dataSource);
+        builder.Services.AddMusicallyMusicProviders(builder.Configuration);
+        builder.Services.AddMusicallyGameEngine();
+        builder.UseOrleans(silo => silo.UseLocalhostClustering(
+            siloPort,
+            gatewayPort,
+            serviceId: "musically-di-test",
+            clusterId: $"di-{Guid.NewGuid():N}"));
 
         Assert.Null(dataSource);
-        using ServiceProvider provider = services.BuildServiceProvider();
+        using IHost host = builder.Build();
+        IServiceProvider provider = host.Services;
 
         Assert.IsType<InMemoryRoomCreationStore>(provider.GetRequiredService<IRoomCreationStore>());
         Assert.IsType<InMemoryRoundStore>(provider.GetRequiredService<IRoundStore>());

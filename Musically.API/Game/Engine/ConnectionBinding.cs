@@ -1,6 +1,7 @@
 namespace Musically.API.Game.Engine;
 
+[GenerateSerializer]
 public sealed record ConnectionBinding(
-    string RoomCode,
-    ConnectionRole Role,
-    string? PlayerSessionId);
+    [property: Id(0)] string RoomCode,
+    [property: Id(1)] ConnectionRole Role,
+    [property: Id(2)] string? PlayerSessionId);

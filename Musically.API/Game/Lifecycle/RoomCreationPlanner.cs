@@ -1,5 +1,6 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Events;
+using Musically.API.Game.Grains;
 using Musically.API.Hubs;
 using Musically.API.Music;
 using Musically.API.Persistence.Rooms;
@@ -235,6 +236,45 @@ internal static class RoomCreationPlanner
             plan.AllResolvedSelectedTracks);
 
         state.RecordAndApplyEvent(createdEvent, timestampUtc);
+        return state;
+    }
+
+    public static RoomRuntimeState CreateRuntimeState(
+        InitializeCreatedRoomRequest request,
+        IRoomEventSink? eventSink = null)
+    {
+        RoomRuntimeState state = new(
+            request.RoomCode,
+            request.HostUserId,
+            request.SanitizedHostName,
+            request.HostTokenHash,
+            request.ClampedRounds,
+            request.ClampedSongsPerRound,
+            request.ScoringMode,
+            request.CreatedAtUtc);
+
+        state.AttachEventSink(eventSink);
+
+        RoomCreatedEvent createdEvent = new(
+            request.HostUserId,
+            request.SanitizedHostName,
+            request.HostTokenHash,
+            request.ClampedRounds,
+            request.ClampedSongsPerRound,
+            request.ScoringMode,
+            request.DisplayToken,
+            request.DisplayTokenHash,
+            request.NormalizedDefaultProvider,
+            request.NormalizedDefaultPlaylistId,
+            request.PrimaryPlaylistTrackIds,
+            request.AutoAdvance,
+            request.ClampedSummaryDurationMs,
+            request.EndSongEarlyEnabled,
+            request.ValidatedRevealIntervalMs,
+            request.RoundPlans,
+            request.AllResolvedSelectedTracks);
+
+        state.RecordAndApplyEvent(createdEvent, request.CreatedAtUtc);
         return state;
     }
 }

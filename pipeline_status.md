@@ -5,11 +5,11 @@
 | Category | Status / Value |
 | :--- | :--- |
 | **Integrity Score** | 🟢 [Integrity: 100%] |
-| **Mission State** | [MISSION COMPLETE] |
-| **Active Persona** | Archivist |
-| **Active Mission** | `#83` — Miscellaneous Architecture Deepening (GameHubClient RPCs & RoomLifecycle Split) (Major) |
-| **Pipeline Phase** | Complete (Slices 1–2 shipped to `develop` PRs; run `/lfe-whats-next` for next mission) |
-| **Coordination Files** | 01 ⬜  02 ⬜  03 ⬜  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
+| **Mission State** | [IN-FLIGHT: architect] — Issue `#76` (Slice 2) |
+| **Active Persona** | Architect |
+| **Active Mission** | `#76` — Microsoft Orleans Virtual Actors (Zero-Lock Room Grains) (Major) |
+| **Pipeline Phase** | Phase 1 — Architect (Slice 2: Gameplay Execution & Per-Grain `250 ms` `IGrainTimer`) |
+| **Coordination Files** | 01 ✅  02 ✅  03 ✅  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
 | **Session Count** | 12 |
 | **Last Architecture Sweep** | 10 (2026-12-13) |
 | **Authorized Scope** | `(none)` |

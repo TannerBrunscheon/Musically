@@ -1,5 +1,6 @@
 namespace Musically.API.Contracts;
 
+[GenerateSerializer]
 public sealed record DisplayTokenResultDto(
-    string RoomCode,
-    string DisplayToken);
+    [property: Id(0)] string RoomCode,
+    [property: Id(1)] string DisplayToken);

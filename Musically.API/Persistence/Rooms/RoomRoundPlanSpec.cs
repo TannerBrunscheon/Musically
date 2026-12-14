@@ -1,12 +1,13 @@
 namespace Musically.API.Persistence.Rooms;
 
+[GenerateSerializer]
 public sealed record RoomRoundPlanSpec(
-    int GameRoundNumber,
-    string ProviderType,
-    string? ExternalPlaylistId,
-    string? PlaylistName,
-    int ConfiguredSongsCount,
-    int EffectiveSongsCount,
-    bool IsCappedToPlaylist,
-    IReadOnlyList<Guid>? PlaylistTrackIds,
-    IReadOnlyList<Guid>? QueuedTrackIds = null);
+    [property: Id(0)] int GameRoundNumber,
+    [property: Id(1)] string ProviderType,
+    [property: Id(2)] string? ExternalPlaylistId,
+    [property: Id(3)] string? PlaylistName,
+    [property: Id(4)] int ConfiguredSongsCount,
+    [property: Id(5)] int EffectiveSongsCount,
+    [property: Id(6)] bool IsCappedToPlaylist,
+    [property: Id(7)] IReadOnlyList<Guid>? PlaylistTrackIds,
+    [property: Id(8)] IReadOnlyList<Guid>? QueuedTrackIds = null);

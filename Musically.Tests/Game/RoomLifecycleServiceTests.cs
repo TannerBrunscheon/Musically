@@ -1,6 +1,8 @@
 using Musically.API.Contracts;
 using Musically.API.Game;
 using Musically.API.Game.Engine;
+using Musically.API.Game.Grains;
+using Musically.API.Game.Hosting;
 using Musically.API.Game.Lifecycle;
 using Musically.API.Hubs;
 using Musically.API.Persistence.Rooms;
@@ -288,7 +290,7 @@ public sealed class RoomLifecycleServiceTests
             .Select(p => p.ParameterType)
             .ToArray();
         Assert.Equal(
-            [typeof(RoomRegistry), typeof(RoomBroadcaster), typeof(IPlayerPresenceStore), typeof(TimeProvider)],
+            [typeof(ConnectionBindingRegistry), typeof(IGrainFactory)],
             presenceDeps);
 
         Type[] lifecycleDeps = typeof(RoomLifecycleService)
@@ -297,6 +299,7 @@ public sealed class RoomLifecycleServiceTests
             .GetParameters()
             .Select(p => p.ParameterType)
             .ToArray();
+        Assert.Contains(typeof(IGrainFactory), lifecycleDeps);
         Assert.Contains(typeof(ConnectionPresenceService), lifecycleDeps);
         Assert.Contains(typeof(IRoomCreationStore), lifecycleDeps);
         Assert.Contains(typeof(IRoomLifecycleStore), lifecycleDeps);
@@ -310,6 +313,7 @@ public sealed class RoomLifecycleServiceTests
             .GetParameters()
             .Select(p => p.ParameterType)
             .ToArray();
+        Assert.Contains(typeof(IGrainFactory), membershipDeps);
         Assert.Contains(typeof(ConnectionPresenceService), membershipDeps);
         Assert.Contains(typeof(IRoomMembershipStore), membershipDeps);
         Assert.Contains(typeof(IRoomRosterReader), membershipDeps);
@@ -339,6 +343,73 @@ public sealed class RoomLifecycleServiceTests
             Assert.Contains(
                 hub.GetByMethod("RoomRosterUpdated"),
                 b => b.Target.Contains(roomA.RoomCode, StringComparison.Ordinal) && Equals(b.Args[0], 0));
+        }
+    }
+
+    [Fact]
+    public async Task RoomGrain_OnActivateAsync_HydratesStateFromEventStreamOnColdSilo()
+    {
+        ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 14, 16, 0, 0, TimeSpan.Zero));
+        InMemoryStoreBundle stores = new();
+        using RoomEventPersistenceHostedService eventSink = new(stores.RoomEvents);
+        await eventSink.StartAsync(CancellationToken.None);
+
+        Guid hostId = Guid.NewGuid();
+        string roomCode;
+        using (EngineTestHarness node1 = stores.CreateHarness(new NoOpSolveEventSink(), new FakeHubContext(), time, "node-1", roomEventSink: eventSink))
+        {
+            CreateRoomResultDto created = await node1.Lifecycle.CreateRoomAsync(hostId, "Host", 2, "conn-host");
+            roomCode = created.RoomCode;
+            await node1.Membership.JoinRoomAsPlayerAsync(roomCode, Guid.NewGuid().ToString("D"), null, "ColdHydratedPlayer", "conn-p1");
+            await eventSink.DrainAsync(CancellationToken.None);
+        }
+
+        using EngineTestHarness node2 = stores.CreateHarness(new NoOpSolveEventSink(), new FakeHubContext(), time, "node-2");
+        Assert.False(node2.ActiveRooms.IsActive(roomCode));
+        Assert.False(node2.Registry.Rooms.ContainsKey(roomCode));
+
+        RoomPlayersPageDto? page = await node2.Grains
+            .GetGrain<IRoomGrain>(roomCode)
+            .GetRoomPlayersPageAsync(hostId, page: 1, pageSize: 10);
+
+        Assert.NotNull(page);
+        Assert.True(node2.ActiveRooms.IsActive(roomCode));
+        Assert.Equal(1, page!.TotalCount);
+        Assert.Equal("ColdHydratedPlayer", page.Players[0].DisplayName);
+
+        await eventSink.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task RoomGrain_SerializesConcurrentPlayerJoinsAndRejectsDuplicates()
+    {
+        (EngineTestHarness harness, _, _, _, _) = EngineTestHarness.CreateStrictHarness();
+        using (harness)
+        {
+            Guid hostId = Guid.NewGuid();
+            CreateRoomResultDto room = await harness.Lifecycle.CreateRoomAsync(hostId, "Host", 3, "conn-host");
+
+            Task[] validJoins = Enumerable.Range(1, 10)
+                .Select(i => (Task)harness.Membership.JoinRoomAsPlayerAsync(
+                    room.RoomCode,
+                    Guid.NewGuid().ToString("D"),
+                    null,
+                    $"GrainPlayer_{i:D2}",
+                    $"conn-gp-{i}"))
+                .ToArray();
+
+            await Task.WhenAll(validJoins);
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                harness.Membership.JoinRoomAsPlayerAsync(
+                    room.RoomCode,
+                    Guid.NewGuid().ToString("D"),
+                    null,
+                    "grainplayer_01",
+                    "conn-dup"));
+
+            RoomPlayersPageDto roster = await harness.Membership.GetRoomPlayersPageAsync(room.RoomCode, hostId, page: 1, pageSize: 20);
+            Assert.Equal(10, roster.TotalCount);
         }
     }
 }

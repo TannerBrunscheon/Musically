@@ -11,6 +11,8 @@
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.0" />
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
     <PackageVersion Include="Microsoft.AspNetCore.SignalR.Client" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Orleans.Server" Version="10.4.2" />
+    <PackageVersion Include="Microsoft.Orleans.TestingHost" Version="10.4.2" />
     <!-- Transitive via Microsoft.AspNetCore.Authentication.OpenIdConnect -> Microsoft.IdentityModel.Tokens.
          Pinned to a patched release for GHSA-jhxf-6qff-p2jg (CVE-2026-128145); 10.0.2 is vulnerable. -->
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />

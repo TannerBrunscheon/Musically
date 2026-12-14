@@ -7,6 +7,7 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
+| `#75` Slice 1 | 2026-12-13 | Immutable `RoomEvent` Log & Pure `Apply` Left-Fold Engine (`296/296` xUnit) | 12 |
 | `#85` | 2026-12-13 | Reactive Host Summary Countdown & Closure Removal (`60/60` Vitest, `292/292` xUnit) | 12 |
 | `Scout` | 2026-12-13 | GitHub Issue Board Normalization (`33` open issues normalized, roadmap synced) | 11 |
 | `#70` Slice 7 | 2026-12-13 | Integration Test Split, Engineering Standards & LoadTest Gate (`292/292` xUnit, `59/59` Vitest) | 11 |
@@ -27,6 +28,14 @@
 | `#22` | 2026-12-01 | Repository bootstrap, Docker Compose stack, Railway IaC, and health probes | 1 |
 
 ---
+
+## [#75] Slice 1 — Immutable `RoomEvent` Log & Pure `Apply` Left-Fold Engine — 2026-12-13
+### Changed
+- **Layer `0` Event Log & Pure Reducer (`Musically.API/Game/Events/`):** Added 28 immutable `RoomEvent` records across `RoomLifecycleEvents`, `RoomGameplayEvents`, and `RoomControlEvents`, C# 15 `RoomEvent` union, `RoomEventEnvelope` (`Seq`, `OccurredAtUtc`, `SchemaVersion = 1`), pure static `RoomEventReducer.Apply` + split domain appliers (`0` DB/I/O, `0` `DateTimeOffset.UtcNow`), and `RoomEventStream` (`AppendAndApply`, `Replay` via `events.Aggregate`).
+- **`RoomRuntimeState` & Collaborator Migration (`Musically.API/Game/`):** Added `EventStream`, `RecordAndApplyEvent`, and deterministic `createdAtUtc` to `RoomRuntimeState`, locked event-owned setters to `internal set`, extracted `BuildHostActiveSong` / `BuildRoomQueue` into `RoomStateProjections` (`461`L) and `RecomputeAllGameScores` into `RoomScoringExtensions`, slimmed `RoomRuntimeState.cs` (`495` -> `437`L), and migrated Layers `1–3` (`Engine`, `Lifecycle`, `Flow`, `Stage`, `Options`, `Moderation`, `Queue`, `Playback`, `Guessing`, `Hosting`) to emit events via `RecordAndApplyEvent`.
+- **DAG Cleanup & Documentation:** Removed `Flow -> Queue` (`BuildRoomQueueUnderLock` moved to Layer `0`), moved `RoomTickHostedService` into `namespace Musically.API.Game.Hosting;` (removing its override in `EngineArchitectureDagTests`), updated `CONTEXT.md`, `.docs/domain/{glossary,http-endpoints}.md`, `ADR 9` (`.docs/architecture/architecture-decisions.md`), `Musically.API/Game/README.md`, `State/README.md`, and `Events/README.md`.
+### Verified
+- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build` (`296/296` passed without `MUSICALLY_TEST_DB`, including `4/4` new `RoomEventReplayTests` covering all 28 event types, `1..N` prefix replay, `Relative` & `Absolute` scoring, and `EngineArchitectureDagTests`), `npm --prefix Musically.Web run lint:oxlint` (`0` issues), `npm --prefix Musically.Web run build` (clean), and `npm --prefix Musically.Web test -- --run` (`60/60` passed).
 
 ## [#85] Reactive Host Summary Countdown & Closure Removal — 2026-12-13
 ### Changed

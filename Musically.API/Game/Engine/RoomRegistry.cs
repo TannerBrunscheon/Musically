@@ -14,23 +14,31 @@ namespace Musically.API.Game.Engine;
 /// </summary>
 public sealed class RoomRegistry : IDisposable
 {
+    private readonly ConnectionBindingRegistry _connectionBindings;
+
     public ConcurrentDictionary<string, RoomRuntimeState> Rooms { get; } = new(StringComparer.Ordinal);
-    public ConcurrentDictionary<string, ConnectionBinding> Connections { get; } = new(StringComparer.Ordinal);
+    public ConcurrentDictionary<string, ConnectionBinding> Connections => _connectionBindings.Connections;
     public string OwnerInstanceId { get; }
     internal IRoomEventSink? EventSink { get; }
 
     [ActivatorUtilitiesConstructor]
-    public RoomRegistry(IRoomEventSink? eventSink = null)
-        : this(ownerInstanceId: null, eventSink)
+    public RoomRegistry(
+        IRoomEventSink? eventSink = null,
+        ConnectionBindingRegistry? connectionBindings = null)
+        : this(ownerInstanceId: null, eventSink, connectionBindings)
     {
     }
 
-    public RoomRegistry(string? ownerInstanceId, IRoomEventSink? eventSink = null)
+    public RoomRegistry(
+        string? ownerInstanceId,
+        IRoomEventSink? eventSink = null,
+        ConnectionBindingRegistry? connectionBindings = null)
     {
         OwnerInstanceId = string.IsNullOrWhiteSpace(ownerInstanceId)
             ? ResolveOwnerInstanceId()
             : ownerInstanceId.Trim();
         EventSink = eventSink;
+        _connectionBindings = connectionBindings ?? new ConnectionBindingRegistry();
     }
 
     public static string ResolveOwnerInstanceId() =>
@@ -187,7 +195,7 @@ public sealed class RoomRegistry : IDisposable
         state.RecordAndApplyEvent(evt, nowUtc);
         state.HostConnectionIds.Add(connectionId);
 
-        Connections[connectionId] = new ConnectionBinding(state.RoomCode, ConnectionRole.Host, PlayerSessionId: null);
+        _connectionBindings.Set(connectionId, new ConnectionBinding(state.RoomCode, ConnectionRole.Host, PlayerSessionId: null));
         return state.BuildSyncSnapshot(
             callerPlayerSessionId: null,
             includeHostPlayback: true,
@@ -200,10 +208,7 @@ public sealed class RoomRegistry : IDisposable
         string targetRoomCode,
         ConnectionRole role,
         string? playerSessionId) =>
-        !Connections.TryGetValue(connectionId, out ConnectionBinding? existing) ||
-        (string.Equals(existing.RoomCode, targetRoomCode, StringComparison.Ordinal) &&
-         existing.Role == role &&
-         string.Equals(existing.PlayerSessionId, playerSessionId, StringComparison.Ordinal));
+        _connectionBindings.IsSameBinding(connectionId, targetRoomCode, role, playerSessionId);
 
     public void Dispose()
     {
