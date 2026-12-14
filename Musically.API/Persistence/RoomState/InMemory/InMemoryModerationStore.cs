@@ -1,3 +1,4 @@
+using Musically.API.Game;
 using Musically.API.Persistence.Shared;
 
 using Musically.API.Persistence.RoomState;

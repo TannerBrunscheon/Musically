@@ -1,3 +1,4 @@
+using Musically.API.Game;
 using Musically.API.Persistence.Rooms;
 
 namespace Musically.API.Persistence.RoomState;
@@ -6,6 +7,13 @@ public interface IRoundStore
 {
     Task<SelectedTrack> SelectNextTrackAsync(
         string roomCode,
+        CancellationToken cancellationToken = default);
+
+    Task<SelectedTrack> SelectNextTrackAsync(
+        string roomCode,
+        string? providerType,
+        IReadOnlyCollection<Guid>? allowedTrackIds,
+        Guid? preferredTrackId,
         CancellationToken cancellationToken = default);
 
     Task<StartedRoundRecord> StartRoundAsync(

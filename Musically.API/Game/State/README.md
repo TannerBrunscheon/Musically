@@ -16,5 +16,9 @@ Authoritative room state models (`1` top-level type per file), explicit `7x7` `R
 | `RoomQueuePlanner.cs` | Pure cross-round non-duplicate queue materialization planner | Active |
 | `RoomPlayerState.cs` | Per-player score, connection, and identity state container | Active |
 | `RoundSolveRecord.cs` | Current-song solve record (`PublicPlayerId`, rank, solve time, points) | Active |
+| `SelectedTrack.cs` / `StartedRoundRecord.cs` | Domain selected track and started song metadata contracts | Active |
+| `RoomMusicSourceMetadata.cs` / `RoomRoundPlanSpec.cs` / `PlayerScoreSnapshotRecord.cs` | Domain room option metadata, round plan spec, and round score snapshot records | Active |
+| `Recovered*.cs` | Pure domain crash-recovery state records (`RecoveredRoomRecord`, `RecoveredRoundRecord`, `RecoveredRoomPlayer`, `RecoveredRoundSolve`, `RecoveredKickedPlayer`, `RecoveredRoundPlayerScore`) | Active |
+| `RoomRelationalProjection.cs` | Pure post-apply projection payloads emitted to Layer `0` `IRoomEventSink` for async SQL projection | Active |
 
 > **Note to AI**: This is a local index — the project holds more files than these, though these are the only files in this specific directory. For a file not listed here, consult the Master Floor Map at [`.docs/README.md`](../../../.docs/README.md).

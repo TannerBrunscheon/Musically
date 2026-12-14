@@ -33,28 +33,21 @@ public sealed class RoomTickProcessorTests
         TaskCompletionSource<bool> releaseRoomAComplete = new(TaskCreationOptions.RunContinuationsAsynchronously);
         string slowRoomCode = string.Empty;
 
-        InterceptingRoundStore roundStore = new(
-            stores.RoundStore,
-            onCompleteRound: async (code, roundId, endedAtUtc, opts, ct) =>
+        FakeHubContext hub = new(async (target, method, _) =>
+        {
+            if (method == "RoundEnded" &&
+                !string.IsNullOrEmpty(slowRoomCode) &&
+                target.Contains(GameGroupNames.PlayersGroup(slowRoomCode), StringComparison.Ordinal))
             {
-                if (string.Equals(code, slowRoomCode, StringComparison.Ordinal))
-                {
-                    roomAEnteredComplete.TrySetResult(true);
-                    await releaseRoomAComplete.Task.WaitAsync(ct);
-                    await stores.RoundStore.CompleteRoundAsync(code, roundId, endedAtUtc, opts, ct);
-                    return;
-                }
+                roomAEnteredComplete.TrySetResult(true);
+                await releaseRoomAComplete.Task;
+            }
+        });
 
-                await stores.RoundStore.CompleteRoundAsync(code, roundId, endedAtUtc, opts, ct);
-            });
-
-        FakeHubContext hub = new();
         using EngineTestHarness harness = stores.CreateHarness(
-            new RecordingSolveEventSink(),
             hub,
             time,
-            "node-fanout",
-            roundStoreOverride: roundStore);
+            "node-fanout");
 
         Guid hostId = Guid.NewGuid();
         CreateRoomResultDto roomA = await harness.Lifecycle.CreateRoomAsync(hostId, "Host A", 5, "conn-host-a");
@@ -118,20 +111,17 @@ public sealed class RoomTickProcessorTests
         ]);
 
         string failingRoomCode = string.Empty;
-        InterceptingRoundStore roundStore = new(
-            stores.RoundStore,
-            onCompleteRound: (code, roundId, endedAtUtc, opts, ct) =>
-                string.Equals(code, failingRoomCode, StringComparison.Ordinal)
-                    ? Task.FromException(new InvalidOperationException("Simulated DB failure"))
-                    : stores.RoundStore.CompleteRoundAsync(code, roundId, endedAtUtc, opts, ct));
+        FakeHubContext hub = new((target, method, _) =>
+            method == "RoundEnded" &&
+            !string.IsNullOrEmpty(failingRoomCode) &&
+            target.Contains(GameGroupNames.PlayersGroup(failingRoomCode), StringComparison.Ordinal)
+                ? Task.FromException(new InvalidOperationException("Simulated broadcast failure"))
+                : Task.CompletedTask);
 
-        FakeHubContext hub = new();
         using EngineTestHarness harness = stores.CreateHarness(
-            new RecordingSolveEventSink(),
             hub,
             time,
-            "node-iso",
-            roundStoreOverride: roundStore);
+            "node-iso");
 
         Guid hostId = Guid.NewGuid();
         CreateRoomResultDto roomA = await harness.Lifecycle.CreateRoomAsync(hostId, "Host A", 5, "conn-a");
@@ -192,7 +182,6 @@ public sealed class RoomTickProcessorTests
 
         FakeHubContext hub = new();
         using EngineTestHarness harness = stores.CreateHarness(
-            new RecordingSolveEventSink(),
             hub,
             time,
             "node-startup-task",
@@ -269,7 +258,6 @@ public sealed class RoomTickProcessorTests
 
         FakeHubContext hub = new();
         using EngineTestHarness harness = stores.CreateHarness(
-            new RecordingSolveEventSink(),
             hub,
             time,
             "node-grain-timer");
@@ -318,7 +306,6 @@ public sealed class RoomTickProcessorTests
 
         FakeHubContext hub = new();
         using EngineTestHarness harness = stores.CreateHarness(
-            new RecordingSolveEventSink(),
             hub,
             time,
             "node-concurrent");

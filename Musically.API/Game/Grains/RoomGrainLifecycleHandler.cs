@@ -20,7 +20,6 @@ internal sealed class RoomGrainLifecycleHandler(
     ConnectionBindingRegistry connectionBindings,
     RoomBroadcaster broadcaster,
     IRoomLifecycleStore roomLifecycle,
-    IPlayerPresenceStore playerPresence,
     GameTimeProvider timeProvider,
     IRoomEventStore? roomEventStore = null,
     ILogger<RoomGrainLifecycleHandler>? logger = null)
@@ -356,11 +355,13 @@ internal sealed class RoomGrainLifecycleHandler(
             allowAutoAdvance,
             timeProvider.GetUtcNow());
 
-        await roomLifecycle.FinishRoomAsync(dispatch.RoomCode, CancellationToken.None);
-
         IGameClient clients = broadcaster.Room(dispatch.RoomCode);
         await clients.StageSummaryUpdated(dispatch.SummaryDetails);
         await clients.GameEnded(dispatch.TotalRounds, dispatch.FinalLeaderboard);
+        if (activeRooms.EventSink is not null)
+        {
+            await activeRooms.EventSink.DrainAsync(CancellationToken.None);
+        }
     }
 
     public async Task HandleDisconnectAsync(
@@ -381,12 +382,6 @@ internal sealed class RoomGrainLifecycleHandler(
 
         if (outcome is DisconnectedPlayerPresence player)
         {
-            await playerPresence.UpdatePlayerConnectionAsync(
-                player.RoomCode,
-                player.PlayerSessionId,
-                isConnected: false,
-                CancellationToken.None);
-
             await broadcaster.HostAndDisplay(player.RoomCode)
                 .RoomRosterUpdated(player.ActivePlayerCount, player.TopPlayers);
         }

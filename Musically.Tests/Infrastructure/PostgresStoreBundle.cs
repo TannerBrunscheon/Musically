@@ -4,6 +4,7 @@ using Musically.API.Contracts;
 using Musically.API.Game;
 using Musically.API.Hubs;
 using Musically.API.Music;
+using Musically.API.Persistence.Projectors;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.Rooms.Postgres;
 using Musically.API.Persistence.RoomState;
@@ -25,6 +26,15 @@ internal sealed class PostgresStoreBundle
         Moderation = new PostgresModerationStore(dataSource);
         PlayerPresence = new PostgresPlayerPresenceStore(dataSource);
         RoomRecovery = new PostgresRoomRecoveryStore(dataSource);
+        RoomEvents = new PostgresRoomEventStore(dataSource);
+        Projector = new RoomEventRelationalProjector(
+            new PostgresRoomEventProjectorBackend(dataSource),
+            RoundStore,
+            PlaybackState,
+            RoomLifecycle,
+            Moderation,
+            PlayerPresence,
+            NullLogger<RoomEventRelationalProjector>.Instance);
     }
 
     public PostgresRoomCreationStore RoomCreation { get; }
@@ -36,13 +46,16 @@ internal sealed class PostgresStoreBundle
     public PostgresModerationStore Moderation { get; }
     public PostgresPlayerPresenceStore PlayerPresence { get; }
     public PostgresRoomRecoveryStore RoomRecovery { get; }
+    public PostgresRoomEventStore RoomEvents { get; }
+    public IRoomEventRelationalProjector Projector { get; }
 
     public EngineTestHarness CreateHarness(
-        ISolveEventSink solveEventSink,
         IHubContext<GameHub, IGameClient> hubContext,
         TimeProvider? timeProvider = null,
         string ownerInstanceId = "pg-node-test-1",
-        IMusicProviderRegistry? providerRegistry = null) =>
+        IMusicProviderRegistry? providerRegistry = null,
+        IRoomEventStore? roomEventStore = null,
+        IRoomEventSink? roomEventSink = null) =>
         EngineTestHarness.Create(
             RoomCreation,
             RoomMembership,
@@ -53,9 +66,12 @@ internal sealed class PostgresStoreBundle
             Moderation,
             PlayerPresence,
             RoomRecovery,
-            solveEventSink,
             hubContext,
             timeProvider,
             ownerInstanceId,
-            providerRegistry);
+            providerRegistry,
+            roomEventStore ?? RoomEvents,
+            roomEventSink ?? new RoomEventPersistenceHostedService(
+                roomEventStore ?? RoomEvents,
+                Projector));
 }

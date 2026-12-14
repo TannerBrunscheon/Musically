@@ -23,6 +23,7 @@ using Musically.API.Game.Replay;
 using Musically.API.Game.Stage;
 using Musically.API.Hubs;
 using Musically.API.Music;
+using Musically.API.Persistence.Projectors;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.RoomState;
 
@@ -48,7 +49,8 @@ internal sealed record EngineTestHarness(
     RoomReplayService Replay,
     IRoundStore RoundStore,
     IMusicProviderRegistry? ProviderRegistry,
-    EngineTestHarness.TestRoomStateObserver StateObserver) : IDisposable
+    EngineTestHarness.TestRoomStateObserver StateObserver,
+    IRoomEventSink? RoomEventSink = null) : IDisposable
 {
     private static int _nextPort = 41000;
     private static readonly Lock PortLock = new();
@@ -72,6 +74,9 @@ internal sealed record EngineTestHarness(
 
     public bool TryGetRoomState(string roomCode, out RoomRuntimeState? state) =>
         StateObserver.TryGetRoom(roomCode, out state);
+
+    public Task DrainEventSinkAsync(CancellationToken cancellationToken = default) =>
+        RoomEventSink?.DrainAsync(cancellationToken) ?? Task.CompletedTask;
 
     public async Task ProcessTickAsync()
     {
@@ -148,7 +153,6 @@ internal sealed record EngineTestHarness(
         IModerationStore moderation,
         IPlayerPresenceStore playerPresence,
         IRoomRecoveryStore roomRecovery,
-        ISolveEventSink solveEventSink,
         IHubContext<GameHub, IGameClient> hubContext,
         TimeProvider? timeProvider = null,
         string ownerInstanceId = "node-test-1",
@@ -179,7 +183,6 @@ internal sealed record EngineTestHarness(
         hostBuilder.Services.AddSingleton(moderation);
         hostBuilder.Services.AddSingleton(playerPresence);
         hostBuilder.Services.AddSingleton(roomRecovery);
-        hostBuilder.Services.AddSingleton(solveEventSink);
         hostBuilder.Services.AddSingleton<RoomGrainLifecycleHandler>();
         hostBuilder.Services.AddSingleton<RoomGrainPlaybackHandler>();
         hostBuilder.Services.AddSingleton<RoomGrainRoundHandler>();
@@ -287,13 +290,13 @@ internal sealed record EngineTestHarness(
             replay,
             roundStore,
             providerRegistry,
-            stateObserver);
+            stateObserver,
+            roomEventSink);
     }
 
     public static (
         EngineTestHarness Harness,
         FakeHubContext Hub,
-        RecordingSolveEventSink Sink,
         StrictHotPathStoreSet Store,
         ManualTimeProvider Time) CreateStrictHarness(
         IEnumerable<SelectedTrack>? tracks = null,
@@ -314,10 +317,9 @@ internal sealed record EngineTestHarness(
                 30000)
         ]);
 
-        RecordingSolveEventSink sink = new();
         FakeHubContext hub = new();
-        EngineTestHarness harness = strictStore.CreateHarness(sink, hub, time, "node-test-1");
-        return (harness, hub, sink, strictStore, time);
+        EngineTestHarness harness = strictStore.CreateHarness(hub, time, "node-test-1");
+        return (harness, hub, strictStore, time);
     }
 
     public void Dispose()

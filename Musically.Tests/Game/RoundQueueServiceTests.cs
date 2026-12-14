@@ -48,7 +48,6 @@ public sealed class RoundQueueServiceTests(RoomEngineDatabaseFixture fixture) : 
         FakeHubContext hub = new();
 
         using EngineTestHarness harness = stores.CreateHarness(
-            new NoOpSolveEventSink(),
             hub,
             time,
             "node-queue-1",
@@ -291,7 +290,6 @@ public sealed class RoundQueueServiceTests(RoomEngineDatabaseFixture fixture) : 
         Guid expectedRound2Second;
 
         using (EngineTestHarness nodeA = pgStores.CreateHarness(
-            new NoOpSolveEventSink(),
             hub1,
             time,
             "node-A",
@@ -319,6 +317,7 @@ public sealed class RoundQueueServiceTests(RoomEngineDatabaseFixture fixture) : 
             await nodeA.RoundQueue.ReorderRoundQueueAsync(roomCode, hostId, hostToken, 2, [expectedRound2First, expectedRound2Second]);
 
             await nodeA.Flow.StartNextRoundAsync(roomCode, hostId, hostToken);
+            await nodeA.DrainEventSinkAsync();
         }
 
         // Simulate stale heartbeat so nodeB claims the room
@@ -328,7 +327,6 @@ public sealed class RoundQueueServiceTests(RoomEngineDatabaseFixture fixture) : 
 
         FakeHubContext hub2 = new();
         using EngineTestHarness nodeB = pgStores.CreateHarness(
-            new NoOpSolveEventSink(),
             hub2,
             time,
             "node-B",
@@ -446,7 +444,6 @@ public sealed class RoundQueueServiceTests(RoomEngineDatabaseFixture fixture) : 
 
         FakeHubContext hub = new();
         using EngineTestHarness harness = stores.CreateHarness(
-            new RecordingSolveEventSink(),
             hub,
             time,
             "node-queue-async",

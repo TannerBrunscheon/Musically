@@ -18,6 +18,7 @@ using Musically.API.Persistence.Music.Catalog;
 using Musically.API.Persistence.Music.Catalog.InMemory;
 using Musically.API.Persistence.Music.Connections;
 using Musically.API.Persistence.Music.Connections.InMemory;
+using Musically.API.Persistence.Projectors;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.Rooms.InMemory;
 using Musically.API.Persistence.RoomState;
@@ -79,7 +80,8 @@ public sealed class MusicCatalogAndDependencyInjectionTests
         Assert.IsType<InMemoryRoundStore>(provider.GetRequiredService<IRoundStore>());
         Assert.IsType<InMemoryTrackCatalogService>(provider.GetRequiredService<ITrackCatalogService>());
         Assert.IsType<InMemoryMusicConnectionStore>(provider.GetRequiredService<IMusicConnectionStore>());
-        Assert.IsType<NoOpSolveEventSink>(provider.GetRequiredService<ISolveEventSink>());
+        Assert.IsType<InMemoryRoomEventSink>(provider.GetRequiredService<IRoomEventSink>());
+        Assert.IsType<RoomEventRelationalProjector>(provider.GetRequiredService<IRoomEventRelationalProjector>());
         Assert.NotNull(provider.GetRequiredService<IMusicProviderRegistry>().GetRequiredProvider("local"));
         Assert.NotNull(provider.GetRequiredService<IMusicProviderRegistry>().GetRequiredProvider("spotify"));
         Assert.NotNull(provider.GetRequiredService<ConnectionPresenceService>());

@@ -5,8 +5,6 @@ using Musically.API.Game.Options;
 using Musically.API.Game.Queue;
 using Musically.API.Game.Stage;
 using Musically.API.Hubs;
-using Musically.API.Persistence.Rooms;
-using Musically.API.Persistence.RoomState;
 using Musically.API.Security;
 
 namespace Musically.API.Game.Grains;
@@ -18,9 +16,7 @@ namespace Musically.API.Game.Grains;
 internal sealed class RoomGrainEdgeHandler(
     ConnectionBindingRegistry connectionBindings,
     RoomBroadcaster broadcaster,
-    IRoomLifecycleStore roomLifecycle,
-    IModerationStore moderation,
-    IRoundStore roundStore,
+    ActiveRoomRegistry activeRooms,
     GameTimeProvider timeProvider)
 {
     public async Task<DisplayTokenResultDto> GetOrRotateDisplayTokenAsync(
@@ -43,8 +39,6 @@ internal sealed class RoomGrainEdgeHandler(
                 return existing.Result;
 
             case RotatedDisplayToken rotated:
-                await roomLifecycle.UpdateDisplayTokenHashAsync(rotated.RoomCode, rotated.NewHashToPersist, CancellationToken.None);
-
                 if (rotated.RevokedConnectionIds.Length > 0)
                 {
                     string displayGroup = GameGroupNames.DisplayGroup(rotated.RoomCode);
@@ -141,7 +135,6 @@ internal sealed class RoomGrainEdgeHandler(
 
         syncTickTimer();
 
-        await roomLifecycle.UpdateRoomOptionsAsync(dispatch.PersistenceRequest, CancellationToken.None);
         await broadcaster.Room(dispatch.RoomCode).RoomOptionsUpdated(dispatch.UpdatedOptions);
         return dispatch.UpdatedOptions;
     }
@@ -175,7 +168,6 @@ internal sealed class RoomGrainEdgeHandler(
             normalizedReason,
             timeProvider.GetUtcNow());
 
-        await moderation.PersistScoreAdjustmentAsync(dispatch.PersistenceRequest, CancellationToken.None);
         await broadcaster.HostAndDisplay(dispatch.RoomCode)
             .RoomRosterUpdated(dispatch.ActivePlayerCount, dispatch.TopPlayers);
         await broadcaster.Room(dispatch.RoomCode)
@@ -200,8 +192,6 @@ internal sealed class RoomGrainEdgeHandler(
             normalizedReason,
             connectionBindings.Connections,
             timeProvider.GetUtcNow());
-
-        await moderation.PersistPlayerKickAsync(dispatch.PersistenceRequest, CancellationToken.None);
 
         string playersGroup = GameGroupNames.PlayersGroup(dispatch.RoomCode);
         foreach (string connId in dispatch.EvictedConnectionIds)
@@ -347,18 +337,6 @@ internal sealed class RoomGrainEdgeHandler(
 
     private async Task<RoomQueueDto> DispatchQueueMutationAsync(QueueMutationDispatch dispatch)
     {
-        await roundStore.UpdateRoundPlanConfigAsync(dispatch.RoomCode, dispatch.UpdatedSpec, CancellationToken.None);
-
-        if (dispatch.ShrinkFinalizedRound is { } finalized && finalized.RoundId != Guid.Empty)
-        {
-            await roundStore.CompleteRoundAsync(
-                dispatch.RoomCode,
-                finalized.RoundId,
-                finalized.CompletedAtUtc,
-                finalized.PersistenceOptions,
-                CancellationToken.None);
-        }
-
         await broadcaster.Host(dispatch.RoomCode).RoomQueueUpdated(dispatch.UpdatedQueue);
 
         IGameClient clients = broadcaster.Room(dispatch.RoomCode);
@@ -373,6 +351,10 @@ internal sealed class RoomGrainEdgeHandler(
             if (summaryDispatch.GameEnded)
             {
                 await clients.GameEnded(summaryDispatch.TotalRounds, summaryDispatch.Top15);
+                if (activeRooms.EventSink is not null)
+                {
+                    await activeRooms.EventSink.DrainAsync(CancellationToken.None);
+                }
             }
         }
 

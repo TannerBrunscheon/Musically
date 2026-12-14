@@ -1,3 +1,4 @@
+using Musically.API.Game;
 using Dapper;
 using Musically.API.Contracts;
 using Musically.API.Persistence.Shared;

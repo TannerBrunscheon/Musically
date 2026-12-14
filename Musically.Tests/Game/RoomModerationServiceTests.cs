@@ -26,7 +26,6 @@ public sealed class RoomModerationServiceTests(RoomEngineDatabaseFixture fixture
         FakeHubContext hub = new();
 
         using EngineTestHarness harness = stores.CreateHarness(
-            new NoOpSolveEventSink(),
             hub,
             time,
             "node-mod-1");
@@ -127,7 +126,6 @@ public sealed class RoomModerationServiceTests(RoomEngineDatabaseFixture fixture
         FakeHubContext hub = new();
 
         using EngineTestHarness harness = stores.CreateHarness(
-            new NoOpSolveEventSink(),
             hub,
             time,
             "node-kick-1");
@@ -227,7 +225,6 @@ public sealed class RoomModerationServiceTests(RoomEngineDatabaseFixture fixture
         Guid alicePublicId;
 
         using (EngineTestHarness nodeA = pgStores.CreateHarness(
-            new NoOpSolveEventSink(),
             hub1,
             time,
             "node-mod-pg-A"))
@@ -258,6 +255,7 @@ public sealed class RoomModerationServiceTests(RoomEngineDatabaseFixture fixture
             // Adjust Alice +350 in active Round 1, and Kick Bob
             await nodeA.RoomModeration.AdjustPlayerScoreAsync(roomCode, hostId, hostToken, alicePublicId, 1, 350, "Bonus");
             await nodeA.RoomModeration.KickPlayerAsync(roomCode, hostId, hostToken, bobJoin.CallerPublicPlayerId, "Rule violation");
+            await nodeA.DrainEventSinkAsync();
         }
 
         // Verify Postgres audit rows persisted cleanly
@@ -278,7 +276,6 @@ public sealed class RoomModerationServiceTests(RoomEngineDatabaseFixture fixture
 
         FakeHubContext hub2 = new();
         using EngineTestHarness nodeB = pgStores.CreateHarness(
-            new NoOpSolveEventSink(),
             hub2,
             time,
             "node-mod-pg-B");

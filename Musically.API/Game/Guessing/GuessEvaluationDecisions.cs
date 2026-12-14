@@ -6,10 +6,10 @@ using Musically.API.Persistence.RoomState;
 namespace Musically.API.Game.Guessing;
 
 /// <summary>
-/// [Layer 3] Combined pure guess outcome and optional asynchronous persistence event.
+/// [Layer 3] Pure guess outcome produced inside a room grain turn (event stream emits <see cref="PartSolvedEvent"/> asynchronously).
 /// </summary>
 [EngineLayer(EngineTier.Feature)]
-internal sealed record GuessDecisionResult(GuessOutcome Outcome, RoundSolveEvent? SolveEvent = null);
+internal sealed record GuessDecisionResult(GuessOutcome Outcome);
 
 /// <summary>
 /// [Layer 3] Pure hot-path guess evaluator checking duplicate solves, cooldowns, and fuzzy title/artist matches.
@@ -97,7 +97,6 @@ internal static class GuessEvaluationDecisions
         Guid publicPlayerId = player.PublicPlayerId;
         string displayName = player.DisplayName;
         bool fullySolved = matchedTarget == RevealTarget.Title ? solvedArtist : solvedTitle;
-        string wireTarget = matchedTarget.ToWire();
 
         state.RecordAndApplyEvent(
             new PartSolvedEvent(
@@ -115,19 +114,6 @@ internal static class GuessEvaluationDecisions
 
         int totalScore = player.TotalScore;
 
-        RoundSolveEvent solveEvent = new(
-            roundId,
-            state.RoomCode,
-            state.CurrentRoundNumber,
-            normalizedSid,
-            player.UserId,
-            displayName,
-            solveTimeMs,
-            pointsAwarded,
-            totalScore,
-            nowUtc,
-            wireTarget);
-
         GuessAcceptedOutcome accepted = new(
             matchedTarget,
             pointsAwarded,
@@ -138,6 +124,6 @@ internal static class GuessEvaluationDecisions
             solveTimeMs,
             fullySolved);
 
-        return new GuessDecisionResult(accepted, solveEvent);
+        return new GuessDecisionResult(accepted);
     }
 }

@@ -1,5 +1,11 @@
-namespace Musically.API.Persistence.RoomState;
+using Musically.API.Game.Engine;
 
+namespace Musically.API.Game;
+
+/// <summary>
+/// [Layer 0] Immutable selected track metadata and playback window for a single round challenge.
+/// </summary>
+[EngineLayer(EngineTier.Kernel)]
 [GenerateSerializer]
 public sealed record SelectedTrack(
     [property: Id(0)] Guid TrackId,

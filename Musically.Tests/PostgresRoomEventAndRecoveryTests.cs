@@ -54,7 +54,7 @@ public sealed class PostgresRoomEventAndRecoveryTests(RoundPersistenceDatabaseFi
     [Fact]
     public async Task StrictHotPath_ZeroSyncEventStoreCallsDuringSubmitGuessAndTick_FlushesAsyncOnDrain()
     {
-        (EngineTestHarness harness, FakeHubContext _, RecordingSolveEventSink _, StrictHotPathStoreSet store, ManualTimeProvider time) =
+        (EngineTestHarness harness, FakeHubContext _, StrictHotPathStoreSet store, ManualTimeProvider time) =
             EngineTestHarness.CreateStrictHarness();
 
         using (harness)
@@ -106,14 +106,13 @@ public sealed class PostgresRoomEventAndRecoveryTests(RoundPersistenceDatabaseFi
             0,
             60_000);
         InMemoryStoreBundle stores = new([track]);
-        RoomEventPersistenceHostedService eventSink = new(stores.RoomEvents);
+        using Musically.API.Persistence.Projectors.RoomEventPersistenceHostedService eventSink = new(stores.RoomEvents, stores.Projector);
 
         string roomCode;
         Guid hostId = Guid.NewGuid();
         string playerSid = Guid.NewGuid().ToString("D");
 
         using (EngineTestHarness origin = stores.CreateHarness(
-            new NoOpSolveEventSink(),
             new FakeHubContext(),
             time,
             "node-origin",
@@ -161,7 +160,6 @@ public sealed class PostgresRoomEventAndRecoveryTests(RoundPersistenceDatabaseFi
             ]));
 
         using EngineTestHarness takeover = stores.CreateHarness(
-            new NoOpSolveEventSink(),
             takeoverHub,
             time,
             "node-takeover",

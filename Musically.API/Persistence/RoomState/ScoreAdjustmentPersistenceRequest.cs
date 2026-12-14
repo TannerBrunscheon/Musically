@@ -1,3 +1,4 @@
+using Musically.API.Game;
 namespace Musically.API.Persistence.RoomState;
 
 public sealed record ScoreAdjustmentPersistenceRequest(

@@ -1,3 +1,4 @@
+using Musically.API.Game;
 using Dapper;
 using Musically.API.Contracts;
 using Musically.API.Persistence.Rooms;
@@ -25,54 +26,24 @@ public sealed class PostgresRoundStore(NpgsqlDataSource dataSource) : IRoundStor
         WHERE t.track_id = ANY(@TrackIds);
         """;
 
-    private const string SelectNextTrackSql = """
-        SELECT
-            t.track_id AS TrackId,
-            t.raw_title AS RawTitle,
-            t.clean_title AS CleanTitle,
-            t.artist_name AS ArtistName,
-            t.album_art_url AS AlbumArtUrl,
-            t.provider_type AS ProviderType,
-            COALESCE(NULLIF(t.audio_url, ''), NULLIF(t.external_track_id, ''), '') AS PlaybackUri,
-            t.start_offset_ms AS StartOffsetMs,
-            t.duration_ms AS DurationMs
-        FROM tracks t
-        WHERE t.is_active = true
-          AND t.provider_type = @ProviderType
-        ORDER BY EXISTS (
-            SELECT 1
-            FROM rounds r
-            WHERE r.room_code = @RoomCode
-              AND r.track_id = t.track_id
-        ) ASC, random()
-        LIMIT 1;
-        """;
-
-    public async Task<SelectedTrack> SelectNextTrackAsync(
+    public Task<SelectedTrack> SelectNextTrackAsync(
         string roomCode,
-        CancellationToken cancellationToken = default)
-    {
-        string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
-        await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        CancellationToken cancellationToken = default) =>
+        SelectNextTrackAsync(roomCode, providerType: null, allowedTrackIds: null, preferredTrackId: null, cancellationToken);
 
-        string? providerType = await connection.QuerySingleOrDefaultAsync<string?>(
-            new CommandDefinition(
-                "SELECT provider_type FROM rooms WHERE room_code = @RoomCode;",
-                new { RoomCode = normalizedCode },
-                cancellationToken: cancellationToken));
-
-        SelectedTrack? track = await connection.QuerySingleOrDefaultAsync<SelectedTrack>(
-            new CommandDefinition(
-                SelectNextTrackSql,
-                new
-                {
-                    RoomCode = normalizedCode,
-                    ProviderType = string.IsNullOrWhiteSpace(providerType) ? "local" : providerType.Trim().ToLowerInvariant()
-                },
-                cancellationToken: cancellationToken));
-
-        return track ?? throw new InvalidOperationException("No active tracks are available.");
-    }
+    public Task<SelectedTrack> SelectNextTrackAsync(
+        string roomCode,
+        string? providerType,
+        IReadOnlyCollection<Guid>? allowedTrackIds,
+        Guid? preferredTrackId,
+        CancellationToken cancellationToken = default) =>
+        PostgresRoundStartHelper.SelectTrackCoreAsync(
+            dataSource,
+            roomCode,
+            providerType,
+            allowedTrackIds,
+            preferredTrackId,
+            cancellationToken);
 
     public Task<StartedRoundRecord> StartRoundAsync(
         string roomCode,

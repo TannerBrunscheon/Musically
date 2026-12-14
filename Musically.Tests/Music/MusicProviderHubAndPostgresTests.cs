@@ -288,7 +288,6 @@ public sealed class MusicProviderHubAndPostgresTests(MusicProvidersDatabaseFixtu
         MusicProviderRegistry registry = new([localProvider, spotifyProvider]);
         FakeHubContext hub = new();
         using EngineTestHarness harness = stores.CreateHarness(
-            new NoOpSolveEventSink(),
             hub,
             TimeProvider.System,
             "pg-music-node",
@@ -323,7 +322,6 @@ public sealed class MusicProviderHubAndPostgresTests(MusicProvidersDatabaseFixtu
         }
 
         using (EngineTestHarness coldHarness = stores.CreateHarness(
-            new NoOpSolveEventSink(),
             hub,
             TimeProvider.System,
             "pg-cold-node",
@@ -358,6 +356,7 @@ public sealed class MusicProviderHubAndPostgresTests(MusicProvidersDatabaseFixtu
             Assert.Contains(coldState.CurrentRound.TrackId, expectedPlaylistIds);
             Assert.NotEqual(decoyOtherPlaylistTrack.TrackId, coldState.CurrentRound.TrackId);
             Assert.Equal("spotify", Assert.Single(hub.GetByMethod("LoadTrack")).Args[1]);
+            await coldHarness.DrainEventSinkAsync();
         }
 
         await using (NpgsqlConnection conn = await dbFixture.DataSource.OpenConnectionAsync())
@@ -368,7 +367,6 @@ public sealed class MusicProviderHubAndPostgresTests(MusicProvidersDatabaseFixtu
         }
 
         using EngineTestHarness crashRecoveryHarness = stores.CreateHarness(
-            new NoOpSolveEventSink(),
             hub,
             TimeProvider.System,
             "pg-crash-recovery-node",

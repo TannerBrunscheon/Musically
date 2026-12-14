@@ -36,7 +36,7 @@ public sealed class RoomOptionsServiceTests(RoomEngineDatabaseFixture fixture) :
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 7, 13, 0, 0, TimeSpan.Zero));
         PostgresStoreBundle pgStores = new(fixture.DataSource);
         FakeHubContext hub1 = new();
-        using EngineTestHarness node1 = pgStores.CreateHarness(new RecordingSolveEventSink(), hub1, time, "opt-node-1");
+        using EngineTestHarness node1 = pgStores.CreateHarness(hub1, time, "opt-node-1");
 
         Guid hostId = Guid.NewGuid();
         await conn.ExecuteAsync("""
@@ -121,11 +121,12 @@ public sealed class RoomOptionsServiceTests(RoomEngineDatabaseFixture fixture) :
             new UpdateRoomOptionsInputDto(EndSongEarlyEnabled: true, ScoreboardRevealIntervalMs: 1000));
         await node1.ProcessTickAsync();
         Assert.Equal(RoomStatus.SongSummary, state.Status);
+        await node1.DrainEventSinkAsync();
 
         // Crash & recover from Postgres -> verify all room options survived cleanly!
         await conn.ExecuteAsync("UPDATE rooms SET heartbeat_utc = now() - interval '10 seconds' WHERE room_code = @RoomCode;", new { room.RoomCode });
         FakeHubContext hub2 = new();
-        using EngineTestHarness node2 = pgStores.CreateHarness(new RecordingSolveEventSink(), hub2, time, "opt-node-2");
+        using EngineTestHarness node2 = pgStores.CreateHarness(hub2, time, "opt-node-2");
         await node2.Recovery.ProcessHeartbeatAndRecoveryAsync();
 
         Assert.True(node2.TryGetRoomState(room.RoomCode, out RoomRuntimeState? recovered));
@@ -171,7 +172,7 @@ public sealed class RoomOptionsServiceTests(RoomEngineDatabaseFixture fixture) :
     [Fact]
     public async Task SetAutoAdvanceAsync_InRoundSummary_ArmsPerGrainTimerWithoutGlobalTickLoop()
     {
-        (EngineTestHarness harness, FakeHubContext hub, _, _, ManualTimeProvider time) =
+        (EngineTestHarness harness, FakeHubContext hub, _, ManualTimeProvider time) =
             EngineTestHarness.CreateStrictHarness();
         using (harness)
         {

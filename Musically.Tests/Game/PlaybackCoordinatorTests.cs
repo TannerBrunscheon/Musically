@@ -1,5 +1,6 @@
 using Musically.API.Contracts;
 using Musically.API.Game;
+using Musically.API.Game.Events;
 using Musically.API.Game.Playback;
 using Musically.API.Hubs;
 using Musically.API.Security;
@@ -12,7 +13,7 @@ public sealed class PlaybackCoordinatorTests
     [Fact]
     public async Task PauseAndResume_HandlesHostDisconnect3sGrace_Heartbeat6sGap_AndRejectsGuessesWhilePaused()
     {
-        (EngineTestHarness harness, FakeHubContext hub, RecordingSolveEventSink sink, _, ManualTimeProvider time) =
+        (EngineTestHarness harness, FakeHubContext hub, _, ManualTimeProvider time) =
             EngineTestHarness.CreateStrictHarness();
         using (harness)
         {
@@ -61,7 +62,7 @@ public sealed class PlaybackCoordinatorTests
             await harness.Guessing.SubmitGuessAsync(room.RoomCode, sid, roundId, "Midnight Skyline", connectionId: "conn-p1");
             RecordedBroadcast pausedReject = Assert.Single(hub.GetByMethod("GuessRejected"));
             Assert.Equal("RoomPaused", pausedReject.Args[1]);
-            Assert.Empty(sink.Events);
+            Assert.DoesNotContain(state.EventStream.Envelopes, e => e.Payload.Value is PartSolvedEvent);
 
             // 4. Advance wall clock 12s while paused -> ResumePlayback accumulates PausedDurationMs and preserves mask!
             time.Advance(TimeSpan.FromSeconds(12));
@@ -89,7 +90,7 @@ public sealed class PlaybackCoordinatorTests
     [Fact]
     public async Task DriftSync_IgnoresSub400ms_AppliesForwardAndBackwardOver400ms_AndDedupesRevealedIndices()
     {
-        (EngineTestHarness harness, FakeHubContext hub, _, StrictHotPathStoreSet store, ManualTimeProvider time) =
+        (EngineTestHarness harness, FakeHubContext hub, StrictHotPathStoreSet store, ManualTimeProvider time) =
             EngineTestHarness.CreateStrictHarness();
         using (harness)
         {
@@ -108,11 +109,11 @@ public sealed class PlaybackCoordinatorTests
             Assert.Equal(0, state!.DriftAdjustmentMs);
             Assert.Equal(callsBeforeSync, store.CallCount);
 
-            // 2. Forward drift > 400ms (server 5000ms -> host audio 14000ms) -> jumps forward +9000ms
+            // 2. Forward drift > 400ms (server 5000ms -> host audio 14000ms) -> jumps forward +9000ms without hot-path DB calls
             await harness.Playback.SyncPlaybackTimeAsync(room.RoomCode, hostId, room.HostToken, roundId, 14000);
             Assert.Equal(9000, state.DriftAdjustmentMs);
             Assert.Equal(14000, state.ComputeEffectiveElapsedMs(time.GetUtcNow()));
-            Assert.Equal(callsBeforeSync + 1, store.CallCount);
+            Assert.Equal(callsBeforeSync, store.CallCount);
 
             await harness.ProcessTickAsync();
             List<(RevealTarget Target, int Index)> revealedAt14s = hub.GetByMethod("RevealCharacters")
@@ -165,7 +166,7 @@ public sealed class PlaybackCoordinatorTests
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 6, 20, 10, 0, TimeSpan.Zero));
         InMemoryStoreBundle stores = new();
         FakeHubContext hub = new();
-        using EngineTestHarness harness = stores.CreateHarness(new RecordingSolveEventSink(), hub, time, "node-transport");
+        using EngineTestHarness harness = stores.CreateHarness(hub, time, "node-transport");
 
         Guid hostId = Guid.NewGuid();
         CreateRoomResultDto created = await harness.Lifecycle.CreateRoomAsync(

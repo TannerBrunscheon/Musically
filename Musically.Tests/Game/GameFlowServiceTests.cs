@@ -13,7 +13,7 @@ public sealed class GameFlowServiceTests
     [Fact]
     public async Task EarlyRoundEndGuard_And_FinishGame_RespectActivePlayersAndStateTransitions()
     {
-        (EngineTestHarness harness, FakeHubContext hub, _, _, ManualTimeProvider time) =
+        (EngineTestHarness harness, FakeHubContext hub, _, ManualTimeProvider time) =
             EngineTestHarness.CreateStrictHarness();
         using (harness)
         {
@@ -76,7 +76,6 @@ public sealed class GameFlowServiceTests
         CancelAfterStartRoundStore cancelStore = new(stores.RoundStore, cts);
         FakeHubContext hub = new();
         using EngineTestHarness harness = stores.CreateHarness(
-            new RecordingSolveEventSink(),
             hub,
             time,
             "node-cancel",
@@ -105,7 +104,7 @@ public sealed class GameFlowServiceTests
             new(Guid.Parse("44444444-4444-4444-8444-444444444444"), "Song Four", "Song Four", "Artist Four", null, "local", "/media/4", 0, 30000),
         ];
 
-        (EngineTestHarness harness, FakeHubContext hub, _, _, ManualTimeProvider time) = EngineTestHarness.CreateStrictHarness(catalogTracks);
+        (EngineTestHarness harness, FakeHubContext hub, _, ManualTimeProvider time) = EngineTestHarness.CreateStrictHarness(catalogTracks);
         using (harness)
         {
             Guid hostId = Guid.NewGuid();
@@ -196,7 +195,7 @@ public sealed class GameFlowServiceTests
             new(Guid.Parse("22222222-2222-4222-8222-222222222222"), "Track Beta", "Track Beta", "Band Beta", null, "local", "/media/b", 0, 30000),
         ];
 
-        (EngineTestHarness harness, FakeHubContext hub, _, _, ManualTimeProvider time) = EngineTestHarness.CreateStrictHarness(tracks);
+        (EngineTestHarness harness, FakeHubContext hub, _, ManualTimeProvider time) = EngineTestHarness.CreateStrictHarness(tracks);
         using (harness)
         {
             Guid hostId = Guid.NewGuid();

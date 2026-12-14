@@ -1,3 +1,4 @@
+using Musically.API.Game;
 using Dapper;
 using Microsoft.Extensions.Options;
 using Musically.API.Auth;

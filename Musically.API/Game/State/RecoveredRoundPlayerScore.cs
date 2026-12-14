@@ -1,5 +1,11 @@
-namespace Musically.API.Persistence.RoomState;
+using Musically.API.Game.Engine;
 
+namespace Musically.API.Game;
+
+/// <summary>
+/// [Layer 0] Recovered per-round score record hydrated during abandoned-room recovery.
+/// </summary>
+[EngineLayer(EngineTier.Kernel)]
 [GenerateSerializer]
 public sealed record RecoveredRoundPlayerScore(
     [property: Id(0)] int GameRoundNumber,

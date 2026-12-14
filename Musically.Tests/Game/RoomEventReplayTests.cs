@@ -23,7 +23,6 @@ public sealed class RoomEventReplayTests
         FakeHubContext hub = new();
 
         using EngineTestHarness harness = stores.CreateHarness(
-            new NoOpSolveEventSink(),
             hub,
             time,
             "node-replay-rel",
@@ -177,7 +176,6 @@ public sealed class RoomEventReplayTests
         FakeHubContext hub = new();
 
         using EngineTestHarness harness = stores.CreateHarness(
-            new NoOpSolveEventSink(),
             hub,
             time,
             "node-replay-abs",

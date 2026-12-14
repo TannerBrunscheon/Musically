@@ -13,12 +13,20 @@ public sealed class InMemoryRoundStore(InMemoryRoomDatabase database) : IRoundSt
 {
     public Task<SelectedTrack> SelectNextTrackAsync(
         string roomCode,
+        CancellationToken cancellationToken = default) =>
+        SelectNextTrackAsync(roomCode, providerType: null, allowedTrackIds: null, preferredTrackId: null, cancellationToken);
+
+    public Task<SelectedTrack> SelectNextTrackAsync(
+        string roomCode,
+        string? providerType,
+        IReadOnlyCollection<Guid>? allowedTrackIds,
+        Guid? preferredTrackId,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
         database.Rooms.TryGetValue(normalizedCode, out InMemoryRoomEntry? room);
-        return Task.FromResult(database.SelectTrackCore(room, providerTypeOverride: null, allowedTrackIds: null));
+        return Task.FromResult(database.SelectTrackCore(room, providerType, allowedTrackIds, preferredTrackId));
     }
 
     public Task<StartedRoundRecord> StartRoundAsync(

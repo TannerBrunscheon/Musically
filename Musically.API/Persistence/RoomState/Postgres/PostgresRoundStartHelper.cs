@@ -1,3 +1,4 @@
+using Musically.API.Game;
 using System.Security.Cryptography;
 using Dapper;
 using Musically.API.Contracts;
@@ -95,6 +96,86 @@ internal static class PostgresRoundStartHelper
         ) ASC, random()
         LIMIT 1;
         """;
+
+    public static async Task<SelectedTrack> SelectTrackCoreAsync(
+        NpgsqlDataSource dataSource,
+        string roomCode,
+        string? providerType,
+        IReadOnlyCollection<Guid>? allowedTrackIds,
+        Guid? preferredTrackId,
+        CancellationToken cancellationToken)
+    {
+        string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
+        await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
+
+        string effectiveProvider;
+        if (!string.IsNullOrWhiteSpace(providerType))
+        {
+            effectiveProvider = providerType.Trim().ToLowerInvariant();
+        }
+        else
+        {
+            string? dbProvider = await connection.QuerySingleOrDefaultAsync<string?>(
+                new CommandDefinition(
+                    "SELECT provider_type FROM rooms WHERE room_code = @RoomCode;",
+                    new { RoomCode = normalizedCode },
+                    cancellationToken: cancellationToken));
+            effectiveProvider = string.IsNullOrWhiteSpace(dbProvider) ? "local" : dbProvider.Trim().ToLowerInvariant();
+        }
+
+        Guid[]? allowedArray = allowedTrackIds is { Count: > 0 }
+            ? allowedTrackIds.Distinct().ToArray()
+            : null;
+
+        SelectedTrack? track = await QueryNextTrackAsync(
+            connection,
+            normalizedCode,
+            effectiveProvider,
+            allowedArray,
+            preferredTrackId,
+            transaction: null,
+            cancellationToken);
+
+        return track ?? throw new InvalidOperationException("No active tracks are available.");
+    }
+
+    private static async Task<SelectedTrack?> QueryNextTrackAsync(
+        NpgsqlConnection connection,
+        string roomCode,
+        string effectiveProvider,
+        Guid[]? allowedArray,
+        Guid? preferredTrackId,
+        NpgsqlTransaction? transaction,
+        CancellationToken cancellationToken)
+    {
+        if (preferredTrackId.HasValue)
+        {
+            SelectedTrack? preferred = await connection.QuerySingleOrDefaultAsync<SelectedTrack>(
+                new CommandDefinition(
+                    SelectTrackByIdSql,
+                    new { TrackId = preferredTrackId.Value },
+                    transaction: transaction,
+                    cancellationToken: cancellationToken));
+            if (preferred is not null)
+            {
+                return preferred;
+            }
+        }
+
+        return allowedArray is { Length: > 0 }
+            ? await connection.QuerySingleOrDefaultAsync<SelectedTrack>(
+                new CommandDefinition(
+                    SelectNextTrackFromPlaylistSql,
+                    new { RoomCode = roomCode, ProviderType = effectiveProvider, AllowedTrackIds = allowedArray },
+                    transaction: transaction,
+                    cancellationToken: cancellationToken))
+            : await connection.QuerySingleOrDefaultAsync<SelectedTrack>(
+                new CommandDefinition(
+                    SelectNextTrackSql,
+                    new { RoomCode = roomCode, ProviderType = effectiveProvider },
+                    transaction: transaction,
+                    cancellationToken: cancellationToken));
+    }
 
     public static async Task<StartedRoundRecord> StartRoundCoreAsync(
         NpgsqlDataSource dataSource,
@@ -215,33 +296,14 @@ internal static class PostgresRoundStartHelper
             resolvedPreferredId = queuedIds[songNumber - 1];
         }
 
-        SelectedTrack? track = null;
-        if (resolvedPreferredId.HasValue)
-        {
-            track = await connection.QuerySingleOrDefaultAsync<SelectedTrack>(
-                new CommandDefinition(
-                    SelectTrackByIdSql,
-                    new { TrackId = resolvedPreferredId.Value },
-                    transaction: transaction,
-                    cancellationToken: cancellationToken));
-        }
-
-        if (track is null)
-        {
-            track = allowedArray is { Length: > 0 }
-                ? await connection.QuerySingleOrDefaultAsync<SelectedTrack>(
-                    new CommandDefinition(
-                        SelectNextTrackFromPlaylistSql,
-                        new { RoomCode = normalizedCode, ProviderType = effectiveProvider, AllowedTrackIds = allowedArray },
-                        transaction: transaction,
-                        cancellationToken: cancellationToken))
-                : await connection.QuerySingleOrDefaultAsync<SelectedTrack>(
-                    new CommandDefinition(
-                        SelectNextTrackSql,
-                        new { RoomCode = normalizedCode, ProviderType = effectiveProvider },
-                        transaction: transaction,
-                        cancellationToken: cancellationToken));
-        }
+        SelectedTrack? track = await QueryNextTrackAsync(
+            connection,
+            normalizedCode,
+            effectiveProvider,
+            allowedArray,
+            resolvedPreferredId,
+            transaction,
+            cancellationToken);
 
         if (track is null)
         {

@@ -1,6 +1,5 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
-using Musically.API.Persistence.Rooms;
 
 namespace Musically.API.Game;
 

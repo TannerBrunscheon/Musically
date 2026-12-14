@@ -1,7 +1,6 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
 using Musically.API.Hubs;
-using Musically.API.Persistence.RoomState;
 using Musically.API.Persistence.Shared;
 
 namespace Musically.API.Game;
