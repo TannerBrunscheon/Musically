@@ -2,6 +2,7 @@ using Musically.API.Contracts;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Flow;
 using Musically.API.Game.Hosting;
+using Musically.API.Game.Queue;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.RoomState;
 
@@ -19,6 +20,7 @@ internal sealed class RoomGrain(
     RoomGrainLifecycleHandler lifecycle,
     RoomGrainRoundHandler rounds,
     RoomGrainPlaybackHandler playback,
+    RoomGrainEdgeHandler edge,
     TimeProvider timeProvider) : Grain, IRoomGrain
 {
     private RoomRuntimeState? _state;
@@ -213,6 +215,183 @@ internal sealed class RoomGrain(
 
         return rounds.RunTickStepAsync(_state, SyncTickTimer);
     }
+
+    public Task<DisplayTokenResultDto> GetOrRotateDisplayTokenAsync(Guid hostUserId, string hostToken, bool forceRotate) =>
+        edge.GetOrRotateDisplayTokenAsync(RequireState(), hostUserId, hostToken, forceRotate);
+
+    public Task<DisplayJoinCheckOutcome> CheckDisplayJoinAsync(string displayToken) =>
+        Task.FromResult(RoomGrainEdgeHandler.CheckDisplayJoin(_state, displayToken));
+
+    public Task<RoomSyncSnapshotDto> JoinRoomAsDisplayAsync(
+        string displayToken,
+        string connectionId,
+        RoomSyncSnapshotDto? dbSnapshot = null,
+        RoomMusicSourceMetadata? musicSource = null)
+    {
+        RoomRuntimeState state = _state ?? (dbSnapshot is not null
+            ? AttachFromSnapshot(dbSnapshot, Guid.Empty, string.Empty, musicSource)
+            : RequireState());
+        return Task.FromResult(edge.JoinRoomAsDisplay(state, displayToken, connectionId, dbSnapshot, musicSource));
+    }
+
+    public Task<DisplayPlayersPageOutcome> TryGetDisplayPlayersPageAsync(string displayToken, int page, int pageSize) =>
+        Task.FromResult(RoomGrainEdgeHandler.TryGetDisplayPlayersPage(_state, displayToken, page, pageSize));
+
+    public Task<RoomOptionsDto> UpdateRoomOptionsAsync(Guid hostUserId, string hostToken, UpdateRoomOptionsInputDto options) =>
+        edge.UpdateRoomOptionsAsync(RequireState(), hostUserId, hostToken, options, SyncTickTimer);
+
+    public Task<ModerationRosterPageDto> GetModerationRosterAsync(
+        Guid hostUserId,
+        string hostToken,
+        string? search,
+        int page,
+        int pageSize) =>
+        Task.FromResult(RoomGrainEdgeHandler.GetModerationRoster(RequireState(), hostUserId, hostToken, search, page, pageSize));
+
+    public Task<ModerationPlayerDto> AdjustPlayerScoreAsync(
+        Guid hostUserId,
+        string hostToken,
+        Guid playerId,
+        int gameRoundNumber,
+        int deltaPoints,
+        string? reason) =>
+        edge.AdjustPlayerScoreAsync(RequireState(), hostUserId, hostToken, playerId, gameRoundNumber, deltaPoints, reason);
+
+    public Task KickPlayerAsync(Guid hostUserId, string hostToken, Guid playerId, string? reason) =>
+        edge.KickPlayerAsync(RequireState(), hostUserId, hostToken, playerId, reason);
+
+    public Task<Guid[]> GetMissingQueueTrackIdsAsync(
+        Guid hostUserId,
+        string hostToken,
+        int? gameRoundNumber,
+        bool includePool,
+        Guid? validatePoolTrackId = null) =>
+        Task.FromResult(RoomGrainEdgeHandler.GetMissingQueueTrackIds(
+            RequireState(),
+            hostUserId,
+            hostToken,
+            gameRoundNumber,
+            includePool,
+            validatePoolTrackId));
+
+    public Task<RoomQueueDto> GetUpcomingQueueAsync(
+        Guid hostUserId,
+        string hostToken,
+        IReadOnlyList<SelectedTrack>? prefetchedTracks = null) =>
+        Task.FromResult(RoomGrainEdgeHandler.GetUpcomingQueue(RequireState(), hostUserId, hostToken, prefetchedTracks));
+
+    public Task<IReadOnlyList<PlaylistTrackOptionDto>> SearchRoundPlaylistTracksAsync(
+        Guid hostUserId,
+        string hostToken,
+        int gameRoundNumber,
+        string? query,
+        int limit,
+        IReadOnlyList<SelectedTrack>? prefetchedTracks = null) =>
+        Task.FromResult(RoomGrainEdgeHandler.SearchRoundPlaylistTracks(
+            RequireState(),
+            hostUserId,
+            hostToken,
+            gameRoundNumber,
+            query,
+            limit,
+            prefetchedTracks));
+
+    public Task<RoomQueueDto> ReorderRoundQueueAsync(
+        Guid hostUserId,
+        string hostToken,
+        int gameRoundNumber,
+        IReadOnlyList<Guid> orderedUpcomingTrackIds)
+    {
+        RoomRuntimeState state = RequireState();
+        return edge.ExecuteQueueMutationAsync(
+            state,
+            prefetchedTracks: null,
+            now => QueuePlanMutationHelper.DecideReorder(state, hostUserId, hostToken, gameRoundNumber, orderedUpcomingTrackIds, now),
+            SyncTickTimer);
+    }
+
+    public Task<RoomQueueDto> ReplaceQueuedTrackAsync(
+        Guid hostUserId,
+        string hostToken,
+        int gameRoundNumber,
+        int songNumber,
+        Guid replacementTrackId,
+        IReadOnlyList<SelectedTrack>? prefetchedTracks = null)
+    {
+        RoomRuntimeState state = RequireState();
+        return edge.ExecuteQueueMutationAsync(
+            state,
+            prefetchedTracks,
+            now => QueuePlanMutationHelper.DecideReplace(state, hostUserId, hostToken, gameRoundNumber, songNumber, replacementTrackId, now),
+            SyncTickTimer);
+    }
+
+    public Task<RoomQueueDto> AddTrackToRoundQueueAsync(
+        Guid hostUserId,
+        string hostToken,
+        int gameRoundNumber,
+        Guid trackId,
+        IReadOnlyList<SelectedTrack>? prefetchedTracks = null)
+    {
+        RoomRuntimeState state = RequireState();
+        return edge.ExecuteQueueMutationAsync(
+            state,
+            prefetchedTracks,
+            now => QueuePlanMutationHelper.DecideAdd(state, hostUserId, hostToken, gameRoundNumber, trackId, now),
+            SyncTickTimer);
+    }
+
+    public Task<RoomQueueDto> RemoveQueuedTrackAsync(
+        Guid hostUserId,
+        string hostToken,
+        int gameRoundNumber,
+        int songNumber)
+    {
+        RoomRuntimeState state = RequireState();
+        return edge.ExecuteQueueMutationAsync(
+            state,
+            prefetchedTracks: null,
+            now => QueuePlanMutationHelper.DecideRemove(state, hostUserId, hostToken, gameRoundNumber, songNumber, now),
+            SyncTickTimer);
+    }
+
+    public Task<RoomQueueDto> SetRoundSongCountAsync(
+        Guid hostUserId,
+        string hostToken,
+        int gameRoundNumber,
+        int targetSongCount,
+        IReadOnlyList<SelectedTrack>? prefetchedTracks = null)
+    {
+        RoomRuntimeState state = RequireState();
+        return edge.ExecuteQueueMutationAsync(
+            state,
+            prefetchedTracks,
+            now => QueuePlanMutationHelper.DecideSetSongCount(state, hostUserId, hostToken, gameRoundNumber, targetSongCount, now),
+            SyncTickTimer);
+    }
+
+    public Task<RoomQueueDto> ShuffleRoundQueueAsync(
+        Guid hostUserId,
+        string hostToken,
+        int gameRoundNumber,
+        IReadOnlyList<SelectedTrack>? prefetchedTracks = null)
+    {
+        RoomRuntimeState state = RequireState();
+        return edge.ExecuteQueueMutationAsync(
+            state,
+            prefetchedTracks,
+            now => QueuePlanMutationHelper.DecideShuffle(state, hostUserId, hostToken, gameRoundNumber, now),
+            SyncTickTimer);
+    }
+
+    public Task EnsureHostAndUnstartedRoundAsync(Guid hostUserId, string hostToken, int gameRoundNumber)
+    {
+        RoomGrainEdgeHandler.EnsureHostAndUnstartedRound(RequireState(), hostUserId, hostToken, gameRoundNumber);
+        return Task.CompletedTask;
+    }
+
+    public Task<RoomQueueDto> CommitUpdatedRoundPlaylistAsync(CommitUpdatedPlaylistRequest request) =>
+        edge.CommitUpdatedRoundPlaylistAsync(RequireState(), request, SyncTickTimer);
 
     private RoomRuntimeState RequireState() =>
         _state ?? throw new InvalidOperationException($"Room '{this.GetPrimaryKeyString()}' was not found.");

@@ -1,86 +1,37 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Lifecycle;
-using Musically.API.Hubs;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.RoomState;
 using Musically.API.Persistence.Shared;
-using Musically.API.Security;
 
 namespace Musically.API.Game.Stage;
 
 /// <summary>
-/// Manages read-only Stage Display token retrieval/rotation, display joins, and paginated Stage rosters.
+/// Manages read-only Stage Display token retrieval/rotation, display joins, and paginated Stage rosters
+/// while delegating room state turns lock-free to <see cref="IRoomGrain"/>.
 /// </summary>
 public sealed class StageDisplayService(
-    RoomRegistry registry,
-    RoomBroadcaster broadcaster,
+    IGrainFactory grains,
     IRoomMembershipStore roomMembership,
     IRoomRosterReader roomRoster,
-    IRoomLifecycleStore roomLifecycle,
-    ConnectionPresenceService presence,
-    TimeProvider timeProvider)
+    ConnectionPresenceService presence)
 {
     public Task<DisplayTokenResultDto> GetDisplayTokenAsync(
         string roomCode,
         Guid hostUserId,
         string hostToken,
         CancellationToken cancellationToken = default) =>
-        GetOrRotateDisplayTokenAsync(roomCode, hostUserId, hostToken, forceRotate: false, cancellationToken);
+        grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode))
+            .GetOrRotateDisplayTokenAsync(hostUserId, hostToken, forceRotate: false);
 
     public Task<DisplayTokenResultDto> RegenerateDisplayTokenAsync(
         string roomCode,
         Guid hostUserId,
         string hostToken,
         CancellationToken cancellationToken = default) =>
-        GetOrRotateDisplayTokenAsync(roomCode, hostUserId, hostToken, forceRotate: true, cancellationToken);
-
-    private async Task<DisplayTokenResultDto> GetOrRotateDisplayTokenAsync(
-        string roomCode,
-        Guid hostUserId,
-        string hostToken,
-        bool forceRotate,
-        CancellationToken cancellationToken)
-    {
-        RoomRuntimeState state = registry.RequireRoom(roomCode);
-        DisplayTokenOutcome outcome;
-
-        await using (RoomLockHandle roomLock = await state.AcquireLockAsync(cancellationToken))
-        {
-            outcome = StageDisplayDecisions.DecideGetOrRotateDisplayToken(
-                state,
-                hostUserId,
-                hostToken,
-                forceRotate,
-                registry.Connections,
-                timeProvider.GetUtcNow());
-            roomLock.Release(); // Hot-path invariant: release per-room lock before awaiting DB persistence and SignalR broadcasts.
-        }
-
-        switch (outcome)
-        {
-            case ExistingDisplayTokenValid existing:
-                return existing.Result;
-
-            case RotatedDisplayToken rotated:
-                await roomLifecycle.UpdateDisplayTokenHashAsync(rotated.RoomCode, rotated.NewHashToPersist, cancellationToken);
-
-                if (rotated.RevokedConnectionIds.Length > 0)
-                {
-                    string displayGroup = GameGroupNames.DisplayGroup(rotated.RoomCode);
-                    foreach (string revokedId in rotated.RevokedConnectionIds)
-                    {
-                        await broadcaster.Client(revokedId).DisplayTokenRevoked(rotated.RoomCode);
-                        await broadcaster.RemoveFromGroupAsync(revokedId, displayGroup, cancellationToken);
-                    }
-                }
-
-                return rotated.Result;
-
-            default:
-                throw new InvalidOperationException($"Unexpected display token outcome: {outcome.GetType().Name}.");
-        }
-    }
+        grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode))
+            .GetOrRotateDisplayTokenAsync(hostUserId, hostToken, forceRotate: true);
 
     public async Task<RoomSyncSnapshotDto> JoinRoomAsDisplayAsync(
         string roomCode,
@@ -94,56 +45,20 @@ public sealed class StageDisplayService(
             throw new InvalidOperationException("Invalid or revoked stage display link.");
         }
 
-        RoomRuntimeState state;
-        IReadOnlyList<PlayerSummaryDto>? fallbackTopPlayers = null;
+        IRoomGrain grain = grains.GetGrain<IRoomGrain>(normalizedCode);
+        DisplayJoinCheckOutcome check = await grain.CheckDisplayJoinAsync(displayToken);
 
-        if (registry.Rooms.TryGetValue(normalizedCode, out RoomRuntimeState? existing))
+        RoomSyncSnapshotDto? dbSnapshot = null;
+        RoomMusicSourceMetadata? musicSource = null;
+        if (check.RequiresDbLoad)
         {
-            bool hasInMemoryHash;
-            await using (RoomLockHandle existingLock = await existing.AcquireLockAsync(cancellationToken))
-            {
-                hasInMemoryHash = !string.IsNullOrWhiteSpace(existing.DisplayTokenHash);
-                if (hasInMemoryHash && !SecurityGuards.VerifyHostToken(displayToken, existing.DisplayTokenHash))
-                {
-                    throw new InvalidOperationException("Invalid or revoked stage display link.");
-                }
-            }
-
-            if (hasInMemoryHash)
-            {
-                state = existing;
-            }
-            else
-            {
-                (RoomSyncSnapshotDto dbSnapshot, RoomMusicSourceMetadata musicSource) =
-                    await roomMembership.JoinRoomAsDisplayWithMetadataAsync(normalizedCode, displayToken, cancellationToken);
-                fallbackTopPlayers = dbSnapshot.TopPlayers;
-                await using (RoomLockHandle existingLock = await existing.AcquireLockAsync(cancellationToken))
-                {
-                    RoomRegistry.ApplyMusicSourceIfMissingUnderLock(existing, musicSource);
-                }
-
-                state = existing;
-            }
-        }
-        else
-        {
-            (RoomSyncSnapshotDto dbSnapshot, RoomMusicSourceMetadata musicSource) =
+            (dbSnapshot, musicSource) =
                 await roomMembership.JoinRoomAsDisplayWithMetadataAsync(normalizedCode, displayToken, cancellationToken);
-            fallbackTopPlayers = dbSnapshot.TopPlayers;
-            state = registry.GetOrCreateRoomFromSnapshot(dbSnapshot, Guid.Empty, string.Empty, musicSource);
         }
 
-        await presence.UnbindIfChangedAsync(connectionId, state.RoomCode, ConnectionRole.Display, playerSessionId: null, cancellationToken);
+        await presence.UnbindIfChangedAsync(connectionId, normalizedCode, ConnectionRole.Display, playerSessionId: null, cancellationToken);
 
-        await using RoomLockHandle roomLock = await state.AcquireLockAsync(cancellationToken);
-        return StageDisplayDecisions.DecideJoinDisplay(
-            state,
-            displayToken,
-            connectionId,
-            timeProvider.GetUtcNow(),
-            fallbackTopPlayers,
-            registry.Connections);
+        return await grain.JoinRoomAsDisplayAsync(displayToken, connectionId, dbSnapshot, musicSource);
     }
 
     public async Task<RoomPlayersPageDto> GetDisplayPlayersPageAsync(
@@ -159,18 +74,12 @@ public sealed class StageDisplayService(
             throw new InvalidOperationException("Invalid or revoked stage display link.");
         }
 
-        if (registry.Rooms.TryGetValue(normalizedCode, out RoomRuntimeState? state))
-        {
-            await using RoomLockHandle roomLock = await state.AcquireLockAsync(cancellationToken);
-            if (!string.IsNullOrWhiteSpace(state.DisplayTokenHash))
-            {
-                if (!SecurityGuards.VerifyHostToken(displayToken, state.DisplayTokenHash))
-                {
-                    throw new InvalidOperationException("Invalid or revoked stage display link.");
-                }
+        DisplayPlayersPageOutcome grainResult = await grains.GetGrain<IRoomGrain>(normalizedCode)
+            .TryGetDisplayPlayersPageAsync(displayToken, page, pageSize);
 
-                return state.BuildConnectedPlayersPage(page, pageSize);
-            }
+        if (grainResult is { ServedFromGrain: true, Page: { } pageDto })
+        {
+            return pageDto;
         }
 
         return await roomRoster.GetDisplayPlayersPageAsync(normalizedCode, displayToken, page, pageSize, cancellationToken);

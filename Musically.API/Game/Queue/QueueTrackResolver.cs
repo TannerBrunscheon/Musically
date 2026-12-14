@@ -1,37 +1,11 @@
 using Musically.API.Contracts;
-using Musically.API.Game.Engine;
 using Musically.API.Music;
 using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game.Queue;
 
-internal sealed class QueueTrackResolver(
-    IRoundStore roundStore,
-    IMusicProviderRegistry? providerRegistry)
+internal sealed class QueueTrackResolver(IMusicProviderRegistry? providerRegistry)
 {
-    public async Task HydrateMissingTrackMetadataAsync(
-        RoomRuntimeState state,
-        IReadOnlyCollection<Guid> missingIds,
-        CancellationToken cancellationToken)
-    {
-        if (missingIds.Count == 0)
-        {
-            return;
-        }
-
-        IReadOnlyList<SelectedTrack> fetched = await roundStore.GetTracksByIdsAsync(missingIds, cancellationToken);
-        if (fetched.Count == 0)
-        {
-            return;
-        }
-
-        await using RoomLockHandle roomLock = await state.AcquireLockAsync(cancellationToken);
-        foreach (SelectedTrack track in fetched)
-        {
-            state.TrackMetadataById[track.TrackId] = track;
-        }
-    }
-
     public static IReadOnlyList<PlaylistTrackOptionDto> SearchPoolMatches(
         RoomRuntimeState state,
         RoomRoundPlanState plan,

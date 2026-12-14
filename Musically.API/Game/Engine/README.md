@@ -11,6 +11,7 @@ Shared, dependency-free engine kernel primitives (`RoomRegistry`, `ConnectionBin
 | `IRoomGrain.cs` | Layer `0` string-keyed (`roomCode`) Orleans grain contract for room lifecycle, gameplay, and tick RPCs | Active |
 | `InitializeCreatedRoomRequest.cs` | Orleans-serializable creation payload passed from `RoomLifecycleService` into `IRoomGrain` | Active |
 | `GrainGameplayContracts.cs` | Layer `0` Orleans-serializable `StartRoundPreparation` and `GrainTickStepResult` contracts | Active |
+| `GrainEdgeContracts.cs` | Layer `0` Orleans-serializable Slice 3 display-join, display-roster, and playlist-commit grain contracts | Active |
 | `ConnectionRole.cs` | Enum classifying a SignalR connection as `Host`, `Display`, or `Player` | Active |
 | `ConnectionBinding.cs` | Immutable record binding a connection ID to room code, role, and optional session ID | Active |
 | `ConnectionBindingRegistry.cs` | Thread-safe connection-to-room binding store for SignalR hubs | Active |

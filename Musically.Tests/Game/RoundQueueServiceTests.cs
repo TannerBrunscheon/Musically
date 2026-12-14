@@ -417,4 +417,129 @@ public sealed class RoundQueueServiceTests(RoomEngineDatabaseFixture fixture) : 
         Assert.True(plan.IsCompleted);
         Assert.Equal(600, state.PlayersBySessionId["p1"].TotalScore);
     }
+
+    [Fact]
+    public async Task UpdateRoundPlaylistAsync_SlowExternalProviderResolution_DoesNotStallOtherGrainTurnsOnSameRoom()
+    {
+        ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 14, 17, 30, 0, TimeSpan.Zero));
+        SelectedTrack[] catalogTracks = Enumerable.Range(1, 4)
+            .Select(i => new SelectedTrack(
+                Guid.NewGuid(),
+                $"Local Track {i}",
+                $"Local Track {i}",
+                $"Local Artist {i}",
+                null,
+                "local",
+                $"/media/{i}.mp3",
+                0,
+                30000))
+            .ToArray();
+
+        InMemoryStoreBundle stores = new(catalogTracks);
+        InMemoryTrackCatalogService trackCatalog = new(stores.Database);
+        LocalDemoMusicProvider localProvider = new(trackCatalog);
+
+        TaskCompletionSource<bool> enteredSlowResolve = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<ResolvePlaylistOutcome> releaseSlowResolve = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        SlowPlaylistMusicProvider spotifyStub = new(enteredSlowResolve, releaseSlowResolve);
+        MusicProviderRegistry registry = new([localProvider, spotifyStub]);
+
+        FakeHubContext hub = new();
+        using EngineTestHarness harness = stores.CreateHarness(
+            new RecordingSolveEventSink(),
+            hub,
+            time,
+            "node-queue-async",
+            registry);
+
+        Guid hostId = Guid.NewGuid();
+        CreateRoomResultDto created = await harness.Lifecycle.CreateRoomAsync(
+            hostId,
+            "Host",
+            totalRounds: 2,
+            connectionId: "conn-host",
+            autoAdvance: false,
+            summaryDurationMs: RoomRuntimeState.DefaultSummaryDurationMs,
+            providerType: "local",
+            externalPlaylistId: null,
+            songsPerRound: 1,
+            roundConfigs: null,
+            scoringMode: ScoringMode.Absolute);
+
+        string playerSid = Guid.NewGuid().ToString("D");
+        await harness.Membership.JoinRoomAsPlayerAsync(created.RoomCode, playerSid, null, "Tester", "conn-p1");
+        await harness.Flow.StartNextRoundAsync(created.RoomCode, hostId, created.HostToken);
+        Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
+        await harness.Playback.ConfirmPlaybackStartedAsync(created.RoomCode, hostId, created.HostToken, roundId);
+
+        // Start Round 2 playlist switch, which enters external Spotify playlist resolution outside the grain turn.
+        Task<RoomQueueDto> playlistTask = harness.RoundQueue.UpdateRoundPlaylistAsync(
+            created.RoomCode,
+            hostId,
+            created.HostToken,
+            gameRoundNumber: 2,
+            providerType: "spotify",
+            externalPlaylistId: "spotify:playlist:slow-mix",
+            playlistName: "Slow Mix");
+
+        await enteredSlowResolve.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(playlistTask.IsCompleted);
+
+        // While external HTTP is stalled, other turns on the SAME RoomGrain complete immediately!
+        RoomQueueDto concurrentQueue = await harness.RoundQueue.GetUpcomingQueueAsync(created.RoomCode, hostId, created.HostToken);
+        Assert.Equal(2, concurrentQueue.Rounds.Count);
+
+        time.Advance(TimeSpan.FromSeconds(1));
+        await harness.Playback.SyncPlaybackTimeAsync(created.RoomCode, hostId, created.HostToken, roundId, 1000);
+        await harness.Guessing.SubmitGuessAsync(created.RoomCode, playerSid, roundId, "Local Track 1", connectionId: "conn-p1");
+
+        // Now complete external playlist resolution and verify Round 2 playlist commit succeeds.
+        Guid spotifyTrackId = Guid.NewGuid();
+        releaseSlowResolve.SetResult(new PlaylistResolutionSuccess(
+        [
+            new ResolvedMusicTrack(
+                spotifyTrackId,
+                "spotify",
+                "sp-track-1",
+                "Spotify Hit",
+                "Spotify Hit",
+                "Star Band",
+                null,
+                null,
+                "spotify:track:sp-track-1",
+                0,
+                30000)
+        ]));
+
+        RoomQueueDto updated = await playlistTask;
+        RoundQueueGroupDto round2 = Assert.Single(updated.Rounds, r => r.GameRoundNumber == 2);
+        Assert.Equal("spotify", round2.ProviderType);
+        Assert.Equal("Slow Mix", round2.PlaylistName);
+        Assert.Equal(spotifyTrackId, Assert.Single(round2.Songs).TrackId);
+    }
+
+    private sealed class SlowPlaylistMusicProvider(
+        TaskCompletionSource<bool> enteredResolve,
+        TaskCompletionSource<ResolvePlaylistOutcome> gate) : IMusicProvider
+    {
+        public string ProviderType => "spotify";
+        public string DisplayName => "Spotify Stub";
+        public bool RequiresUserConnection => false;
+        public bool IsConfigured => true;
+
+        public async Task<ResolvePlaylistOutcome> ResolvePlaylistTracksAsync(
+            Guid hostUserId,
+            string? externalPlaylistId,
+            CancellationToken cancellationToken = default)
+        {
+            enteredResolve.TrySetResult(true);
+            return await gate.Task.WaitAsync(cancellationToken);
+        }
+
+        public Task<ResolvePlaybackOutcome> ResolvePlaybackAsync(
+            SelectedTrack track,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<ResolvePlaybackOutcome>(new PlaybackResolutionSuccess(
+                new ResolvedPlayback(track.ProviderType, track.PlaybackUri, track.StartOffsetMs, track.DurationMs)));
+    }
 }

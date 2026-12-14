@@ -167,4 +167,41 @@ public sealed class RoomOptionsServiceTests(RoomEngineDatabaseFixture fixture) :
         Assert.Equal(now, state.RoundSummaryEnteredAtUtc);
         Assert.Equal(now, state.ScoreboardRevealCompletedAtUtc);
     }
+
+    [Fact]
+    public async Task SetAutoAdvanceAsync_InRoundSummary_ArmsPerGrainTimerWithoutGlobalTickLoop()
+    {
+        (EngineTestHarness harness, FakeHubContext hub, _, _, ManualTimeProvider time) =
+            EngineTestHarness.CreateStrictHarness();
+        using (harness)
+        {
+            Guid hostId = Guid.NewGuid();
+            CreateRoomResultDto room = await harness.Lifecycle.CreateRoomAsync(hostId, "Host", totalRounds: 3, "conn-host");
+            string sid = Guid.NewGuid().ToString("D");
+            await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, sid, null, "Player", "conn-p1");
+
+            await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+            Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
+            await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
+            await harness.Playback.SkipCurrentSongAsync(room.RoomCode, hostId, room.HostToken, roundId);
+
+            Assert.True(harness.Registry.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
+            Assert.Equal(RoomStatus.RoundSummary, state!.Status);
+            Assert.False(state.AutoAdvanceEnabled);
+
+            // AutoAdvance is disabled -> waiting with manual clock advance does not start Round 2
+            time.Advance(TimeSpan.FromSeconds(30));
+            await Task.Delay(350);
+            Assert.Single(hub.GetByMethod("LoadTrack"));
+
+            // Enabling AutoAdvance via RoomOptionsService re-syncs RoomGrain's 250ms timer cleanly!
+            await harness.RoomOptions.SetAutoAdvanceAsync(room.RoomCode, hostId, room.HostToken, enabled: true, summaryDurationMs: 5000);
+            await harness.Flow.CompleteScoreboardRevealAsync(room.RoomCode, hostId, room.HostToken);
+            time.Advance(TimeSpan.FromSeconds(6));
+
+            await EngineTestUtilities.WaitUntilAsync(() => hub.GetByMethod("LoadTrack").Count >= 2, TimeSpan.FromSeconds(5));
+            Assert.Equal(2, state.CurrentRoundNumber);
+            Assert.Equal(RoomStatus.Buffering, state.Status);
+        }
+    }
 }
