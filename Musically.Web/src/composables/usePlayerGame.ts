@@ -166,7 +166,7 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
     kickedMessage.value = null;
 
     try {
-      await gameHubClient.joinRoomAsPlayer(normalizedCode, playerSessionId, trimmedName);
+      await gameHubClient.player.joinRoomAsPlayer(normalizedCode, playerSessionId, trimmedName);
       joinedDisplayName.value = trimmedName;
       globalThis.localStorage?.setItem(PLAYER_DISPLAY_NAME_KEY, trimmedName);
       live.roomCode.value = normalizedCode;
@@ -317,7 +317,7 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
           return;
         }
         try {
-          await gameHubClient.joinRoomAsPlayer(
+          await gameHubClient.player.joinRoomAsPlayer(
             live.roomCode.value,
             playerSessionId,
             joinedDisplayName.value,

@@ -52,7 +52,7 @@ export function useHostTransport(deps: HostTransportDeps) {
       'Failed to unlock audio or start round.',
       async () => {
         await deps.unlockFromGesture();
-        await deps.hub.startNextRound(code, deps.requireHostToken());
+        await deps.hub.host.startNextRound(code, deps.requireHostToken());
       },
       deps.setAudioErrorMessage,
     );
@@ -65,7 +65,7 @@ export function useHostTransport(deps: HostTransportDeps) {
       return;
     }
     await runBusyTransport('Unable to pause playback.', async () => {
-      await deps.hub.pausePlayback(code, deps.requireHostToken(), roundId);
+      await deps.hub.host.pausePlayback(code, deps.requireHostToken(), roundId);
       deps.syncFromPauseEvent();
     });
   }
@@ -77,7 +77,7 @@ export function useHostTransport(deps: HostTransportDeps) {
       return;
     }
     await runBusyTransport('Unable to skip current song.', async () => {
-      await deps.hub.skipCurrentSong(code, deps.requireHostToken(), roundId);
+      await deps.hub.host.skipCurrentSong(code, deps.requireHostToken(), roundId);
     });
   }
 
@@ -103,9 +103,9 @@ export function useHostTransport(deps: HostTransportDeps) {
         return;
       }
       if (isSongAdvance) {
-        await deps.hub.startNextSong(code, deps.requireHostToken());
+        await deps.hub.host.startNextSong(code, deps.requireHostToken());
       } else {
-        await deps.hub.startNextRound(code, deps.requireHostToken());
+        await deps.hub.host.startNextRound(code, deps.requireHostToken());
       }
     });
   }
@@ -121,7 +121,7 @@ export function useHostTransport(deps: HostTransportDeps) {
       if (!deps.isSummaryStage.value) {
         return;
       }
-      await deps.hub.finishGame(code, deps.requireHostToken());
+      await deps.hub.host.finishGame(code, deps.requireHostToken());
     });
   }
 

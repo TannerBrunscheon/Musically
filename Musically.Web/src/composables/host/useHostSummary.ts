@@ -93,7 +93,7 @@ export function useHostSummary(options: UseHostSummaryOptions) {
     options.setBusyAction(true);
     options.setErrorMessage(null);
     try {
-      await options.hub.completeScoreboardReveal(
+      await options.hub.host.completeScoreboardReveal(
         options.roomCode.value,
         options.requireHostToken(),
       );

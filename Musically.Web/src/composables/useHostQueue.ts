@@ -113,7 +113,7 @@ export function useHostQueue(options: UseHostQueueOptions) {
     queueLoading.value = true;
     queueError.value = null;
     try {
-      queue.value = await hub.getUpcomingQueue(code, options.requireHostToken());
+      queue.value = await hub.queue.getUpcomingQueue(code, options.requireHostToken());
     } catch (err) {
       queueError.value = err instanceof Error ? err.message : 'Unable to load upcoming song queue.';
     } finally {
@@ -126,7 +126,7 @@ export function useHostQueue(options: UseHostQueueOptions) {
     orderedUpcomingTrackIds: string[],
   ): Promise<boolean> {
     return runQueueMutation('Unable to reorder round queue.', (code, token) =>
-      hub.reorderRoundQueue(code, token, gameRoundNumber, orderedUpcomingTrackIds),
+      hub.queue.reorderRoundQueue(code, token, gameRoundNumber, orderedUpcomingTrackIds),
     );
   }
 
@@ -157,7 +157,7 @@ export function useHostQueue(options: UseHostQueueOptions) {
       return [];
     }
     try {
-      return await hub.searchRoundPlaylistTracks(
+      return await hub.queue.searchRoundPlaylistTracks(
         code,
         options.requireHostToken(),
         gameRoundNumber,
@@ -176,31 +176,31 @@ export function useHostQueue(options: UseHostQueueOptions) {
     replacementTrackId: string,
   ): Promise<boolean> {
     return runQueueMutation('Unable to replace queued song.', (code, token) =>
-      hub.replaceQueuedTrack(code, token, gameRoundNumber, songNumber, replacementTrackId),
+      hub.queue.replaceQueuedTrack(code, token, gameRoundNumber, songNumber, replacementTrackId),
     );
   }
 
   function addSongToRound(gameRoundNumber: number, trackId: string): Promise<boolean> {
     return runQueueMutation('Unable to add song to round.', (code, token) =>
-      hub.addTrackToRoundQueue(code, token, gameRoundNumber, trackId),
+      hub.queue.addTrackToRoundQueue(code, token, gameRoundNumber, trackId),
     );
   }
 
   function removeSongFromRound(gameRoundNumber: number, songNumber: number): Promise<boolean> {
     return runQueueMutation('Unable to remove song from round.', (code, token) =>
-      hub.removeQueuedTrack(code, token, gameRoundNumber, songNumber),
+      hub.queue.removeQueuedTrack(code, token, gameRoundNumber, songNumber),
     );
   }
 
   function setRoundSongCount(gameRoundNumber: number, targetSongCount: number): Promise<boolean> {
     return runQueueMutation('Unable to update round song count.', (code, token) =>
-      hub.setRoundSongCount(code, token, gameRoundNumber, targetSongCount),
+      hub.queue.setRoundSongCount(code, token, gameRoundNumber, targetSongCount),
     );
   }
 
   function shuffleRound(gameRoundNumber: number): Promise<boolean> {
     return runQueueMutation('Unable to shuffle round songs.', (code, token) =>
-      hub.shuffleRoundQueue(code, token, gameRoundNumber),
+      hub.queue.shuffleRoundQueue(code, token, gameRoundNumber),
     );
   }
 
@@ -211,7 +211,7 @@ export function useHostQueue(options: UseHostQueueOptions) {
     playlistName: string | null,
   ): Promise<boolean> {
     return runQueueMutation('Unable to switch round playlist.', (code, token) =>
-      hub.updateRoundPlaylist(
+      hub.queue.updateRoundPlaylist(
         code,
         token,
         gameRoundNumber,

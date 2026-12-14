@@ -28,7 +28,7 @@ export function useLobbyRoster(
     const seq = ++requestSeq;
 
     try {
-      const pageResult = await gameHubClient.getRoomPlayersPage(
+      const pageResult = await gameHubClient.moderation.getRoomPlayersPage(
         roomCode.value,
         targetPage,
         LOBBY_PAGE_SIZE,

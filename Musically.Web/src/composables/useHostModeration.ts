@@ -45,7 +45,7 @@ export function useHostModeration(options: UseHostModerationOptions) {
     moderationLoading.value = true;
     moderationError.value = null;
     try {
-      const result = await hub.getModerationRoster(
+      const result = await hub.moderation.getModerationRoster(
         code,
         options.requireHostToken(),
         moderationSearch.value.trim() || null,
@@ -91,7 +91,7 @@ export function useHostModeration(options: UseHostModerationOptions) {
     reason?: string | null,
   ): Promise<boolean> {
     return runModerationAction('Unable to adjust player score.', async (code, token) => {
-      await hub.adjustPlayerScore(
+      await hub.moderation.adjustPlayerScore(
         code,
         token,
         playerId,
@@ -104,7 +104,7 @@ export function useHostModeration(options: UseHostModerationOptions) {
 
   function kickPlayer(playerId: string, reason?: string | null): Promise<boolean> {
     return runModerationAction('Unable to kick player.', (code, token) =>
-      hub.kickPlayer(code, token, playerId, reason?.trim() || null),
+      hub.moderation.kickPlayer(code, token, playerId, reason?.trim() || null),
     );
   }
 

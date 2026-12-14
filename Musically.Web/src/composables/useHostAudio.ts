@@ -117,7 +117,7 @@ export function useHostAudio(options: {
       }
       const currentOffsetMs = audioPlayer.getCurrentElapsedMs();
       hostLastKnownAudioOffsetMs.value = currentOffsetMs;
-      void gameHubClient
+      void gameHubClient.host
         .syncPlaybackTime(options.roomCode.value, token, options.currentRoundId.value, currentOffsetMs)
         .catch((err) => {
           console.warn('SyncPlaybackTime failed:', err);
@@ -142,7 +142,7 @@ export function useHostAudio(options: {
     audioErrorMessage.value = null;
 
     try {
-      await gameHubClient.confirmPlaybackStarted(
+      await gameHubClient.host.confirmPlaybackStarted(
         options.roomCode.value,
         options.requireHostToken(),
         roundId,
@@ -215,7 +215,7 @@ export function useHostAudio(options: {
           audioStatus.value = 'playing';
           needsAudioResume.value = false;
           if (options.status.value === RoomStatus.Paused) {
-            void gameHubClient
+            void gameHubClient.host
               .resumePlayback(
                 options.roomCode.value!,
                 token,

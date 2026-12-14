@@ -42,105 +42,21 @@ export class GameHubClient {
   private readonly reconnectingCallbacks = new Set<ReconnectingCallback>();
   private readonly closedCallbacks = new Set<ClosedCallback>();
 
-  private readonly hostRpc: ReturnType<typeof createHostHubRpc>;
-  private readonly queueRpc: ReturnType<typeof createQueueHubRpc>;
-  private readonly moderationRpc: ReturnType<typeof createModerationHubRpc>;
-  private readonly optionsRpc: ReturnType<typeof createOptionsHubRpc>;
-  private readonly playerAndStageRpc: ReturnType<typeof createPlayerAndStageHubRpc>;
-
-  createRoom: ReturnType<typeof createHostHubRpc>['createRoom'];
-  createGameRoom: ReturnType<typeof createHostHubRpc>['createGameRoom'];
-  joinRoomAsHost: ReturnType<typeof createHostHubRpc>['joinRoomAsHost'];
-  recoverHostToken: ReturnType<typeof createHostHubRpc>['recoverHostToken'];
-  getDisplayToken: ReturnType<typeof createHostHubRpc>['getDisplayToken'];
-  regenerateDisplayToken: ReturnType<typeof createHostHubRpc>['regenerateDisplayToken'];
-  startNextRound: ReturnType<typeof createHostHubRpc>['startNextRound'];
-  startNextSong: ReturnType<typeof createHostHubRpc>['startNextSong'];
-  completeScoreboardReveal: ReturnType<typeof createHostHubRpc>['completeScoreboardReveal'];
-  confirmPlaybackStarted: ReturnType<typeof createHostHubRpc>['confirmPlaybackStarted'];
-  pausePlayback: ReturnType<typeof createHostHubRpc>['pausePlayback'];
-  skipCurrentSong: ReturnType<typeof createHostHubRpc>['skipCurrentSong'];
-  resumePlayback: ReturnType<typeof createHostHubRpc>['resumePlayback'];
-  syncPlaybackTime: ReturnType<typeof createHostHubRpc>['syncPlaybackTime'];
-  finishGame: ReturnType<typeof createHostHubRpc>['finishGame'];
-
-  getUpcomingQueue: ReturnType<typeof createQueueHubRpc>['getUpcomingQueue'];
-  searchRoundPlaylistTracks: ReturnType<typeof createQueueHubRpc>['searchRoundPlaylistTracks'];
-  reorderRoundQueue: ReturnType<typeof createQueueHubRpc>['reorderRoundQueue'];
-  replaceQueuedTrack: ReturnType<typeof createQueueHubRpc>['replaceQueuedTrack'];
-  addTrackToRoundQueue: ReturnType<typeof createQueueHubRpc>['addTrackToRoundQueue'];
-  removeQueuedTrack: ReturnType<typeof createQueueHubRpc>['removeQueuedTrack'];
-  setRoundSongCount: ReturnType<typeof createQueueHubRpc>['setRoundSongCount'];
-  shuffleRoundQueue: ReturnType<typeof createQueueHubRpc>['shuffleRoundQueue'];
-  updateRoundPlaylist: ReturnType<typeof createQueueHubRpc>['updateRoundPlaylist'];
-
-  getRoomPlayersPage: ReturnType<typeof createModerationHubRpc>['getRoomPlayersPage'];
-  getModerationRoster: ReturnType<typeof createModerationHubRpc>['getModerationRoster'];
-  adjustPlayerScore: ReturnType<typeof createModerationHubRpc>['adjustPlayerScore'];
-  kickPlayer: ReturnType<typeof createModerationHubRpc>['kickPlayer'];
-
-  setAutoAdvance: ReturnType<typeof createOptionsHubRpc>['setAutoAdvance'];
-  updateRoomOptions: ReturnType<typeof createOptionsHubRpc>['updateRoomOptions'];
-
-  joinRoomAsDisplay: ReturnType<typeof createPlayerAndStageHubRpc>['joinRoomAsDisplay'];
-  getDisplayPlayersPage: ReturnType<typeof createPlayerAndStageHubRpc>['getDisplayPlayersPage'];
-  joinRoomAsPlayer: ReturnType<typeof createPlayerAndStageHubRpc>['joinRoomAsPlayer'];
-  notifyStageRevealCompleted: ReturnType<
-    typeof createPlayerAndStageHubRpc
-  >['notifyStageRevealCompleted'];
-  getRoomScoreboards: ReturnType<typeof createPlayerAndStageHubRpc>['getRoomScoreboards'];
-  submitGuess: ReturnType<typeof createPlayerAndStageHubRpc>['submitGuess'];
+  readonly host: ReturnType<typeof createHostHubRpc>;
+  readonly queue: ReturnType<typeof createQueueHubRpc>;
+  readonly moderation: ReturnType<typeof createModerationHubRpc>;
+  readonly options: ReturnType<typeof createOptionsHubRpc>;
+  readonly player: ReturnType<typeof createPlayerAndStageHubRpc>;
 
   constructor(connectionFactory: () => HubConnection = createPinnedGameHubConnection) {
     this.connectionFactory = connectionFactory;
     const invoke: HubInvokeFn = (methodName, ...args) => this.invokeHub(methodName, ...args);
 
-    this.hostRpc = createHostHubRpc(invoke);
-    this.queueRpc = createQueueHubRpc(invoke);
-    this.moderationRpc = createModerationHubRpc(invoke);
-    this.optionsRpc = createOptionsHubRpc(invoke);
-    this.playerAndStageRpc = createPlayerAndStageHubRpc(invoke);
-
-    this.createRoom = this.hostRpc.createRoom;
-    this.createGameRoom = this.hostRpc.createGameRoom;
-    this.joinRoomAsHost = this.hostRpc.joinRoomAsHost;
-    this.recoverHostToken = this.hostRpc.recoverHostToken;
-    this.getDisplayToken = this.hostRpc.getDisplayToken;
-    this.regenerateDisplayToken = this.hostRpc.regenerateDisplayToken;
-    this.startNextRound = this.hostRpc.startNextRound;
-    this.startNextSong = this.hostRpc.startNextSong;
-    this.completeScoreboardReveal = this.hostRpc.completeScoreboardReveal;
-    this.confirmPlaybackStarted = this.hostRpc.confirmPlaybackStarted;
-    this.pausePlayback = this.hostRpc.pausePlayback;
-    this.skipCurrentSong = this.hostRpc.skipCurrentSong;
-    this.resumePlayback = this.hostRpc.resumePlayback;
-    this.syncPlaybackTime = this.hostRpc.syncPlaybackTime;
-    this.finishGame = this.hostRpc.finishGame;
-
-    this.getUpcomingQueue = this.queueRpc.getUpcomingQueue;
-    this.searchRoundPlaylistTracks = this.queueRpc.searchRoundPlaylistTracks;
-    this.reorderRoundQueue = this.queueRpc.reorderRoundQueue;
-    this.replaceQueuedTrack = this.queueRpc.replaceQueuedTrack;
-    this.addTrackToRoundQueue = this.queueRpc.addTrackToRoundQueue;
-    this.removeQueuedTrack = this.queueRpc.removeQueuedTrack;
-    this.setRoundSongCount = this.queueRpc.setRoundSongCount;
-    this.shuffleRoundQueue = this.queueRpc.shuffleRoundQueue;
-    this.updateRoundPlaylist = this.queueRpc.updateRoundPlaylist;
-
-    this.getRoomPlayersPage = this.moderationRpc.getRoomPlayersPage;
-    this.getModerationRoster = this.moderationRpc.getModerationRoster;
-    this.adjustPlayerScore = this.moderationRpc.adjustPlayerScore;
-    this.kickPlayer = this.moderationRpc.kickPlayer;
-
-    this.setAutoAdvance = this.optionsRpc.setAutoAdvance;
-    this.updateRoomOptions = this.optionsRpc.updateRoomOptions;
-
-    this.joinRoomAsDisplay = this.playerAndStageRpc.joinRoomAsDisplay;
-    this.getDisplayPlayersPage = this.playerAndStageRpc.getDisplayPlayersPage;
-    this.joinRoomAsPlayer = this.playerAndStageRpc.joinRoomAsPlayer;
-    this.notifyStageRevealCompleted = this.playerAndStageRpc.notifyStageRevealCompleted;
-    this.getRoomScoreboards = this.playerAndStageRpc.getRoomScoreboards;
-    this.submitGuess = this.playerAndStageRpc.submitGuess;
+    this.host = createHostHubRpc(invoke);
+    this.queue = createQueueHubRpc(invoke);
+    this.moderation = createModerationHubRpc(invoke);
+    this.options = createOptionsHubRpc(invoke);
+    this.player = createPlayerAndStageHubRpc(invoke);
   }
 
   get state(): HubConnectionState {
