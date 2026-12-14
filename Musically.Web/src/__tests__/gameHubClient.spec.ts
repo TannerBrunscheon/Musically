@@ -43,7 +43,9 @@ describe('GameHubClient', () => {
     client.on('FullStateSync', snapshotSpy);
     client.onReconnected(reconnectedSpy);
 
-    const created = await client.createRoom('DJ Host', 10, 'local', null);
+    const created = await client.host.createRoom('DJ Host', 10, 'local', null);
+    expect('createRoom' in client).toBe(false);
+    expect('submitGuess' in client).toBe(false);
     expect(created).toEqual({ roomCode: 'ABCD', hostToken: 'tok-1' });
     expect(invokeSpy).toHaveBeenCalledWith('CreateRoom', 'DJ Host', 10, 'local', null);
 
@@ -117,15 +119,15 @@ describe('GameHubClient', () => {
       RoomOptionsUpdated: optionsUpdatedSpy,
     });
 
-    await client.createGameRoom('Host', 3, 5, 'local', null, null, 0);
-    await client.startNextSong('ABCD', 'tok');
-    await client.completeScoreboardReveal('ABCD', 'tok');
-    await client.notifyStageRevealCompleted('ABCD', 'dt-1');
-    await client.updateRoomOptions('ABCD', 'tok', {
+    await client.host.createGameRoom('Host', 3, 5, 'local', null, null, 0);
+    await client.host.startNextSong('ABCD', 'tok');
+    await client.host.completeScoreboardReveal('ABCD', 'tok');
+    await client.player.notifyStageRevealCompleted('ABCD', 'dt-1');
+    await client.options.updateRoomOptions('ABCD', 'tok', {
       endSongEarlyEnabled: false,
       scoreboardRevealIntervalMs: 1000,
     });
-    await client.getRoomScoreboards('ABCD');
+    await client.player.getRoomScoreboards('ABCD');
 
     expect(invoked.map((x) => x.method)).toEqual([
       'CreateGameRoom',
@@ -219,12 +221,14 @@ describe('GameHubClient', () => {
       DisplayTokenRevoked: revokedSpy,
     });
 
-    await client.getDisplayToken('ABCD', 'ht');
-    await client.regenerateDisplayToken('ABCD', 'ht');
-    await client.joinRoomAsDisplay('ABCD', 'dt-new');
-    await client.getDisplayPlayersPage('ABCD', 'dt-new', 2, 12);
-    await client.pausePlayback('ABCD', 'ht', 'r-1');
-    await client.skipCurrentSong('ABCD', 'ht', 'r-1');
+    await client.host.getDisplayToken('ABCD', 'ht');
+    await client.host.regenerateDisplayToken('ABCD', 'ht');
+    await client.player.joinRoomAsDisplay('ABCD', 'dt-new');
+    await client.player.getDisplayPlayersPage('ABCD', 'dt-new', 2, 12);
+    await client.host.pausePlayback('ABCD', 'ht', 'r-1');
+    await client.host.skipCurrentSong('ABCD', 'ht', 'r-1');
+    await client.queue.shuffleRoundQueue('ABCD', 'ht', 1);
+    await client.moderation.kickPlayer('ABCD', 'ht', 'p-1', null);
 
     expect(invoked.map((x) => x.method)).toEqual([
       'GetDisplayToken',
@@ -233,6 +237,8 @@ describe('GameHubClient', () => {
       'GetDisplayPlayersPage',
       'PausePlayback',
       'SkipCurrentSong',
+      'ShuffleRoundQueue',
+      'KickPlayer',
     ]);
 
     handlers.get('HostSongMetadataUpdated')?.({ roundId: 'r-1', cleanTitle: 'Midnight Skyline' });

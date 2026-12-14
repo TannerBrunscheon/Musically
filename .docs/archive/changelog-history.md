@@ -7,6 +7,7 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
+| `#85` | 2026-12-13 | Reactive Host Summary Countdown & Closure Removal (`60/60` Vitest, `292/292` xUnit) | 12 |
 | `Scout` | 2026-12-13 | GitHub Issue Board Normalization (`33` open issues normalized, roadmap synced) | 11 |
 | `#70` Slice 7 | 2026-12-13 | Integration Test Split, Engineering Standards & LoadTest Gate (`292/292` xUnit, `59/59` Vitest) | 11 |
 | `#70` Slice 6 | 2026-12-13 | Frontend Decomposition & Spec Split (`59/59` Vitest, `292/292` xUnit, Visual Sign-off) | 11 |
@@ -26,6 +27,12 @@
 | `#22` | 2026-12-01 | Repository bootstrap, Docker Compose stack, Railway IaC, and health probes | 1 |
 
 ---
+
+## [#85] Reactive Host Summary Countdown & Closure Removal — 2026-12-13
+### Changed
+- **Reactive Timer Ownership (`Musically.Web/src/composables/`):** Removed `isSummaryStage`, `scoreboardRevealed`, `startSummaryCountdown`, and `stopSummaryTimer` callbacks from `UseHostRoomOptionsParams` (`useHostRoomOptions.ts`), moved summary countdown start/stop reactions into `useHostSummary.ts` via `watch([autoAdvanceEnabled, summaryDurationMs], ..., { flush: 'sync' })`, and eliminated late-bound placeholder closures (`startSummaryCountdownFn`, `stopSummaryTimerFn`) from `useHostGame.ts`.
+### Verified
+- `npm --prefix Musically.Web run lint:oxlint` (`0` warnings/errors across `89` files), `npm --prefix Musically.Web run build` (`vue-tsc --build` + `vite build` clean), `npm --prefix Musically.Web test -- --run` (`12` files, `60/60` passed including new `useHostSummary` reactivity & non-interference tests), `dotnet test Musically.sln --no-restore` (`292/292` passed).
 
 ## [Scout] GitHub Issue Board Normalization — 2026-12-13
 ### Changed

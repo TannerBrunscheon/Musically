@@ -62,7 +62,7 @@ export function useHostRoomOptions(params: UseHostRoomOptionsParams) {
     }
     params.setErrorMessage(null);
     try {
-      const updated = await params.hub.updateRoomOptions(
+      const updated = await params.hub.options.updateRoomOptions(
         params.roomCode.value,
         params.requireHostToken(),
         patch,

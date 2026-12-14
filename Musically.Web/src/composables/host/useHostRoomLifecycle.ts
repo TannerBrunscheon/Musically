@@ -201,7 +201,7 @@ export function useHostRoomLifecycle(deps: HostRoomLifecycleDeps) {
         try {
           deps.hostToken.value = existingToken;
           deps.live.roomCode.value = normalized;
-          await deps.hub.joinRoomAsHost(normalized, existingToken);
+          await deps.hub.host.joinRoomAsHost(normalized, existingToken);
           void deps.stageLink.ensureDisplayToken();
           return;
         } catch {
@@ -209,7 +209,7 @@ export function useHostRoomLifecycle(deps: HostRoomLifecycleDeps) {
         }
       }
 
-      const recovered = await deps.hub.recoverHostToken(normalized);
+      const recovered = await deps.hub.host.recoverHostToken(normalized);
       setHostToken(recovered.roomCode, recovered.hostToken);
       deps.hostToken.value = recovered.hostToken;
       deps.live.roomCode.value = recovered.roomCode;
@@ -247,7 +247,7 @@ export function useHostRoomLifecycle(deps: HostRoomLifecycleDeps) {
         nextRevealIntervalMs,
       );
 
-      const created = await deps.hub.createGameRoom(
+      const created = await deps.hub.host.createGameRoom(
         payload.hostName,
         clampedRounds,
         clampedSongs,
@@ -280,7 +280,7 @@ export function useHostRoomLifecycle(deps: HostRoomLifecycleDeps) {
         !nextEndSongEarly ||
         nextRevealIntervalMs !== DEFAULT_REVEAL_INTERVAL_MS
       ) {
-        await deps.hub.updateRoomOptions(created.roomCode, created.hostToken, {
+        await deps.hub.options.updateRoomOptions(created.roomCode, created.hostToken, {
           autoAdvanceEnabled: payload.autoAdvance,
           summaryDurationMs: clampedSummaryMs,
           endSongEarlyEnabled: nextEndSongEarly,

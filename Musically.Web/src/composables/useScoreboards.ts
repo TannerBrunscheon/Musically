@@ -65,7 +65,7 @@ export function useScoreboards(options: {
       return;
     }
     try {
-      fullScoreboards.value = await gameHubClient.getRoomScoreboards(options.roomCode.value);
+      fullScoreboards.value = await gameHubClient.player.getRoomScoreboards(options.roomCode.value);
     } catch {
       // Keep broadcast preview fallback when direct fetch transiently fails.
     }

@@ -82,7 +82,7 @@ export function usePlayerGuess(options: {
     rejectedFeedback.value = null;
 
     try {
-      await gameHubClient.submitGuess(
+      await gameHubClient.player.submitGuess(
         options.joinedRoomCode.value,
         options.playerSessionId,
         options.currentRoundId.value,

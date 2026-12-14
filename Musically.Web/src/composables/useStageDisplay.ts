@@ -98,7 +98,7 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
     const seq = ++lobbyRequestSeq;
 
     try {
-      const pageResult = await gameHubClient.getDisplayPlayersPage(
+      const pageResult = await gameHubClient.player.getDisplayPlayersPage(
         live.roomCode.value,
         displayToken.value,
         targetPage,
@@ -174,7 +174,7 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
     errorMessage.value = null;
 
     try {
-      await gameHubClient.joinRoomAsDisplay(normalizedCode, rawToken);
+      await gameHubClient.player.joinRoomAsDisplay(normalizedCode, rawToken);
     } catch (err) {
       connected.value = false;
       errorMessage.value =
@@ -319,7 +319,7 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
       return;
     }
     try {
-      await gameHubClient.notifyStageRevealCompleted(live.roomCode.value, displayToken.value);
+      await gameHubClient.player.notifyStageRevealCompleted(live.roomCode.value, displayToken.value);
     } catch {
       // Ignore transient disconnect/race when advancing summary stages.
     }

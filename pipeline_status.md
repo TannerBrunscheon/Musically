@@ -5,12 +5,12 @@
 | Category | Status / Value |
 | :--- | :--- |
 | **Integrity Score** | 🟢 [Integrity: 100%] |
-| **Mission State** | [IN-FLIGHT: architect] — Issue `#83` (Slice 2) |
-| **Active Persona** | Architect |
+| **Mission State** | [MISSION COMPLETE] |
+| **Active Persona** | Archivist |
 | **Active Mission** | `#83` — Miscellaneous Architecture Deepening (GameHubClient RPCs & RoomLifecycle Split) (Major) |
-| **Pipeline Phase** | Phase 1 — Architect (Slice 2: Grouped `GameHubClient` Domain Namespaces) |
-| **Coordination Files** | 01 ✅  02 ✅  03 ✅  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
-| **Session Count** | 11 |
+| **Pipeline Phase** | Complete (Slices 1–2 shipped to `develop` PRs; run `/lfe-whats-next` for next mission) |
+| **Coordination Files** | 01 ⬜  02 ⬜  03 ⬜  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
+| **Session Count** | 12 |
 | **Last Architecture Sweep** | 10 (2026-12-13) |
 | **Authorized Scope** | `(none)` |
 
@@ -27,9 +27,9 @@
 5. **Skill Authority:** Brain types `/lfe-boot`, `/lfe-whats-next`, `/lfe-scout`, `/lfe-extract-domain`, or `LFE-FORCE`.
 
 ## 📜 Recent Missions (max 3 — full history: [.docs/quality/CHANGELOG.md](.docs/quality/CHANGELOG.md) → [.docs/archive/changelog-history.md](.docs/archive/changelog-history.md))
+- `#83` — Miscellaneous Architecture Deepening (`RoomLifecycleService` 3-way Layer `1` split & grouped `GameHubClient` domain namespaces; `312/312` xUnit, `64/64` Vitest) → `.docs/quality/CHANGELOG.md` (`#83` 2026-12-14)
 - `#75` — Event-Sourced Room Timeline, Deterministic Simulation Harness & Game Tape Replay (Slices 1–5 complete; `310/310` xUnit, `64/64` Vitest, Visual Sign-off) → `.docs/quality/CHANGELOG.md` (`#75` 2026-12-14)
 - `#85` — Eliminate late-bound summary-timer closures in Host composables (`60/60` Vitest, `292/292` xUnit) → `.docs/quality/CHANGELOG.md` (`#85` 2026-12-13)
-- `Scout` — GitHub Issue Board Normalization (`33` open issues normalized, primary labels added, roadmap synced) → `.docs/quality/CHANGELOG.md` (`Scout` 2026-12-13)
 
 ---
 

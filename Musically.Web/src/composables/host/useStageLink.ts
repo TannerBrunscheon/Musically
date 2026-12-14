@@ -67,7 +67,7 @@ export function useStageLink(options: UseStageLinkOptions) {
       return cached;
     }
     try {
-      const result = await options.hub.getDisplayToken(
+      const result = await options.hub.host.getDisplayToken(
         options.roomCode.value,
         options.requireHostToken(),
       );
@@ -140,7 +140,7 @@ export function useStageLink(options: UseStageLinkOptions) {
     options.setBusyAction(true);
     options.setErrorMessage(null);
     try {
-      const result = await options.hub.regenerateDisplayToken(
+      const result = await options.hub.host.regenerateDisplayToken(
         options.roomCode.value,
         options.requireHostToken(),
       );

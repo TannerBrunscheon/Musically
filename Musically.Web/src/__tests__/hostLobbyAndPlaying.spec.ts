@@ -35,7 +35,7 @@ describe('HostView, StageView & PlayerView live state rendering', () => {
     }) => void;
 
     const getRoomPlayersPageSpy = vi
-      .spyOn(gameHubClient, 'getRoomPlayersPage')
+      .spyOn(gameHubClient.moderation, 'getRoomPlayersPage')
       .mockImplementationOnce(
         () =>
           new Promise((resolve) => {
@@ -364,7 +364,7 @@ describe('HostView, StageView & PlayerView live state rendering', () => {
       isRegistered: false,
     }));
 
-    const getScoreboardsSpy = vi.spyOn(gameHubClient, 'getRoomScoreboards').mockResolvedValue({
+    const getScoreboardsSpy = vi.spyOn(gameHubClient.player, 'getRoomScoreboards').mockResolvedValue({
       roomCode: 'DUAL',
       summaryKind: SummaryKind.Song,
       gameRoundNumber: 1,

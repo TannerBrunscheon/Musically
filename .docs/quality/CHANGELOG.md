@@ -2,6 +2,13 @@
 
 > **Retention policy:** 7 most recent milestones live in this hot file; older entries roll to [`archive/changelog-history.md`](../archive/changelog-history.md) — see [`RETENTION_RUNBOOK.md`](RETENTION_RUNBOOK.md). Maintained by the Archivist at mission close.
 
+## [#83] Slice 2 — Grouped `GameHubClient` Domain RPC Namespaces — 2026-12-14
+### Changed
+- **Grouped Client Facade (`Musically.Web/src/services/gameHubClient.ts`):** Slimmed `gameHubClient.ts` (`316`L -> `232`L) by removing all `36` flat RPC property wrappers, constructor re-assignments, and private backing fields, exposing `readonly host`, `queue`, `moderation`, `options`, and `player` directly from `services/hub/*HubRpc.ts` factories while preserving SignalR connection lifecycle & event subscription hooks.
+- **Composables & Specs (`Musically.Web/src/`):** Migrated all `13` composable callers (`useHostQueue`, `useHostModeration`, `useHostAudio`, `useLobbyRoster`, `useScoreboards`, `usePlayerGuess`, `usePlayerGame`, `useStageDisplay`, and `host/{useHostTransport,useHostRoomLifecycle,useStageLink,useHostSummary,useHostRoomOptions}`) and `4` Vitest suites (`gameHubClient.spec.ts`, `hostSpotifySetup.spec.ts`, `hostLobbyAndPlaying.spec.ts`, `hostComposables.spec.ts`) to `hub.<group>.<method>` with `0` flat calls remaining.
+### Verified
+- `npm --prefix Musically.Web run lint:oxlint` (`0` warnings/errors across `96` files), `npm --prefix Musically.Web run build` (`vue-tsc --build` + `vite build` clean), `npm --prefix Musically.Web test -- --run` (`13/13` files, `64/64` passed), and `dotnet test Musically.sln --no-restore` (`312/312` passed).
+
 ## [#83] Slice 1 — Three-Way Layer `1` Lifecycle Split — 2026-12-14
 ### Changed
 - **Layer `1` Collaborator Split (`Musically.API/Game/Lifecycle/`):** Decomposed `RoomLifecycleService` (`403`L, `9` deps) into `ConnectionPresenceService` (`58`L, `4` deps: `HandleDisconnectAsync`, `internal UnbindIfChangedAsync`), `RoomMembershipService` (`205`L, `6` deps: `JoinRoomAsHostAsync`, `RecoverHostTokenAsync`, `JoinRoomAsPlayerAsync`, `GetRoomPlayersPageAsync`, `LinkClaimedPlayerSessionAsync`), and slimmed `RoomLifecycleService` (`174`L, `7` deps: `CreateRoomAsync`, `BindHostConnectionAsync`, `FinishGameAsync`, `FinishGameCoreAsync`), preserving ADR 8 role-segregated stores, `LifecycleDecisions`, and all SignalR/`RoomEvent` wire contracts.
@@ -48,12 +55,6 @@
 - **DAG Cleanup & Documentation:** Removed `Flow -> Queue` (`BuildRoomQueueUnderLock` moved to Layer `0`), moved `RoomTickHostedService` into `namespace Musically.API.Game.Hosting;` (removing its override in `EngineArchitectureDagTests`), updated `CONTEXT.md`, `.docs/domain/{glossary,http-endpoints}.md`, `ADR 9` (`.docs/architecture/architecture-decisions.md`), `Musically.API/Game/README.md`, `State/README.md`, and `Events/README.md`.
 ### Verified
 - `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build` (`296/296` passed without `MUSICALLY_TEST_DB`, including `4/4` new `RoomEventReplayTests` covering all 28 event types, `1..N` prefix replay, `Relative` & `Absolute` scoring, and `EngineArchitectureDagTests`), `npm --prefix Musically.Web run lint:oxlint` (`0` issues), `npm --prefix Musically.Web run build` (clean), and `npm --prefix Musically.Web test -- --run` (`60/60` passed).
-
-## [#85] Reactive Host Summary Countdown & Closure Removal — 2026-12-13
-### Changed
-- **Reactive Timer Ownership (`Musically.Web/src/composables/`):** Removed `isSummaryStage`, `scoreboardRevealed`, `startSummaryCountdown`, and `stopSummaryTimer` callbacks from `UseHostRoomOptionsParams` (`useHostRoomOptions.ts`), moved summary countdown start/stop reactions into `useHostSummary.ts` via `watch([autoAdvanceEnabled, summaryDurationMs], ..., { flush: 'sync' })`, and eliminated late-bound placeholder closures (`startSummaryCountdownFn`, `stopSummaryTimerFn`) from `useHostGame.ts`.
-### Verified
-- `npm --prefix Musically.Web run lint:oxlint` (`0` warnings/errors across `89` files), `npm --prefix Musically.Web run build` (`vue-tsc --build` + `vite build` clean), `npm --prefix Musically.Web test -- --run` (`12` files, `60/60` passed including new `useHostSummary` reactivity & non-interference tests), `dotnet test Musically.sln --no-restore` (`292/292` passed).
 
 ---
 

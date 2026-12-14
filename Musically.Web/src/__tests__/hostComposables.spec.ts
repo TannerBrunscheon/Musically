@@ -107,7 +107,7 @@ describe('host & room composables', () => {
   });
 
   it('loads moderation roster, adjusts score, and kicks players strictly by public playerId in useHostModeration', async () => {
-    const getRosterSpy = vi.spyOn(gameHubClient, 'getModerationRoster').mockResolvedValue({
+    const getRosterSpy = vi.spyOn(gameHubClient.moderation, 'getModerationRoster').mockResolvedValue({
       roomCode: 'MOD1',
       currentGameRoundNumber: 2,
       scoringMode: ScoringMode.Relative,
@@ -130,7 +130,7 @@ describe('host & room composables', () => {
         },
       ],
     });
-    const adjustSpy = vi.spyOn(gameHubClient, 'adjustPlayerScore').mockResolvedValue({
+    const adjustSpy = vi.spyOn(gameHubClient.moderation, 'adjustPlayerScore').mockResolvedValue({
       playerId: 'pub-1',
       displayName: 'AliceMod',
       isRegistered: true,
@@ -142,7 +142,7 @@ describe('host & room composables', () => {
       hasSolvedArtist: false,
       roundScores: { '1': 900, '2': 950 },
     });
-    const kickSpy = vi.spyOn(gameHubClient, 'kickPlayer').mockResolvedValue();
+    const kickSpy = vi.spyOn(gameHubClient.moderation, 'kickPlayer').mockResolvedValue();
 
     const roomCode = shallowRef<string | null>('MOD1');
     const mod = useHostModeration({ roomCode, requireHostToken: () => 'host-tok' });
@@ -300,9 +300,9 @@ describe('host & room composables', () => {
     const fadeOutForNextStep = vi.fn().mockResolvedValue(undefined);
     const syncFromPauseEvent = vi.fn();
     const stopSummaryTimer = vi.fn();
-    const startSpy = vi.spyOn(gameHubClient, 'startNextRound').mockResolvedValue();
-    const pauseSpy = vi.spyOn(gameHubClient, 'pausePlayback').mockResolvedValue();
-    const nextSongSpy = vi.spyOn(gameHubClient, 'startNextSong').mockResolvedValue();
+    const startSpy = vi.spyOn(gameHubClient.host, 'startNextRound').mockResolvedValue();
+    const pauseSpy = vi.spyOn(gameHubClient.host, 'pausePlayback').mockResolvedValue();
+    const nextSongSpy = vi.spyOn(gameHubClient.host, 'startNextSong').mockResolvedValue();
 
     const status = shallowRef<RoomStatus>(RoomStatus.Lobby);
     const roomCode = shallowRef<string | null>('TRN1');
@@ -387,7 +387,7 @@ describe('host & room composables', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-12-13T20:00:00Z'));
 
-    const updateSpy = vi.spyOn(gameHubClient, 'updateRoomOptions');
+    const updateSpy = vi.spyOn(gameHubClient.options, 'updateRoomOptions');
     const roomCode = shallowRef<string | null>('SUM1');
     const status = shallowRef<RoomStatus>(RoomStatus.SongSummary);
     const isSummaryStage = computed(

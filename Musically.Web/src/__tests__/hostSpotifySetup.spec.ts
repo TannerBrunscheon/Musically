@@ -53,7 +53,7 @@ describe('HostView Spotify OAuth & playlist picker', () => {
     expect(assignMock).toHaveBeenCalledWith('/api/music/spotify/connect?returnUrl=%2Fhost');
   });
 
-  it('fetches /api/music/spotify/playlists when linked and submits selectedSpotifyPlaylistId to gameHubClient.createRoom', async () => {
+  it('fetches /api/music/spotify/playlists when linked and submits selectedSpotifyPlaylistId to gameHubClient.host.createGameRoom', async () => {
     const providers: MusicProviderInfo[] = [
       { providerType: 'local', displayName: 'Built-in Demo Pack', configured: true, connected: true },
       { providerType: 'spotify', displayName: 'Spotify Premium', configured: true, connected: true },
@@ -78,7 +78,7 @@ describe('HostView Spotify OAuth & playlist picker', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     const createGameRoomSpy = vi
-      .spyOn(gameHubClient, 'createGameRoom')
+      .spyOn(gameHubClient.host, 'createGameRoom')
       .mockResolvedValue({ roomCode: 'SPOT', hostToken: 'host-tok-99' });
 
     const { html, exposed } = await renderHostSetupForTest('/host?spotifyConnected=1');
