@@ -151,6 +151,12 @@ internal sealed class StrictHotPathStoreSet
 
     private sealed class GuardedRoomLifecycleStore(IRoomLifecycleStore inner, HotPathCallGuard guard) : IRoomLifecycleStore
     {
+        public Task<RoomStatus?> GetRoomStatusAsync(string roomCode, CancellationToken cancellationToken = default)
+        {
+            guard.Record(nameof(GetRoomStatusAsync));
+            return inner.GetRoomStatusAsync(roomCode, cancellationToken);
+        }
+
         public Task FinishRoomAsync(string roomCode, CancellationToken cancellationToken = default)
         {
             guard.Record(nameof(FinishRoomAsync));

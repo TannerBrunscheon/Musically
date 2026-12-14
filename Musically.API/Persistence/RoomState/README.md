@@ -7,7 +7,7 @@ Authoritative room-state persistence role interfaces (`IRoundStore`, `IPlaybackS
 
 | File / Folder | Purpose | Status |
 |---|---|---|
-| `IRoundStore.cs` / `IPlaybackStateStore.cs` / `IRoomLifecycleStore.cs` / `IModerationStore.cs` / `IPlayerPresenceStore.cs` / `IRoomRecoveryStore.cs` / `IRoomEventStore.cs` | 7 single-responsibility room state persistence role interfaces | Active |
+| `IRoundStore.cs` / `IPlaybackStateStore.cs` / `IRoomLifecycleStore.cs` / `IModerationStore.cs` / `IPlayerPresenceStore.cs` / `IRoomRecoveryStore.cs` / `IRoomEventStore.cs` | 7 single-responsibility room state persistence role interfaces (incl. `GetRoomStatusAsync` on `IRoomLifecycleStore`) | Active |
 | `CompleteRoundPersistenceOptions.cs` / `KickPlayerPersistenceRequest.cs` / `PlayerScoreSnapshotRecord.cs` / `Recovered*.cs` / `RoomEventPersistenceRecords.cs` / `RoomOptionsPersistenceRequest.cs` / `ScoreAdjustmentPersistenceRequest.cs` / `SelectedTrack.cs` / `StartedRoundRecord.cs` | Shared persistence request/recovery/event records (`Musically.API.Persistence.RoomState`) | Active |
 | `Postgres/` | 7 Postgres role stores + `PostgresRecoveryQueryHelpers` & `PostgresRoundStartHelper` (`Musically.API.Persistence.RoomState.Postgres`) | Active |
 | `InMemory/` | 7 InMemory role stores (`Musically.API.Persistence.RoomState.InMemory`) | Active |

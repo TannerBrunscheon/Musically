@@ -1,7 +1,13 @@
+using Musically.API.Contracts;
+
 namespace Musically.API.Persistence.RoomState;
 
 public interface IRoomLifecycleStore
 {
+    Task<RoomStatus?> GetRoomStatusAsync(
+        string roomCode,
+        CancellationToken cancellationToken = default);
+
     Task FinishRoomAsync(
         string roomCode,
         CancellationToken cancellationToken = default);

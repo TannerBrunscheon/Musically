@@ -9,6 +9,7 @@ using Musically.API.Game.Options;
 using Musically.API.Game.Playback;
 using Musically.API.Game.Queue;
 using Musically.API.Game.Recovery;
+using Musically.API.Game.Replay;
 using Musically.API.Game.Stage;
 using Musically.API.Hubs;
 
@@ -35,6 +36,7 @@ public static class GameEngineServiceCollectionExtensions
         services.AddSingleton<SummaryAutoAdvanceService>();
         services.AddSingleton<RoomTickProcessor>();
         services.AddSingleton<RoomRecoveryService>();
+        services.AddSingleton<RoomReplayService>();
         services.AddSingleton<GameHubExceptionFilter>();
         services.AddHostedService<RoomTickHostedService>();
         return services;

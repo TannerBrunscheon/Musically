@@ -14,3 +14,5 @@ Pure Layer `0` immutable room event log and deterministic left-fold reducer (`Na
 - [RoomEventStream.cs](RoomEventStream.cs) — Per-room append-and-apply log plus `Replay(IEnumerable<RoomEventEnvelope>)` via `events.Aggregate(...)`.
 - [RoomEventSerializer.cs](RoomEventSerializer.cs) — Versioned JSON codec mapping causal `RoomEvent` payloads while redacting plaintext display tokens before persistence.
 - [RoomSnapshot.cs](RoomSnapshot.cs) — `RoomRuntimeSnapshot` records and `RoomSnapshotMapper.Capture` / `Restore` for snapshot+tail recovery.
+- [GameTapeReplayBuilder.cs](GameTapeReplayBuilder.cs) — Pure Layer `0` left-fold builder turning causal `RoomEventEnvelope` streams into public-safe `GameTapeReplayDto` timelines with deterministically derived reveals (`ReplaySeed`).
+- [GameTapeAccumulator.cs](GameTapeAccumulator.cs) — Internal round/offset accumulation helper (`MaxNonPlayingGapMs = 1000`) backing `GameTapeReplayBuilder`.

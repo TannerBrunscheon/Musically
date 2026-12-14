@@ -21,6 +21,7 @@ public sealed class EngineArchitectureDagTests
             ["Musically.API.Game.Playback"] = 3,
             ["Musically.API.Game.Guessing"] = 3,
             ["Musically.API.Game.Recovery"] = 3,
+            ["Musically.API.Game.Replay"] = 3,
             ["Musically.API.Game.Hosting"] = 4,  // RoomTickProcessor sits at 4; SummaryAutoAdvanceService checked explicitly at tier 3 below
         };
 

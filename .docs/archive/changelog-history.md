@@ -7,6 +7,7 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
+| `#70` Slice 6 | 2026-12-13 | Frontend Decomposition & Spec Split (`59/59` Vitest, `292/292` xUnit, Visual Sign-off) | 11 |
 | `#70` Slice 5 | 2026-12-13 | Contracts, Music, Auth, Core Rules/State & DI Extensions (`292/292` xUnit) | 11 |
 | `#70` Slice 4 | 2026-12-13 | Hot-Path Collaborators, Explicit FSM, Engine Deletion & Thin `GameHub` (`288/288` xUnit) | 11 |
 | `#70` Slice 3 | 2026-12-13 | Engine Kernel & Edge Feature Collaborators (`RoomRegistry`, 5 collaborators, `229/229` xUnit) | 11 |
@@ -23,6 +24,15 @@
 | `#22` | 2026-12-01 | Repository bootstrap, Docker Compose stack, Railway IaC, and health probes | 1 |
 
 ---
+
+## [#70] Slice 6 — Frontend Decomposition & Spec Split — 2026-12-13
+### Changed
+- **Audio Driver Split (`Musically.Web/src/audio/`):** Decomposed `HostAudioPlayer.ts` (`967` -> `25`-line barrel) into provider-agnostic root files (`types.ts` with shared `AudioFadeController`, `audioDevices.ts`, `createHostAudioPlayer.ts`) plus isolated provider subfolders `local/` (`Html5AudioPlayer.ts`) and `spotify/` (`SpotifyWebPlaybackPlayer.ts`, `spotifyApi.ts`, `spotifyTypes.ts`) per `.docs/architecture/engineering-standards.md`, preserving public imports.
+- **SignalR Hub Client Split (`Musically.Web/src/services/`):** Decomposed `gameHubClient.ts` (`759` -> `316`-line `GameHubClient` transport facade) delegating to `services/hub/{hubContracts.ts, hostHubRpc.ts, queueHubRpc.ts, moderationHubRpc.ts, optionsHubRpc.ts, playerAndStageHubRpc.ts}`.
+- **Shared Live State, Scoped Host Context & Capability Composables (`Musically.Web/src/composables/`):** Extracted `useRoomLiveState.ts` (`shallowRef` + `computed` + snapshot/delta folding) shared by `useHostGame.ts` (`1,044` -> `382`L), `usePlayerGame.ts` (`508` -> `409`L), and `useStageDisplay.ts` (`474` -> `375`L); introduced typed `provideHostSession()` / `useHostSession()` in `composables/host/hostSessionContext.ts` with panel-owned composables (`useStageLink`, `useHostRoomOptions`, `useHostSummary`, `useHostTransport`, `useHostSettingsDraft`, `useQueueSpotifyPlaylists`, `useQueueDragDrop`, `useHostRoomLifecycle`, `registerHostHubListeners`, plus `shallowRef` in `useHostQueue` & `useHostModeration`).
+- **Vue Panels, Styles & Spec Split (`Musically.Web/src/`):** Refactored `HostView.vue` (`472` -> `334`L) and extracted `HostQueueRoundCard.vue`, `HostQueueTrackPickerModal.vue`, and `HostRevealPreviewCard.vue`; extracted `styles/host.css` (`180`L); replaced monolithic `core.spec.ts` (`1,220`L) & `views.spec.ts` (`1,744`L) with `src/__tests__/helpers/` + 12 focused spec files. Every non-frozen file in `Musically.Web/src/` is `<= 477` lines.
+### Verified
+- `oxlint` (`0` warnings, `0` errors across `89` files), `npm --prefix Musically.Web run build` (`vue-tsc` + `vite build`), `59/59` Vitest (`12` test files, up from `53`), `292/292` xUnit against live Postgres 17 (`musically_db_local`), `0` frozen-oracle diffs, and human Visual Floor sign-off (`VISUAL-OK 2026-12-13T12:12:00-06:00`).
 
 ## [#70] Slice 5 — Contracts, Music, Auth, Core Rules/State & DI Extensions — 2026-12-13
 ### Changed

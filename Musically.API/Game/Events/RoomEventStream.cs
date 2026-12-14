@@ -64,29 +64,32 @@ public sealed class RoomEventStream
             seed: null,
             func: (current, envelope) =>
             {
-                if (current is null)
-                {
-                    if (envelope.Payload is not RoomCreatedEvent created)
-                    {
-                        throw new InvalidOperationException(
-                            $"Event stream must start with {nameof(RoomCreatedEvent)}, found {envelope.Payload.GetType().Name}.");
-                    }
-
-                    current = new RoomRuntimeState(
-                        envelope.RoomCode,
-                        created.HostUserId,
-                        created.HostName,
-                        created.HostTokenHash,
-                        created.TotalRounds,
-                        created.SongsPerRound,
-                        created.ScoringMode,
-                        createdAtUtc: envelope.OccurredAtUtc);
-                }
-
+                current ??= CreateInitialState(envelope);
                 current.EventStream.ApplyReplayedEnvelope(current, envelope);
                 return current;
             });
 
         return state ?? throw new ArgumentException("Cannot replay an empty room event stream.", nameof(events));
+    }
+
+    internal static RoomRuntimeState CreateInitialState(RoomEventEnvelope firstEnvelope)
+    {
+        ArgumentNullException.ThrowIfNull(firstEnvelope);
+
+        if (firstEnvelope.Payload is not RoomCreatedEvent created)
+        {
+            throw new InvalidOperationException(
+                $"Event stream must start with {nameof(RoomCreatedEvent)}, found {firstEnvelope.Payload.GetType().Name}.");
+        }
+
+        return new RoomRuntimeState(
+            firstEnvelope.RoomCode,
+            created.HostUserId,
+            created.HostName,
+            created.HostTokenHash,
+            created.TotalRounds,
+            created.SongsPerRound,
+            created.ScoringMode,
+            createdAtUtc: firstEnvelope.OccurredAtUtc);
     }
 }
