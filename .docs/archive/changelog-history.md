@@ -7,6 +7,7 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
+| `#76` Slice 3 | 2026-12-14 | Edge Collaborators (`Stage`, `Options`, `Moderation`, `Queue`) & Pre-Grain Spotify Coordinators (`320/320` xUnit, `64/64` Vitest) | 16 |
 | `#76` Slice 2 | 2026-12-14 | Layer `0` Grain Contract Inversion, Gameplay Execution & Per-Grain `250 ms` `IGrainTimer` (`317/317` xUnit, `64/64` Vitest) | 16 |
 | `#76` Slice 1 | 2026-12-14 | Orleans Silo Host, `IRoomGrain` Foundation & Lifecycle/Membership Cutover (`314/314` xUnit, `64/64` Vitest) | 16 |
 | `#83` Slice 2 | 2026-12-14 | Grouped `GameHubClient` Domain RPC Namespaces (`64/64` Vitest, `312/312` xUnit) | 15 |
@@ -36,6 +37,14 @@
 | `#22` | 2026-12-01 | Repository bootstrap, Docker Compose stack, Railway IaC, and health probes | 1 |
 
 ---
+
+## [#76] Slice 3 — Edge Collaborators (`Stage`, `Options`, `Moderation`, `Queue`) & Pre-Grain Spotify Coordinators — 2026-12-14
+### Changed
+- **Orleans Contracts & Layer `0` Extensions (`Music/`, `Game/Engine/`):** Annotated `ResolvedMusicTrack` with Orleans serializer IDs, added `GrainEdgeContracts` (`DisplayJoinCheckOutcome`, `DisplayPlayersPageOutcome`, `CommitUpdatedPlaylistRequest`) at Layer `0`, and extended `IRoomGrain` with Stage, Options, Moderation, and Queue RPCs.
+- **Non-`partial` `RoomGrainEdgeHandler` & Lock-Free Coordinators (`Game/Grains/`, `Stage/`, `Options/`, `Moderation/`, `Queue/`):** Added focused Layer `4` `RoomGrainEdgeHandler` (`381`L, preserving non-`partial` grain architecture and calling `SyncTickTimer()` on option/shrink transitions) wired into `RoomGrain`, `GameEngineServiceCollectionExtensions`, and `EngineTestHarness`; converted `StageDisplayService`, `RoomOptionsService`, `RoomModerationService`, `RoundQueueService`, and `QueueTrackResolver` to lock-free pre-grain coordinators executing cold display DB lookups, missing-track DB fetches, and external Spotify playlist resolution outside grain turns.
+- **Tests & Shelf Indexes:** Added slow external playlist non-blocking concurrency test (`RoundQueueServiceTests`), live auto-advance timer re-sync test (`RoomOptionsServiceTests`), and display roster grain fast-path test (`StageDisplayServiceTests`); updated `Engine/`, `Grains/`, `Queue/`, and `Game/` Shelf Indexes.
+### Verified
+- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build` InMemory (**`320/320` passed**), `MUSICALLY_TEST_DB=... dotnet test Musically.sln --no-build` against PostgreSQL 17 + Flyway (**`320/320` passed**), and `Musically.Web` (`lint:oxlint` `0` errors across `96` files, `vue-tsc` + `vite build` clean, `vitest` **`13/13` files, `64/64` passed**).
 
 ## [#76] Slice 2 — Layer `0` Grain Contract Inversion, Gameplay Execution & Per-Grain `250 ms` `IGrainTimer` — 2026-12-14
 ### Changed
