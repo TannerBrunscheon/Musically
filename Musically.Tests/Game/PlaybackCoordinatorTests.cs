@@ -28,8 +28,8 @@ public sealed class PlaybackCoordinatorTests
             // Advance to 5000ms (with host heartbeat) so some reveals happen
             time.Advance(TimeSpan.FromSeconds(5));
             await harness.Playback.SyncPlaybackTimeAsync(room.RoomCode, hostId, room.HostToken, roundId, 5000);
-            await harness.Tick.ProcessTickAsync();
-            Assert.True(harness.Registry.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
+            await harness.ProcessTickAsync();
+            Assert.True(harness.TryGetRoomState(room.RoomCode, out RoomRuntimeState? state));
             string? maskBeforeDisconnect = state!.GetCurrentMask();
             int revealedCountBeforePause = state.RevealedIndices.Count;
             Assert.True(revealedCountBeforePause > 0);
@@ -37,7 +37,7 @@ public sealed class PlaybackCoordinatorTests
             // 1. Host disconnects -> reconnects within 2s (< 3s grace) -> stays Playing!
             await harness.Presence.HandleDisconnectAsync("conn-host-1");
             time.Advance(TimeSpan.FromSeconds(2));
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
             Assert.Equal(RoomStatus.Playing, state.Status);
             Assert.Empty(hub.GetByMethod("RoundPaused"));
 
@@ -48,7 +48,7 @@ public sealed class PlaybackCoordinatorTests
             // 2. Host disconnects again and stays gone >= 3s -> auto-pauses with RoundPaused!
             await harness.Presence.HandleDisconnectAsync("conn-host-2");
             time.Advance(TimeSpan.FromSeconds(3));
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
             Assert.Equal(RoomStatus.Paused, state.Status);
             string? maskAtPause = state.GetCurrentMask();
             int revealedCountAtPause = state.RevealedIndices.Count;
@@ -80,7 +80,7 @@ public sealed class PlaybackCoordinatorTests
 
             // 5. Heartbeat gap > 6s without host disconnect also triggers RoundPaused
             time.Advance(TimeSpan.FromMilliseconds(6100));
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
             Assert.Equal(RoomStatus.Paused, state.Status);
             Assert.Equal(2, hub.GetByMethod("RoundPaused").Count);
         }
@@ -99,7 +99,7 @@ public sealed class PlaybackCoordinatorTests
             Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
             await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
 
-            Assert.True(harness.Registry.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
+            Assert.True(harness.TryGetRoomState(room.RoomCode, out RoomRuntimeState? state));
 
             // 1. Within +/- 400ms -> DriftAdjustmentMs stays 0 and UpdatePlaybackOffsetAsync is NOT called
             time.Advance(TimeSpan.FromSeconds(5));
@@ -114,7 +114,7 @@ public sealed class PlaybackCoordinatorTests
             Assert.Equal(14000, state.ComputeEffectiveElapsedMs(time.GetUtcNow()));
             Assert.Equal(callsBeforeSync + 1, store.CallCount);
 
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
             List<(RevealTarget Target, int Index)> revealedAt14s = hub.GetByMethod("RevealCharacters")
                 .SelectMany(b => (IReadOnlyList<CharRevealDto>)b.Args[1]!)
                 .Select(r => (r.Target, r.Index))
@@ -138,7 +138,7 @@ public sealed class PlaybackCoordinatorTests
                     await harness.Playback.SyncPlaybackTimeAsync(room.RoomCode, hostId, room.HostToken, roundId, 8000 + ((i + 1) * 250));
                 }
 
-                await harness.Tick.ProcessTickAsync();
+                await harness.ProcessTickAsync();
             }
 
             Assert.Equal(broadcastCountBeforeRewindWalk, hub.GetByMethod("RevealCharacters").Count);
@@ -148,7 +148,7 @@ public sealed class PlaybackCoordinatorTests
             {
                 time.Advance(TimeSpan.FromSeconds(2));
                 await harness.Playback.SyncPlaybackTimeAsync(room.RoomCode, hostId, room.HostToken, roundId, 16000 + (s * 2000));
-                await harness.Tick.ProcessTickAsync();
+                await harness.ProcessTickAsync();
             }
 
             List<(RevealTarget Target, int Index)> allEmittedPositions = hub.GetByMethod("RevealCharacters")
@@ -196,7 +196,7 @@ public sealed class PlaybackCoordinatorTests
         // Pause transitions Playing -> Paused and broadcasts RoundPaused to :host, :display, :players
         time.Advance(TimeSpan.FromSeconds(5));
         await harness.Playback.PausePlaybackAsync(created.RoomCode, hostId, created.HostToken, song1RoundId);
-        Assert.True(harness.Registry.TryGetRoom(created.RoomCode, out RoomRuntimeState? state));
+        Assert.True(harness.TryGetRoomState(created.RoomCode, out RoomRuntimeState? state));
         Assert.Equal(RoomStatus.Paused, state!.Status);
         RecordedBroadcast paused = Assert.Single(hub.GetByMethod("RoundPaused"));
         Assert.Contains(GameGroupNames.DisplayGroup(created.RoomCode), paused.Target);
@@ -224,7 +224,7 @@ public sealed class PlaybackCoordinatorTests
     {
         DateTimeOffset now = new(2026, 12, 13, 15, 10, 0, TimeSpan.Zero);
         Guid hostId = Guid.NewGuid();
-        using RoomRuntimeState state = new("PLY1", hostId, "Host", SecurityGuards.HashHostToken("tok"), 2);
+        RoomRuntimeState state = new("PLY1", hostId, "Host", SecurityGuards.HashHostToken("tok"), 2);
         CombinedRevealSchedule schedule = RevealScheduleBuilder.BuildCombined("Title", "Artist", 30000, new Random(2));
         RoomRoundConfig round = new(Guid.NewGuid(), 1, Guid.NewGuid(), "local", "/m/1", "Title", "Title", "Artist", null, 0, 30000, 1, schedule.InitialTitleMask, schedule.InitialArtistMask, schedule);
         state.BeginBufferingRound(round);

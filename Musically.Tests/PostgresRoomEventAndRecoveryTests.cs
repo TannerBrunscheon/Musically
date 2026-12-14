@@ -65,7 +65,7 @@ public sealed class PostgresRoomEventAndRecoveryTests(RoundPersistenceDatabaseFi
             await harness.Membership.JoinRoomAsPlayerAsync(created.RoomCode, playerSid, null, "Player1", "conn-p1");
 
             await harness.Flow.StartNextRoundAsync(created.RoomCode, hostId, created.HostToken);
-            Assert.True(harness.Registry.TryGetRoom(created.RoomCode, out RoomRuntimeState? state));
+            Assert.True(harness.TryGetRoomState(created.RoomCode, out RoomRuntimeState? state));
             Guid roundId = state!.CurrentRound!.RoundId;
             await harness.Playback.ConfirmPlaybackStartedAsync(created.RoomCode, hostId, created.HostToken, roundId);
 
@@ -73,7 +73,7 @@ public sealed class PostgresRoomEventAndRecoveryTests(RoundPersistenceDatabaseFi
             int callsBeforeHotPath = store.CallCount;
             store.FailOnAnyCall = true;
             time.Advance(TimeSpan.FromSeconds(4));
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
             await harness.Guessing.SubmitGuessAsync(created.RoomCode, playerSid, roundId, state.CurrentRound.CleanTitle, connectionId: "conn-p1");
             await harness.Guessing.SubmitGuessAsync(created.RoomCode, playerSid, roundId, state.CurrentRound.ArtistName, connectionId: "conn-p1");
             Assert.Equal(callsBeforeHotPath, store.CallCount);
@@ -124,7 +124,7 @@ public sealed class PostgresRoomEventAndRecoveryTests(RoundPersistenceDatabaseFi
             roomCode = created.RoomCode;
             await origin.Membership.JoinRoomAsPlayerAsync(roomCode, playerSid, null, "Reborn", "conn-p1");
             await origin.Flow.StartNextRoundAsync(roomCode, hostId, created.HostToken);
-            Assert.True(origin.Registry.TryGetRoom(roomCode, out RoomRuntimeState? live));
+            Assert.True(origin.TryGetRoomState(roomCode, out RoomRuntimeState? live));
             Guid roundId = live!.CurrentRound!.RoundId;
             await origin.Playback.ConfirmPlaybackStartedAsync(roomCode, hostId, created.HostToken, roundId);
 
@@ -171,7 +171,7 @@ public sealed class PostgresRoomEventAndRecoveryTests(RoundPersistenceDatabaseFi
         time.Advance(TimeSpan.FromSeconds(5));
         await takeover.Recovery.ProcessHeartbeatAndRecoveryAsync();
 
-        Assert.True(takeover.Registry.TryGetRoom(roomCode, out RoomRuntimeState? recoveredState));
+        Assert.True(takeover.TryGetRoomState(roomCode, out RoomRuntimeState? recoveredState));
         Assert.Equal(RoomStatus.Playing, recoveredState!.Status);
         Assert.True(recoveredState.PlayersBySessionId.TryGetValue(playerSid, out RoomPlayerState? player));
         Assert.True(player!.CurrentSongScore > 0);

@@ -19,7 +19,7 @@ internal sealed class RoomGrainRoundHandler(
     IRoundStore roundStore,
     RoomGrainPlaybackHandler playback,
     RoomGrainLifecycleHandler lifecycle,
-    TimeProvider timeProvider,
+    GameTimeProvider timeProvider,
     IMusicProviderRegistry? providerRegistry = null,
     ILogger<RoomGrainRoundHandler>? logger = null)
 {

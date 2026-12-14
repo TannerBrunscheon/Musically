@@ -23,11 +23,11 @@ public sealed class GameFlowServiceTests
             Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
             await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
 
-            Assert.True(harness.Registry.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
+            Assert.True(harness.TryGetRoomState(room.RoomCode, out RoomRuntimeState? state));
 
             // Guard: 0 active players -> advancing to 5s does NOT end round early
             time.Advance(TimeSpan.FromSeconds(5));
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
             Assert.Equal(RoomStatus.Playing, state!.Status);
             Assert.Empty(hub.GetByMethod("RoundEnded"));
 
@@ -39,7 +39,7 @@ public sealed class GameFlowServiceTests
 
             await harness.Guessing.SubmitGuessAsync(room.RoomCode, sid1, roundId, "Midnight Skyline", connectionId: "conn-1");
             await harness.Guessing.SubmitGuessAsync(room.RoomCode, sid1, roundId, "Sample Quartet", connectionId: "conn-1");
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
             Assert.Equal(RoomStatus.Playing, state.Status);
 
             // Cannot FinishGame while Playing
@@ -48,7 +48,7 @@ public sealed class GameFlowServiceTests
 
             // 2nd active player disconnects -> remaining active player solved -> tick ends round early!
             await harness.Presence.HandleDisconnectAsync("conn-2");
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
 
             Assert.Equal(RoomStatus.RoundSummary, state.Status);
             RecordedBroadcast ended = Assert.Single(hub.GetByMethod("RoundEnded"));
@@ -87,7 +87,7 @@ public sealed class GameFlowServiceTests
 
         await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken, cts.Token);
 
-        Assert.True(harness.Registry.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
+        Assert.True(harness.TryGetRoomState(room.RoomCode, out RoomRuntimeState? state));
         Assert.False(state!.IsStartingRound);
         Assert.Equal(RoomStatus.Buffering, state.Status);
         Assert.NotNull(state.CurrentRound);
@@ -127,7 +127,7 @@ public sealed class GameFlowServiceTests
             await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, aliceSid, null, "Alice", "conn-alice");
             await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, bobSid, null, "Bob", "conn-bob");
 
-            Assert.True(harness.Registry.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
+            Assert.True(harness.TryGetRoomState(room.RoomCode, out RoomRuntimeState? state));
             Dictionary<Guid, SelectedTrack> tracksById = catalogTracks.ToDictionary(t => t.TrackId);
             List<RoomStatus> observedStatuses = [];
 
@@ -156,7 +156,7 @@ public sealed class GameFlowServiceTests
                 time.Advance(TimeSpan.FromSeconds(5));
                 await harness.Guessing.SubmitGuessAsync(room.RoomCode, bobSid, roundId, activeTrack.CleanTitle, connectionId: "conn-bob");
                 await harness.Guessing.SubmitGuessAsync(room.RoomCode, bobSid, roundId, activeTrack.ArtistName, connectionId: "conn-bob");
-                await harness.Tick.ProcessTickAsync();
+                await harness.ProcessTickAsync();
 
                 observedStatuses.Add(state.Status);
                 SummaryDetailsDto summary = Assert.IsType<SummaryDetailsDto>(hub.GetByMethod("StageSummaryUpdated")[^1].Args[0]);
@@ -220,7 +220,7 @@ public sealed class GameFlowServiceTests
             await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, bobSid, null, "Bob", "conn-b");
             await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, carolSid, null, "Carol", "conn-c");
 
-            Assert.True(harness.Registry.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
+            Assert.True(harness.TryGetRoomState(room.RoomCode, out RoomRuntimeState? state));
             Dictionary<Guid, SelectedTrack> byId = tracks.ToDictionary(t => t.TrackId);
 
             // Round 1: Alice solves at 0s (1000 round pts -> 1000 game pts), Bob at ~17.6s (500 round pts -> 500 game pts), Carol misses (0 pts)
@@ -238,7 +238,7 @@ public sealed class GameFlowServiceTests
                 time.Advance(TimeSpan.FromSeconds(5));
                 await harness.Playback.SyncPlaybackTimeAsync(room.RoomCode, hostId, room.HostToken, r1, 17647 + s * 1000);
             }
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
             Assert.Equal(RoomStatus.RoundSummary, state.Status);
             Assert.Equal(1000, state.PlayersBySessionId[aliceSid].TotalScore);
             int bobAfterR1 = state.PlayersBySessionId[bobSid].TotalScore;
@@ -260,7 +260,7 @@ public sealed class GameFlowServiceTests
                 time.Advance(TimeSpan.FromSeconds(5));
                 await harness.Playback.SyncPlaybackTimeAsync(room.RoomCode, hostId, room.HostToken, r2, s * 1000);
             }
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
 
             Assert.Equal(RoomStatus.Finished, state.Status);
             Assert.Equal(1000, state.PlayersBySessionId[aliceSid].TotalScore);
@@ -275,7 +275,7 @@ public sealed class GameFlowServiceTests
         DateTimeOffset now = new(2026, 12, 13, 15, 0, 0, TimeSpan.Zero);
         Guid hostId = Guid.NewGuid();
         Guid queuedTrack1 = Guid.NewGuid();
-        using RoomRuntimeState state = new("FLW1", hostId, "Host", SecurityGuards.HashHostToken("host-tok"), 2)
+        RoomRuntimeState state = new("FLW1", hostId, "Host", SecurityGuards.HashHostToken("host-tok"), 2)
         {
             DisplayTokenHash = SecurityGuards.HashHostToken("disp-tok")
         };

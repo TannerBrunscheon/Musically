@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
 using Microsoft.AspNetCore.SignalR;
@@ -8,16 +9,17 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Musically.API.Contracts;
 using Musically.API.Game;
 using Musically.API.Game.Engine;
+using Musically.API.Game.Events;
 using Musically.API.Game.Flow;
 using Musically.API.Game.Grains;
 using Musically.API.Game.Guessing;
-using Musically.API.Game.Hosting;
 using Musically.API.Game.Lifecycle;
 using Musically.API.Game.Moderation;
 using Musically.API.Game.Options;
 using Musically.API.Game.Playback;
 using Musically.API.Game.Queue;
 using Musically.API.Game.Recovery;
+using Musically.API.Game.Replay;
 using Musically.API.Game.Stage;
 using Musically.API.Hubs;
 using Musically.API.Music;
@@ -31,7 +33,6 @@ internal sealed record EngineTestHarness(
     IGrainFactory Grains,
     ConnectionBindingRegistry ConnectionBindings,
     ActiveRoomRegistry ActiveRooms,
-    RoomRegistry Registry,
     RoomBroadcaster Broadcaster,
     ConnectionPresenceService Presence,
     RoomLifecycleService Lifecycle,
@@ -43,12 +44,69 @@ internal sealed record EngineTestHarness(
     GameFlowService Flow,
     PlaybackCoordinator Playback,
     GuessEvaluationService Guessing,
-    SummaryAutoAdvanceService AutoAdvance,
-    RoomTickProcessor Tick,
-    RoomRecoveryService Recovery) : IDisposable
+    RoomRecoveryService Recovery,
+    RoomReplayService Replay,
+    IRoundStore RoundStore,
+    IMusicProviderRegistry? ProviderRegistry,
+    EngineTestHarness.TestRoomStateObserver StateObserver) : IDisposable
 {
     private static int _nextPort = 41000;
     private static readonly Lock PortLock = new();
+
+    public sealed class TestRoomStateObserver : IRoomRuntimeObserver
+    {
+        private readonly ConcurrentDictionary<string, RoomRuntimeState> _rooms = new(StringComparer.Ordinal);
+
+        public void OnRoomStateAttached(RoomRuntimeState state) =>
+            _rooms[state.RoomCode] = state;
+
+        public void OnRoomStateDetached(string roomCode) =>
+            _rooms.TryRemove(roomCode, out _);
+
+        public bool TryGetRoom(string roomCode, out RoomRuntimeState? state)
+        {
+            string normalized = GameGroupNames.NormalizeRoomCode(roomCode);
+            return _rooms.TryGetValue(normalized, out state);
+        }
+    }
+
+    public bool TryGetRoomState(string roomCode, out RoomRuntimeState? state) =>
+        StateObserver.TryGetRoom(roomCode, out state);
+
+    public async Task ProcessTickAsync()
+    {
+        IReadOnlyList<string> roomCodes = ActiveRooms.GetActiveRoomCodes();
+        if (roomCodes.Count == 0)
+        {
+            return;
+        }
+
+        await Task.WhenAll(roomCodes.Select(ProcessSingleRoomTickAsync));
+    }
+
+    private async Task ProcessSingleRoomTickAsync(string roomCode)
+    {
+        try
+        {
+            IRoomGrain grain = Grains.GetGrain<IRoomGrain>(roomCode);
+            GrainTickStepResult step = await grain.RunTickStepAsync();
+            if (step is { RequiresAutoAdvanceStart: true, AutoAdvancePrep: { } prep })
+            {
+                await RoomGrainRoundHandler.ExecuteExternalAutoAdvanceAsync(
+                    grain,
+                    RoundStore,
+                    ProviderRegistry,
+                    roomCode,
+                    step.AutoAdvanceHostUserId,
+                    prep,
+                    NullLogger.Instance);
+            }
+        }
+        catch
+        {
+            // Keep per-room harness tick isolation aligned with per-grain timer execution.
+        }
+    }
 
     public static (int SiloPort, int GatewayPort) AllocateOrleansPortPair()
     {
@@ -99,18 +157,19 @@ internal sealed record EngineTestHarness(
         IRoomEventSink? roomEventSink = null)
     {
         TimeProvider resolvedTime = timeProvider ?? TimeProvider.System;
+        GameTimeProvider gameTime = new(resolvedTime);
         ConnectionBindingRegistry connectionBindings = new();
-        ActiveRoomRegistry activeRooms = new();
-        RoomRegistry registry = new(ownerInstanceId, roomEventSink, connectionBindings);
+        ActiveRoomRegistry activeRooms = new(ownerInstanceId, roomEventSink);
         RoomBroadcaster broadcaster = new(hubContext);
+        TestRoomStateObserver stateObserver = new();
 
         HostApplicationBuilder hostBuilder = Host.CreateApplicationBuilder();
         hostBuilder.Services.AddLogging(logging => logging.ClearProviders());
-        hostBuilder.Services.AddSingleton(resolvedTime);
+        hostBuilder.Services.AddSingleton(gameTime);
         hostBuilder.Services.AddSingleton(connectionBindings);
         hostBuilder.Services.AddSingleton(activeRooms);
-        hostBuilder.Services.AddSingleton(registry);
         hostBuilder.Services.AddSingleton(broadcaster);
+        hostBuilder.Services.AddSingleton<IRoomRuntimeObserver>(stateObserver);
         hostBuilder.Services.AddSingleton(roomCreation);
         hostBuilder.Services.AddSingleton(roomMembership);
         hostBuilder.Services.AddSingleton(roomRoster);
@@ -155,17 +214,15 @@ internal sealed record EngineTestHarness(
             grains);
 
         RoomLifecycleService lifecycle = new(
-            registry,
             activeRooms,
             grains,
             roomCreation,
             roomLifecycle,
             presence,
-            resolvedTime,
+            gameTime,
             providerRegistry);
 
         RoomMembershipService membership = new(
-            registry,
             activeRooms,
             grains,
             roomMembership,
@@ -196,33 +253,25 @@ internal sealed record EngineTestHarness(
 
         GuessEvaluationService guessing = new(grains);
 
-        SummaryAutoAdvanceService autoAdvance = new(
-            flow,
-            grains,
-            NullLogger<SummaryAutoAdvanceService>.Instance);
-
-        RoomTickProcessor tick = new(
-            registry,
-            activeRooms,
-            grains,
-            autoAdvance,
-            NullLogger<RoomTickProcessor>.Instance);
-
         RoomRecoveryService recovery = new(
-            registry,
-            broadcaster,
-            roomLifecycle,
+            grains,
+            activeRooms,
             roomRecovery,
-            resolvedTime,
-            NullLogger<RoomRecoveryService>.Instance,
-            roomEventStore);
+            NullLogger<RoomRecoveryService>.Instance);
+
+        RoomReplayService replay = new(
+            grains,
+            activeRooms,
+            roomLifecycle,
+            roomEventStore ?? new Musically.API.Persistence.RoomState.InMemory.InMemoryRoomEventStore(
+                new Musically.API.Persistence.Shared.InMemoryRoomDatabase()),
+            roomEventSink);
 
         return new EngineTestHarness(
             orleansHost,
             grains,
             connectionBindings,
             activeRooms,
-            registry,
             broadcaster,
             presence,
             lifecycle,
@@ -234,9 +283,11 @@ internal sealed record EngineTestHarness(
             flow,
             playback,
             guessing,
-            autoAdvance,
-            tick,
-            recovery);
+            recovery,
+            replay,
+            roundStore,
+            providerRegistry,
+            stateObserver);
     }
 
     public static (
@@ -278,7 +329,6 @@ internal sealed record EngineTestHarness(
         finally
         {
             OrleansHost.Dispose();
-            Registry.Dispose();
         }
     }
 }

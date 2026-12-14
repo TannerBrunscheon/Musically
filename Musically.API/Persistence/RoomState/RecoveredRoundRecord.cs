@@ -1,15 +1,16 @@
 namespace Musically.API.Persistence.RoomState;
 
+[GenerateSerializer]
 public sealed record RecoveredRoundRecord(
-    Guid RoundId,
-    int RoundNumber,
-    int RevealSeed,
-    DateTimeOffset? StartedAtUtc,
-    DateTimeOffset? PausedAtUtc,
-    int PausedDurationMs,
-    int DriftAdjustmentMs,
-    int LastKnownAudioOffsetMs,
-    DateTimeOffset? EndedAtUtc,
-    SelectedTrack Track,
-    int GameRoundNumber = 0,
-    int SongNumber = 0);
+    [property: Id(0)] Guid RoundId,
+    [property: Id(1)] int RoundNumber,
+    [property: Id(2)] int RevealSeed,
+    [property: Id(3)] DateTimeOffset? StartedAtUtc,
+    [property: Id(4)] DateTimeOffset? PausedAtUtc,
+    [property: Id(5)] int PausedDurationMs,
+    [property: Id(6)] int DriftAdjustmentMs,
+    [property: Id(7)] int LastKnownAudioOffsetMs,
+    [property: Id(8)] DateTimeOffset? EndedAtUtc,
+    [property: Id(9)] SelectedTrack Track,
+    [property: Id(10)] int GameRoundNumber = 0,
+    [property: Id(11)] int SongNumber = 0);

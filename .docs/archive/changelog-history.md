@@ -7,6 +7,7 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
+| `#75` Slice 4 | 2026-12-14 | Deterministic Game Tape Replay Builder & `GET /api/rooms/{roomCode}/replay` (`310/310` xUnit Postgres 17) | 12 |
 | `#75` Slice 3 | 2026-12-13 | `V11` `room_events` & `room_snapshots`, Async Batch Persistence & Recovery (`303/303` xUnit, `20x50` LoadTest) | 12 |
 | `#75` Slice 2 | 2026-12-13 | Deterministic Simulation Harness (`>= 1,000` Seeded Runs) & `#55`/`#56` Docs (`299/299` xUnit, `60/60` Vitest) | 12 |
 | `#75` Slice 1 | 2026-12-13 | Immutable `RoomEvent` Log & Pure `Apply` Left-Fold Engine (`296/296` xUnit) | 12 |
@@ -30,6 +31,15 @@
 | `#22` | 2026-12-01 | Repository bootstrap, Docker Compose stack, Railway IaC, and health probes | 1 |
 
 ---
+
+## [#75] Slice 4 — Deterministic Game Tape Replay Builder & `GET /api/rooms/{roomCode}/replay` — 2026-12-14
+### Changed
+- **Public Replay Contracts (`Musically.API/Contracts/Replay/ReplayContracts.cs`):** Added `GameTapeEventKind`, `GameTapeEventDto`, `GameTapeRoundDto`, and `GameTapeReplayDto` under `Musically.API.Contracts.Replay` (preserving frozen SignalR wire types in `Musically.API.Contracts`; omitting `playerSessionId`, `email`, `userId`, tokens, and `playbackUri`).
+- **Pure Layer `0` Tape Builder (`Game/Events/`):** Extracted `RoomEventStream.CreateInitialState` and added `GameTapeReplayBuilder` (`375`L) + `GameTapeAccumulator` (`128`L) to left-fold `RoomEventEnvelope` streams through `RoomEventReducer.Apply`, ignore raw `CharRevealedEvent` entries, deterministically derive character reveals from `RoundStartedEvent.RevealSeed` + `ComputeEffectiveElapsedMs` across pauses and forward/backward drift, and snapshot cumulative `PlayerSummaryDto` leaderboards.
+- **Layer `3` Service, Status Store & Endpoint (`Game/Replay/`, `Persistence/RoomState/`, `Controllers/`):** Added `GetRoomStatusAsync` to `IRoomLifecycleStore` (`Postgres`, `InMemory`, `Guarded`), implemented `RoomReplayOutcomes` (`union RoomReplayLookupOutcome`) + `RoomReplayService` (Layer `3`, registered in DI & `EngineArchitectureDagTests`), and exposed `[AllowAnonymous] GET /api/rooms/{roomCode}/replay` (`RoomsReplayController`: `200`, `409` active, `404` missing or unavailable).
+- **Tests (`Musically.Tests/`):** Added `GameTapeReplayBuilderTests` (`5` tests covering live-vs-persisted parity, backward/forward drift, crash-recovered tail+prefix merge, pre-`V11` unavailable fallback, and redaction) and `RoomReplayIntegrationTests` (`2` `WebApplicationFactory` tests covering InMemory status gating & cold post-restart Postgres 17 `room_events` reload).
+### Verified
+- `MUSICALLY_TEST_DB=... dotnet test Musically.sln --no-restore` (**`310/310` passed against Postgres 17 + Flyway `V11`**, `0` failed, `0` skipped), `npm --prefix Musically.Web run lint:oxlint` (`0` warnings/errors on `89` files), `npm --prefix Musically.Web run build` (clean), and `npm --prefix Musically.Web test -- --run` (`60/60` passed across `12` files).
 
 ## [#75] Slice 3 — `V11` `room_events` & `room_snapshots`, Async Batch Persistence & Recovery — 2026-12-13
 ### Changed

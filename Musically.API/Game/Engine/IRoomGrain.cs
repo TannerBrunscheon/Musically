@@ -169,4 +169,11 @@ public interface IRoomGrain : IGrainWithStringKey
     Task EnsureHostAndUnstartedRoundAsync(Guid hostUserId, string hostToken, int gameRoundNumber);
 
     Task<RoomQueueDto> CommitUpdatedRoundPlaylistAsync(CommitUpdatedPlaylistRequest request);
+
+    // Recovery, Heartbeat & Replay RPCs
+    Task RecoverAbandonedRoomAsync(RecoveredRoomRecord recovered);
+
+    Task PublishHeartbeatIfActiveAsync();
+
+    Task<GrainLiveReplayOutcome> GetLiveReplaySnapshotAsync();
 }

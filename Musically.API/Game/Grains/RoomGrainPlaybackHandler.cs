@@ -17,7 +17,7 @@ internal sealed class RoomGrainPlaybackHandler(
     IPlaybackStateStore playbackState,
     IRoundStore roundStore,
     ISolveEventSink solveEventSink,
-    TimeProvider timeProvider)
+    GameTimeProvider timeProvider)
 {
     public async Task ConfirmPlaybackStartedAsync(
         RoomRuntimeState state,

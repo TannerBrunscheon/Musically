@@ -80,8 +80,8 @@ public sealed class StageDisplayServiceTests
         // Disconnecting a Stage Display does NOT pause the playing room
         await harness.Presence.HandleDisconnectAsync("conn-display-2");
         time.Advance(TimeSpan.FromSeconds(4));
-        await harness.Tick.ProcessTickAsync();
-        Assert.True(harness.Registry.TryGetRoom(created.RoomCode, out RoomRuntimeState? liveState));
+        await harness.ProcessTickAsync();
+        Assert.True(harness.TryGetRoomState(created.RoomCode, out RoomRuntimeState? liveState));
         Assert.Equal(RoomStatus.Playing, liveState!.Status);
 
         // Regenerating display token revokes active display connections & removes from DisplayGroup without interrupting gameplay
@@ -114,7 +114,7 @@ public sealed class StageDisplayServiceTests
         Guid hostId = Guid.NewGuid();
         string hostToken = SecurityGuards.GenerateHostToken();
         string initialDisplayToken = SecurityGuards.GenerateHostToken();
-        using RoomRuntimeState state = new("STG1", hostId, "Host", SecurityGuards.HashHostToken(hostToken), 2)
+        RoomRuntimeState state = new("STG1", hostId, "Host", SecurityGuards.HashHostToken(hostToken), 2)
         {
             DisplayToken = initialDisplayToken,
             DisplayTokenHash = SecurityGuards.HashHostToken(initialDisplayToken)

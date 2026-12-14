@@ -12,7 +12,6 @@ namespace Musically.API.Game.Lifecycle;
 /// </summary>
 [EngineLayer(EngineTier.Lifecycle)]
 public sealed class RoomMembershipService(
-    RoomRegistry registry,
     ActiveRoomRegistry activeRooms,
     IGrainFactory grains,
     IRoomMembershipStore roomMembership,
@@ -88,7 +87,7 @@ public sealed class RoomMembershipService(
     {
         string preNormalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
         string preNormalizedSid = RoomInputGuards.ValidatePlayerSessionIdOrThrow(playerSessionId);
-        if (activeRooms.IsActive(preNormalizedCode) || registry.Rooms.ContainsKey(preNormalizedCode))
+        if (activeRooms.IsActive(preNormalizedCode))
         {
             if (await grains.GetGrain<IRoomGrain>(preNormalizedCode).IsPlayerKickedAsync(preNormalizedSid, userId))
             {
@@ -130,7 +129,7 @@ public sealed class RoomMembershipService(
         CancellationToken cancellationToken = default)
     {
         string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
-        if (activeRooms.IsActive(normalizedCode) || registry.Rooms.ContainsKey(normalizedCode))
+        if (activeRooms.IsActive(normalizedCode))
         {
             RoomPlayersPageDto? livePage = await grains.GetGrain<IRoomGrain>(normalizedCode)
                 .GetRoomPlayersPageAsync(callerUserId, page, pageSize);
@@ -149,9 +148,7 @@ public sealed class RoomMembershipService(
         CancellationToken cancellationToken = default)
     {
         string normalizedSid = RoomInputGuards.ValidatePlayerSessionIdOrThrow(normalizedPlayerSessionId);
-        HashSet<string> candidateCodes = [.. activeRooms.GetActiveRoomCodes(), .. registry.Rooms.Keys];
-
-        foreach (string roomCode in candidateCodes)
+        foreach (string roomCode in activeRooms.GetActiveRoomCodes())
         {
             cancellationToken.ThrowIfCancellationRequested();
             await grains.GetGrain<IRoomGrain>(roomCode).LinkClaimedPlayerSessionAsync(normalizedSid, userId);

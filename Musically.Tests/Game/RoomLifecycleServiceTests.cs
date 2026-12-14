@@ -43,7 +43,7 @@ public sealed class RoomLifecycleServiceTests
         string playerSid = Guid.NewGuid().ToString("D");
         await harness.Membership.JoinRoomAsPlayerAsync(created.RoomCode, playerSid, null, "Early Player", "conn-p1");
 
-        Assert.True(harness.Registry.TryGetRoom(created.RoomCode, out RoomRuntimeState? state));
+        Assert.True(harness.TryGetRoomState(created.RoomCode, out RoomRuntimeState? state));
         Assert.Equal(Guid.Empty, state!.HostUserId);
 
         // Host joins -> must populate HostUserId so StartNextRound & FinishGame succeed
@@ -55,14 +55,14 @@ public sealed class RoomLifecycleServiceTests
         await harness.Playback.ConfirmPlaybackStartedAsync(created.RoomCode, hostId, created.HostToken, roundId);
         await harness.Guessing.SubmitGuessAsync(created.RoomCode, playerSid, roundId, "Paper Lanterns", connectionId: "conn-p1");
         await harness.Guessing.SubmitGuessAsync(created.RoomCode, playerSid, roundId, "glass & cedar", connectionId: "conn-p1");
-        await harness.Tick.ProcessTickAsync();
+        await harness.ProcessTickAsync();
         Assert.Equal(RoomStatus.RoundSummary, state.Status);
 
         // Also test RecoverHostToken path on a second cold room where player joined first
         CreateRoomResultDto created2 = await stores.RoomCreation.CreateRoomAsync(hostId, "Cold Host 2", 5, "node-old");
         await harness.Membership.JoinRoomAsPlayerAsync(created2.RoomCode, Guid.NewGuid().ToString("D"), null, "Early Player 2", "conn-p2");
         (CreateRoomResultDto recovered2, _) = await harness.Membership.RecoverHostTokenAsync(created2.RoomCode, hostId, "conn-host-2");
-        Assert.True(harness.Registry.TryGetRoom(created2.RoomCode, out RoomRuntimeState? state2));
+        Assert.True(harness.TryGetRoomState(created2.RoomCode, out RoomRuntimeState? state2));
         Assert.Equal(hostId, state2!.HostUserId);
 
         // FinishGame succeeds on room 1 (HostUserId properly populated)
@@ -173,7 +173,7 @@ public sealed class RoomLifecycleServiceTests
         DateTimeOffset now = new(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
         Guid hostId = Guid.NewGuid();
         string hostToken = SecurityGuards.GenerateHostToken();
-        using RoomRuntimeState state = new("DEC1", hostId, "Host", SecurityGuards.HashHostToken(hostToken), 3);
+        RoomRuntimeState state = new("DEC1", hostId, "Host", SecurityGuards.HashHostToken(hostToken), 3);
         state.HydrateRecoveredStatus(RoomStatus.Playing);
 
         state.HostConnectionIds.Add("conn-host-1");
@@ -225,7 +225,7 @@ public sealed class RoomLifecycleServiceTests
     public void LifecycleDecisions_DecideLinkClaimedPlayer_LinksUnboundGuestAndPreservesExistingUser()
     {
         DateTimeOffset now = new(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
-        using RoomRuntimeState state = new("LNK1", Guid.NewGuid(), "Host", "hash", 3);
+        RoomRuntimeState state = new("LNK1", Guid.NewGuid(), "Host", "hash", 3);
         state.PlayersBySessionId["sid-guest"] = new RoomPlayerState
         {
             PlayerSessionId = "sid-guest",
@@ -256,7 +256,7 @@ public sealed class RoomLifecycleServiceTests
     {
         Guid hostId = Guid.NewGuid();
         string hostToken = SecurityGuards.GenerateHostToken();
-        using RoomRuntimeState state = new("FIN1", hostId, "Host", SecurityGuards.HashHostToken(hostToken), 2);
+        RoomRuntimeState state = new("FIN1", hostId, "Host", SecurityGuards.HashHostToken(hostToken), 2);
 
         Assert.Throws<InvalidOperationException>(() =>
             LifecycleDecisions.DecideFinishGame(state, hostId, hostToken, allowAutoAdvance: false));
@@ -334,11 +334,11 @@ public sealed class RoomLifecycleServiceTests
             await harness.Membership.JoinRoomAsPlayerAsync(roomA.RoomCode, sid, null, "SwitchPlayer", "conn-shared");
             await harness.Membership.JoinRoomAsPlayerAsync(roomB.RoomCode, sid, null, "SwitchPlayer", "conn-shared");
 
-            RoomRuntimeState stateA = harness.Registry.Rooms[roomA.RoomCode];
-            RoomRuntimeState stateB = harness.Registry.Rooms[roomB.RoomCode];
-            Assert.Equal(0, stateA.ActiveConnectedPlayerCount);
-            Assert.Equal(1, stateB.ActiveConnectedPlayerCount);
-            Assert.Equal(roomB.RoomCode, harness.Registry.Connections["conn-shared"].RoomCode);
+            Assert.True(harness.TryGetRoomState(roomA.RoomCode, out RoomRuntimeState? stateA));
+            Assert.True(harness.TryGetRoomState(roomB.RoomCode, out RoomRuntimeState? stateB));
+            Assert.Equal(0, stateA!.ActiveConnectedPlayerCount);
+            Assert.Equal(1, stateB!.ActiveConnectedPlayerCount);
+            Assert.Equal(roomB.RoomCode, harness.ConnectionBindings.Connections["conn-shared"].RoomCode);
             Assert.Contains(
                 hub.GetByMethod("RoomRosterUpdated"),
                 b => b.Target.Contains(roomA.RoomCode, StringComparison.Ordinal) && Equals(b.Args[0], 0));
@@ -365,7 +365,7 @@ public sealed class RoomLifecycleServiceTests
 
         using EngineTestHarness node2 = stores.CreateHarness(new NoOpSolveEventSink(), new FakeHubContext(), time, "node-2");
         Assert.False(node2.ActiveRooms.IsActive(roomCode));
-        Assert.False(node2.Registry.Rooms.ContainsKey(roomCode));
+        Assert.False(node2.TryGetRoomState(roomCode, out _));
 
         RoomPlayersPageDto? page = await node2.Grains
             .GetGrain<IRoomGrain>(roomCode)

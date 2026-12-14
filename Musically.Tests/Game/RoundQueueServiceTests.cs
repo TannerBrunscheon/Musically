@@ -96,7 +96,7 @@ public sealed class RoundQueueServiceTests(RoomEngineDatabaseFixture fixture) : 
 
         // 3. Starting Round 1 Song 1 consumes exact queued track #1 (r1Second) and locks slot #1
         await harness.Flow.StartNextRoundAsync(created.RoomCode, hostId, created.HostToken);
-        Assert.True(harness.Registry.TryGetRoom(created.RoomCode, out RoomRuntimeState? state));
+        Assert.True(harness.TryGetRoomState(created.RoomCode, out RoomRuntimeState? state));
         Assert.Equal(r1Second, state!.CurrentRound!.TrackId);
 
         RoomQueueDto duringSong1 = await harness.RoundQueue.GetUpcomingQueueAsync(created.RoomCode, hostId, created.HostToken);
@@ -375,7 +375,7 @@ public sealed class RoundQueueServiceTests(RoomEngineDatabaseFixture fixture) : 
         DateTimeOffset now = new(2026, 12, 13, 13, 0, 0, TimeSpan.Zero);
         Guid hostId = Guid.NewGuid();
         Guid trackId = Guid.NewGuid();
-        using RoomRuntimeState state = new(
+        RoomRuntimeState state = new(
             "QUE1", hostId, "Host", SecurityGuards.HashHostToken(SecurityGuards.GenerateHostToken()), totalRounds: 1, songsPerRound: 1)
         {
             CurrentGameRoundNumber = 1,

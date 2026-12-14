@@ -6,7 +6,9 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.SignalR;
 using Musically.API.Auth;
 using Musically.API.DependencyInjection;
+using Musically.API.Game.Grains;
 using Musically.API.Hubs;
+using Orleans.Configuration;
 using Musically.API.Security;
 using Npgsql;
 using OpenTelemetry.Trace;
@@ -56,6 +58,10 @@ builder.UseOrleans(silo =>
     {
         silo.UseLocalhostClustering(serviceId: serviceId, clusterId: clusterId);
     }
+
+    silo.Configure<GrainCollectionOptions>(options =>
+        options.CollectionAge = TimeSpan.FromMinutes(2));
+    silo.AddStartupTask<OrleansStartupRecoveryTask>();
 });
 
 IDataProtectionBuilder dataProtection = builder.Services

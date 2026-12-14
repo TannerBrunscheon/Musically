@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Musically.API.Game.Engine;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Musically.API.Auth;
@@ -93,8 +94,8 @@ public static class CharacterizationHubFixture
             {
                 if (timeProvider is not null)
                 {
-                    services.RemoveAll<TimeProvider>();
-                    services.AddSingleton<TimeProvider>(timeProvider);
+                    services.RemoveAll<GameTimeProvider>();
+                    services.AddSingleton(new GameTimeProvider(timeProvider));
                 }
 
                 const string testScheme = "CharacterizationCookie";

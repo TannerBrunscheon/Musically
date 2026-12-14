@@ -80,7 +80,7 @@
 
 ## ADR 10: Single-Threaded Orleans Room Grains (`IRoomGrain`) Over `#75` Event-Log Sink
 
-**Status:** Proposed (`#76`) · **Date:** 2026-12-14
+**Status:** Accepted (`#76`) · **Date:** 2026-12-14
 
 - **Context:** While `#70` / `#83` split the game engine into ADR 8 collaborators and `#75` added an immutable `RoomEvent` stream + Postgres `V11` async batching, concurrency still relies on manual `SemaphoreSlim(1, 1)` locking (`RoomLockHandle`), process-local `RoomRegistry.Rooms`, and global `RoomTickHostedService` `250 ms` / `2 s` scanning loops.
 - **Decision:** Model each active trivia room as a single-threaded Microsoft Orleans virtual actor (`RoomGrain : Grain, IRoomGrain` keyed by `roomCode`) running inside an in-process Orleans silo (`UseLocalhostClustering()`, single-replica `numReplicas = 1` until `#77`). `RoomGrain` wraps `RoomRuntimeState` and executes existing pure `Decide*` transitions inside FIFO grain turns with **zero `SemaphoreSlim` locks**, using per-grain `IGrainTimer`s (armed only while `Playing` or `IsSummaryPhase && AutoAdvanceEnabled`), `OnActivateAsync` snapshot+tail hydration, and a one-shot boot recovery task instead of global polling. We explicitly chose plain `Grain` + `#75` bounded `Channel` `IRoomEventSink` persistence over Orleans `JournaledGrain` or `IPersistentState` so `SubmitGuess` avoids blocking Postgres round-trips (`< 1 ms` hot path) and preserves Flyway `V11` `room_events` for Replay & Simulation. SignalR `connectionId -> (roomCode, role, playerSessionId)` bindings stay in an edge `ConnectionBindingRegistry`, and slow external HTTP/DB work (Spotify playlist fetches, creation/join directory queries) runs in thin pre-grain coordinators before entering grain turns.
