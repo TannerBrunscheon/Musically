@@ -1,0 +1,58 @@
+# Canonical Project Glossary (CONTEXT.md)
+
+> **LLM instruction:** Single Source of Truth for domain language across Musically. Use these exact terms in code, tests, docs, and GitHub Issues.
+
+## Domain Concepts
+
+### Game / Room (`RoomRuntimeState`)
+- **Definition**: An active or completed multiplayer trivia session keyed by uppercase `roomCode`, owning 1..20 sequential `GameRound`s, single-threaded Orleans `IRoomGrain` actor turn execution (`RoomGrain`), and persisted event/projection metadata in PostgreSQL.
+- **Synonyms**: Session (AVOID for room), Lobby (only `RoomStatus.Lobby`).
+- **Relationships**: Owned by one authenticated `Host` (`hostUserId` + SHA-256 `hostToken`); joined by 0..100 `Player`s.
+
+### Game Round (`GameRound` / `RoomRoundPlanDto`)
+- **Definition**: A configured stage (`gameRoundNumber` 1..20) within a `Game` having its own music source (`providerType`, `externalPlaylistId`), `songsPerRound` target (1..50, automatically capped if shorter), and rollup score.
+- **Synonyms**: Stage, Wave (AVOID).
+- **Relationships**: Contains 1..N `Song`s (`songNumber`); ends in `RoundSummary` and rolls points into the overall `Game` via `ScoringMode`.
+
+### Song (`roundId` / `rounds` row)
+- **Definition**: One track challenge inside a `GameRound`, identified by `roundId` (`Guid`), with normalized/sanitized `cleanTitle` + `artistName`, deterministic `revealSeed`, weighted `RevealSchedule`, and dual `titleMask` / `artistMask`.
+- **Synonyms**: Track Challenge, Play Round (`RoundNumber` legacy field).
+- **Relationships**: Plays exclusively on the `Host` audio device; transitions `Buffering` → `Playing` ↔ `Paused` → `SongSummary` (or `RoundSummary` on the final song of a `GameRound`).
+
+### Dual-Target Reveal (`RevealTarget`: `Title` | `Artist`)
+- **Definition**: Independent guessing targets on each `Song`, solvable in any order (`AnyOrder`), fed character-by-character from one shared frequency-tiered bag (`BuildCombined`).
+
+### ScoringMode (`Absolute` | `Relative`)
+- **Definition**: How `GameRound` points roll up into overall `Game` standings: `Absolute` sums round totals directly; `Relative` awards 1,000 Game pts to the round winner(s) and scales other players proportionally.
+
+### Player Identity (`playerSessionId` vs `public_player_id` / `playerId`)
+- **Definition**: `playerSessionId` is a secret CSPRNG UUIDv4 stored in browser `localStorage` and **never broadcast** (even to the Host); `playerId` (`public_player_id`) is the public `Guid` included in DTOs, leaderboards, and Host moderation commands (`AdjustPlayerScore`, `KickPlayer`). Optional registered profile `userId` (`users.user_id`) links via Logto BFF cookie or `POST /api/profile/claim-guest`.
+
+### Host Admin Console (`/host/:roomCode?`)
+- **Definition**: The private authenticated Host workspace where the Host creates rooms, plays audio exclusively (`IHostAudioPlayer` + Chromium `setSinkId` speaker selector), monitors the live song/answers/solve feed, controls transport (`Pause`/`Resume`/`Skip`/`Next`/`End`), edits upcoming per-round queues, and moderates players.
+- **Synonyms**: Host View, Control Deck (AVOID `Stage` for the admin console).
+
+### Stage Display (`/stage/:roomCode?dt=<displayToken>`)
+- **Definition**: A strictly read-only, silent big-screen presentation page authorized by `roomCode` + `displayToken` (`DisplayGroup`), driven purely by SignalR server events (Lobby Room Code/QR/roster, Active Play letter masks + timer, Summary/Finished answer + dual chunked scoreboards) with zero audio, zero `playbackUri`, zero upcoming spoilers, and zero write mutations.
+- **Synonyms**: Projector View, TV Screen (AVOID `Host View`).
+
+### Display Token (`displayToken` / `display_token_hash`)
+- **Definition**: A scoped per-room random bearer secret (SHA-256 hashed in Postgres `rooms.display_token_hash`) authorizing read-only `DisplayGroup` access; rotating it immediately disconnects prior Stage Display sessions without interrupting gameplay.
+
+### Upcoming Song Queue (`QueuedTracks`)
+- **Definition**: The server-materialized, persisted ordered list of `TrackId`s scheduled per `GameRound`. Played and active song slots are locked; unlocked upcoming slots support within-round drag reorder, swap, and search-and-add (`+1` song) from that round's assigned playlist.
+
+### GitHub Issue Board
+- **Definition**: `TannerBrunscheon/Musically`'s built-in repository Issue Board (`PlanningStatus`: `Todo`, `In progress`, `In review`, `Done`) synced with `status:*` labels.
+
+### Room Options (`RoomOptionsDto`)
+- **Definition**: The extensible room configuration contract grouping Lobby-locked rules (`ScoringMode`), live pacing controls (`EndSongEarlyEnabled`, `AutoAdvanceEnabled`, `SummaryDurationMs`, `ScoreboardRevealIntervalMs`), and per-round source/song-count settings (`GameRound` playlist & `songsPerRound`), plus client-side Host Speaker routing.
+
+### Room Event (`RoomEvent` / `room_events`)
+- **Definition**: An immutable, sequence-ordered (`seq = 1..N`) domain fact emitted by a `Decide*` state transition on a `Game` and folded deterministically into `RoomRuntimeState` via `Apply(state, event)`.
+
+### Room Snapshot (`room_snapshots`)
+- **Definition**: A periodic serialized checkpoint of `RoomRuntimeState` keyed by `(roomCode, seq)` so crash recovery replays `snapshot + tail room_events` without scanning from `seq = 0`.
+
+### Game Tape Replay (`/replay/:roomCode`)
+- **Definition**: A strictly read-only, post-game (`RoomStatus.Finished`) timeline reconstruction built from a room's `room_events` stream, projecting public `playerId` solves, score swings, and deterministic letter reveals without exposing `playerSessionId` or `playbackUri`.

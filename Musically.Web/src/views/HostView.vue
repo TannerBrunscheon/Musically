@@ -1,0 +1,334 @@
+<script setup lang="ts">
+import { onMounted, onScopeDispose, shallowRef, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import HostAdminMonitorPanel from '@/components/host/HostAdminMonitorPanel.vue';
+import HostLobbyPanel from '@/components/host/HostLobbyPanel.vue';
+import HostModerationPanel from '@/components/host/HostModerationPanel.vue';
+import HostQueueEditorPanel from '@/components/host/HostQueueEditorPanel.vue';
+import HostSettingsPanel from '@/components/host/HostSettingsPanel.vue';
+import HostSetupPanel from '@/components/host/HostSetupPanel.vue';
+import HostStageControlsBar from '@/components/host/HostStageControlsBar.vue';
+import { provideHostSession } from '@/composables/host/hostSessionContext';
+import { useHostGame } from '@/composables/useHostGame';
+import { gameHubClient } from '@/services/gameHubClient';
+import { useAuthStore } from '@/stores/useAuthStore';
+import { type RoomQueueDto, RoomStatus, ScoringMode } from '@/types/game';
+
+const route = useRoute();
+const router = useRouter();
+const authStore = useAuthStore();
+
+const host = useHostGame(route, router, authStore);
+provideHostSession(host.sessionContext);
+
+const activeConsoleTab = shallowRef<'console' | 'queue' | 'players' | 'settings'>('console');
+const upcomingSongCount = shallowRef(0);
+
+function countUpcomingSongs(queue: RoomQueueDto): number {
+  let count = 0;
+  for (const round of queue.rounds) {
+    for (const slot of round.songs) {
+      if (slot.status === 'upcoming') {
+        count += 1;
+      }
+    }
+  }
+  return count;
+}
+
+const unsubscribeQueueBadge = gameHubClient.on('RoomQueueUpdated', (nextQueue) => {
+  upcomingSongCount.value = countUpcomingSongs(nextQueue);
+});
+
+watch(
+  () => host.roomCode.value,
+  (code) => {
+    if (!code) {
+      activeConsoleTab.value = 'console';
+      upcomingSongCount.value = 0;
+    }
+  },
+);
+
+watch(
+  () => route.params.roomCode,
+  () => {
+    void host.maybeRecoverRouteRoom();
+  },
+);
+
+onMounted(() => {
+  host.registerHubListeners();
+  void host.maybeRecoverRouteRoom();
+  if (host.status.value === RoomStatus.Lobby && host.roomCode.value) {
+    void host.loadLobbyPlayersPage(1);
+  }
+});
+
+onScopeDispose(() => {
+  unsubscribeQueueBadge();
+});
+
+defineExpose({
+  roomCode: host.roomCode,
+  displayToken: host.displayToken,
+  stageUrl: host.stageUrl,
+  status: host.status,
+  roundNumber: host.roundNumber,
+  totalRounds: host.totalRounds,
+  gameRoundNumber: host.gameRoundNumber,
+  songsPerRound: host.songsPerRound,
+  songNumber: host.songNumber,
+  effectiveSongsInRound: host.effectiveSongsInRound,
+  currentTitleMask: host.currentTitleMask,
+  currentArtistMask: host.currentArtistMask,
+  hostActiveSong: host.hostActiveSong,
+  liveSolveFeed: host.liveSolveFeed,
+  fullScoreboards: host.fullScoreboards,
+  lobbyPlayersPage: host.lobbyPlayersPage,
+  lobbyPage: host.lobbyPage,
+  lobbyTotalPages: host.lobbyTotalPages,
+  loadLobbyPlayersPage: host.loadLobbyPlayersPage,
+  scoringMode: host.scoringMode,
+  endSongEarlyEnabled: host.endSongEarlyEnabled,
+  autoAdvanceEnabled: host.autoAdvanceEnabled,
+  summaryDelaySeconds: host.summaryDelaySeconds,
+  scoreboardRevealIntervalMs: host.scoreboardRevealIntervalMs,
+  activeConsoleTab,
+});
+</script>
+
+<template>
+  <div class="mx-auto w-100 d-flex flex-column gap-4" style="max-width: 68rem">
+    <section
+      v-if="!authStore.initialized"
+      class="ms-card p-5 text-center mx-auto my-4"
+      style="max-width: 34rem"
+    >
+      <div class="spinner-border text-warning mb-3" role="status">
+        <span class="visually-hidden">Checking session...</span>
+      </div>
+      <p class="text-secondary mb-0">Verifying your host session...</p>
+    </section>
+
+    <section
+      v-else-if="!authStore.isAuthenticated"
+      class="ms-card p-4 p-md-5 text-center mx-auto my-4"
+      style="max-width: 36rem"
+    >
+      <div class="mb-3">
+        <i class="bi bi-broadcast-pin display-4 text-warning"></i>
+      </div>
+      <h1 class="h3 fw-bold mb-2">Sign In to Host a Room</h1>
+      <p class="text-secondary mb-4">
+        Hosts sign in with Logto to create rooms, stream audio through venue speakers, and recover
+        active rounds seamlessly across browser refreshes.
+      </p>
+      <button
+        type="button"
+        class="btn btn-warning btn-lg fw-bold text-dark px-4"
+        @click="authStore.login(route.fullPath || '/host')"
+      >
+        <i class="bi bi-box-arrow-in-right me-2"></i>Sign In with Logto
+      </button>
+    </section>
+
+    <HostSetupPanel
+      v-else-if="!host.roomCode.value"
+      :auth-display-name="authStore.displayName"
+      :error-message="host.errorMessage.value"
+      :busy-action="host.busyAction.value"
+      @create-room="host.createGameRoom"
+      @rejoin-room="host.rejoinOrRecoverRoom"
+      @clear-error="host.errorMessage.value = null"
+    />
+
+    <template v-else>
+      <section class="ms-card p-3 p-md-4">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+          <div class="d-flex flex-wrap align-items-center gap-3">
+            <div>
+              <div class="small text-uppercase text-secondary">Room Code</div>
+              <div class="ms-room-code text-warning">{{ host.roomCode.value }}</div>
+            </div>
+            <div class="vr d-none d-sm-block"></div>
+            <div>
+              <div class="fs-5 fw-bold">
+                <template v-if="host.status.value === RoomStatus.Lobby">
+                  {{ host.totalRounds.value }} rounds &times; {{ host.songsPerRound.value }} songs
+                </template>
+                <template v-else>
+                  Round {{ host.gameRoundNumber.value || 1 }} of {{ host.totalRounds.value }}
+                  &middot; Song {{ host.songNumber.value || 1 }} of
+                  {{ host.effectiveSongsInRound.value }}
+                </template>
+              </div>
+              <div class="small text-secondary d-flex flex-wrap align-items-center gap-2">
+                <span class="d-inline-flex align-items-center gap-1 text-light fw-medium">
+                  <span
+                    class="ms-status-dot"
+                    :class="
+                      host.status.value === RoomStatus.Playing
+                        ? 'bg-success'
+                        : host.status.value === RoomStatus.Paused
+                          ? 'bg-warning'
+                          : 'bg-info'
+                    "
+                  ></span>
+                  {{ host.statusBadge.value.text }}
+                </span>
+                <span>&middot;</span>
+                <span
+                  :title="
+                    host.scoringMode.value === ScoringMode.Relative
+                      ? 'Winner of each Round earns 1,000 Game pts'
+                      : 'Round points sum into Game total'
+                  "
+                >
+                  {{ host.scoringMode.value === ScoringMode.Relative ? 'Relative' : 'Absolute' }}
+                </span>
+                <span>&middot;</span>
+                <span>{{ host.activePlayerCount.value }} players</span>
+                <template v-if="host.roundPlaylistName.value">
+                  <span>&middot;</span>
+                  <span class="text-light">{{ host.roundPlaylistName.value }}</span>
+                </template>
+                <template v-if="host.reconnecting.value">
+                  <span>&middot;</span>
+                  <span class="text-warning">Reconnecting...</span>
+                </template>
+              </div>
+            </div>
+          </div>
+
+          <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-sm ms-btn-ghost" @click="host.copyJoinLink">
+              {{ host.copiedJoinLink.value ? 'Copied Join Link' : 'Copy Join Link' }}
+            </button>
+            <button
+              v-if="
+                host.status.value !== RoomStatus.Lobby && host.status.value !== RoomStatus.Finished
+              "
+              type="button"
+              class="btn btn-sm btn-outline-danger"
+              :disabled="host.busyAction.value"
+              @click="host.handleFinishGame"
+            >
+              End Game
+            </button>
+          </div>
+        </div>
+
+        <div v-if="host.errorMessage.value" class="alert alert-danger py-2 small mt-3 mb-0">
+          <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ host.errorMessage.value }}
+        </div>
+        <div
+          v-if="host.audioErrorMessage.value"
+          class="alert alert-warning py-2 small mt-3 mb-0 d-flex justify-content-between align-items-center"
+        >
+          <span>
+            <i class="bi bi-volume-mute-fill me-2"></i>{{ host.audioErrorMessage.value }}
+          </span>
+          <button
+            v-if="host.needsAudioResume.value"
+            type="button"
+            class="btn btn-sm btn-warning fw-semibold text-dark"
+            @click="host.handleResumeAudioClick"
+          >
+            Click to Resume Audio
+          </button>
+        </div>
+
+        <div
+          v-if="
+            host.needsAudioResume.value &&
+            !host.audioErrorMessage.value &&
+            (host.status.value === RoomStatus.Paused || host.status.value === RoomStatus.Buffering)
+          "
+          class="alert alert-warning py-3 mt-3 mb-0 d-flex flex-wrap align-items-center justify-content-between gap-2"
+        >
+          <div>
+            <strong>
+              <i class="bi bi-volume-up-fill me-1"></i>Host audio playback requires a click.
+            </strong>
+            <div class="small">
+              The round timer is paused for all players until speaker playback begins.
+            </div>
+          </div>
+          <button
+            type="button"
+            class="btn btn-warning fw-bold text-dark"
+            :disabled="host.busyAction.value"
+            @click="host.handleResumeAudioClick"
+          >
+            <i class="bi bi-play-fill me-1"></i>Click to Resume Audio
+          </button>
+        </div>
+      </section>
+
+      <HostStageControlsBar />
+
+      <!-- Console / Song Queue View Switcher -->
+      <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div class="ms-tab-bar" role="tablist" aria-label="Host Console Sections">
+          <button
+            type="button"
+            role="tab"
+            class="ms-tab-btn"
+            :class="{ 'ms-tab-btn--active': activeConsoleTab === 'console' }"
+            :aria-selected="activeConsoleTab === 'console'"
+            @click="activeConsoleTab = 'console'"
+          >
+            {{ host.status.value === RoomStatus.Lobby ? 'Lobby' : 'Live Console' }}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="ms-tab-btn"
+            :class="{ 'ms-tab-btn--active': activeConsoleTab === 'queue' }"
+            :aria-selected="activeConsoleTab === 'queue'"
+            @click="activeConsoleTab = 'queue'"
+          >
+            Song Queue
+            <span v-if="upcomingSongCount > 0" class="text-secondary ms-1 font-monospace">
+              ({{ upcomingSongCount }})
+            </span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="ms-tab-btn"
+            :class="{ 'ms-tab-btn--active': activeConsoleTab === 'players' }"
+            :aria-selected="activeConsoleTab === 'players'"
+            @click="activeConsoleTab = 'players'"
+          >
+            Players
+            <span class="text-secondary ms-1 font-monospace">
+              ({{ host.activePlayerCount.value }})
+            </span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="ms-tab-btn"
+            :class="{ 'ms-tab-btn--active': activeConsoleTab === 'settings' }"
+            :aria-selected="activeConsoleTab === 'settings'"
+            @click="activeConsoleTab = 'settings'"
+          >
+            <i class="bi bi-sliders me-1"></i>Settings
+          </button>
+        </div>
+      </div>
+
+      <HostQueueEditorPanel v-if="activeConsoleTab === 'queue'" />
+
+      <HostModerationPanel v-else-if="activeConsoleTab === 'players'" />
+
+      <HostSettingsPanel v-else-if="activeConsoleTab === 'settings'" />
+
+      <HostLobbyPanel v-else-if="host.status.value === RoomStatus.Lobby" />
+
+      <HostAdminMonitorPanel v-else />
+    </template>
+  </div>
+</template>

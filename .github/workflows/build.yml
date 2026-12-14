@@ -66,19 +66,34 @@ jobs:
       - name: Validate JSON, hook scripts, and Railway IaC
         run: |
           python3 -m json.tool .agents/hooks.json > /dev/null
-          python3 -m py_compile .agents/scripts/pre-tool-guard.py
+          python3 -m json.tool .agents/permissions.json > /dev/null
+          python3 -m py_compile .agents/scripts/pre-tool-guard.py .agents/scripts/gh_project.py
           npm run typecheck
 
   dotnet:
     needs: changes
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.has_dotnet == 'true'
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: musicallyuser
+          POSTGRES_PASSWORD: localdevpassword
+          POSTGRES_DB: musicallydb
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U musicallyuser -d musicallydb"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
     steps:
       - uses: actions/checkout@v7
-      - name: Setup .NET 10
+      - name: Setup .NET 11
         uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: "10.0.x"
+          dotnet-version: "11.0.x"
       - name: Cache NuGet packages
         uses: actions/cache@v6
         with:
@@ -90,6 +105,8 @@ jobs:
       - name: Build
         run: dotnet build Musically.sln --no-restore -c Release
       - name: Test
+        env:
+          MUSICALLY_TEST_DB: Host=localhost;Port=5432;Database=musicallydb;Username=musicallyuser;Password=localdevpassword
         run: dotnet test Musically.sln --no-build -c Release --verbosity normal
 
   web:
@@ -111,5 +128,35 @@ jobs:
         run: npm ci
       - name: Lint
         run: npx oxlint . -D correctness --ignore-path .gitignore
+      - name: Test
+        run: npm run test
       - name: Type-check & Build
         run: npm run build
+
+  compose-smoke:
+    needs: changes
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.has_dotnet == 'true' && needs.changes.outputs.has_web == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: "npm"
+          cache-dependency-path: Musically.Web/package-lock.json
+      - name: Install web runtime deps for SignalR smoke check
+        working-directory: Musically.Web
+        run: npm ci
+      - name: Boot full Docker Compose stack & run smoke suite
+        run: |
+          set -euo pipefail
+          trap 'docker compose -f build/docker-compose.yaml logs --tail=80 || true; docker compose -f build/docker-compose.yaml down -v || true' EXIT
+          docker compose -f build/docker-compose.yaml up --build -d
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:8080/api/health | grep -q '"database":"connected"'; then
+              break
+            fi
+            sleep 3
+          done
+          node scripts/smoke-test.mjs http://127.0.0.1:8080 --allow-unconfigured-auth

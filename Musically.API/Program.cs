@@ -1,75 +1,174 @@
+using System.Security.Claims;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
-using Musically.API.Health;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.SignalR;
+using Musically.API.Auth;
+using Musically.API.DependencyInjection;
+using Musically.API.Game.Grains;
+using Musically.API.Hubs;
+using Orleans.Configuration;
+using Musically.API.Security;
 using Npgsql;
+using OpenTelemetry.Trace;
+using PostgreSignalR;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddControllers();
 builder.Services.AddOpenApi();
+
+// Reads OTEL_EXPORTER_OTLP_* and OTEL_SERVICE_NAME from Railway environment; exports traces only.
+builder.Services.AddOpenTelemetry()
+    .WithTracing(tracing => tracing
+        .AddAspNetCoreInstrumentation()
+        .AddHttpClientInstrumentation()
+        .AddNpgsql()
+        .AddOtlpExporter());
 
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
-	options.ForwardedHeaders = ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
-	options.ForwardLimit = 2;
-	options.KnownIPNetworks.Clear();
-	options.KnownProxies.Clear();
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
+    options.ForwardLimit = 2;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
 });
 
-string? connectionString = builder.Configuration["DBConnectionString"];
-if (!string.IsNullOrWhiteSpace(connectionString))
+builder.Services.AddMusicallyPersistence(builder.Configuration, out NpgsqlDataSource? dataSource);
+builder.Services.AddMusicallyMusicProviders(builder.Configuration);
+builder.Services.AddMusicallyGameEngine();
+
+builder.UseOrleans(silo =>
 {
-	builder.Services.AddNpgsqlDataSource(connectionString);
+    int? siloPort = builder.Configuration.GetValue<int?>("Orleans:SiloPort");
+    int? gatewayPort = builder.Configuration.GetValue<int?>("Orleans:GatewayPort");
+    string clusterId = builder.Configuration["Orleans:ClusterId"] ?? "musically-local";
+    string serviceId = builder.Configuration["Orleans:ServiceId"] ?? "musically-api";
+
+    if (siloPort.HasValue && gatewayPort.HasValue)
+    {
+        silo.UseLocalhostClustering(
+            siloPort.Value,
+            gatewayPort.Value,
+            serviceId: serviceId,
+            clusterId: clusterId);
+    }
+    else
+    {
+        silo.UseLocalhostClustering(serviceId: serviceId, clusterId: clusterId);
+    }
+
+    silo.Configure<GrainCollectionOptions>(options =>
+        options.CollectionAge = TimeSpan.FromMinutes(2));
+    silo.AddStartupTask<OrleansStartupRecoveryTask>();
+});
+
+IDataProtectionBuilder dataProtection = builder.Services
+    .AddDataProtection()
+    .SetApplicationName("Musically");
+if (dataSource is not null)
+{
+    dataProtection.PersistKeysToPostgres(builder.Services);
 }
 
-string[] allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
-builder.Services.AddCors(options =>
+ISignalRServerBuilder signalRBuilder = builder.Services.AddSignalR()
+    .AddHubOptions<GameHub>(options => options.AddFilter<GameHubExceptionFilter>());
+if (dataSource is not null)
 {
-	options.AddDefaultPolicy(policy =>
-	{
-		if (allowedOrigins.Length > 0)
-		{
-			policy.WithOrigins(allowedOrigins)
-				.AllowAnyHeader()
-				.AllowAnyMethod()
-				.AllowCredentials();
-		}
-	});
+    signalRBuilder
+        .AddPostgresBackplane(dataSource, options =>
+        {
+            options.Prefix = "musictrivia";
+            options.ChannelRouting = ChannelRouting.Shared;
+        })
+        .AddBackplaneTablePayloadStrategy(options =>
+        {
+            options.AutomaticCleanup = true;
+            options.AutomaticCleanupTtlMs = 5000;
+            options.AutomaticCleanupIntervalMs = 60000;
+        });
+}
+
+builder.Services.AddMusicallyAuth(builder.Configuration, builder.Environment);
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        await context.HttpContext.Response.WriteAsJsonAsync(
+            new
+            {
+                error = "rate_limit_exceeded",
+                message = "Too many guest-claim attempts. Please wait a minute before trying again."
+            },
+            cancellationToken);
+    };
+
+    options.AddPolicy("claim-guest", httpContext =>
+    {
+        string? userId = httpContext.User.FindFirstValue(MusicallyClaimTypes.UserId);
+        string partitionKey = !string.IsNullOrWhiteSpace(userId)
+            ? $"user:{userId}"
+            : $"ip:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey,
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
 });
 
+builder.Services.AddCors();
+builder.Services.AddOptions<Microsoft.AspNetCore.Cors.Infrastructure.CorsOptions>()
+    .Configure<IConfiguration>((options, configuration) =>
+    {
+        string[] origins = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+        options.AddDefaultPolicy(policy =>
+        {
+            if (origins.Length > 0)
+            {
+                policy.WithOrigins(origins)
+                    .AllowAnyHeader()
+                    .AllowAnyMethod()
+                    .AllowCredentials();
+            }
+        });
+    });
+
 WebApplication app = builder.Build();
+
+if (dataSource is not null)
+{
+    await app.InitializePostgresBackplanePayloadTableAsync();
+}
 
 app.UseForwardedHeaders();
 
 if (app.Environment.IsDevelopment())
 {
-	app.MapOpenApi();
+    app.MapOpenApi();
 }
 
+string[] allowedOrigins = app.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
 app.UseCors();
+app.UseWebSocketOriginGuard(allowedOrigins);
+app.UseApiCsrfGuard(allowedOrigins);
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseRateLimiter();
 
-static async Task<IResult> CheckHealthAsync(IServiceProvider services, CancellationToken cancellationToken)
-{
-	NpgsqlDataSource? dataSource = services.GetService<NpgsqlDataSource>();
-	if (dataSource is null)
-	{
-		return Results.Ok(HealthStatusBuilder.Build(false, false, DateTimeOffset.UtcNow));
-	}
-
-	try
-	{
-		await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
-		await using NpgsqlCommand command = new("SELECT 1;", connection);
-		_ = await command.ExecuteScalarAsync(cancellationToken);
-		return Results.Ok(HealthStatusBuilder.Build(true, true, DateTimeOffset.UtcNow));
-	}
-	catch
-	{
-		return Results.Json(
-			HealthStatusBuilder.Build(true, false, DateTimeOffset.UtcNow),
-			statusCode: StatusCodes.Status503ServiceUnavailable);
-	}
-}
-
-app.MapGet("/health", CheckHealthAsync);
-app.MapGet("/api/health", CheckHealthAsync);
+app.MapControllers();
+app.MapHub<GameHub>("/hubs/game");
 
 app.Run();
+
+public partial class Program;

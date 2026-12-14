@@ -67,3 +67,7 @@ appsettings.Local.json
 # Railway IaC ephemeral files
 railway-plan.json
 .railway/.cac-migration.json
+
+# Python bytecode caches
+__pycache__/
+*.py[cod]

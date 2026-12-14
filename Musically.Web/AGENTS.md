@@ -1,8 +1,8 @@
 # Musically.Web Rules
 
-Full solution context lives in [../AGENTS.md](../AGENTS.md) and [../docs/architecture.md](../docs/architecture.md).
+Full solution context lives in [../AGENTS.md](../AGENTS.md), [../LLM_AGENT_GUIDE.md](../LLM_AGENT_GUIDE.md), and [../.docs/README.md](../.docs/README.md).
 
-* **Stack:** Vue 3 (`<script setup lang="ts">`), TypeScript, Vite, Pinia, Bootstrap 5 + Bootstrap Icons, `@microsoft/signalr` (added in Card 004).
+* **Stack:** Vue 3 (`<script setup lang="ts">`), TypeScript, Vite, Pinia, Bootstrap 5 + Bootstrap Icons, `@microsoft/signalr` (added in `#24`).
 * **Strict Quality Gate:** Every frontend change must pass both `npm run lint:oxlint` (0 warnings, 0 errors) and `npm run build` (`vue-tsc --build` + `vite build`).
 * **SignalR & Audio Rules:**
   * Always pin SignalR clients to `skipNegotiation: true` and `transport: HttpTransportType.WebSockets` for sticky Railway WebSocket routing. Same-origin Caddy proxies `/api/*` and `/hubs/*` so the `HttpOnly` auth cookie travels automatically on WebSocket upgrades; restart `HubConnection` after sign-in/sign-out.

@@ -1,10 +1,10 @@
-import { defineRailway, github, group, postgres, project, service } from "railway/iac";
+import { defineRailway, github, group, postgres, preserve, project, service } from "railway/iac";
 
 /**
  * Musically Railway Infrastructure as Code (.railway/railway.ts).
  *
  * Manages both Railway `test` (tracking `develop`, app sleeping enabled)
- * and `production` (tracking `main`, always awake for active SignalR WebSockets).
+ * and `production` (tracking `main`, app sleeping enabled so idle instances spin down).
  *
  * Non-secret env wiring (Postgres references, private API URL, CORS) is declared
  * here so initial deployment works out of the box. Once you add secret env vars
@@ -16,7 +16,7 @@ export default defineRailway((ctx) => {
   const branch = isProd ? "main" : "develop";
   const repoSource = github("TannerBrunscheon/Musically", {
     branch,
-    checkSuites: false,
+    checkSuites: true,
   });
 
   // Managed PostgreSQL (primary persistence + PostgreSignalR LISTEN/NOTIFY backplane).
@@ -52,7 +52,7 @@ export default defineRailway((ctx) => {
     },
   });
 
-  // Private .NET 10 LTS API + SignalR Hub (proxied internally via Caddy).
+  // Private .NET 11 API + SignalR Hub (proxied internally via Caddy).
   // v1 invariant: strictly 1 replica because PostgreSignalR only broadcasts server->client.
   const api = service("API", {
     source: repoSource,
@@ -69,7 +69,7 @@ export default defineRailway((ctx) => {
     replicas: { "us-east4-eqdc4a": 1 },
     deploy: {
       runtime: "V2",
-      sleepApplication: !isProd,
+      sleepApplication: true,
       restartPolicyType: "ON_FAILURE",
       restartPolicyMaxRetries: 10,
     },
@@ -79,13 +79,12 @@ export default defineRailway((ctx) => {
       DBConnectionString:
         "Host=${{Postgres.PGHOST}};Port=${{Postgres.PGPORT}};Database=${{Postgres.PGDATABASE}};Username=${{Postgres.PGUSER}};Password=${{Postgres.PGPASSWORD}}",
       Cors__AllowedOrigins__0: "https://${{Web.RAILWAY_PUBLIC_DOMAIN}}",
-      // Starting in Card 002 / 005, add shared Logto / Spotify keys with `preserve()`:
-      // Logto__Authority: preserve(),
-      // Logto__ClientId: preserve(),
-      // Logto__ClientSecret: preserve(),
-      // Auth__BootstrapAdminEmail: preserve(),
-      // Spotify__ClientId: preserve(),
-      // Spotify__ClientSecret: preserve(),
+      Logto__Authority: preserve(),
+      Logto__ClientId: preserve(),
+      Logto__ClientSecret: preserve(),
+      Auth__BootstrapAdminEmail: preserve(),
+      Spotify__ClientId: preserve(),
+      Spotify__ClientSecret: preserve(),
     },
   });
 
@@ -105,15 +104,21 @@ export default defineRailway((ctx) => {
     replicas: { "us-east4-eqdc4a": 1 },
     deploy: {
       runtime: "V2",
-      sleepApplication: !isProd,
+      sleepApplication: true,
       restartPolicyType: "ON_FAILURE",
       restartPolicyMaxRetries: 10,
     },
     env: {
       API_INTERNAL_URL: "http://${{API.RAILWAY_PRIVATE_DOMAIN}}:8080",
     },
-    // Optional custom domain for production (uncomment once DNS is ready):
-    // ...(isProd ? { domains: [{ domain: "musically.yourdomain.com", port: 8080 }] } : {}),
+    domains: [
+      {
+        domain: isProd
+          ? "musically.northforty.dev"
+          : "musically-test.northforty.dev",
+        port: 8080,
+      },
+    ],
   });
 
   const frontendGroup = group("Frontend", [web]);

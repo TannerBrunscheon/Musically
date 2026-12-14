@@ -5,7 +5,8 @@
   "description": "Railway Infrastructure as Code configuration for Musically",
   "type": "module",
   "scripts": {
-    "typecheck": "tsc -p tsconfig.railway.json --noEmit"
+    "typecheck": "tsc -p tsconfig.railway.json --noEmit",
+    "smoke-test": "node scripts/smoke-test.mjs"
   },
   "dependencies": {
     "railway": "^3.20.3"

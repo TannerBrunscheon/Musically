@@ -1,0 +1,186 @@
+name: Issue Lifecycle
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, closed]
+    branches: [develop, main]
+
+permissions:
+  issues: write
+  pull-requests: read
+
+jobs:
+  sync-issue-status:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      PR_TITLE: ${{ github.event.pull_request.title }}
+      PR_BODY: ${{ github.event.pull_request.body }}
+      BASE_REF: ${{ github.base_ref }}
+      ACTION: ${{ github.event.action }}
+      MERGED: ${{ github.event.pull_request.merged }}
+    steps:
+      - name: Update referenced GitHub Issues and native Issue Board status
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess
+
+          repo = os.environ["REPO"]
+          base_ref = os.environ["BASE_REF"]
+          action = os.environ["ACTION"]
+          merged = os.environ["MERGED"].lower() == "true"
+          pr_number = os.environ["PR_NUMBER"]
+          text = f"{os.environ.get('PR_TITLE', '')}\n{os.environ.get('PR_BODY', '')}"
+
+          raw_nums = re.findall(
+              r"(?:(?<=^)|(?<=[\s(/\[,;]))#(\d+)|https://github\.com/" + re.escape(repo) + r"/issues/(\d+)",
+              text,
+          )
+          try:
+              commit_msgs = subprocess.run(
+                  [
+                      "gh",
+                      "api",
+                      f"repos/{repo}/pulls/{pr_number}/commits",
+                      "--paginate",
+                      "--jq",
+                      ".[].commit.message",
+                  ],
+                  check=True,
+                  capture_output=True,
+                  text=True,
+                  env=os.environ,
+              ).stdout
+              raw_nums.extend(
+                  re.findall(
+                      r"(?:(?<=^)|(?<=[\s(/\[,;]))#(\d+)|https://github\.com/" + re.escape(repo) + r"/issues/(\d+)",
+                      commit_msgs,
+                  )
+              )
+          except subprocess.CalledProcessError as exc:
+              print(f"Warning: unable to inspect PR commits for issue references: {exc}")
+
+          issue_nums = []
+          for a, b in raw_nums:
+              num = a or b
+              if num and num not in issue_nums:
+                  issue_nums.append(num)
+
+          if not issue_nums:
+              print("No issue references found in PR title, body, or commits.")
+              raise SystemExit(0)
+
+          def gh_json(args):
+              res = subprocess.run(["gh", *args], check=True, capture_output=True, text=True, env=os.environ)
+              return json.loads(res.stdout)
+
+          def graphql(query, variables):
+              res = subprocess.run(
+                  ["gh", "api", "graphql", "--input", "-"],
+                  input=json.dumps({"query": query, "variables": variables}),
+                  check=True,
+                  capture_output=True,
+                  text=True,
+                  env=os.environ,
+              )
+              payload = json.loads(res.stdout)
+              if payload.get("errors"):
+                  raise RuntimeError(f"GraphQL errors: {payload['errors']}")
+              return payload["data"]
+
+          def load_native_statuses():
+              owner, _, name = repo.partition("/")
+              query = """
+              query($owner: String!, $name: String!) {
+                repository(owner: $owner, name: $name) {
+                  planningStatuses(first: 20) {
+                    nodes { id name }
+                  }
+                }
+              }
+              """
+              data = graphql(query, {"owner": owner, "name": name})
+              nodes = (((data.get("repository") or {}).get("planningStatuses") or {}).get("nodes")) or []
+              return {
+                  str(node["name"]).strip().lower(): str(node["id"])
+                  for node in nodes
+                  if node and node.get("name") and node.get("id")
+              }
+
+          def set_native_status(native_statuses, issue_node_id, target_native_name, issue_num):
+              status_id = native_statuses.get(target_native_name.strip().lower())
+              if not status_id or not issue_node_id:
+                  return
+              mut = """
+              mutation($issueId: ID!, $statusId: ID!) {
+                updateIssue(input: { id: $issueId, statusId: $statusId }) {
+                  issue { number status { name } }
+                }
+              }
+              """
+              graphql(mut, {"issueId": issue_node_id, "statusId": status_id})
+              print(f"Updated native repo status for #{issue_num} -> {target_native_name}.")
+
+          def set_status_label(num, target_label):
+              remove_labels = [l for l in ("status:todo", "status:in-progress", "status:in-test") if l != target_label]
+              cmd = ["gh", "issue", "edit", num, "--repo", repo]
+              if target_label:
+                  cmd.extend(["--add-label", target_label])
+              for lbl in remove_labels:
+                  cmd.extend(["--remove-label", lbl])
+              subprocess.run(cmd, check=False)
+
+          native_statuses = None
+
+          for num in issue_nums:
+              try:
+                  issue = gh_json(["api", f"repos/{repo}/issues/{num}"])
+              except subprocess.CalledProcessError:
+                  print(f"Skipping #{num}: unable to read issue.")
+                  continue
+
+              if "pull_request" in issue:
+                  print(f"Skipping #{num}: pull request, not an issue.")
+                  continue
+
+              if native_statuses is None:
+                  native_statuses = load_native_statuses()
+
+              state = issue.get("state", "open")
+              node_id = issue.get("node_id")
+
+              if base_ref == "develop":
+                  if action != "closed":
+                      if state == "open":
+                          set_status_label(num, "status:in-progress")
+                          set_native_status(native_statuses, node_id, "In progress", num)
+                          print(f"Marked #{num} as In progress (status:in-progress).")
+                  elif merged:
+                      if state != "open":
+                          subprocess.run(["gh", "issue", "reopen", num, "--repo", repo], check=True)
+                      set_status_label(num, "status:in-test")
+                      set_native_status(native_statuses, node_id, "In review", num)
+                      print(f"Marked #{num} as In review / status:in-test (open on develop).")
+
+              elif base_ref == "main" and action == "closed" and merged:
+                  set_status_label(num, None)
+                  if state == "open":
+                      subprocess.run(
+                          [
+                              "gh",
+                              "issue",
+                              "close",
+                              num,
+                              "--repo",
+                              repo,
+                              "--comment",
+                              f"Promoted to production (`main`) via PR #{pr_number}.",
+                          ],
+                          check=True,
+                      )
+                  set_native_status(native_statuses, node_id, "Done", num)
+                  print(f"Closed #{num} and moved native status to Done (PR #{pr_number}).")
+          PY

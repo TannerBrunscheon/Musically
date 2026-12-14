@@ -1,0 +1,46 @@
+# Domain Knowledge — Musically
+
+Authoritative spec for Musically's state machine, sanitization, progressive reveals, guess matching, and scoring math. All code and tests derive directly from these rules.
+
+## 1. Host-Led Paradigm & State Machine
+- **Single Audio Source:** Audio plays exclusively on the **Host** browser (`IHostAudioPlayer`). Player clients never stream audio or receive `playbackUri` / OAuth tokens.
+- **Room States (`RoomStatus`):**
+  - `Lobby (0)` → `Buffering (1)` on `StartNextRound` / `StartNextSong` (Host only gets `LoadTrack`).
+  - `Buffering (1)` → `Playing (2)` ONLY when Host invokes `ConfirmPlaybackStarted`.
+  - `Playing (2)` → `Paused (3)` on Host `PausePlayback`, Host heartbeat miss (`> 6,000 ms`), or disconnect grace timeout (`3,000 ms`). Guesses are rejected (`RoomPaused`).
+  - `Paused (3)` → `Playing (2)` on `ResumePlayback` (`PausedDurationMs` accumulates without resetting `StartedAtUtc` or masks).
+  - `Buffering (1)` / `Playing (2)` / `Paused (3)` → `SongSummary (6)` or `RoundSummary (4)` on Host `SkipCurrentSong`, `effectiveElapsedMs >= durationMs`, or `EndSongEarlyEnabled && ActivePlayers.Count > 0 && ActivePlayers.All(solved both Title & Artist)`.
+  - `SongSummary (6)` → `Buffering (1)` (`StartNextSong` or auto-advance).
+  - `RoundSummary (4)` → `Buffering (1)` (`StartNextRound`) or `Finished (5)` (`FinishGame` / final song of final round).
+- **Audio Drift Sync:** Host sends `SyncPlaybackTime` every `2,000 ms` with round-relative `currentAudioPositionMs - startOffsetMs`. Server adjusts `DriftAdjustmentMs` when `|delta| > 400 ms`, deduplicating already-revealed character indices on backward drift.
+
+## 2. Title Sanitizer
+Before generating masks or matching answers, iteratively strip trailing parenthetical/bracketed tags and hyphenated suffixes matching word-bounded `\b(remaster(?:ed|ing|s)?|radio edit|version|live|deluxe|bonus)\b` (case-insensitive; e.g., `Oliver's Army` stays intact). Preserve `feat.` / `ft.` / `featuring` credits cleanly. Unedited `DisplayTitle` and `DisplayArtist` are revealed at summary end.
+
+## 3. Unified Progressive Reveal Schedule (`BuildCombined`)
+Proportional to `durationMs` (default `60,000 ms`):
+1. `0 ms`: Reveal all non-alphanumeric characters (spaces, `'`, `&`, punctuation) on both Title and Artist masks.
+2. `0 – 4/30 * durationMs` (`0–8s`): Pure listening window — zero letters/digits revealed.
+3. `4/30 – 24/30 * durationMs` (`8–48s`): Pool Title and Artist positions into **one shared frequency-tiered shuffled bag** prioritizing low-frequency consonants/digits (`Q, Z, X, J, K, V, W, Y, 0–9`) before common letters (`E, T, A, O, I, N, S`), revealing ~75% evenly across the window.
+4. `24/30 – 28/30 * durationMs` (`48–56s`): Rapidly reveal all remaining hidden characters before round end.
+
+## 4. Dual-Target Guess Matching & Cooldown
+- Players solve `Title` and `Artist` separately in any order (`AnyOrder`). Repeating an already-solved target returns `AlreadySolvedTitle` / `AlreadySolvedArtist` with **0 ms** cooldown.
+- Wrong guesses apply a `1,000 ms` per-player cooldown returning `GuessRejected(roundId, reason, 1000)` to `Clients.Caller`.
+- **Normalization:** Lowercase, `FormD` diacritic strip, strip punctuation (`'`, `.`, `!`, `?`, `-`, `&`, `,`, `:`, `$`), collapse whitespace. Match against both space-collapsed and space-stripped forms of `target` and `targetWithoutLeadingThe` (plus individual credited artists on Artist checks).
+- **Damerau-Levenshtein Thresholds:** Normalized target length `<= 4` → exact (`distance == 0`); length `5–9` → `distance <= 1`; length `>= 10` → `distance <= 2`.
+
+## 5. Authoritative Decay & Rollup Scoring
+- Per-part (`Title` and `Artist`) song score (`[75, 500]`, combined `[150, 1000]`):
+  `PartPoints = max(75, floor(500 - (clamp(effectiveElapsedMs, 0, durationMs) / durationMs * 425)))`
+- **Round-to-Game Rollup (`ScoringMode`):**
+  - `Absolute (0)`: `GameScore += SongPoints` directly.
+  - `Relative (1)`: Round top scorer(s) (`maxRoundScore > 0`) receive `1,000` Game pts; other players earn `round(playerRoundScore / maxRoundScore * 1000)` recalculated on `RoundSummary`.
+- Scoreboards are uncapped via `GetRoomScoreboards`, sorted descending; Stage reveals bottom-up at `ScoreboardRevealIntervalMs` (`0, 1000, 1500, 2000 ms`) and emits `NotifyStageRevealCompleted` (or Host invokes `CompleteScoreboardReveal`) before server starts `summaryDurationMs` hold (offline-Stage calculated fallback).
+
+## 6. Stage, Queue, Room Options & Moderation
+- **Room Options Lifecycle:** Unified `RoomOptionsDto` separates **Lobby-locked** rules (`ScoringMode`, rejected server-side once `Status != Lobby`), **live controls** (`EndSongEarlyEnabled` applies immediately; `ScoreboardRevealIntervalMs` + `AutoAdvanceEnabled`/`SummaryDurationMs` sync via `RoomOptionsUpdated` and persist across recovery), and **per-round rules** (`SetRoundSongCount`, `UpdateRoundPlaylist` on unstarted rounds).
+- **Read-Only Silent Stage:** `/stage/:roomCode?dt=<displayToken>` authenticates via SHA-256 `display_token_hash` into `DisplayGroup`, receives display events only (zero audio/`playbackUri`/upcoming tracks), and makes zero room mutations; rotating `displayToken` disconnects stale tabs immediately.
+- **Within-Round Queue:** Each `GameRound` persists ordered `queued_track_ids` (avoiding cross-round duplicates where possible). Played/active slots lock; reorder, swap, `+1` add (max 50), song removal, `SetRoundSongCount`, and `ShuffleRoundQueue` stay strictly within that round's playlist; unstarted-round playlist changes replace that round's pool.
+- **Score Adjustment:** Applies `+/- deltaPoints` to any started/current `gameRoundNumber` (floor `>= 0`), persists to Postgres, and recomputes `Absolute`/`Relative` totals live.
+- **Kick:** Evicts connections (`"Removed from room"`), persists `player_session_id` (`+ user_id`) in `room_kicked_players`, and removes player from active rosters/`HaveAllActivePlayersSolved()`.

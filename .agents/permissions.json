@@ -1,0 +1,79 @@
+{
+  "description": "Forward-Looking Standard: MCP-Ready Tool Gateways mapped to LFE Personas for Musically.",
+  "personas": {
+    "architect": {
+      "allowed_tools": [
+        "view_file",
+        "list_dir",
+        "grep_search",
+        "read_url_content",
+        "write_to_file",
+        "run_command"
+      ],
+      "write_constraints": [".docs/**", ".plans/**", "CONTEXT.md"],
+      "sub_skills": {
+        "lfe-plan-critique": { "write_constraints": [".plans/plan_critique.md"] }
+      }
+    },
+    "builder": {
+      "allowed_tools": [
+        "view_file",
+        "list_dir",
+        "replace_file_content",
+        "multi_replace_file_content",
+        "write_to_file",
+        "run_command"
+      ],
+      "write_constraints": [
+        "Musically.API/**",
+        "Musically.Tests/**",
+        "Musically.Web/**",
+        "Musically.Database/**",
+        "Musically.LoadTest/**",
+        "build/**",
+        "scripts/**",
+        ".github/**",
+        ".railway/**",
+        ".plans/**"
+      ]
+    },
+    "inspector": {
+      "allowed_tools": [
+        "view_file",
+        "list_dir",
+        "run_command",
+        "write_to_file"
+      ],
+      "write_constraints": [".plans/**", "Musically.Tests/**", "Musically.Web/src/__tests__/**"],
+      "sub_skills": {
+        "lfe-security-check": { "write_constraints": [".plans/checks/**"] },
+        "lfe-perf-check": { "write_constraints": [".plans/checks/**"] },
+        "lfe-complexity-check": { "write_constraints": [".plans/checks/**"] },
+        "lfe-dep-audit": { "write_constraints": [".plans/checks/**"] },
+        "lfe-mutation-verify": { "write_constraints": [".plans/checks/**"] },
+        "lfe-visual-check": { "write_constraints": [".plans/checks/**"] }
+      }
+    },
+    "archivist": {
+      "allowed_tools": [
+        "view_file",
+        "list_dir",
+        "replace_file_content",
+        "multi_replace_file_content",
+        "write_to_file",
+        "run_command"
+      ],
+      "write_constraints": [".docs/**", "pipeline_status.md", "README.md", "LLM_AGENT_GUIDE.md", "AGENTS.md", ".plans/**"]
+    },
+    "scout": {
+      "allowed_tools": [
+        "view_file",
+        "list_dir",
+        "replace_file_content",
+        "run_command"
+      ],
+      "write_constraints": ["**/*"],
+      "forbidden_actions": ["delete_file", "rename_file"]
+    }
+  }
+}
