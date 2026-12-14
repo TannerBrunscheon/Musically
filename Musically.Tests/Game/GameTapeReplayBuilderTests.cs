@@ -67,8 +67,8 @@ public sealed class GameTapeReplayBuilderTests
 
         string aliceSid = "11111111-1111-4111-8111-111111111111";
         string bobSid = "22222222-2222-4222-8222-222222222222";
-        PlayerJoinResult aliceJoin = await harness.Lifecycle.JoinRoomAsPlayerAsync(created.RoomCode, aliceSid, null, "Alice", "conn-a");
-        PlayerJoinResult bobJoin = await harness.Lifecycle.JoinRoomAsPlayerAsync(created.RoomCode, bobSid, Guid.NewGuid(), "Bob", "conn-b");
+        PlayerJoinResult aliceJoin = await harness.Membership.JoinRoomAsPlayerAsync(created.RoomCode, aliceSid, null, "Alice", "conn-a");
+        PlayerJoinResult bobJoin = await harness.Membership.JoinRoomAsPlayerAsync(created.RoomCode, bobSid, Guid.NewGuid(), "Bob", "conn-b");
 
         // Song 1 with pause, resume, forward + backward drift, solve, score adjustment, kick
         await harness.Flow.StartNextRoundAsync(created.RoomCode, hostUserId, created.HostToken);
@@ -190,7 +190,7 @@ public sealed class GameTapeReplayBuilderTests
         {
             CreateRoomResultDto created = await origin.Lifecycle.CreateRoomAsync(hostId, "OriginHost", 1, "conn-host");
             roomCode = created.RoomCode;
-            await origin.Lifecycle.JoinRoomAsPlayerAsync(roomCode, playerSid, null, "RecoverPlayer", "conn-p1");
+            await origin.Membership.JoinRoomAsPlayerAsync(roomCode, playerSid, null, "RecoverPlayer", "conn-p1");
             await origin.Flow.StartNextRoundAsync(roomCode, hostId, created.HostToken);
             Assert.True(origin.Registry.TryGetRoom(roomCode, out RoomRuntimeState? state));
             Guid roundId = state!.CurrentRound!.RoundId;

@@ -47,8 +47,8 @@ public sealed class RoomModerationServiceTests(RoomEngineDatabaseFixture fixture
 
         string aliceSid = Guid.NewGuid().ToString("D");
         string bobSid = Guid.NewGuid().ToString("D");
-        PlayerJoinResult aliceJoin = await harness.Lifecycle.JoinRoomAsPlayerAsync(created.RoomCode, aliceSid, null, "AliceMod", "conn-alice");
-        PlayerJoinResult bobJoin = await harness.Lifecycle.JoinRoomAsPlayerAsync(created.RoomCode, bobSid, null, "BobMod", "conn-bob");
+        PlayerJoinResult aliceJoin = await harness.Membership.JoinRoomAsPlayerAsync(created.RoomCode, aliceSid, null, "AliceMod", "conn-alice");
+        PlayerJoinResult bobJoin = await harness.Membership.JoinRoomAsPlayerAsync(created.RoomCode, bobSid, null, "BobMod", "conn-bob");
 
         // Cannot adjust scores before Round 1 starts
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -138,8 +138,8 @@ public sealed class RoomModerationServiceTests(RoomEngineDatabaseFixture fixture
 
         string aliceSid = Guid.NewGuid().ToString("D");
         string bobSid = Guid.NewGuid().ToString("D");
-        await harness.Lifecycle.JoinRoomAsPlayerAsync(created.RoomCode, aliceSid, null, "AliceStay", "conn-alice");
-        PlayerJoinResult bobJoin = await harness.Lifecycle.JoinRoomAsPlayerAsync(created.RoomCode, bobSid, bobUserId, "BobKick", "conn-bob");
+        await harness.Membership.JoinRoomAsPlayerAsync(created.RoomCode, aliceSid, null, "AliceStay", "conn-alice");
+        PlayerJoinResult bobJoin = await harness.Membership.JoinRoomAsPlayerAsync(created.RoomCode, bobSid, bobUserId, "BobKick", "conn-bob");
 
         await harness.Flow.StartNextRoundAsync(created.RoomCode, hostId, created.HostToken);
         Assert.True(harness.Registry.TryGetRoom(created.RoomCode, out RoomRuntimeState? state));
@@ -171,12 +171,12 @@ public sealed class RoomModerationServiceTests(RoomEngineDatabaseFixture fixture
 
         // 3. Rejoin blocked for same sessionId AND for a brand-new sessionId using Bob's registered userId
         InvalidOperationException sidEx = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            harness.Lifecycle.JoinRoomAsPlayerAsync(created.RoomCode, bobSid, null, "BobRetry", "conn-bob-2"));
+            harness.Membership.JoinRoomAsPlayerAsync(created.RoomCode, bobSid, null, "BobRetry", "conn-bob-2"));
         Assert.Equal("Removed from room", sidEx.Message);
 
         string freshSid = Guid.NewGuid().ToString("D");
         InvalidOperationException userEx = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            harness.Lifecycle.JoinRoomAsPlayerAsync(created.RoomCode, freshSid, bobUserId, "BobAltDevice", "conn-bob-3"));
+            harness.Membership.JoinRoomAsPlayerAsync(created.RoomCode, freshSid, bobUserId, "BobAltDevice", "conn-bob-3"));
         Assert.Equal("Removed from room", userEx.Message);
     }
 
@@ -247,9 +247,9 @@ public sealed class RoomModerationServiceTests(RoomEngineDatabaseFixture fixture
             roomCode = created.RoomCode;
             hostToken = created.HostToken;
 
-            PlayerJoinResult aliceJoin = await nodeA.Lifecycle.JoinRoomAsPlayerAsync(roomCode, aliceSid, null, "PGAlice", "conn-a");
+            PlayerJoinResult aliceJoin = await nodeA.Membership.JoinRoomAsPlayerAsync(roomCode, aliceSid, null, "PGAlice", "conn-a");
             alicePublicId = aliceJoin.CallerPublicPlayerId;
-            PlayerJoinResult bobJoin = await nodeA.Lifecycle.JoinRoomAsPlayerAsync(roomCode, bobSid, bobUserId, "PG Bob Kicked", "conn-b");
+            PlayerJoinResult bobJoin = await nodeA.Membership.JoinRoomAsPlayerAsync(roomCode, bobSid, bobUserId, "PG Bob Kicked", "conn-b");
 
             await nodeA.Flow.StartNextRoundAsync(roomCode, hostId, hostToken);
             Guid roundId = (Guid)hub1.GetByMethod("LoadTrack")[^1].Args[0]!;
@@ -293,11 +293,11 @@ public sealed class RoomModerationServiceTests(RoomEngineDatabaseFixture fixture
 
         // Bob remains blocked across node crash for both old sessionId and fresh sessionId with same userId
         InvalidOperationException ex1 = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            nodeB.Lifecycle.JoinRoomAsPlayerAsync(roomCode, bobSid, null, "PG Bob Retry", "conn-b2"));
+            nodeB.Membership.JoinRoomAsPlayerAsync(roomCode, bobSid, null, "PG Bob Retry", "conn-b2"));
         Assert.Equal("Removed from room", ex1.Message);
 
         InvalidOperationException ex2 = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            nodeB.Lifecycle.JoinRoomAsPlayerAsync(roomCode, Guid.NewGuid().ToString("D"), bobUserId, "PG Bob New Browser", "conn-b3"));
+            nodeB.Membership.JoinRoomAsPlayerAsync(roomCode, Guid.NewGuid().ToString("D"), bobUserId, "PG Bob New Browser", "conn-b3"));
         Assert.Equal("Removed from room", ex2.Message);
     }
 

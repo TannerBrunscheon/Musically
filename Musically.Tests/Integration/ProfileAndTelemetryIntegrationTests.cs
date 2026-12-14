@@ -246,10 +246,10 @@ public sealed class ProfileAndTelemetryIntegrationTests : ApiIntegrationTestBase
         Assert.True(updatedRoster[0].IsRegistered);
 
         // Second claim by another user must NOT overwrite live player.UserId
-        RoomLifecycleService roomLifecycle = factory.Services.GetRequiredService<RoomLifecycleService>();
+        RoomMembershipService roomMembership = factory.Services.GetRequiredService<RoomMembershipService>();
         RoomRegistry roomRegistry = factory.Services.GetRequiredService<RoomRegistry>();
         Guid intruderUserId = Guid.NewGuid();
-        await roomLifecycle.LinkClaimedPlayerSessionAsync(guestSessionIdLower, intruderUserId, CancellationToken.None);
+        await roomMembership.LinkClaimedPlayerSessionAsync(guestSessionIdLower, intruderUserId, CancellationToken.None);
         Assert.True(roomRegistry.TryGetRoom(room.RoomCode, out RoomRuntimeState? roomState));
         Assert.NotNull(roomState);
         Assert.Equal(userContext.UserId, roomState.PlayersBySessionId[guestSessionIdLower].UserId);

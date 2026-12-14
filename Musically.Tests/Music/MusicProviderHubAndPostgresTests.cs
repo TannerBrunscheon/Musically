@@ -330,7 +330,7 @@ public sealed class MusicProviderHubAndPostgresTests(MusicProvidersDatabaseFixtu
             registry))
         {
             string coldPlayerSid = Guid.NewGuid().ToString("D");
-            PlayerJoinResult coldPlayerJoin = await coldHarness.Lifecycle.JoinRoomAsPlayerAsync(
+            PlayerJoinResult coldPlayerJoin = await coldHarness.Membership.JoinRoomAsPlayerAsync(
                 spRoom.RoomCode,
                 coldPlayerSid,
                 null,
@@ -339,7 +339,7 @@ public sealed class MusicProviderHubAndPostgresTests(MusicProvidersDatabaseFixtu
             Assert.Null(coldPlayerJoin.Snapshot.HostPlaybackProvider);
             Assert.Null(coldPlayerJoin.Snapshot.HostPlaybackUri);
 
-            (CreateRoomResultDto recoveredCreds, _) = await coldHarness.Lifecycle.RecoverHostTokenAsync(
+            (CreateRoomResultDto recoveredCreds, _) = await coldHarness.Membership.RecoverHostTokenAsync(
                 spRoom.RoomCode,
                 host.UserId,
                 "conn-cold-host");

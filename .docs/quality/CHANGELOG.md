@@ -2,6 +2,13 @@
 
 > **Retention policy:** 7 most recent milestones live in this hot file; older entries roll to [`archive/changelog-history.md`](../archive/changelog-history.md) — see [`RETENTION_RUNBOOK.md`](RETENTION_RUNBOOK.md). Maintained by the Archivist at mission close.
 
+## [#83] Slice 1 — Three-Way Layer `1` Lifecycle Split — 2026-12-14
+### Changed
+- **Layer `1` Collaborator Split (`Musically.API/Game/Lifecycle/`):** Decomposed `RoomLifecycleService` (`403`L, `9` deps) into `ConnectionPresenceService` (`58`L, `4` deps: `HandleDisconnectAsync`, `internal UnbindIfChangedAsync`), `RoomMembershipService` (`205`L, `6` deps: `JoinRoomAsHostAsync`, `RecoverHostTokenAsync`, `JoinRoomAsPlayerAsync`, `GetRoomPlayersPageAsync`, `LinkClaimedPlayerSessionAsync`), and slimmed `RoomLifecycleService` (`174`L, `7` deps: `CreateRoomAsync`, `BindHostConnectionAsync`, `FinishGameAsync`, `FinishGameCoreAsync`), preserving ADR 8 role-segregated stores, `LifecycleDecisions`, and all SignalR/`RoomEvent` wire contracts.
+- **DI, Edge Callers, Docs & Tests:** Registered `ConnectionPresenceService` and `RoomMembershipService` singletons in `GameEngineServiceCollectionExtensions`, migrated `GameHub`, `StageDisplayService`, `ProfileController`, `EngineTestHarness`, `MusicCatalogAndDependencyInjectionTests`, `ProfileAndTelemetryIntegrationTests`, and `13` test suites, added constructor boundary & cross-room unbind tests in `RoomLifecycleServiceTests`, and updated `Musically.API/Game/Lifecycle/README.md` + `Musically.API/Game/README.md`.
+### Verified
+- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build` InMemory (**`312/312` passed**), `MUSICALLY_TEST_DB=... dotnet test Musically.sln --no-build` against PostgreSQL 17 + Flyway (**`312/312` passed**), `npm --prefix Musically.Web run lint:oxlint` (`0` warnings/errors), `npm --prefix Musically.Web run build` (clean), and `npm --prefix Musically.Web test -- --run` (`13/13` files, `64/64` passed).
+
 ## [#75] Slice 5 — Post-Game Replay Viewer (`ReplayView.vue`) & Finished "Watch Replay" Button — 2026-12-14
 ### Changed
 - **Frontend Replay Types, Client & Pure Frame Folding (`Musically.Web/src/`):** Added `types/replay.ts` (`GameTapeEventKind = 0..10`, `ReplayTimelineSegment`, `ReplayTimelineMarker`), anonymous `fetchRoomReplay` (`services/replayApi.ts`), pure deterministic `deriveReplayFrame`, `countPlayedRounds`, `buildReplaySegments`, and `buildReplayMarkers` (`utils/replayFrame.ts` reusing `applyRevealsToDualMasks` from `maskUtils.ts`), reactive `useRoomReplay.ts` (`1x / 2x / 4x`, `AbortController` + timer disposal), and shared `useReplayNavigation.ts`.
@@ -47,13 +54,6 @@
 - **Reactive Timer Ownership (`Musically.Web/src/composables/`):** Removed `isSummaryStage`, `scoreboardRevealed`, `startSummaryCountdown`, and `stopSummaryTimer` callbacks from `UseHostRoomOptionsParams` (`useHostRoomOptions.ts`), moved summary countdown start/stop reactions into `useHostSummary.ts` via `watch([autoAdvanceEnabled, summaryDurationMs], ..., { flush: 'sync' })`, and eliminated late-bound placeholder closures (`startSummaryCountdownFn`, `stopSummaryTimerFn`) from `useHostGame.ts`.
 ### Verified
 - `npm --prefix Musically.Web run lint:oxlint` (`0` warnings/errors across `89` files), `npm --prefix Musically.Web run build` (`vue-tsc --build` + `vite build` clean), `npm --prefix Musically.Web test -- --run` (`12` files, `60/60` passed including new `useHostSummary` reactivity & non-interference tests), `dotnet test Musically.sln --no-restore` (`292/292` passed).
-
-## [Scout] GitHub Issue Board Normalization — 2026-12-13
-### Changed
-- **GitHub Issues (`33` open issues):** Stripped legacy `[Card XXX]` / `(Milestone N)` prefixes from every title, created and applied primary type labels (`feature`, `refactor`, `core`, `chore`) alongside preserved `status:*` and complete `area:*` labels per `LLM_AGENT_GUIDE.md` §10, and standardized all descriptions to `## Goal` + `- **Depends On:**` + `## Scope` + `## Acceptance Criteria` with `#<issue>` cross-references (removing redundant in-body status/kanban migration footers).
-- **Roadmap (`.docs/strategy/roadmap.md`):** Removed the remaining legacy Card identifier from the `#70` milestone entry.
-### Verified
-- `python3 .agents/scripts/gh_project.py board` (`14` Todo, `19` In review; zero legacy Card numbers remaining), `python3 -m py_compile .agents/scripts/gh_project.py`.
 
 ---
 

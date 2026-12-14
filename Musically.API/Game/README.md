@@ -13,7 +13,7 @@ Hosts the in-memory room state container, explicit FSM transition table, pure ga
 | [`Events/`](Events/) | 0 | Immutable `RoomEvent` log, `RoomEventEnvelope`, `RoomEventReducer` / `Apply`, `RoomEventStream.Replay`, and `GameTapeReplayBuilder` | Active |
 | [`Rules/`](Rules/) | 0 | Pure `GuessMatcher`, `RevealScheduleBuilder`, `ScoreCalculator`, and `TitleSanitizer` | Active |
 | [`Engine/`](Engine/) | 0 | Shared Kernel (`RoomRegistry`, `RoomLockHandle`, `RoomBroadcaster`, `HostAuthorization`, bindings) | Active |
-| [`Lifecycle/`](Lifecycle/) | 1 | `RoomLifecycleService` (create, join, recover token, finish game, disconnect) | Active |
+| [`Lifecycle/`](Lifecycle/) | 1 | `RoomLifecycleService` (create, finish game), `RoomMembershipService` (join, recover token, roster, session claim), `ConnectionPresenceService` (disconnect, unbind) | Active |
 | [`Flow/`](Flow/) | 2 | `GameFlowService` & `GameFlowDecisions` (round/song progression & reveal completion) | Active |
 | `Stage/`, `Options/`, `Moderation/`, `Queue/`, `Playback/`, `Guessing/`, `Recovery/`, `Replay/` | 3 | Mutual-isolation feature, playback, guessing, crash-recovery, and post-game replay collaborators | Active |
 | [`Hosting/`](Hosting/) | 0 / 3 / 4 | `RoundSolveEvent` & `RoundPersistenceHostedService` (0), `SummaryAutoAdvanceService` (3), `RoomTickProcessor` & `RoomTickHostedService` (4) | Active |
@@ -57,8 +57,8 @@ flowchart TD
         Flow["Flow / GameFlowService"]
     end
 
-    subgraph L1["Layer 1 — Room Lifecycle"]
-        Lifecycle["Lifecycle / RoomLifecycleService"]
+    subgraph L1["Layer 1 — Room Lifecycle, Membership & Presence"]
+        Lifecycle["Lifecycle / RoomLifecycleService, RoomMembershipService & ConnectionPresenceService"]
     end
 
     subgraph L0["Layer 0 — Kernel, State, Events & Rules"]

@@ -33,8 +33,8 @@ public sealed class GameFlowServiceTests
             // Add 2 active players; 1 solves -> still Playing
             string sid1 = Guid.NewGuid().ToString("D");
             string sid2 = Guid.NewGuid().ToString("D");
-            await harness.Lifecycle.JoinRoomAsPlayerAsync(room.RoomCode, sid1, null, "Alice", "conn-1");
-            await harness.Lifecycle.JoinRoomAsPlayerAsync(room.RoomCode, sid2, null, "Bob", "conn-2");
+            await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, sid1, null, "Alice", "conn-1");
+            await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, sid2, null, "Bob", "conn-2");
 
             await harness.Guessing.SubmitGuessAsync(room.RoomCode, sid1, roundId, "Midnight Skyline", connectionId: "conn-1");
             await harness.Guessing.SubmitGuessAsync(room.RoomCode, sid1, roundId, "Sample Quartet", connectionId: "conn-1");
@@ -46,7 +46,7 @@ public sealed class GameFlowServiceTests
                 harness.Lifecycle.FinishGameAsync(room.RoomCode, hostId, room.HostToken));
 
             // 2nd active player disconnects -> remaining active player solved -> tick ends round early!
-            await harness.Lifecycle.HandleDisconnectAsync("conn-2");
+            await harness.Presence.HandleDisconnectAsync("conn-2");
             await harness.Tick.ProcessTickAsync();
 
             Assert.Equal(RoomStatus.RoundSummary, state.Status);
@@ -123,8 +123,8 @@ public sealed class GameFlowServiceTests
 
             string aliceSid = Guid.NewGuid().ToString("D");
             string bobSid = Guid.NewGuid().ToString("D");
-            await harness.Lifecycle.JoinRoomAsPlayerAsync(room.RoomCode, aliceSid, null, "Alice", "conn-alice");
-            await harness.Lifecycle.JoinRoomAsPlayerAsync(room.RoomCode, bobSid, null, "Bob", "conn-bob");
+            await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, aliceSid, null, "Alice", "conn-alice");
+            await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, bobSid, null, "Bob", "conn-bob");
 
             Assert.True(harness.Registry.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
             Dictionary<Guid, SelectedTrack> tracksById = catalogTracks.ToDictionary(t => t.TrackId);
@@ -215,9 +215,9 @@ public sealed class GameFlowServiceTests
             string aliceSid = Guid.NewGuid().ToString("D");
             string bobSid = Guid.NewGuid().ToString("D");
             string carolSid = Guid.NewGuid().ToString("D");
-            await harness.Lifecycle.JoinRoomAsPlayerAsync(room.RoomCode, aliceSid, null, "Alice", "conn-a");
-            await harness.Lifecycle.JoinRoomAsPlayerAsync(room.RoomCode, bobSid, null, "Bob", "conn-b");
-            await harness.Lifecycle.JoinRoomAsPlayerAsync(room.RoomCode, carolSid, null, "Carol", "conn-c");
+            await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, aliceSid, null, "Alice", "conn-a");
+            await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, bobSid, null, "Bob", "conn-b");
+            await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, carolSid, null, "Carol", "conn-c");
 
             Assert.True(harness.Registry.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
             Dictionary<Guid, SelectedTrack> byId = tracks.ToDictionary(t => t.TrackId);

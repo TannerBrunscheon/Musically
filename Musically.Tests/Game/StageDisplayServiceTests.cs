@@ -27,7 +27,7 @@ public sealed class StageDisplayServiceTests
         Assert.Equal(created.DisplayToken, fetched.DisplayToken);
 
         string aliceSid = Guid.NewGuid().ToString("D");
-        await harness.Lifecycle.JoinRoomAsPlayerAsync(created.RoomCode, aliceSid, null, "AliceStage", "conn-alice");
+        await harness.Membership.JoinRoomAsPlayerAsync(created.RoomCode, aliceSid, null, "AliceStage", "conn-alice");
 
         // Reject invalid display token
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -78,7 +78,7 @@ public sealed class StageDisplayServiceTests
         Assert.Equal(RoomStatus.Playing, displayPlayingSnap.Status);
 
         // Disconnecting a Stage Display does NOT pause the playing room
-        await harness.Lifecycle.HandleDisconnectAsync("conn-display-2");
+        await harness.Presence.HandleDisconnectAsync("conn-display-2");
         time.Advance(TimeSpan.FromSeconds(4));
         await harness.Tick.ProcessTickAsync();
         Assert.True(harness.Registry.TryGetRoom(created.RoomCode, out RoomRuntimeState? liveState));

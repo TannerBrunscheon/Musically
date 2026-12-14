@@ -18,7 +18,7 @@ public sealed class StageDisplayService(
     IRoomMembershipStore roomMembership,
     IRoomRosterReader roomRoster,
     IRoomLifecycleStore roomLifecycle,
-    RoomLifecycleService lifecycle,
+    ConnectionPresenceService presence,
     TimeProvider timeProvider)
 {
     public Task<DisplayTokenResultDto> GetDisplayTokenAsync(
@@ -134,7 +134,7 @@ public sealed class StageDisplayService(
             state = registry.GetOrCreateRoomFromSnapshot(dbSnapshot, Guid.Empty, string.Empty, musicSource);
         }
 
-        await lifecycle.UnbindIfChangedAsync(connectionId, state.RoomCode, ConnectionRole.Display, playerSessionId: null, cancellationToken);
+        await presence.UnbindIfChangedAsync(connectionId, state.RoomCode, ConnectionRole.Display, playerSessionId: null, cancellationToken);
 
         await using RoomLockHandle roomLock = await state.AcquireLockAsync(cancellationToken);
         return StageDisplayDecisions.DecideJoinDisplay(

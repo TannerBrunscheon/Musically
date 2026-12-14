@@ -62,7 +62,7 @@ public sealed class PostgresRoomEventAndRecoveryTests(RoundPersistenceDatabaseFi
             Guid hostId = Guid.NewGuid();
             CreateRoomResultDto created = await harness.Lifecycle.CreateRoomAsync(hostId, "Host", 1, "conn-host");
             string playerSid = Guid.NewGuid().ToString("D");
-            await harness.Lifecycle.JoinRoomAsPlayerAsync(created.RoomCode, playerSid, null, "Player1", "conn-p1");
+            await harness.Membership.JoinRoomAsPlayerAsync(created.RoomCode, playerSid, null, "Player1", "conn-p1");
 
             await harness.Flow.StartNextRoundAsync(created.RoomCode, hostId, created.HostToken);
             Assert.True(harness.Registry.TryGetRoom(created.RoomCode, out RoomRuntimeState? state));
@@ -122,7 +122,7 @@ public sealed class PostgresRoomEventAndRecoveryTests(RoundPersistenceDatabaseFi
         {
             CreateRoomResultDto created = await origin.Lifecycle.CreateRoomAsync(hostId, "OriginHost", 1, "conn-host");
             roomCode = created.RoomCode;
-            await origin.Lifecycle.JoinRoomAsPlayerAsync(roomCode, playerSid, null, "Reborn", "conn-p1");
+            await origin.Membership.JoinRoomAsPlayerAsync(roomCode, playerSid, null, "Reborn", "conn-p1");
             await origin.Flow.StartNextRoundAsync(roomCode, hostId, created.HostToken);
             Assert.True(origin.Registry.TryGetRoom(roomCode, out RoomRuntimeState? live));
             Guid roundId = live!.CurrentRound!.RoundId;

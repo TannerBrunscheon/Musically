@@ -60,7 +60,7 @@ public sealed class RoomOptionsServiceTests(RoomEngineDatabaseFixture fixture) :
             scoreboardRevealIntervalMs: 2000);
 
         // Snapshot exposes persisted room options in Lobby
-        RoomSyncSnapshotDto lobbySnap = await node1.Lifecycle.JoinRoomAsHostAsync(room.RoomCode, room.HostToken, hostId, "conn-host-opt2");
+        RoomSyncSnapshotDto lobbySnap = await node1.Membership.JoinRoomAsHostAsync(room.RoomCode, room.HostToken, hostId, "conn-host-opt2");
         Assert.NotNull(lobbySnap.RoomOptions);
         Assert.Equal(ScoringMode.Absolute, lobbySnap.RoomOptions!.ScoringMode);
         Assert.False(lobbySnap.RoomOptions.EndSongEarlyEnabled);
@@ -90,7 +90,7 @@ public sealed class RoomOptionsServiceTests(RoomEngineDatabaseFixture fixture) :
         Assert.Equal(0, ScoreCalculator.ComputeScoreboardRevealHoldMs(15, 0));
 
         string aliceSid = Guid.NewGuid().ToString("D");
-        await node1.Lifecycle.JoinRoomAsPlayerAsync(room.RoomCode, aliceSid, null, "AliceOpt", "conn-alice-opt");
+        await node1.Membership.JoinRoomAsPlayerAsync(room.RoomCode, aliceSid, null, "AliceOpt", "conn-alice-opt");
 
         // Start Song 1 (with EndSongEarlyEnabled == false)
         await node1.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
