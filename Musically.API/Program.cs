@@ -37,6 +37,27 @@ builder.Services.AddMusicallyPersistence(builder.Configuration, out NpgsqlDataSo
 builder.Services.AddMusicallyMusicProviders(builder.Configuration);
 builder.Services.AddMusicallyGameEngine();
 
+builder.UseOrleans(silo =>
+{
+    int? siloPort = builder.Configuration.GetValue<int?>("Orleans:SiloPort");
+    int? gatewayPort = builder.Configuration.GetValue<int?>("Orleans:GatewayPort");
+    string clusterId = builder.Configuration["Orleans:ClusterId"] ?? "musically-local";
+    string serviceId = builder.Configuration["Orleans:ServiceId"] ?? "musically-api";
+
+    if (siloPort.HasValue && gatewayPort.HasValue)
+    {
+        silo.UseLocalhostClustering(
+            siloPort.Value,
+            gatewayPort.Value,
+            serviceId: serviceId,
+            clusterId: clusterId);
+    }
+    else
+    {
+        silo.UseLocalhostClustering(serviceId: serviceId, clusterId: clusterId);
+    }
+});
+
 IDataProtectionBuilder dataProtection = builder.Services
     .AddDataProtection()
     .SetApplicationName("Musically");

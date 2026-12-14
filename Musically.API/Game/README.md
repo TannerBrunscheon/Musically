@@ -12,11 +12,12 @@ Hosts the in-memory room state container, explicit FSM transition table, pure ga
 | [`State/`](State/) | 0 | `RoomStateMachine`, slim `RoomRuntimeState`, `RoomStateProjections`, and 1-type-per-file room/player/plan models | Active |
 | [`Events/`](Events/) | 0 | Immutable `RoomEvent` log, `RoomEventEnvelope`, `RoomEventReducer` / `Apply`, `RoomEventStream.Replay`, and `GameTapeReplayBuilder` | Active |
 | [`Rules/`](Rules/) | 0 | Pure `GuessMatcher`, `RevealScheduleBuilder`, `ScoreCalculator`, and `TitleSanitizer` | Active |
-| [`Engine/`](Engine/) | 0 | Shared Kernel (`RoomRegistry`, `RoomLockHandle`, `RoomBroadcaster`, `HostAuthorization`, bindings) | Active |
+| [`Engine/`](Engine/) | 0 | Shared Kernel (`RoomRegistry`, `ConnectionBindingRegistry`, `ActiveRoomRegistry`, `RoomLockHandle`, `RoomBroadcaster`, `HostAuthorization`) | Active |
 | [`Lifecycle/`](Lifecycle/) | 1 | `RoomLifecycleService` (create, finish game), `RoomMembershipService` (join, recover token, roster, session claim), `ConnectionPresenceService` (disconnect, unbind) | Active |
 | [`Flow/`](Flow/) | 2 | `GameFlowService` & `GameFlowDecisions` (round/song progression & reveal completion) | Active |
 | `Stage/`, `Options/`, `Moderation/`, `Queue/`, `Playback/`, `Guessing/`, `Recovery/`, `Replay/` | 3 | Mutual-isolation feature, playback, guessing, crash-recovery, and post-game replay collaborators | Active |
 | [`Hosting/`](Hosting/) | 0 / 3 / 4 | `RoundSolveEvent` & `RoundPersistenceHostedService` (0), `SummaryAutoAdvanceService` (3), `RoomTickProcessor` & `RoomTickHostedService` (4) | Active |
+| [`Grains/`](Grains/) | 4 | `IRoomGrain`, `RoomGrain`, `InitializeCreatedRoomRequest` (Orleans virtual actors, ADR 10) | Active |
 
 ---
 
@@ -35,9 +36,10 @@ flowchart TD
     Edge --> Playback
     Edge --> Guessing
 
-    subgraph L4["Layer 4 — Hosting Orchestration"]
+    subgraph L4["Layer 4 — Hosting & Orleans Grains"]
         TickHosted["RoomTickHostedService"]
         TickProc["Hosting / RoomTickProcessor"]
+        Grains["Grains / RoomGrain (IRoomGrain)"]
         TickHosted --> TickProc
     end
 
@@ -95,7 +97,7 @@ flowchart TD
 | `Musically.API.Game.Lifecycle` | `1` | Layer `0` | `EngineArchitectureDagTests` |
 | `Musically.API.Game.Flow` | `2` | Layers `0–2` | `EngineArchitectureDagTests` |
 | `Musically.API.Game.{Stage, Options, Moderation, Queue, Playback, Guessing, Recovery, Replay}` + `SummaryAutoAdvanceService` | `3` | Layers `0–2` + same namespace only (zero sibling Layer 3 edges) | `EngineArchitectureDagTests` |
-| `Musically.API.Game.Hosting.RoomTickProcessor` + `RoomTickHostedService` | `4` | Layers `0–3` | `EngineArchitectureDagTests` |
+| `Musically.API.Game.Hosting.RoomTickProcessor` + `RoomTickHostedService`, `Musically.API.Game.Grains` | `4` | Layers `0–3` | `EngineArchitectureDagTests` |
 
 ---
 

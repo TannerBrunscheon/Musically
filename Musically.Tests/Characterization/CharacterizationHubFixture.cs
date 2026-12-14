@@ -12,6 +12,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Musically.API.Auth;
+using Musically.Tests.Infrastructure;
 
 namespace Musically.Tests.Characterization;
 
@@ -70,9 +71,14 @@ public static class CharacterizationHubFixture
 
             builder.ConfigureAppConfiguration((_, configBuilder) =>
             {
+                (int siloPort, int gatewayPort) = EngineTestHarness.AllocateOrleansPortPair();
                 Dictionary<string, string?> settings = new()
                 {
-                    ["Cors:AllowedOrigins:0"] = "https://musically.test"
+                    ["Cors:AllowedOrigins:0"] = "https://musically.test",
+                    ["Orleans:SiloPort"] = siloPort.ToString(),
+                    ["Orleans:GatewayPort"] = gatewayPort.ToString(),
+                    ["Orleans:ClusterId"] = $"char-{Guid.NewGuid():N}",
+                    ["Orleans:ServiceId"] = "musically-char"
                 };
 
                 if (!string.IsNullOrWhiteSpace(replicaId))

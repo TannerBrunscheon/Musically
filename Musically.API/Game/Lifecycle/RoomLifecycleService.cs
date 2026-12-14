@@ -1,6 +1,6 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
-using Musically.API.Game.Events;
+using Musically.API.Game.Grains;
 using Musically.API.Hubs;
 using Musically.API.Music;
 using Musically.API.Persistence.Rooms;
@@ -11,12 +11,13 @@ using Musically.API.Security;
 namespace Musically.API.Game.Lifecycle;
 
 /// <summary>
-/// Manages room creation, host connection binding on creation, and game finish transitions
-/// over <see cref="RoomRegistry"/>.
+/// Pre-grain coordinator for room creation (external track resolution + DB persistence)
+/// and explicit game finish dispatch through <see cref="IRoomGrain"/>.
 /// </summary>
 public sealed class RoomLifecycleService(
     RoomRegistry registry,
-    RoomBroadcaster broadcaster,
+    ActiveRoomRegistry activeRooms,
+    IGrainFactory grains,
     IRoomCreationStore roomCreation,
     IRoomLifecycleStore roomLifecycle,
     ConnectionPresenceService presence,
@@ -106,7 +107,14 @@ public sealed class RoomLifecycleService(
             result = result with { DisplayToken = displayToken };
         }
 
-        RoomRuntimeState state = RoomCreationPlanner.CreateRuntimeState(
+        await presence.UnbindIfChangedAsync(
+            connectionId,
+            result.RoomCode,
+            ConnectionRole.Host,
+            playerSessionId: null,
+            cancellationToken);
+
+        InitializeCreatedRoomRequest grainRequest = new(
             result.RoomCode,
             hostUserId,
             sanitizedHostName,
@@ -120,12 +128,15 @@ public sealed class RoomLifecycleService(
             clampedSummaryDurationMs,
             endSongEarlyEnabled,
             validatedRevealIntervalMs,
-            built,
+            built.NormalizedDefaultProvider,
+            built.NormalizedDefaultPlaylistId,
+            built.PrimaryPlaylistTrackIds,
+            built.RoundPlanStates.Select(p => p.ToSpec()).ToArray(),
+            built.AllResolvedSelectedTracks,
             timeProvider.GetUtcNow(),
-            registry.EventSink);
+            connectionId);
 
-        registry.Rooms[result.RoomCode] = state;
-        await BindHostConnectionAsync(state, connectionId, cancellationToken);
+        await grains.GetGrain<IRoomGrain>(result.RoomCode).InitializeCreatedRoomAsync(grainRequest);
         return result;
     }
 
@@ -143,32 +154,13 @@ public sealed class RoomLifecycleService(
         bool allowAutoAdvance,
         CancellationToken cancellationToken)
     {
-        RoomRuntimeState state = registry.RequireRoom(roomCode);
-        FinishGameDispatch dispatch;
-
-        await using (RoomLockHandle roomLock = await state.AcquireLockAsync(cancellationToken))
+        _ = cancellationToken;
+        string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
+        if (!activeRooms.IsActive(normalizedCode) && !registry.Rooms.ContainsKey(normalizedCode))
         {
-            dispatch = LifecycleDecisions.DecideFinishGame(state, hostUserId, hostToken, allowAutoAdvance, timeProvider.GetUtcNow());
-            roomLock.Release(); // Hot-path invariant: release per-room lock before awaiting DB persistence and SignalR broadcasts.
+            throw new InvalidOperationException($"Room '{normalizedCode}' was not found.");
         }
 
-        await roomLifecycle.FinishRoomAsync(dispatch.RoomCode, cancellationToken);
-
-        IGameClient clients = broadcaster.Room(dispatch.RoomCode);
-        await clients.StageSummaryUpdated(dispatch.SummaryDetails);
-        await clients.GameEnded(dispatch.TotalRounds, dispatch.FinalLeaderboard);
-    }
-
-    private async Task BindHostConnectionAsync(
-        RoomRuntimeState state,
-        string connectionId,
-        CancellationToken cancellationToken)
-    {
-        await presence.UnbindIfChangedAsync(connectionId, state.RoomCode, ConnectionRole.Host, playerSessionId: null, cancellationToken);
-
-        await using RoomLockHandle roomLock = await state.AcquireLockAsync(cancellationToken);
-        state.RecordAndApplyEvent(new HostJoinedEvent(state.HostUserId, state.HostTokenHash), timeProvider.GetUtcNow());
-        state.HostConnectionIds.Add(connectionId);
-        registry.Connections[connectionId] = new ConnectionBinding(state.RoomCode, ConnectionRole.Host, PlayerSessionId: null);
+        await grains.GetGrain<IRoomGrain>(normalizedCode).FinishGameAsync(hostUserId, hostToken, allowAutoAdvance);
     }
 }

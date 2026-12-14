@@ -1,6 +1,6 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
-using Musically.API.Game.Events;
+using Musically.API.Game.Grains;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.Shared;
 using Musically.API.Security;
@@ -8,16 +8,16 @@ using Musically.API.Security;
 namespace Musically.API.Game.Lifecycle;
 
 /// <summary>
-/// Manages host/player joins, host token recovery, connected lobby rosters, and guest session claim linking
-/// over <see cref="RoomRegistry"/>.
+/// Pre-grain coordinator for host/player joins, host token recovery, connected lobby rosters,
+/// and guest session claim linking across active <see cref="IRoomGrain"/> instances.
 /// </summary>
 public sealed class RoomMembershipService(
     RoomRegistry registry,
-    RoomBroadcaster broadcaster,
+    ActiveRoomRegistry activeRooms,
+    IGrainFactory grains,
     IRoomMembershipStore roomMembership,
     IRoomRosterReader roomRoster,
-    ConnectionPresenceService presence,
-    TimeProvider timeProvider)
+    ConnectionPresenceService presence)
 {
     public async Task<RoomSyncSnapshotDto> JoinRoomAsHostAsync(
         string roomCode,
@@ -34,19 +34,20 @@ public sealed class RoomMembershipService(
                 cancellationToken);
 
         string hostTokenHash = SecurityGuards.HashHostToken(hostToken);
-        RoomRuntimeState state = registry.GetOrCreateRoomFromSnapshot(dbSnapshot, callerUserId, hostTokenHash, musicSource);
+        await presence.UnbindIfChangedAsync(
+            connectionId,
+            dbSnapshot.RoomCode,
+            ConnectionRole.Host,
+            playerSessionId: null,
+            cancellationToken);
 
-        await presence.UnbindIfChangedAsync(connectionId, dbSnapshot.RoomCode, ConnectionRole.Host, playerSessionId: null, cancellationToken);
-
-        await using RoomLockHandle roomLock = await state.AcquireLockAsync(cancellationToken);
-        RoomRegistry.ApplyMusicSourceIfMissingUnderLock(state, musicSource);
-        return registry.BindJoinedHostUnderLock(
-            state,
+        return await grains.GetGrain<IRoomGrain>(dbSnapshot.RoomCode).BindJoinedHostAsync(
+            dbSnapshot,
             callerUserId,
             hostTokenHash,
             connectionId,
-            timeProvider.GetUtcNow(),
-            dbSnapshot.TopPlayers);
+            musicSource,
+            isRecovery: false);
     }
 
     public async Task<(CreateRoomResultDto Credentials, RoomSyncSnapshotDto Snapshot)> RecoverHostTokenAsync(
@@ -59,20 +60,21 @@ public sealed class RoomMembershipService(
             await roomMembership.RecoverHostTokenWithMetadataAsync(roomCode, callerUserId, cancellationToken);
 
         string newHash = SecurityGuards.HashHostToken(credentials.HostToken);
-        RoomRuntimeState state = registry.GetOrCreateRoomFromSnapshot(dbSnapshot, callerUserId, newHash, musicSource);
+        await presence.UnbindIfChangedAsync(
+            connectionId,
+            credentials.RoomCode,
+            ConnectionRole.Host,
+            playerSessionId: null,
+            cancellationToken);
 
-        await presence.UnbindIfChangedAsync(connectionId, credentials.RoomCode, ConnectionRole.Host, playerSessionId: null, cancellationToken);
-
-        await using RoomLockHandle roomLock = await state.AcquireLockAsync(cancellationToken);
-        RoomRegistry.ApplyMusicSourceIfMissingUnderLock(state, musicSource);
-        RoomSyncSnapshotDto snapshot = registry.BindJoinedHostUnderLock(
-            state,
+        RoomSyncSnapshotDto snapshot = await grains.GetGrain<IRoomGrain>(credentials.RoomCode).BindJoinedHostAsync(
+            dbSnapshot,
             callerUserId,
             newHash,
             connectionId,
-            timeProvider.GetUtcNow(),
-            dbSnapshot.TopPlayers,
+            musicSource,
             isRecovery: true);
+
         return (credentials, snapshot);
     }
 
@@ -86,10 +88,9 @@ public sealed class RoomMembershipService(
     {
         string preNormalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
         string preNormalizedSid = RoomInputGuards.ValidatePlayerSessionIdOrThrow(playerSessionId);
-        if (registry.Rooms.TryGetValue(preNormalizedCode, out RoomRuntimeState? existingRoom))
+        if (activeRooms.IsActive(preNormalizedCode) || registry.Rooms.ContainsKey(preNormalizedCode))
         {
-            await using RoomLockHandle preLock = await existingRoom.AcquireLockAsync(cancellationToken);
-            if (existingRoom.IsPlayerKicked(preNormalizedSid, userId))
+            if (await grains.GetGrain<IRoomGrain>(preNormalizedCode).IsPlayerKickedAsync(preNormalizedSid, userId))
             {
                 throw new InvalidOperationException("Removed from room");
             }
@@ -106,50 +107,19 @@ public sealed class RoomMembershipService(
         string normalizedSid = RoomInputGuards.ValidatePlayerSessionIdOrThrow(playerSessionId);
         string sanitizedName = RoomInputGuards.NormalizeDisplayName(displayName, "Player");
 
-        RoomRuntimeState state = registry.GetOrCreateRoomFromSnapshot(
-            directoryResult.Snapshot,
-            hostUserId: Guid.Empty,
-            hostTokenHash: string.Empty,
-            directoryResult.MusicSource);
+        await presence.UnbindIfChangedAsync(
+            connectionId,
+            normalizedCode,
+            ConnectionRole.Player,
+            normalizedSid,
+            cancellationToken);
 
-        await presence.UnbindIfChangedAsync(connectionId, normalizedCode, ConnectionRole.Player, normalizedSid, cancellationToken);
-
-        await using RoomLockHandle roomLock = await state.AcquireLockAsync(cancellationToken);
-        RoomRegistry.ApplyMusicSourceIfMissingUnderLock(state, directoryResult.MusicSource);
-
-        bool duplicateInMemory = state.PlayersBySessionId.Values.Any(p =>
-            !string.Equals(p.PlayerSessionId, normalizedSid, StringComparison.Ordinal) &&
-            string.Equals(p.DisplayName, sanitizedName, StringComparison.OrdinalIgnoreCase));
-        if (duplicateInMemory)
-        {
-            throw new InvalidOperationException($"Username '{sanitizedName}' is already taken in this room.");
-        }
-
-        DateTimeOffset now = timeProvider.GetUtcNow();
-        state.RecordAndApplyEvent(
-            new PlayerJoinedEvent(
-                normalizedSid,
-                directoryResult.CallerPublicPlayerId,
-                userId,
-                sanitizedName,
-                directoryResult.Snapshot.CallerTotalScore),
-            now);
-
-        RoomPlayerState player = state.PlayersBySessionId[normalizedSid];
-        player.ConnectionIds.Add(connectionId);
-        registry.Connections[connectionId] = new ConnectionBinding(normalizedCode, ConnectionRole.Player, normalizedSid);
-
-        RoomSyncSnapshotDto liveSnapshot = state.BuildSyncSnapshot(
-            callerPlayerSessionId: normalizedSid,
-            includeHostPlayback: false,
-            nowUtc: now);
-
-        int activeCount = Math.Max(state.ActiveConnectedPlayerCount, directoryResult.ActivePlayerCount);
-        return new PlayerJoinResult(
-            liveSnapshot,
-            activeCount,
-            liveSnapshot.TopPlayers,
-            player.PublicPlayerId);
+        return await grains.GetGrain<IRoomGrain>(normalizedCode).BindJoinedPlayerAsync(
+            directoryResult,
+            normalizedSid,
+            userId,
+            sanitizedName,
+            connectionId);
     }
 
     public async Task<RoomPlayersPageDto> GetRoomPlayersPageAsync(
@@ -160,17 +130,13 @@ public sealed class RoomMembershipService(
         CancellationToken cancellationToken = default)
     {
         string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
-        if (registry.Rooms.TryGetValue(normalizedCode, out RoomRuntimeState? state))
+        if (activeRooms.IsActive(normalizedCode) || registry.Rooms.ContainsKey(normalizedCode))
         {
-            await using RoomLockHandle roomLock = await state.AcquireLockAsync(cancellationToken);
-            if (state.HostUserId != Guid.Empty)
+            RoomPlayersPageDto? livePage = await grains.GetGrain<IRoomGrain>(normalizedCode)
+                .GetRoomPlayersPageAsync(callerUserId, page, pageSize);
+            if (livePage is not null)
             {
-                if (state.HostUserId != callerUserId)
-                {
-                    throw new InvalidOperationException("Room not found or caller is not the room host.");
-                }
-
-                return state.BuildConnectedPlayersPage(page, pageSize);
+                return livePage;
             }
         }
 
@@ -183,23 +149,12 @@ public sealed class RoomMembershipService(
         CancellationToken cancellationToken = default)
     {
         string normalizedSid = RoomInputGuards.ValidatePlayerSessionIdOrThrow(normalizedPlayerSessionId);
+        HashSet<string> candidateCodes = [.. activeRooms.GetActiveRoomCodes(), .. registry.Rooms.Keys];
 
-        foreach (RoomRuntimeState state in registry.Rooms.Values)
+        foreach (string roomCode in candidateCodes)
         {
             cancellationToken.ThrowIfCancellationRequested();
-
-            LinkClaimedPlayerOutcome outcome;
-            await using (RoomLockHandle roomLock = await state.AcquireLockAsync(cancellationToken))
-            {
-                outcome = LifecycleDecisions.DecideLinkClaimedPlayer(state, normalizedSid, userId, timeProvider.GetUtcNow());
-                roomLock.Release(); // Hot-path invariant: release per-room lock before awaiting SignalR broadcast.
-            }
-
-            if (outcome is ClaimedPlayerUpdated updated)
-            {
-                await broadcaster.HostAndDisplay(updated.RoomCode)
-                    .RoomRosterUpdated(updated.ActivePlayerCount, updated.TopPlayers);
-            }
+            await grains.GetGrain<IRoomGrain>(roomCode).LinkClaimedPlayerSessionAsync(normalizedSid, userId);
         }
     }
 }

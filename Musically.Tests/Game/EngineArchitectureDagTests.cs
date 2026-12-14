@@ -23,6 +23,7 @@ public sealed class EngineArchitectureDagTests
             ["Musically.API.Game.Recovery"] = 3,
             ["Musically.API.Game.Replay"] = 3,
             ["Musically.API.Game.Hosting"] = 4,  // RoomTickProcessor sits at 4; SummaryAutoAdvanceService checked explicitly at tier 3 below
+            ["Musically.API.Game.Grains"] = 4,   // Orleans RoomGrain actor host sits at Layer 4 above engine collaborators & kernel
         };
 
     [Fact]
@@ -108,7 +109,9 @@ public sealed class EngineArchitectureDagTests
         const BindingFlags nonPrivateMembers = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
         foreach (FieldInfo field in type.GetFields(nonPrivateMembers))
         {
-            if (field.IsPrivate || field.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false))
+            if (field.IsPrivate ||
+                field.DeclaringType?.Assembly != type.Assembly ||
+                field.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false))
             {
                 continue;
             }
@@ -122,7 +125,9 @@ public sealed class EngineArchitectureDagTests
         foreach (PropertyInfo prop in type.GetProperties(nonPrivateMembers))
         {
             MethodInfo? accessor = prop.GetMethod ?? prop.SetMethod;
-            if (accessor is null || accessor.IsPrivate)
+            if (accessor is null ||
+                accessor.IsPrivate ||
+                prop.DeclaringType?.Assembly != type.Assembly)
             {
                 continue;
             }

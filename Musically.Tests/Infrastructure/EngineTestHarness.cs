@@ -1,4 +1,9 @@
+using System.Net;
+using System.Net.Sockets;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Musically.API.Contracts;
 using Musically.API.Game;
@@ -21,6 +26,10 @@ using Musically.API.Persistence.RoomState;
 namespace Musically.Tests.Infrastructure;
 
 internal sealed record EngineTestHarness(
+    IHost OrleansHost,
+    IGrainFactory Grains,
+    ConnectionBindingRegistry ConnectionBindings,
+    ActiveRoomRegistry ActiveRooms,
     RoomRegistry Registry,
     RoomBroadcaster Broadcaster,
     ConnectionPresenceService Presence,
@@ -37,6 +46,39 @@ internal sealed record EngineTestHarness(
     RoomTickProcessor Tick,
     RoomRecoveryService Recovery) : IDisposable
 {
+    private static int _nextPort = 41000;
+    private static readonly Lock PortLock = new();
+
+    public static (int SiloPort, int GatewayPort) AllocateOrleansPortPair()
+    {
+        lock (PortLock)
+        {
+            return (AllocateFreePortUnsafe(), AllocateFreePortUnsafe());
+        }
+    }
+
+    private static int AllocateFreePortUnsafe()
+    {
+        for (int attempt = 0; attempt < 200; attempt++)
+        {
+            int candidate = _nextPort;
+            _nextPort = _nextPort >= 58000 ? 41000 : _nextPort + 1;
+            try
+            {
+                using TcpListener probe = new(IPAddress.Loopback, candidate);
+                probe.Start();
+                probe.Stop();
+                return candidate;
+            }
+            catch (SocketException)
+            {
+                // Port currently bound; try next candidate.
+            }
+        }
+
+        throw new InvalidOperationException("Unable to allocate an ephemeral loopback port for Orleans test silo.");
+    }
+
     public static EngineTestHarness Create(
         IRoomCreationStore roomCreation,
         IRoomMembershipStore roomMembership,
@@ -56,18 +98,61 @@ internal sealed record EngineTestHarness(
         IRoomEventSink? roomEventSink = null)
     {
         TimeProvider resolvedTime = timeProvider ?? TimeProvider.System;
-        RoomRegistry registry = new(ownerInstanceId, roomEventSink);
+        ConnectionBindingRegistry connectionBindings = new();
+        ActiveRoomRegistry activeRooms = new();
+        RoomRegistry registry = new(ownerInstanceId, roomEventSink, connectionBindings);
         RoomBroadcaster broadcaster = new(hubContext);
 
+        HostApplicationBuilder hostBuilder = Host.CreateApplicationBuilder();
+        hostBuilder.Services.AddLogging(logging => logging.ClearProviders());
+        hostBuilder.Services.AddSingleton(resolvedTime);
+        hostBuilder.Services.AddSingleton(connectionBindings);
+        hostBuilder.Services.AddSingleton(activeRooms);
+        hostBuilder.Services.AddSingleton(registry);
+        hostBuilder.Services.AddSingleton(broadcaster);
+        hostBuilder.Services.AddSingleton(roomCreation);
+        hostBuilder.Services.AddSingleton(roomMembership);
+        hostBuilder.Services.AddSingleton(roomRoster);
+        hostBuilder.Services.AddSingleton(roundStore);
+        hostBuilder.Services.AddSingleton(playbackState);
+        hostBuilder.Services.AddSingleton(roomLifecycle);
+        hostBuilder.Services.AddSingleton(moderation);
+        hostBuilder.Services.AddSingleton(playerPresence);
+        hostBuilder.Services.AddSingleton(roomRecovery);
+        hostBuilder.Services.AddSingleton(solveEventSink);
+        if (providerRegistry is not null)
+        {
+            hostBuilder.Services.AddSingleton(providerRegistry);
+        }
+        if (roomEventStore is not null)
+        {
+            hostBuilder.Services.AddSingleton(roomEventStore);
+        }
+        if (roomEventSink is not null)
+        {
+            hostBuilder.Services.AddSingleton(roomEventSink);
+        }
+
+        (int siloPort, int gatewayPort) = AllocateOrleansPortPair();
+        hostBuilder.UseOrleans(silo =>
+            silo.UseLocalhostClustering(
+                siloPort,
+                gatewayPort,
+                serviceId: "musically-test-silo",
+                clusterId: $"test-{Guid.NewGuid():N}"));
+
+        IHost orleansHost = hostBuilder.Build();
+        orleansHost.StartAsync().GetAwaiter().GetResult();
+        IGrainFactory grains = orleansHost.Services.GetRequiredService<IGrainFactory>();
+
         ConnectionPresenceService presence = new(
-            registry,
-            broadcaster,
-            playerPresence,
-            resolvedTime);
+            connectionBindings,
+            grains);
 
         RoomLifecycleService lifecycle = new(
             registry,
-            broadcaster,
+            activeRooms,
+            grains,
             roomCreation,
             roomLifecycle,
             presence,
@@ -76,11 +161,11 @@ internal sealed record EngineTestHarness(
 
         RoomMembershipService membership = new(
             registry,
-            broadcaster,
+            activeRooms,
+            grains,
             roomMembership,
             roomRoster,
-            presence,
-            resolvedTime);
+            presence);
 
         StageDisplayService stageDisplay = new(
             registry,
@@ -155,6 +240,10 @@ internal sealed record EngineTestHarness(
             roomEventStore);
 
         return new EngineTestHarness(
+            orleansHost,
+            grains,
+            connectionBindings,
+            activeRooms,
             registry,
             broadcaster,
             presence,
@@ -202,5 +291,16 @@ internal sealed record EngineTestHarness(
         return (harness, hub, sink, strictStore, time);
     }
 
-    public void Dispose() => Registry.Dispose();
+    public void Dispose()
+    {
+        try
+        {
+            OrleansHost.StopAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
+        }
+        finally
+        {
+            OrleansHost.Dispose();
+            Registry.Dispose();
+        }
+    }
 }

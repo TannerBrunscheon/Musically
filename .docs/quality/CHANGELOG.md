@@ -2,6 +2,14 @@
 
 > **Retention policy:** 7 most recent milestones live in this hot file; older entries roll to [`archive/changelog-history.md`](../archive/changelog-history.md) — see [`RETENTION_RUNBOOK.md`](RETENTION_RUNBOOK.md). Maintained by the Archivist at mission close.
 
+## [#76] Slice 1 — Orleans Silo Host, `IRoomGrain` Foundation & Lifecycle/Membership Cutover — 2026-12-14
+### Changed
+- **Orleans 10.4.2 Hosting & Serialization (`Directory.Packages.props`, `Program.cs`, `Contracts/`):** Pinned `Microsoft.Orleans.Server` & `Microsoft.Orleans.TestingHost` (`10.4.2`) cleanly on `net11.0`, configured single-silo `UseOrleans(UseLocalhostClustering)` with configurable localhost ports/cluster IDs for parallel test isolation, and annotated grain-boundary DTOs/records with `[GenerateSerializer]` + `[property: Id(...)]` while preserving all SignalR JSON wire payloads.
+- **`IRoomGrain`, `ConnectionBindingRegistry` & Pre-Grain Coordinators (`Game/Grains/`, `Game/Engine/`, `Game/Lifecycle/`):** Implemented `IRoomGrain` / `RoomGrain` (`OnActivateAsync` `#75` snapshot+tail hydration, lock-free FIFO turn execution, transitional `RoomRegistry.Rooms` bridge for Slices 2–3), extracted `ConnectionBindingRegistry` & `ActiveRoomRegistry`, and migrated `RoomLifecycleService`, `RoomMembershipService`, and `ConnectionPresenceService` cleanly (`ADR 10` proposed).
+- **Orleans Test Harness & DAG (`Musically.Tests/`):** Upgraded `EngineTestHarness`, `CharacterizationHubFixture`, `ApiIntegrationTestBase`, and `MusicCatalogAndDependencyInjectionTests` with isolated ephemeral localhost Orleans silos; registered `Musically.API.Game.Grains` at Layer `4` in `EngineArchitectureDagTests`; added cold-silo hydration and concurrent player-join grain tests in `RoomLifecycleServiceTests`.
+### Verified
+- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build` InMemory (**`314/314` passed**), `MUSICALLY_TEST_DB=... dotnet test Musically.sln --no-build` against PostgreSQL 17 + Flyway (**`314/314` passed**), and `Musically.Web` (`lint:oxlint` `0` errors, `build` clean, `vitest` **`13/13` files, `64/64` passed**).
+
 ## [#83] Slice 2 — Grouped `GameHubClient` Domain RPC Namespaces — 2026-12-14
 ### Changed
 - **Grouped Client Facade (`Musically.Web/src/services/gameHubClient.ts`):** Slimmed `gameHubClient.ts` (`316`L -> `232`L) by removing all `36` flat RPC property wrappers, constructor re-assignments, and private backing fields, exposing `readonly host`, `queue`, `moderation`, `options`, and `player` directly from `services/hub/*HubRpc.ts` factories while preserving SignalR connection lifecycle & event subscription hooks.
@@ -47,14 +55,6 @@
 - **Extension Hooks Docs (`.docs/architecture/simulation-harness.md`):** Documented the simulation loop alongside concrete causal `RoomEvent` & invariant integration hooks for `#55` (Drink Raffles) and `#56` (Teams Mode), indexed in `.docs/architecture/README.md` and `.docs/README.md`.
 ### Verified
 - `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build --filter "FullyQualifiedName~Simulation"` (`3/3` passed in `863 ms` — `1,000` seeded scenarios + `250` drift/disconnect storms + `20` same-seed double-runs), `dotnet test Musically.sln --no-build` (`299/299` passed without `MUSICALLY_TEST_DB`), `oxlint` (`0` issues), `npm --prefix Musically.Web run build` (clean), and `60/60` Vitest.
-
-## [#75] Slice 1 — Immutable `RoomEvent` Log & Pure `Apply` Left-Fold Engine — 2026-12-13
-### Changed
-- **Layer `0` Event Log & Pure Reducer (`Musically.API/Game/Events/`):** Added 28 immutable `RoomEvent` records across `RoomLifecycleEvents`, `RoomGameplayEvents`, and `RoomControlEvents`, C# 15 `RoomEvent` union, `RoomEventEnvelope` (`Seq`, `OccurredAtUtc`, `SchemaVersion = 1`), pure static `RoomEventReducer.Apply` + split domain appliers (`0` DB/I/O, `0` `DateTimeOffset.UtcNow`), and `RoomEventStream` (`AppendAndApply`, `Replay` via `events.Aggregate`).
-- **`RoomRuntimeState` & Collaborator Migration (`Musically.API/Game/`):** Added `EventStream`, `RecordAndApplyEvent`, and deterministic `createdAtUtc` to `RoomRuntimeState`, locked event-owned setters to `internal set`, extracted `BuildHostActiveSong` / `BuildRoomQueue` into `RoomStateProjections` (`461`L) and `RecomputeAllGameScores` into `RoomScoringExtensions`, slimmed `RoomRuntimeState.cs` (`495` -> `437`L), and migrated Layers `1–3` (`Engine`, `Lifecycle`, `Flow`, `Stage`, `Options`, `Moderation`, `Queue`, `Playback`, `Guessing`, `Hosting`) to emit events via `RecordAndApplyEvent`.
-- **DAG Cleanup & Documentation:** Removed `Flow -> Queue` (`BuildRoomQueueUnderLock` moved to Layer `0`), moved `RoomTickHostedService` into `namespace Musically.API.Game.Hosting;` (removing its override in `EngineArchitectureDagTests`), updated `CONTEXT.md`, `.docs/domain/{glossary,http-endpoints}.md`, `ADR 9` (`.docs/architecture/architecture-decisions.md`), `Musically.API/Game/README.md`, `State/README.md`, and `Events/README.md`.
-### Verified
-- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build` (`296/296` passed without `MUSICALLY_TEST_DB`, including `4/4` new `RoomEventReplayTests` covering all 28 event types, `1..N` prefix replay, `Relative` & `Absolute` scoring, and `EngineArchitectureDagTests`), `npm --prefix Musically.Web run lint:oxlint` (`0` issues), `npm --prefix Musically.Web run build` (clean), and `npm --prefix Musically.Web test -- --run` (`60/60` passed).
 
 ---
 
