@@ -1,9 +1,14 @@
 using Musically.API.Contracts;
+using Musically.API.Game.Engine;
 using Musically.API.Music;
 using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game.Queue;
 
+/// <summary>
+/// [Layer 3] Stateless track/playlist search and external music provider resolver used before entering grain turns.
+/// </summary>
+[EngineLayer(EngineTier.Feature, "Queue track search & provider resolver")]
 internal sealed class QueueTrackResolver(IMusicProviderRegistry? providerRegistry)
 {
     public static IReadOnlyList<PlaylistTrackOptionDto> SearchPoolMatches(

@@ -1,8 +1,9 @@
 namespace Musically.API.Game.Engine;
 
 /// <summary>
-/// Architectural layer tiers for <c>Musically.API.Game.*</c> enforced by <c>EngineArchitectureDagTests</c>.
+/// [Layer 0] Architectural layer tiers for <c>Musically.API.Game.*</c> enforced by <c>EngineArchitectureDagTests</c>.
 /// </summary>
+[EngineLayer(EngineTier.Kernel, "Architectural layer tier enum")]
 public enum EngineTier
 {
     Kernel = 0,
@@ -13,9 +14,10 @@ public enum EngineTier
 }
 
 /// <summary>
-/// Documents the architectural layer tier of a <c>Musically.API.Game.*</c> type directly on its declaration.
+/// [Layer 0] Documents the architectural layer tier of a <c>Musically.API.Game.*</c> type directly on its declaration.
 /// </summary>
-[AttributeUsage(AttributeTargets.Class | AttributeTargets.Interface | AttributeTargets.Struct, Inherited = false)]
+[EngineLayer(EngineTier.Kernel, "Architectural layer marker attribute")]
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Interface | AttributeTargets.Struct | AttributeTargets.Enum | AttributeTargets.Delegate, Inherited = false)]
 public sealed class EngineLayerAttribute(EngineTier tier, string? responsibility = null) : Attribute
 {
     public EngineTier Tier { get; } = tier;

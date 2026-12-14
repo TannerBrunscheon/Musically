@@ -6,16 +6,32 @@ using Musically.API.Security;
 
 namespace Musically.API.Game.Stage;
 
+/// <summary>
+/// [Layer 3] Outcome returned when the existing Stage display token remains valid.
+/// </summary>
+[EngineLayer(EngineTier.Feature)]
 public sealed record ExistingDisplayTokenValid(DisplayTokenResultDto Result);
 
+/// <summary>
+/// [Layer 3] Outcome returned when the Stage display token is newly generated or rotated.
+/// </summary>
+[EngineLayer(EngineTier.Feature)]
 public sealed record RotatedDisplayToken(
     string RoomCode,
     DisplayTokenResultDto Result,
     string NewHashToPersist,
     string[] RevokedConnectionIds);
 
+/// <summary>
+/// [Layer 3] Discriminated union representing display token retrieval or rotation outcomes.
+/// </summary>
+[EngineLayer(EngineTier.Feature)]
 public union DisplayTokenOutcome(ExistingDisplayTokenValid, RotatedDisplayToken);
 
+/// <summary>
+/// [Layer 3] Pure decision rules for Stage display token validation and rotation.
+/// </summary>
+[EngineLayer(EngineTier.Feature, "Pure Stage display token decisions")]
 internal static class StageDisplayDecisions
 {
     public static DisplayTokenOutcome DecideGetOrRotateDisplayToken(

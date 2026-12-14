@@ -1,6 +1,7 @@
 using System.Threading.Channels;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
 using Musically.API.Persistence.RoomState;
 using Npgsql;
@@ -8,8 +9,9 @@ using Npgsql;
 namespace Musically.API.Game;
 
 /// <summary>
-/// Non-blocking sink for causal domain events and round-boundary snapshots produced under room locks.
+/// [Layer 0] Non-blocking sink for causal domain events and round-boundary snapshots produced by room grains.
 /// </summary>
+[EngineLayer(EngineTier.Kernel, "Async room event & snapshot sink contract")]
 public interface IRoomEventSink
 {
     bool TryEnqueueEvent(RoomEventEnvelope envelope);
@@ -20,8 +22,9 @@ public interface IRoomEventSink
 }
 
 /// <summary>
-/// No-op room event sink used in unit tests without persistence stores.
+/// [Layer 0] No-op room event sink used in unit tests without persistence stores.
 /// </summary>
+[EngineLayer(EngineTier.Kernel)]
 public sealed class NoOpRoomEventSink : IRoomEventSink
 {
     public bool TryEnqueueEvent(RoomEventEnvelope envelope)
@@ -46,9 +49,10 @@ public sealed class NoOpRoomEventSink : IRoomEventSink
 }
 
 /// <summary>
-/// Background service that batches causal <see cref="RoomEventEnvelope"/> writes and round-boundary
+/// [Layer 0] Background service that batches causal <see cref="RoomEventEnvelope"/> writes and round-boundary
 /// <see cref="RoomRuntimeSnapshot"/> upserts via a bounded channel with zero synchronous hot-path DB I/O.
 /// </summary>
+[EngineLayer(EngineTier.Kernel, "Batched Channel room_events & room_snapshots sink")]
 public sealed class RoomEventPersistenceHostedService : BackgroundService, IRoomEventSink
 {
     public const int DefaultBatchSize = 200;

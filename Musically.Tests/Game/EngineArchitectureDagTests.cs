@@ -24,7 +24,7 @@ public sealed class EngineArchitectureDagTests
             ["Musically.API.Game.Guessing"] = 3,
             ["Musically.API.Game.Recovery"] = 3,
             ["Musically.API.Game.Replay"] = 3,
-            ["Musically.API.Game.Hosting"] = 4,  // Legacy Hosting tier (scheduled for Layer 0 sink cleanup in Slice 5)
+            ["Musically.API.Game.Hosting"] = 0,  // Layer 0 async batched DB persistence sinks
             ["Musically.API.Game.Grains"] = 4,   // Orleans RoomGrain actor host sits at Layer 4 above engine collaborators & kernel
         };
 
@@ -34,8 +34,7 @@ public sealed class EngineArchitectureDagTests
         Assembly apiAssembly = typeof(ActiveRoomRegistry).Assembly;
         Type[] gameTypes = apiAssembly
             .GetTypes()
-            .Where(t => t.Namespace is not null &&
-                        NamespaceLayers.ContainsKey(t.Namespace) &&
+            .Where(t => IsGameEngineNamespace(t.Namespace) &&
                         !t.IsNestedPrivate &&
                         !t.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false))
             .ToArray();
@@ -45,7 +44,18 @@ public sealed class EngineArchitectureDagTests
 
         foreach (Type sourceType in gameTypes)
         {
-            int sourceLayer = ResolveTypeLayer(sourceType);
+            Assert.True(
+                NamespaceLayers.TryGetValue(sourceType.Namespace!, out int sourceLayer),
+                $"Unregistered Game namespace '{sourceType.Namespace}' on type '{sourceType.FullName}'. Register every Musically.API.Game.* namespace in EngineArchitectureDagTests.");
+
+            EngineLayerAttribute? layerAttribute = sourceType.GetCustomAttribute<EngineLayerAttribute>(inherit: false);
+            Assert.True(
+                layerAttribute is not null,
+                $"Missing [EngineLayer] attribute on '{sourceType.FullName}' (namespace '{sourceType.Namespace}', expected Layer {sourceLayer}).");
+            Assert.True(
+                (int)layerAttribute!.Tier == sourceLayer,
+                $"[EngineLayer] mismatch on '{sourceType.FullName}': attribute declares Layer {(int)layerAttribute.Tier} ({layerAttribute.Tier}), expected Layer {sourceLayer} for '{sourceType.Namespace}'.");
+
             HashSet<Type> edges = [];
             graph[sourceType] = edges;
 
@@ -59,22 +69,18 @@ public sealed class EngineArchitectureDagTests
                     depType == typeof(SemaphoreSlim),
                     $"{sourceType.FullName} holds a SemaphoreSlim member/parameter in zero-lock grain engine.");
 
-                if (depType == sourceType || depType.Namespace is null || !NamespaceLayers.ContainsKey(depType.Namespace))
+                if (depType == sourceType || !IsGameEngineNamespace(depType.Namespace))
                 {
                     continue;
                 }
 
-                int targetLayer = ResolveTypeLayer(depType);
                 Assert.True(
-                    targetLayer <= sourceLayer,
-                    $"Upward DAG violation: {sourceType.FullName} (Layer {sourceLayer}) depends on {depType.FullName} (Layer {targetLayer}).");
+                    NamespaceLayers.TryGetValue(depType.Namespace!, out int targetLayer),
+                    $"Unregistered dependency Game namespace '{depType.Namespace}' on '{depType.FullName}'.");
 
-                // Within Layer 3, collaborators must NEVER depend on sibling Layer 3 collaborators
-                if (sourceLayer == 3 && targetLayer == 3 && sourceType.Namespace != depType.Namespace)
-                {
-                    Assert.Fail(
-                        $"Cross-collaborator Layer 3 violation: {sourceType.FullName} depends on sibling {depType.FullName}.");
-                }
+                Assert.True(
+                    IsAllowedLayerEdge(sourceLayer, sourceType.Namespace!, targetLayer, depType.Namespace!),
+                    $"Layer boundary violation: {sourceType.FullName} ({sourceType.Namespace}, Layer {sourceLayer}) depends on {depType.FullName} ({depType.Namespace}, Layer {targetLayer}). Layers 1-4 may only depend downward (targetLayer < sourceLayer) or within the same namespace.");
 
                 // Enforce strict structural acyclicity across all layers and method-signature acyclicity outside intra-Layer-0 entity helpers.
                 if (isStructural || sourceLayer > 0 || targetLayer > 0)
@@ -91,6 +97,52 @@ public sealed class EngineArchitectureDagTests
             AssertAcyclicDfs(node, graph, visitState, []);
         }
     }
+
+    [Theory]
+    [InlineData(0, "Musically.API.Game.Events", 0, "Musically.API.Game", true)]
+    [InlineData(0, "Musically.API.Game.Engine", 1, "Musically.API.Game.Lifecycle", false)]
+    [InlineData(1, "Musically.API.Game.Lifecycle", 0, "Musically.API.Game.Engine", true)]
+    [InlineData(1, "Musically.API.Game.Lifecycle", 1, "Musically.API.Game.Lifecycle", true)]
+    [InlineData(1, "Musically.API.Game.Lifecycle", 1, "Musically.API.Game.OtherLifecycle", false)]
+    [InlineData(2, "Musically.API.Game.Flow", 1, "Musically.API.Game.Lifecycle", true)]
+    [InlineData(2, "Musically.API.Game.Flow", 2, "Musically.API.Game.Flow", true)]
+    [InlineData(2, "Musically.API.Game.Flow", 2, "Musically.API.Game.OtherFlow", false)]
+    [InlineData(3, "Musically.API.Game.Stage", 1, "Musically.API.Game.Lifecycle", true)]
+    [InlineData(3, "Musically.API.Game.Stage", 3, "Musically.API.Game.Stage", true)]
+    [InlineData(3, "Musically.API.Game.Stage", 3, "Musically.API.Game.Queue", false)]
+    [InlineData(3, "Musically.API.Game.Stage", 4, "Musically.API.Game.Grains", false)]
+    [InlineData(4, "Musically.API.Game.Grains", 3, "Musically.API.Game.Stage", true)]
+    [InlineData(4, "Musically.API.Game.Grains", 4, "Musically.API.Game.Grains", true)]
+    [InlineData(4, "Musically.API.Game.Grains", 4, "Musically.API.Game.OtherHost", false)]
+    public void IsAllowedLayerEdge_EnforcesUniformLayerRuleAcrossAllLayers(
+        int sourceLayer,
+        string sourceNamespace,
+        int targetLayer,
+        string targetNamespace,
+        bool expectedAllowed)
+    {
+        Assert.Equal(expectedAllowed, IsAllowedLayerEdge(sourceLayer, sourceNamespace, targetLayer, targetNamespace));
+    }
+
+    internal static bool IsAllowedLayerEdge(
+        int sourceLayer,
+        string sourceNamespace,
+        int targetLayer,
+        string targetNamespace)
+    {
+        if (sourceLayer == 0)
+        {
+            return targetLayer == 0;
+        }
+
+        return targetLayer < sourceLayer ||
+               string.Equals(sourceNamespace, targetNamespace, StringComparison.Ordinal);
+    }
+
+    private static bool IsGameEngineNamespace(string? @namespace) =>
+        @namespace is not null &&
+        (string.Equals(@namespace, "Musically.API.Game", StringComparison.Ordinal) ||
+         @namespace.StartsWith("Musically.API.Game.", StringComparison.Ordinal));
 
     [Fact]
     public void GameAssembly_ContainsZeroLegacyRoomLocksRegistriesOrTickScanners()
@@ -114,9 +166,6 @@ public sealed class EngineArchitectureDagTests
         Assert.Null(typeof(RoomRuntimeState).GetProperty("SyncLock", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance));
         Assert.Null(typeof(RoomRuntimeState).GetMethod("AcquireLockAsync", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance));
     }
-
-    private static int ResolveTypeLayer(Type type) =>
-        NamespaceLayers[type.Namespace!];
 
     private static IEnumerable<(Type DepType, bool IsStructural)> CollectInspectedDependencyTypes(Type type)
     {

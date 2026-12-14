@@ -1,8 +1,13 @@
 using Musically.API.Contracts;
+using Musically.API.Game.Engine;
 using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game.Events;
 
+/// <summary>
+/// [Layer 0] Causal event recorded when room options are updated.
+/// </summary>
+[EngineLayer(EngineTier.Kernel)]
 public sealed record RoomOptionsUpdatedEvent(
     ScoringMode ScoringMode,
     bool EndSongEarlyEnabled,
@@ -12,6 +17,10 @@ public sealed record RoomOptionsUpdatedEvent(
     bool ResetAutoAdvancing,
     bool ResetSummaryHoldTimer);
 
+/// <summary>
+/// [Layer 0] Causal event recorded when the host adjusts a player's score.
+/// </summary>
+[EngineLayer(EngineTier.Kernel)]
 public sealed record ScoreAdjustedEvent(
     Guid TargetPublicPlayerId,
     string TargetPlayerSessionId,
@@ -23,6 +32,10 @@ public sealed record ScoreAdjustedEvent(
     string? Reason,
     Guid HostUserId);
 
+/// <summary>
+/// [Layer 0] Causal event recorded when a player is kicked from the room.
+/// </summary>
+[EngineLayer(EngineTier.Kernel)]
 public sealed record PlayerKickedEvent(
     string TargetPlayerSessionId,
     Guid TargetPublicPlayerId,
@@ -31,6 +44,10 @@ public sealed record PlayerKickedEvent(
     string? Reason,
     Guid HostUserId);
 
+/// <summary>
+/// [Layer 0] Causal event recorded when a round's upcoming song queue is updated.
+/// </summary>
+[EngineLayer(EngineTier.Kernel)]
 public sealed record RoundQueueUpdatedEvent(
     int GameRoundNumber,
     IReadOnlyList<Guid> QueuedTrackIds,
@@ -39,6 +56,10 @@ public sealed record RoundQueueUpdatedEvent(
     bool IsCappedToPlaylist,
     IReadOnlyList<SelectedTrack>? AdditionalTracks = null);
 
+/// <summary>
+/// [Layer 0] Causal event recorded when a round's playlist binding changes.
+/// </summary>
+[EngineLayer(EngineTier.Kernel)]
 public sealed record RoundPlaylistUpdatedEvent(
     int GameRoundNumber,
     string ProviderType,
@@ -51,6 +72,10 @@ public sealed record RoundPlaylistUpdatedEvent(
     bool IsCappedToPlaylist,
     IReadOnlyList<SelectedTrack> ResolvedTracks);
 
+/// <summary>
+/// [Layer 0] Causal event recorded when shrinking a round's queue completes the active round summary.
+/// </summary>
+[EngineLayer(EngineTier.Kernel)]
 public sealed record QueueShrunkSummaryCompletedEvent(
     int GameRoundNumber,
     RoomStatus NextStatus);

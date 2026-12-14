@@ -1,11 +1,13 @@
 using Musically.API.Contracts;
+using Musically.API.Game.Engine;
 using Musically.API.Persistence.Rooms;
 
 namespace Musically.API.Game;
 
 /// <summary>
-/// Mutable plan state for one Game Round (may bind its own music provider/playlist and capped song count).
+/// [Layer 0] Mutable plan state for one Game Round (may bind its own music provider/playlist and capped song count).
 /// </summary>
+[EngineLayer(EngineTier.Kernel)]
 public sealed class RoomRoundPlanState
 {
     public required int GameRoundNumber { get; init; }

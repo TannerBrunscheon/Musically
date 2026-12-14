@@ -8,6 +8,10 @@ using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game.Lifecycle;
 
+/// <summary>
+/// [Layer 1] Materialized multi-round playlist plan built during room creation outside grain turns.
+/// </summary>
+[EngineLayer(EngineTier.Lifecycle)]
 internal sealed record BuiltRoomPlanResult(
     string NormalizedDefaultProvider,
     string? NormalizedDefaultPlaylistId,
@@ -16,6 +20,10 @@ internal sealed record BuiltRoomPlanResult(
     IReadOnlyList<RoomRoundPlanState> RoundPlanStates,
     IReadOnlyList<SelectedTrack>? AllResolvedSelectedTracks);
 
+/// <summary>
+/// [Layer 1] Pre-grain room creation planner resolving initial playlists and tracks before activating a grain.
+/// </summary>
+[EngineLayer(EngineTier.Lifecycle, "Pre-grain room creation playlist planner")]
 internal static class RoomCreationPlanner
 {
     public static async Task<BuiltRoomPlanResult> BuildAsync(

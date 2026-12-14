@@ -16,14 +16,14 @@ Hosts the single-threaded Orleans `RoomGrain` actor handlers, in-memory room sta
 | [`Lifecycle/`](Lifecycle/) | 1 | `RoomLifecycleService` (create, finish game), `RoomMembershipService` (join, recover token, roster, session claim), `ConnectionPresenceService` (disconnect, unbind) | Active |
 | [`Flow/`](Flow/) | 2 | `GameFlowService` & `GameFlowDecisions` (round/song progression & reveal completion) | Active |
 | `Stage/`, `Options/`, `Moderation/`, `Queue/`, `Playback/`, `Guessing/`, `Recovery/`, `Replay/` | 3 | Mutual-isolation feature, playback, guessing, startup crash-recovery, and post-game replay coordinators | Active |
-| [`Hosting/`](Hosting/) | 0 / 4 | `RoundSolveEvent`, `RoomEventPersistenceHostedService` & `RoundPersistenceHostedService` (0), `RoomTickDecisions` & `SummaryTickDecisions` (4; moving to Grains/Engine cleanup in Slice 5) | Active |
-| [`Grains/`](Grains/) | 4 | `RoomGrain`, `OrleansStartupRecoveryTask`, and focused handlers (`RoomGrainLifecycleHandler`, `RoomGrainRoundHandler`, `RoomGrainPlaybackHandler`, `RoomGrainEdgeHandler`) implementing `IRoomGrain` | Active |
+| [`Hosting/`](Hosting/) | 0 | `RoundSolveEvent`, `RoomEventPersistenceHostedService` & `RoundPersistenceHostedService` (strictly Layer `0` async batched DB sinks) | Active |
+| [`Grains/`](Grains/) | 4 | `RoomGrain`, `OrleansStartupRecoveryTask`, focused grain turn handlers, and grain tick evaluators (`RoomTickDecisions`, `SummaryTickDecisions`) | Active |
 
 ---
 
 ## Acyclic Dependency DAG (Layers `0..4`)
 
-Every dependency in `Musically.API.Game.*` flows strictly downward (`sourceLayer >= targetLayer`), with zero cross-peer dependencies across Layer `3` coordinators, zero `SemaphoreSlim` room locks, and zero `IServiceProvider` service locators:
+Every dependency in `Musically.API.Game.*` carries explicit `[EngineLayer(...)]` + `[Layer N]` metadata and enforces the uniform Layer `1–4` rule (`targetLayer < sourceLayer` or same namespace — zero cross-namespace sibling dependencies at any layer), zero `SemaphoreSlim` room locks outside Layer `0` DB batch sinks, and zero `IServiceProvider` service locators:
 
 ```mermaid
 flowchart TD
@@ -40,7 +40,7 @@ flowchart TD
     subgraph L4["Layer 4 — Orleans RoomGrains & Tick Evaluators"]
         StartupTask["Grains / OrleansStartupRecoveryTask"]
         RoomGrain["Grains / RoomGrain + *Handlers"]
-        TickDec["Hosting / RoomTickDecisions & SummaryTickDecisions"]
+        TickDec["Grains / RoomTickDecisions & SummaryTickDecisions"]
     end
 
     subgraph L3["Layer 3 — Stateless Coordinators & Recovery/Replay"]
@@ -96,11 +96,11 @@ flowchart TD
 
 | Namespace / Type | Layer | Allowed Dependencies | Enforced By |
 |---|---|---|---|
-| `Musically.API.Game`, `Musically.API.Game.Engine`, `Musically.API.Game.Events`, `Musically.API.Game.Rules` | `0` | Layer `0` only | `EngineArchitectureDagTests` |
-| `Musically.API.Game.Lifecycle` | `1` | Layer `0` | `EngineArchitectureDagTests` |
-| `Musically.API.Game.Flow` | `2` | Layers `0–2` | `EngineArchitectureDagTests` |
-| `Musically.API.Game.{Stage, Options, Moderation, Queue, Playback, Guessing, Recovery, Replay}` | `3` | Layers `0–2` + same namespace only (zero sibling Layer `3` edges) | `EngineArchitectureDagTests` |
-| `Musically.API.Game.Hosting`, `Musically.API.Game.Grains` | `4` | Layers `0–3` | `EngineArchitectureDagTests` |
+| `Musically.API.Game`, `Musically.API.Game.Engine`, `Musically.API.Game.Events`, `Musically.API.Game.Rules`, `Musically.API.Game.Hosting` | `0` | Layer `0` only | `EngineArchitectureDagTests` |
+| `Musically.API.Game.Lifecycle` | `1` | Layer `0` + same namespace | `EngineArchitectureDagTests` |
+| `Musically.API.Game.Flow` | `2` | Layers `0–1` + same namespace | `EngineArchitectureDagTests` |
+| `Musically.API.Game.{Stage, Options, Moderation, Queue, Playback, Guessing, Recovery, Replay}` | `3` | Layers `0–2` + same namespace (zero cross-namespace sibling edges) | `EngineArchitectureDagTests` |
+| `Musically.API.Game.Grains` | `4` | Layers `0–3` + same namespace | `EngineArchitectureDagTests` |
 
 ---
 

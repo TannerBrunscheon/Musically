@@ -1,12 +1,14 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Musically.API.Game.Engine;
 
 namespace Musically.API.Game.Events;
 
 /// <summary>
-/// Versioned System.Text.Json codec for persisting and reconstructing causal <see cref="RoomEvent"/> payloads.
+/// [Layer 0] Versioned System.Text.Json codec for persisting and reconstructing causal <see cref="RoomEvent"/> payloads.
 /// Redacts ephemeral plaintext display tokens before writing to durable JSONB storage.
 /// </summary>
+[EngineLayer(EngineTier.Kernel, "Versioned JSONB RoomEvent codec")]
 public static class RoomEventSerializer
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)

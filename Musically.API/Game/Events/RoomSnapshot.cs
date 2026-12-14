@@ -1,11 +1,16 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Musically.API.Contracts;
+using Musically.API.Game.Engine;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game.Events;
 
+/// <summary>
+/// [Layer 0] Serializable snapshot of the active round configuration inside <see cref="RoomRuntimeSnapshot"/>.
+/// </summary>
+[EngineLayer(EngineTier.Kernel)]
 public sealed record RoomRoundConfigSnapshot(
     Guid RoundId,
     int RoundNumber,
@@ -22,6 +27,10 @@ public sealed record RoomRoundConfigSnapshot(
     int GameRoundNumber,
     int SongNumber);
 
+/// <summary>
+/// [Layer 0] Serializable snapshot of a room player inside <see cref="RoomRuntimeSnapshot"/>.
+/// </summary>
+[EngineLayer(EngineTier.Kernel)]
 public sealed record RoomPlayerSnapshot(
     string PlayerSessionId,
     Guid PublicPlayerId,
@@ -36,11 +45,19 @@ public sealed record RoomPlayerSnapshot(
     DateTimeOffset LastSeenUtc,
     Dictionary<int, int> RoundScoresByRound);
 
+/// <summary>
+/// [Layer 0] Serializable snapshot of a configured game round plan inside <see cref="RoomRuntimeSnapshot"/>.
+/// </summary>
+[EngineLayer(EngineTier.Kernel)]
 public sealed record RoomRoundPlanSnapshot(
     RoomRoundPlanSpec Spec,
     int PlayedSongsCount,
     bool IsCompleted);
 
+/// <summary>
+/// [Layer 0] Serializable checkpoint capturing complete room state at a sequence cursor for fast recovery.
+/// </summary>
+[EngineLayer(EngineTier.Kernel)]
 public sealed record RoomRuntimeSnapshot(
     string RoomCode,
     Guid HostUserId,
@@ -90,6 +107,10 @@ public sealed record RoomRuntimeSnapshot(
     public const int CurrentSchemaVersion = 1;
 }
 
+/// <summary>
+/// [Layer 0] Snapshot serializer, capturer, and restorer mapping between <see cref="RoomRuntimeState"/> and <see cref="RoomRuntimeSnapshot"/>.
+/// </summary>
+[EngineLayer(EngineTier.Kernel, "Room runtime snapshot mapper & codec")]
 public static class RoomSnapshotMapper
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)

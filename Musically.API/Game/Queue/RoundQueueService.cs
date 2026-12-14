@@ -7,9 +7,10 @@ using Musically.API.Persistence.Shared;
 namespace Musically.API.Game.Queue;
 
 /// <summary>
-/// Manages host-only pre-materialized round queue inspection and unlocked song/playlist mutations,
+/// [Layer 3] Manages host-only pre-materialized round queue inspection and unlocked song/playlist mutations,
 /// fetching missing track metadata and resolving external playlists outside lock-free <see cref="IRoomGrain"/> turns.
 /// </summary>
+[EngineLayer(EngineTier.Feature, "Round queue & external playlist coordinator")]
 public sealed class RoundQueueService(
     IGrainFactory grains,
     IRoundStore roundStore,

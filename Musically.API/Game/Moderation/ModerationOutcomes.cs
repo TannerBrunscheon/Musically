@@ -7,6 +7,10 @@ using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game.Moderation;
 
+/// <summary>
+/// [Layer 3] Dispatch payload produced when a host adjusts a player's score.
+/// </summary>
+[EngineLayer(EngineTier.Feature)]
 public sealed record AdjustScoreDispatch(
     string RoomCode,
     ModerationPlayerDto UpdatedPlayer,
@@ -15,6 +19,10 @@ public sealed record AdjustScoreDispatch(
     IReadOnlyList<PlayerSummaryDto> TopPlayers,
     int ActivePlayerCount);
 
+/// <summary>
+/// [Layer 3] Dispatch payload produced when a host kicks a player from the room.
+/// </summary>
+[EngineLayer(EngineTier.Feature)]
 public sealed record KickPlayerDispatch(
     string RoomCode,
     KickPlayerPersistenceRequest PersistenceRequest,
@@ -23,6 +31,10 @@ public sealed record KickPlayerDispatch(
     IReadOnlyList<PlayerSummaryDto> TopPlayers,
     int ActivePlayerCount);
 
+/// <summary>
+/// [Layer 3] Pure decision rules for moderation roster pagination, score overrides, and player kicks.
+/// </summary>
+[EngineLayer(EngineTier.Feature, "Pure host moderation decisions")]
 internal static class ModerationDecisions
 {
     public static ModerationRosterPageDto BuildRosterPage(

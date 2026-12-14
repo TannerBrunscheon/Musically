@@ -1,8 +1,11 @@
+using Musically.API.Game.Engine;
+
 namespace Musically.API.Game.Events;
 
 /// <summary>
-/// Per-room ordered event stream supporting atomic append-and-apply transitions and pure left-fold replay.
+/// [Layer 0] Per-room ordered event stream supporting atomic append-and-apply transitions and pure left-fold replay.
 /// </summary>
+[EngineLayer(EngineTier.Kernel, "Per-room ordered causal event stream")]
 public sealed class RoomEventStream
 {
     private readonly List<RoomEventEnvelope> _envelopes = [];

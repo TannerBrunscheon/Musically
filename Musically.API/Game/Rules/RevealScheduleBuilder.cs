@@ -1,17 +1,20 @@
 using System.Globalization;
 using System.Text;
 using Musically.API.Contracts;
+using Musically.API.Game.Engine;
 
 namespace Musically.API.Game;
 
 /// <summary>
-/// A single scheduled character reveal at a round-relative timestamp.
+/// [Layer 0] A single scheduled character reveal at a round-relative timestamp.
 /// </summary>
+[EngineLayer(EngineTier.Kernel)]
 public sealed record RevealStep(int AtMs, int Index, char Char, RevealTarget Target = RevealTarget.Title);
 
 /// <summary>
-/// Pre-computed deterministic character reveal plan for a single target string.
+/// [Layer 0] Pre-computed deterministic character reveal plan for a single target string.
 /// </summary>
+[EngineLayer(EngineTier.Kernel)]
 public sealed record RevealSchedule(string InitialMask, IReadOnlyList<RevealStep> Steps)
 {
     /// <summary>
@@ -28,9 +31,10 @@ public sealed record RevealSchedule(string InitialMask, IReadOnlyList<RevealStep
 }
 
 /// <summary>
-/// Pre-computed deterministic character reveal plan treating song title and artist letters
+/// [Layer 0] Pre-computed deterministic character reveal plan treating song title and artist letters
 /// as one unified frequency-tiered bag across the round timeline.
 /// </summary>
+[EngineLayer(EngineTier.Kernel)]
 public sealed record CombinedRevealSchedule(
     string InitialTitleMask,
     string InitialArtistMask,
@@ -56,8 +60,9 @@ public sealed record CombinedRevealSchedule(
 }
 
 /// <summary>
-/// Builds deterministic, low-frequency-first progressive character reveal schedules.
+/// [Layer 0] Builds deterministic, low-frequency-first progressive character reveal schedules.
 /// </summary>
+[EngineLayer(EngineTier.Kernel, "Pure character reveal schedule rules")]
 public static class RevealScheduleBuilder
 {
     private const double BaseDurationMs = 30000.0;

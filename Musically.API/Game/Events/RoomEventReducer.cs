@@ -1,9 +1,12 @@
+using Musically.API.Game.Engine;
+
 namespace Musically.API.Game.Events;
 
 /// <summary>
-/// Pure deterministic state-transition reducer applying an ordered <see cref="RoomEventEnvelope"/>
+/// [Layer 0] Pure deterministic state-transition reducer applying an ordered <see cref="RoomEventEnvelope"/>
 /// onto <see cref="RoomRuntimeState"/> without wall-clock calls or I/O.
 /// </summary>
+[EngineLayer(EngineTier.Kernel, "Pure deterministic RoomEvent state reducer")]
 public static class RoomEventReducer
 {
     public static void Apply(RoomRuntimeState state, RoomEventEnvelope envelope)

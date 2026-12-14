@@ -5,9 +5,10 @@ using Musically.API.Hubs;
 namespace Musically.API.Game.Engine;
 
 /// <summary>
-/// Wraps <see cref="IHubContext{THub, T}"/> group/connection routing and chunked reveal broadcasting.
-/// Always called after the room lock has been released.
+/// [Layer 0] Wraps <see cref="IHubContext{THub, T}"/> group/connection routing and chunked reveal broadcasting.
+/// Always invoked outside state-mutation critical steps.
 /// </summary>
+[EngineLayer(EngineTier.Kernel, "SignalR group and reveal batch broadcaster")]
 public sealed class RoomBroadcaster(IHubContext<GameHub, IGameClient> hubContext)
 {
     public const int RevealBatchChunkSize = 20;

@@ -1,14 +1,16 @@
 using System.Threading.Channels;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Musically.API.Game.Engine;
 using Npgsql;
 using NpgsqlTypes;
 
 namespace Musically.API.Game;
 
 /// <summary>
-/// Non-blocking sink for round solve events produced on the SignalR hot path.
+/// [Layer 0] Non-blocking sink for round solve events produced on the SignalR hot path.
 /// </summary>
+[EngineLayer(EngineTier.Kernel, "Async solve persistence sink contract")]
 public interface ISolveEventSink
 {
 	bool TryEnqueue(RoundSolveEvent evt);
@@ -19,8 +21,9 @@ public interface ISolveEventSink
 }
 
 /// <summary>
-/// No-op solve event sink used in unit tests or environments without PostgreSQL.
+/// [Layer 0] No-op solve event sink used in unit tests or environments without PostgreSQL.
 /// </summary>
+[EngineLayer(EngineTier.Kernel)]
 public sealed class NoOpSolveEventSink : ISolveEventSink
 {
 	public bool TryEnqueue(RoundSolveEvent evt)
@@ -44,10 +47,11 @@ public sealed class NoOpSolveEventSink : ISolveEventSink
 }
 
 /// <summary>
-/// Background service that batches <see cref="RoundSolveEvent"/> items every 500ms or 50 items
+/// [Layer 0] Background service that batches <see cref="RoundSolveEvent"/> items every 500ms or 50 items
 /// and persists them inside a single idempotent PostgreSQL transaction.
 /// Gracefully acts as a no-op sink when <see cref="NpgsqlDataSource"/> is null.
 /// </summary>
+[EngineLayer(EngineTier.Kernel, "Batched Channel PostgreSQL solve persistence sink")]
 public sealed class RoundPersistenceHostedService : BackgroundService, ISolveEventSink
 {
 	public const int DefaultBatchSize = 50;

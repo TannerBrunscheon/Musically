@@ -1,8 +1,11 @@
+using Musically.API.Game.Engine;
+
 namespace Musically.API.Game;
 
 /// <summary>
-/// Recorded solve metadata for the current song challenge.
+/// [Layer 0] Recorded solve metadata for the current song challenge.
 /// </summary>
+[EngineLayer(EngineTier.Kernel)]
 public sealed record RoundSolveRecord(
     string PlayerSessionId,
     Guid PublicPlayerId,

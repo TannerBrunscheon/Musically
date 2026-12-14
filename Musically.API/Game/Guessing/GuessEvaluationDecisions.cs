@@ -1,11 +1,20 @@
 using Musically.API.Contracts;
+using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
 using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game.Guessing;
 
+/// <summary>
+/// [Layer 3] Combined pure guess outcome and optional asynchronous persistence event.
+/// </summary>
+[EngineLayer(EngineTier.Feature)]
 internal sealed record GuessDecisionResult(GuessOutcome Outcome, RoundSolveEvent? SolveEvent = null);
 
+/// <summary>
+/// [Layer 3] Pure hot-path guess evaluator checking duplicate solves, cooldowns, and fuzzy title/artist matches.
+/// </summary>
+[EngineLayer(EngineTier.Feature, "Pure hot-path guess evaluator")]
 internal static class GuessEvaluationDecisions
 {
     public static GuessDecisionResult EvaluateGuess(

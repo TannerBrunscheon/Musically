@@ -1,8 +1,13 @@
 using Musically.API.Contracts;
+using Musically.API.Game.Engine;
 using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game.Events;
 
+/// <summary>
+/// [Layer 0] Pure control-event appliers (options, scoring overrides, kicks, queues) for <see cref="RoomEventReducer"/>.
+/// </summary>
+[EngineLayer(EngineTier.Kernel)]
 internal static class RoomControlEventApplier
 {
     public static void ApplyRoomOptionsUpdated(RoomRuntimeState state, RoomEventEnvelope env, RoomOptionsUpdatedEvent evt)

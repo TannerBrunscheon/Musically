@@ -1,7 +1,6 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Flow;
-using Musically.API.Game.Hosting;
 using Musically.API.Game.Queue;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.RoomState;
@@ -434,40 +433,10 @@ internal sealed class RoomGrain(
     {
         bool shouldTick = _state is not null &&
                           (_state.IsPlaying || (_state.IsSummaryPhase && _state.AutoAdvanceEnabled));
-        if (shouldTick && _tickTimer is null)
-        {
-            _tickTimer = this.RegisterGrainTimer(
-                OnGrainTickTimerAsync,
-                new GrainTimerCreationOptions
-                {
-                    DueTime = TimeSpan.FromMilliseconds(250),
-                    Period = TimeSpan.FromMilliseconds(250),
-                    KeepAlive = true
-                });
-        }
-        else if (!shouldTick && _tickTimer is not null)
-        {
-            _tickTimer.Dispose();
-            _tickTimer = null;
-        }
+        SyncTimer(ref _tickTimer, shouldTick, TimeSpan.FromMilliseconds(250), OnGrainTickTimerAsync);
 
         bool shouldHeartbeat = _state is not null && _state.RequiresHeartbeatPersistence;
-        if (shouldHeartbeat && _heartbeatTimer is null)
-        {
-            _heartbeatTimer = this.RegisterGrainTimer(
-                OnGrainHeartbeatTimerAsync,
-                new GrainTimerCreationOptions
-                {
-                    DueTime = TimeSpan.FromSeconds(2),
-                    Period = TimeSpan.FromSeconds(2),
-                    KeepAlive = true
-                });
-        }
-        else if (!shouldHeartbeat && _heartbeatTimer is not null)
-        {
-            _heartbeatTimer.Dispose();
-            _heartbeatTimer = null;
-        }
+        SyncTimer(ref _heartbeatTimer, shouldHeartbeat, TimeSpan.FromSeconds(2), OnGrainHeartbeatTimerAsync);
 
         if (_state is { Status: RoomStatus.Finished } finished &&
             finished.HostConnectionIds.Count == 0 &&
@@ -476,6 +445,21 @@ internal sealed class RoomGrain(
         {
             DisposeTimers();
             this.DeactivateOnIdle();
+        }
+    }
+
+    private void SyncTimer(ref IGrainTimer? timer, bool shouldRun, TimeSpan interval, Func<CancellationToken, Task> callback)
+    {
+        if (shouldRun && timer is null)
+        {
+            timer = this.RegisterGrainTimer(
+                callback,
+                new GrainTimerCreationOptions { DueTime = interval, Period = interval, KeepAlive = true });
+        }
+        else if (!shouldRun && timer is not null)
+        {
+            timer.Dispose();
+            timer = null;
         }
     }
 

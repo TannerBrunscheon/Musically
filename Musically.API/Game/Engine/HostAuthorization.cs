@@ -2,6 +2,10 @@ using Musically.API.Security;
 
 namespace Musically.API.Game.Engine;
 
+/// <summary>
+/// [Layer 0] Stateless host user ID and token hash verification helper.
+/// </summary>
+[EngineLayer(EngineTier.Kernel)]
 public static class HostAuthorization
 {
     public static void VerifyHostCredentials(

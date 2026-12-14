@@ -1,4 +1,5 @@
 using Musically.API.Contracts;
+using Musically.API.Game.Engine;
 using Musically.API.Hubs;
 using Musically.API.Persistence.RoomState;
 using Musically.API.Persistence.Shared;
@@ -6,9 +7,10 @@ using Musically.API.Persistence.Shared;
 namespace Musically.API.Game;
 
 /// <summary>
-/// Read/projection helpers mapping in-memory <see cref="RoomRuntimeState"/> into client DTOs and
+/// [Layer 0] Read/projection helpers mapping in-memory <see cref="RoomRuntimeState"/> into client DTOs and
 /// persistence score snapshots without inflating <see cref="RoomRuntimeState"/> itself.
 /// </summary>
+[EngineLayer(EngineTier.Kernel, "Room state DTO and snapshot projection helpers")]
 public static class RoomStateProjections
 {
     public static IReadOnlyList<PlayerSummaryDto> BuildTopLeaderboard(

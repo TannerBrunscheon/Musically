@@ -5,8 +5,9 @@ using Musically.API.Persistence.Shared;
 namespace Musically.API.Game.Options;
 
 /// <summary>
-/// Manages host-only live room option updates and auto-advance toggles via lock-free <see cref="IRoomGrain"/> turns.
+/// [Layer 3] Manages host-only live room option updates and auto-advance toggles via lock-free <see cref="IRoomGrain"/> turns.
 /// </summary>
+[EngineLayer(EngineTier.Feature, "Room options coordinator")]
 public sealed class RoomOptionsService(IGrainFactory grains)
 {
     public async Task SetAutoAdvanceAsync(

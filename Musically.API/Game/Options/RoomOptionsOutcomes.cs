@@ -5,11 +5,19 @@ using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game.Options;
 
+/// <summary>
+/// [Layer 3] Dispatch payload produced after updating live room options inside a grain turn.
+/// </summary>
+[EngineLayer(EngineTier.Feature)]
 public sealed record UpdatedRoomOptionsDispatch(
     string RoomCode,
     RoomOptionsDto UpdatedOptions,
     RoomOptionsPersistenceRequest PersistenceRequest);
 
+/// <summary>
+/// [Layer 3] Pure decision evaluator for host live room options mutations.
+/// </summary>
+[EngineLayer(EngineTier.Feature, "Pure room options update decisions")]
 internal static class RoomOptionsDecisions
 {
     public static UpdatedRoomOptionsDispatch DecideUpdateRoomOptions(

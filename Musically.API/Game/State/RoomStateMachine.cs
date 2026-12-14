@@ -1,10 +1,12 @@
 using Musically.API.Contracts;
+using Musically.API.Game.Engine;
 
 namespace Musically.API.Game;
 
 /// <summary>
-/// Explicit Finite State Machine transition table governing <see cref="RoomStatus"/> lifecycle progression.
+/// [Layer 0] Explicit Finite State Machine transition table governing <see cref="RoomStatus"/> lifecycle progression.
 /// </summary>
+[EngineLayer(EngineTier.Kernel, "Explicit 7x7 room FSM transition guard")]
 public static class RoomStateMachine
 {
     public static readonly IReadOnlyDictionary<RoomStatus, IReadOnlyList<RoomStatus>> AllowedTransitions =

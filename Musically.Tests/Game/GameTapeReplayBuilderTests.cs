@@ -4,7 +4,6 @@ using Musically.API.Contracts.Replay;
 using Musically.API.Game;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
-using Musically.API.Game.Hosting;
 using Musically.API.Game.Replay;
 using Musically.API.Music;
 using Musically.API.Music.Local;

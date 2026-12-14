@@ -2,7 +2,6 @@ using Dapper;
 using Musically.API.Contracts;
 using Musically.API.Game;
 using Musically.API.Game.Engine;
-using Musically.API.Game.Hosting;
 using Musically.API.Game.Replay;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.RoomState;

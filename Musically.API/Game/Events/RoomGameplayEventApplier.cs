@@ -1,8 +1,13 @@
 using Musically.API.Contracts;
+using Musically.API.Game.Engine;
 using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game.Events;
 
+/// <summary>
+/// [Layer 0] Pure gameplay-event appliers (round start, playback, reveals, guesses, summary advance) for <see cref="RoomEventReducer"/>.
+/// </summary>
+[EngineLayer(EngineTier.Kernel)]
 internal static class RoomGameplayEventApplier
 {
     public static void ApplyRoundStarted(RoomRuntimeState state, RoomEventEnvelope env, RoundStartedEvent evt)

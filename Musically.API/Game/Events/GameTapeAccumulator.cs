@@ -1,8 +1,13 @@
 using Musically.API.Contracts;
 using Musically.API.Contracts.Replay;
+using Musically.API.Game.Engine;
 
 namespace Musically.API.Game.Events;
 
+/// <summary>
+/// [Layer 0] Mutable open-round builder used internally by <see cref="GameTapeReplayBuilder"/> during left-fold accumulation.
+/// </summary>
+[EngineLayer(EngineTier.Kernel)]
 internal sealed class OpenTapeRoundBuilder(
     Guid roundId,
     int roundNumber,
@@ -43,6 +48,10 @@ internal sealed class OpenTapeRoundBuilder(
             leaderboard);
 }
 
+/// <summary>
+/// [Layer 0] Compressing timeline accumulator tracking active song windows and replay events for <see cref="GameTapeReplayBuilder"/>.
+/// </summary>
+[EngineLayer(EngineTier.Kernel)]
 internal sealed class GameTapeAccumulator(DateTimeOffset createdUtc)
 {
     public const int MaxNonPlayingGapMs = 1000;
