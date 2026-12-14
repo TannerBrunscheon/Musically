@@ -2,6 +2,14 @@
 
 > **Retention policy:** 7 most recent milestones live in this hot file; older entries roll to [`archive/changelog-history.md`](../archive/changelog-history.md) — see [`RETENTION_RUNBOOK.md`](RETENTION_RUNBOOK.md). Maintained by the Archivist at mission close.
 
+## [#70] Slice 7 — Integration Test Split, Engineering Standards & LoadTest Gate — 2026-12-13
+### Changed
+- **Integration Test Split (`Musically.Tests/Integration/`):** Unfroze and split `Musically.Tests/ApiIntegrationTests.cs` (`792` lines, deleted) into `ApiIntegrationTestBase.cs` (`129`L), `AuthIntegrationTests.cs` (`188`L, 5 `[Fact]`s), `GameHubAndWebSocketIntegrationTests.cs` (`117`L, 2 `[Fact]`s), and `ProfileAndTelemetryIntegrationTests.cs` (`342`L, 3 `[Fact]`s) plus Shelf Index `README.md`, preserving all 10 integration tests verbatim.
+- **Engineering Standards & ADR 8 Closeout (`.docs/architecture/`):** Documented File, Class & Method Size Budgets, Folder & Namespace Conventions (including C# 15 union-file and `partial` restrictions), Decide-Then-Dispatch Standard, and Vue Component/Composable Boundary Rules in `engineering-standards.md`, marked ADR 8 `Accepted` in `architecture-decisions.md`, and updated `architecture/README.md`.
+- **Whole-Repo Size Audit:** Confirmed zero files exceed `500` lines across `Musically.API`, `Musically.Tests`, and `Musically.Web/src` (max: `RoomRuntimeState.cs` `495`L, `HostAdminMonitorPanel.vue` `477`L, `RoundQueueServiceTests.cs` `420`L).
+### Verified
+- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `292/292` xUnit (`0` failed/skipped, both without DB and with Postgres 17; `12/12` Characterization, `10/10` Integration), `oxlint` (`0` warnings/errors across `89` files), `vue-tsc --build` + `vite build`, `59/59` Vitest (`12` test files), `npm run typecheck`, and `./scripts/run-loadtest.sh compose standard` (`20x50` = `1,020` WS, 2 rounds, API SIGKILL crash recovery -> **PASS**, `0.00%` error rate, `SubmitGuess:RoundTrip` `1.0 ms` p95, `RevealCharacters` `166 B` max, `RoundEnded/Roster` `2,254 B` max, DB parity `4000/4000`, crash recovery `985 ms`, recorded in `.docs/quality/validation-baselines.md`).
+
 ## [#70] Slice 6 — Frontend Decomposition & Spec Split — 2026-12-13
 ### Changed
 - **Audio Driver Split (`Musically.Web/src/audio/`):** Decomposed `HostAudioPlayer.ts` (`967` -> `25`-line barrel) into provider-agnostic root files (`types.ts` with shared `AudioFadeController`, `audioDevices.ts`, `createHostAudioPlayer.ts`) plus isolated provider subfolders `local/` (`Html5AudioPlayer.ts`) and `spotify/` (`SpotifyWebPlaybackPlayer.ts`, `spotifyApi.ts`, `spotifyTypes.ts`) per `.docs/architecture/engineering-standards.md`, preserving public imports.
@@ -54,25 +62,6 @@
 - **Wire-contract invariants** embedded in `.docs/quality/validation-baselines.md` § Characterization Oracle Baselines — frozen until Slice 7 cleanup.
 ### Verified
 - `218/218` xUnit (`206` + `12` characterization, with/without `MUSICALLY_TEST_DB`), `53/53` Vitest, `0` build warnings, `0` production edits, `0` UI changes.
-
-## [#38] — 2026-12-07
-### Added
-- **Slice 1 (Extensible Room Options & V10):** `V10__room_options_and_reveal_speed.sql`, `RoomOptionsDto` / `UpdateRoomOptionsInputDto`, `UpdateRoomOptions` RPC, `RoomOptionsUpdated` broadcast, `RoomSyncSnapshotDto.RoomOptions`, Lobby-only `ScoringMode` guard, `EndSongEarlyEnabled` tick logic, `{0, 1000, 1500, 2000}` Stage reveal presets, and `HostSetupPanel` defaults.
-- **Slice 2 (Settings Tab, Draft Save Bar & Reveal Sync):** 4th `Settings` tab (`HostSettingsPanel.vue`) with relocated Speaker selector, dark-mode `Editable in Lobby` / `Locked once Round 1 begins`, draft floating bottom-right Save/Discard dock, live `/stage` reveal speed sync (`useStageDisplay.ts`, `ChunkedLeaderboardReveal.vue`, `StageView.vue`), and `.min-w-0` + `.ms-leaderboard-row` flex truncation fixes.
-### Changed
-- Removed Speaker controls from `HostStageControlsBar.vue`, duplicate Auto-Advance switches from `HostLobbyPanel.vue` / `HostAdminMonitorPanel.vue` (retaining read-only status strip), and kept per-round queue edits in `HostQueueEditorPanel.vue`.
-### Verified
-- `dotnet test Musically.sln` (`206/206` Postgres + Flyway `V10`), `oxlint` (`0` issues), `vue-tsc` + `vite build`, Vitest (`53/53`: 24 core, 29 views), and `Musically.LoadTest` (`20x50` WS, 2 rounds + API crash recovery `1,009 ms`, `0.00%` err, `0.9 ms` p95, DB parity `4000/4000`).
-
-## [#37] — 2026-12-07
-### Added
-- **Slice 1 (Stage & Host Split):** Silent, strictly read-only `/stage/:roomCode?dt=<displayToken>` display surface (`V7__stage_display_token.sql`, `DisplayGroup`, token lifecycle, `PausePlayback`/`SkipCurrentSong`) and private `/host/:roomCode` Admin Console (`HostStageControlsBar`, `HostAdminMonitorPanel`, HTML5 `setSinkId` speaker selector, host-perspective reveal preview).
-- **Slice 2 (Within-Round Queue Editor):** Pre-materialized within-round song queues (`V8__round_queued_tracks.sql`), full Spotify playlist pagination (up to 20 pages), Queue RPCs (`GetUpcomingQueue`, `SearchRoundPlaylistTracks`, `ReorderRoundQueue`, `ReplaceQueuedTrack`, `AddTrackToRoundQueue`, `RemoveQueuedTrack`, `SetRoundSongCount` dropdown, `ShuffleRoundQueue`, `UpdateRoundPlaylist`), within-round duplicate guards, trash-icon removal (`HostQueueEditorPanel.vue`), and `DemoGameRunner` Stage URL parity.
-- **Slice 3 (Live Moderation & Reveal Coordination):** Public-ID player moderation (`V9__room_moderation_and_blocklist.sql`, `GetModerationRoster`, `AdjustPlayerScore`, `KickPlayer`, `StandingsUpdated`, `KickedFromRoom`, `HostModerationPanel.vue` with round selector + `step="1"` amount + `-`/`+` actions, `/play` `"Removed from room"` notice), Host-side **Reveal All** (`CompleteScoreboardReveal`), and Stage-to-Host reveal completion signaling (`NotifyStageRevealCompleted` -> `ScoreboardRevealCompleted`) before server `SummaryDurationMs` auto-advance hold.
-### Changed
-- Kept `Skip Song` audio playing until `Next Song` / `Next Round` / `Finish Game` fades out, stripped pill/button clutter so Stage `/stage` stays 100% read-only, removed white button hover flashes, and deferred Reveal Speed + Speaker Settings relocation (`#38`), dynamic round add/remove (`#48`), and stateless passive-receiver Stage refactor (`#49`).
-### Verified
-- `dotnet test Musically.sln` (`205/205` pass on Postgres 17 + Flyway `V9`), `oxlint` (`0` warnings/errors on 47 files), `vue-tsc --build`, `vite build`, and Vitest (`50/50` pass: `core.spec.ts` 23, `views.spec.ts` 27); Brain visual sign-off recorded across Slices 1–3.
 
 ---
 

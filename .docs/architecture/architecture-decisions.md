@@ -13,7 +13,7 @@
 | ADR 5 | 2026-12-06 | Library-First Engineering (LFE) & GitHub Issue Board Integration | Accepted | hot |
 | ADR 6 | 2026-12-06 | Read-Only Silent Stage Display, Within-Round Queue & Public-ID Moderation | Accepted | hot |
 | ADR 7 | 2026-12-07 | Extensible `RoomOptionsDto` Contract & Mutability-Tier Separation | Accepted | hot |
-| ADR 8 | 2026-12-08 | Facade-Free Engine Collaborators, Role-Segregated Stores & Decide-Then-Dispatch | Proposed | hot |
+| ADR 8 | 2026-12-08 | Facade-Free Engine Collaborators, Role-Segregated Stores & Decide-Then-Dispatch | Accepted | hot |
 
 ---
 
