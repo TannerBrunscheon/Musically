@@ -17,7 +17,7 @@ public sealed class StageDisplayServiceTests
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 6, 20, 0, 0, TimeSpan.Zero));
         InMemoryStoreBundle stores = new();
         FakeHubContext hub = new();
-        using EngineTestHarness harness = stores.CreateHarness(new RecordingSolveEventSink(), hub, time, "node-stage-1");
+        using EngineTestHarness harness = stores.CreateHarness(hub, time, "node-stage-1");
 
         Guid hostId = Guid.NewGuid();
         CreateRoomResultDto created = await harness.Lifecycle.CreateRoomAsync(hostId, "DJ Host", totalRounds: 2, connectionId: "conn-host");
@@ -151,7 +151,7 @@ public sealed class StageDisplayServiceTests
     [Fact]
     public async Task StageDisplay_GetDisplayPlayersPage_ServesFromGrainWhenLoaded_AndValidatesToken()
     {
-        (EngineTestHarness harness, _, _, _, _) = EngineTestHarness.CreateStrictHarness();
+        (EngineTestHarness harness, _, _, _) = EngineTestHarness.CreateStrictHarness();
         using (harness)
         {
             Guid hostId = Guid.NewGuid();

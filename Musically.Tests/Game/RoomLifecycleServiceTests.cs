@@ -3,6 +3,7 @@ using Musically.API.Game;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Lifecycle;
 using Musically.API.Hubs;
+using Musically.API.Persistence.Projectors;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.RoomState;
 using Musically.API.Persistence.Shared;
@@ -31,8 +32,7 @@ public sealed class RoomLifecycleServiceTests
                 30000)
         ]);
         FakeHubContext hub = new();
-        RecordingSolveEventSink sink = new();
-        using EngineTestHarness harness = stores.CreateHarness(sink, hub, time, "node-cold");
+        using EngineTestHarness harness = stores.CreateHarness(hub, time, "node-cold");
 
         // Room created out-of-band (e.g. before restart while in Lobby)
         Guid hostId = Guid.NewGuid();
@@ -73,7 +73,7 @@ public sealed class RoomLifecycleServiceTests
     [Fact]
     public async Task JoinRoomAsPlayerAsync_RejectsDuplicateUsernameCaseInsensitivelyInMemory()
     {
-        (EngineTestHarness harness, _, _, _, _) = EngineTestHarness.CreateStrictHarness();
+        (EngineTestHarness harness, _, _, _) = EngineTestHarness.CreateStrictHarness();
         using (harness)
         {
             CreateRoomResultDto room = await harness.Lifecycle.CreateRoomAsync(Guid.NewGuid(), "Host", 5, "conn-host");
@@ -93,7 +93,7 @@ public sealed class RoomLifecycleServiceTests
     [Fact]
     public async Task GetRoomPlayersPageAsync_ReturnsAllInMemoryPlayersPaginatedWithoutCap()
     {
-        (EngineTestHarness harness, _, _, _, _) = EngineTestHarness.CreateStrictHarness();
+        (EngineTestHarness harness, _, _, _) = EngineTestHarness.CreateStrictHarness();
         using (harness)
         {
             Guid hostId = Guid.NewGuid();
@@ -323,7 +323,7 @@ public sealed class RoomLifecycleServiceTests
     [Fact]
     public async Task ConnectionPresenceService_UnbindsPriorRoomWhenConnectionRejoinsAnotherRoom()
     {
-        (EngineTestHarness harness, FakeHubContext hub, _, _, _) = EngineTestHarness.CreateStrictHarness();
+        (EngineTestHarness harness, FakeHubContext hub, _, _) = EngineTestHarness.CreateStrictHarness();
         using (harness)
         {
             CreateRoomResultDto roomA = await harness.Lifecycle.CreateRoomAsync(Guid.NewGuid(), "Host A", 2, "conn-host-a");
@@ -349,12 +349,12 @@ public sealed class RoomLifecycleServiceTests
     {
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 14, 16, 0, 0, TimeSpan.Zero));
         InMemoryStoreBundle stores = new();
-        using RoomEventPersistenceHostedService eventSink = new(stores.RoomEvents);
+        using RoomEventPersistenceHostedService eventSink = new(stores.RoomEvents, stores.Projector);
         await eventSink.StartAsync(CancellationToken.None);
 
         Guid hostId = Guid.NewGuid();
         string roomCode;
-        using (EngineTestHarness node1 = stores.CreateHarness(new NoOpSolveEventSink(), new FakeHubContext(), time, "node-1", roomEventSink: eventSink))
+        using (EngineTestHarness node1 = stores.CreateHarness(new FakeHubContext(), time, "node-1", roomEventSink: eventSink))
         {
             CreateRoomResultDto created = await node1.Lifecycle.CreateRoomAsync(hostId, "Host", 2, "conn-host");
             roomCode = created.RoomCode;
@@ -362,7 +362,7 @@ public sealed class RoomLifecycleServiceTests
             await eventSink.DrainAsync(CancellationToken.None);
         }
 
-        using EngineTestHarness node2 = stores.CreateHarness(new NoOpSolveEventSink(), new FakeHubContext(), time, "node-2");
+        using EngineTestHarness node2 = stores.CreateHarness(new FakeHubContext(), time, "node-2");
         Assert.False(node2.ActiveRooms.IsActive(roomCode));
         Assert.False(node2.TryGetRoomState(roomCode, out _));
 
@@ -381,7 +381,7 @@ public sealed class RoomLifecycleServiceTests
     [Fact]
     public async Task RoomGrain_SerializesConcurrentPlayerJoinsAndRejectsDuplicates()
     {
-        (EngineTestHarness harness, _, _, _, _) = EngineTestHarness.CreateStrictHarness();
+        (EngineTestHarness harness, _, _, _) = EngineTestHarness.CreateStrictHarness();
         using (harness)
         {
             Guid hostId = Guid.NewGuid();

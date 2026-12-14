@@ -1,6 +1,8 @@
 using Dapper;
 using Musically.API.Contracts;
 using Musically.API.Game;
+using Musically.API.Game.Events;
+using Musically.API.Persistence.Projectors;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.Rooms.Postgres;
 using Musically.API.Persistence.RoomState;
@@ -179,19 +181,30 @@ public sealed class PostgresRoundAndRecoveryStoreTests(RoundPersistenceDatabaseF
         await membership.JoinRoomAsPlayerAsync(staleOtherRoom, solverSid, hostId, "Fast Solver");
         await membership.JoinRoomAsPlayerAsync(staleOtherRoom, nonSolverSid, null, "Still Guessing");
 
-        using RoundPersistenceHostedService persistence = new(fixture.DataSource);
-        await persistence.EnqueueAsync(new RoundSolveEvent(
-            roundA.RoundId,
-            staleOtherRoom,
-            1,
-            solverSid,
-            hostId,
-            "Fast Solver",
-            3100,
-            912,
-            912,
-            now.AddSeconds(-11)));
-        await persistence.DrainPendingAsync();
+        PostgresStoreBundle pgStores = new(fixture.DataSource);
+        using RoomEventPersistenceHostedService persistence = new(pgStores.RoomEvents, pgStores.Projector);
+        Assert.True(persistence.TryEnqueueEvent(
+            new RoomEventEnvelope(
+                Seq: 1,
+                RoomCode: staleOtherRoom,
+                OccurredAtUtc: now.AddSeconds(-11),
+                SchemaVersion: RoomEventEnvelope.CurrentSchemaVersion,
+                Payload: new PartSolvedEvent(
+                    roundA.RoundId,
+                    1,
+                    solverSid,
+                    Guid.NewGuid(),
+                    hostId,
+                    "Fast Solver",
+                    RevealTarget.Title,
+                    3100,
+                    912,
+                    1)),
+            new RoomRelationalProjection(
+                RoundNumber: 1,
+                AuthoritativeTotalScore: 912,
+                DisplayName: "Fast Solver")));
+        await persistence.DrainAsync();
 
         // Age heartbeats for staleOtherRoom, staleSameRoom, and lobbyRoom (> 5s stale). Keep liveRoom fresh.
         await using (NpgsqlConnection ageConn = await fixture.DataSource.OpenConnectionAsync())

@@ -1,7 +1,5 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Events;
-using Musically.API.Persistence.Rooms;
-using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game.Engine;
 
@@ -64,12 +62,15 @@ internal static class RoomStateHydration
             state.ScoringMode = musicSource.ScoringMode;
         }
 
-        state.EndSongEarlyEnabled = musicSource.EndSongEarlyEnabled;
-        state.AutoAdvanceEnabled = musicSource.AutoAdvanceEnabled;
-        state.SummaryDurationMs = RoomRuntimeState.ClampSummaryDurationMs(musicSource.SummaryDurationMs);
-        state.ScoreboardRevealIntervalMs = ScoreCalculator.AllowedRevealStepIntervalsMs.Contains(musicSource.ScoreboardRevealIntervalMs)
-            ? musicSource.ScoreboardRevealIntervalMs
-            : ScoreCalculator.DefaultRevealStepIntervalMs;
+        if (!state.EventStream.Envelopes.Any(e => e.Payload.Value is RoomCreatedEvent or RoomOptionsUpdatedEvent))
+        {
+            state.EndSongEarlyEnabled = musicSource.EndSongEarlyEnabled;
+            state.AutoAdvanceEnabled = musicSource.AutoAdvanceEnabled;
+            state.SummaryDurationMs = RoomRuntimeState.ClampSummaryDurationMs(musicSource.SummaryDurationMs);
+            state.ScoreboardRevealIntervalMs = ScoreCalculator.AllowedRevealStepIntervalsMs.Contains(musicSource.ScoreboardRevealIntervalMs)
+                ? musicSource.ScoreboardRevealIntervalMs
+                : ScoreCalculator.DefaultRevealStepIntervalMs;
+        }
 
         if (!string.IsNullOrWhiteSpace(musicSource.ProviderType) &&
             string.Equals(state.ProviderType, "local", StringComparison.OrdinalIgnoreCase))

@@ -10,6 +10,7 @@ Shared, dependency-free Layer `0` engine kernel primitives (`ActiveRoomRegistry`
 | `EngineLayer.cs` | Explicit `EngineTier` (`0..4`) enum and `[EngineLayer]` self-documenting tier attribute | Active |
 | `GameTimeProvider.cs` | Layer `0` game clock wrapper decoupling test time control from Orleans silo membership clocks | Active |
 | `IRoomGrain.cs` | Layer `0` string-keyed (`roomCode`) Orleans grain contract for room lifecycle, gameplay, edge, recovery, heartbeat, and replay RPCs | Active |
+| `IRoomEventSink.cs` | Layer `0` pure event sink interface decoupling `RoomRuntimeState` from downstream persistence projectors | Active |
 | `InitializeCreatedRoomRequest.cs` | Orleans-serializable creation payload passed from `RoomLifecycleService` into `IRoomGrain` | Active |
 | `GrainGameplayContracts.cs` | Layer `0` Orleans-serializable `StartRoundPreparation` and `GrainTickStepResult` contracts | Active |
 | `GrainEdgeContracts.cs` | Layer `0` Orleans-serializable Slice 3 display-join, display-roster, and playlist-commit grain contracts | Active |

@@ -1,5 +1,11 @@
-namespace Musically.API.Persistence.RoomState;
+using Musically.API.Game.Engine;
 
+namespace Musically.API.Game;
+
+/// <summary>
+/// [Layer 0] Immutable metadata describing a newly started song challenge ready to activate in a room grain.
+/// </summary>
+[EngineLayer(EngineTier.Kernel)]
 [GenerateSerializer]
 public sealed record StartedRoundRecord(
     [property: Id(0)] Guid RoundId,

@@ -1,3 +1,4 @@
+using Musically.API.Game;
 using Npgsql;
 
 using Musically.API.Persistence.RoomState;

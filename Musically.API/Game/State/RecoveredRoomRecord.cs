@@ -1,9 +1,12 @@
 using Musically.API.Contracts;
-using Musically.API.Game;
-using Musically.API.Persistence.Rooms;
+using Musically.API.Game.Engine;
 
-namespace Musically.API.Persistence.RoomState;
+namespace Musically.API.Game;
 
+/// <summary>
+/// [Layer 0] Recovered room state record hydrated during abandoned-room recovery.
+/// </summary>
+[EngineLayer(EngineTier.Kernel)]
 [GenerateSerializer]
 public sealed record RecoveredRoomRecord(
     [property: Id(0)] string RoomCode,

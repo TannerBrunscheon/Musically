@@ -1,3 +1,4 @@
+using Musically.API.Game;
 using Dapper;
 using Musically.API.Persistence.Shared;
 using Npgsql;

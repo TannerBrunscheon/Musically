@@ -10,7 +10,7 @@ public sealed class EngineArchitectureDagTests
     private static readonly IReadOnlyDictionary<string, int> NamespaceLayers =
         new Dictionary<string, int>(StringComparer.Ordinal)
         {
-            ["Musically.API.Game"] = 0,          // RoomRuntimeState, RoomStateMachine, RoundPersistenceHostedService
+            ["Musically.API.Game"] = 0,          // RoomRuntimeState, RoomStateMachine, SelectedTrack, IRoomEventSink
             ["Musically.API.Game.Events"] = 0,   // RoomEvent, RoomEventReducer, RoomEventStream
             ["Musically.API.Game.Rules"] = 0,    // GuessMatcher, RevealScheduleBuilder, ScoreCalculator, TitleSanitizer
             ["Musically.API.Game.Engine"] = 0,   // Shared kernel & Layer 0 IRoomGrain contracts
@@ -24,7 +24,6 @@ public sealed class EngineArchitectureDagTests
             ["Musically.API.Game.Guessing"] = 3,
             ["Musically.API.Game.Recovery"] = 3,
             ["Musically.API.Game.Replay"] = 3,
-            ["Musically.API.Game.Hosting"] = 0,  // Layer 0 async batched DB persistence sinks
             ["Musically.API.Game.Grains"] = 4,   // Orleans RoomGrain actor host sits at Layer 4 above engine collaborators & kernel
         };
 

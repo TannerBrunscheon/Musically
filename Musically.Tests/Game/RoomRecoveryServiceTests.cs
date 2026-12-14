@@ -95,9 +95,7 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
 
         PostgresStoreBundle pgStores = new(fixture.DataSource);
         FakeHubContext hub = new();
-        RecordingSolveEventSink sink = new();
         using EngineTestHarness recoveryHarness = pgStores.CreateHarness(
-            sink,
             hub,
             TimeProvider.System,
             "live-node-2");
@@ -178,7 +176,6 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
 
         PostgresStoreBundle pgStores = new(fixture.DataSource);
         using EngineTestHarness restartedHarness = pgStores.CreateHarness(
-            new RecordingSolveEventSink(),
             new FakeHubContext(),
             TimeProvider.System,
             "same-container-id");
@@ -222,7 +219,7 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
         PostgresStoreBundle pgStores = new(fixture.DataSource);
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 2, 18, 0, 0, TimeSpan.Zero));
         FakeHubContext hub1 = new();
-        using EngineTestHarness node1Harness = pgStores.CreateHarness(new RecordingSolveEventSink(), hub1, time, "pg-node-1");
+        using EngineTestHarness node1Harness = pgStores.CreateHarness(hub1, time, "pg-node-1");
 
         Guid hostId = Guid.NewGuid();
         await conn.ExecuteAsync("""
@@ -271,11 +268,12 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
         await node1Harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
         Guid r2s1 = (Guid)hub1.GetByMethod("LoadTrack")[^1].Args[0]!;
         await node1Harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, r2s1);
+        await node1Harness.DrainEventSinkAsync();
         await conn.ExecuteAsync("UPDATE rooms SET heartbeat_utc = now() - interval '10 seconds' WHERE room_code = @RoomCode;", new { room.RoomCode });
 
         // Node 2 claims & reconstructs full hierarchy state + round_plans + RoundScoresByRound[1]
         FakeHubContext hub2 = new();
-        using EngineTestHarness node2Harness = pgStores.CreateHarness(new RecordingSolveEventSink(), hub2, time, "pg-node-2");
+        using EngineTestHarness node2Harness = pgStores.CreateHarness(hub2, time, "pg-node-2");
         await node2Harness.Recovery.ProcessHeartbeatAndRecoveryAsync();
 
         Assert.True(node2Harness.TryGetRoomState(room.RoomCode, out RoomRuntimeState? recovered));
@@ -306,12 +304,11 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
                 0,
                 30000)
         ]);
-        using RoomEventPersistenceHostedService eventSink = new(stores.RoomEvents);
+        using Musically.API.Persistence.Projectors.RoomEventPersistenceHostedService eventSink = new(stores.RoomEvents, stores.Projector);
         await eventSink.StartAsync(CancellationToken.None);
 
         FakeHubContext hub = new();
         using EngineTestHarness harness = stores.CreateHarness(
-            new NoOpSolveEventSink(),
             hub,
             time,
             "node-idle",
@@ -389,7 +386,6 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
             stores.Moderation,
             stores.PlayerPresence,
             stores.RoomRecovery,
-            new NoOpSolveEventSink(),
             hub,
             time,
             "node-hb");

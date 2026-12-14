@@ -1,9 +1,9 @@
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Musically.API.Game;
 using Musically.API.Persistence.Music.Catalog;
 using Musically.API.Persistence.Music.Connections;
-using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Music.Spotify;
 

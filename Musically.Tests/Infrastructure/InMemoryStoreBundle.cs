@@ -4,6 +4,7 @@ using Musically.API.Contracts;
 using Musically.API.Game;
 using Musically.API.Hubs;
 using Musically.API.Music;
+using Musically.API.Persistence.Projectors;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.Rooms.InMemory;
 using Musically.API.Persistence.RoomState;
@@ -27,6 +28,15 @@ internal sealed class InMemoryStoreBundle
         PlayerPresence = new InMemoryPlayerPresenceStore(Database);
         RoomRecovery = new InMemoryRoomRecoveryStore();
         RoomEvents = new InMemoryRoomEventStore(Database);
+        Projector = new RoomEventRelationalProjector(
+            new InMemoryRoomEventProjectorBackend(Database),
+            RoundStore,
+            PlaybackState,
+            RoomLifecycle,
+            Moderation,
+            PlayerPresence,
+            NullLogger<RoomEventRelationalProjector>.Instance);
+        RoomEventSink = new InMemoryRoomEventSink(RoomEvents, Projector);
     }
 
     public InMemoryRoomDatabase Database { get; }
@@ -40,9 +50,10 @@ internal sealed class InMemoryStoreBundle
     public IPlayerPresenceStore PlayerPresence { get; }
     public IRoomRecoveryStore RoomRecovery { get; }
     public IRoomEventStore RoomEvents { get; }
+    public IRoomEventRelationalProjector Projector { get; }
+    public IRoomEventSink RoomEventSink { get; }
 
     public EngineTestHarness CreateHarness(
-        ISolveEventSink solveEventSink,
         IHubContext<GameHub, IGameClient> hubContext,
         TimeProvider? timeProvider = null,
         string ownerInstanceId = "node-test-1",
@@ -50,8 +61,23 @@ internal sealed class InMemoryStoreBundle
         IRoundStore? roundStoreOverride = null,
         IRoomRecoveryStore? recoveryStoreOverride = null,
         IRoomEventStore? eventStoreOverride = null,
-        IRoomEventSink? roomEventSink = null) =>
-        EngineTestHarness.Create(
+        IRoomEventSink? roomEventSink = null)
+    {
+        IRoomEventStore effectiveEventStore = eventStoreOverride ?? RoomEvents;
+        IRoomEventSink effectiveEventSink = roomEventSink ?? (roundStoreOverride is null && eventStoreOverride is null
+            ? RoomEventSink
+            : new InMemoryRoomEventSink(
+                effectiveEventStore,
+                new RoomEventRelationalProjector(
+                    new InMemoryRoomEventProjectorBackend(Database),
+                    roundStoreOverride ?? RoundStore,
+                    PlaybackState,
+                    RoomLifecycle,
+                    Moderation,
+                    PlayerPresence,
+                    NullLogger<RoomEventRelationalProjector>.Instance)));
+
+        return EngineTestHarness.Create(
             RoomCreation,
             RoomMembership,
             RoomRoster,
@@ -61,11 +87,11 @@ internal sealed class InMemoryStoreBundle
             Moderation,
             PlayerPresence,
             recoveryStoreOverride ?? RoomRecovery,
-            solveEventSink,
             hubContext,
             timeProvider,
             ownerInstanceId,
             providerRegistry,
-            eventStoreOverride ?? RoomEvents,
-            roomEventSink);
+            effectiveEventStore,
+            effectiveEventSink);
+    }
 }

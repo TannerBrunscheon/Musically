@@ -1,5 +1,11 @@
-namespace Musically.API.Persistence.Rooms;
+using Musically.API.Game.Engine;
 
+namespace Musically.API.Game;
+
+/// <summary>
+/// [Layer 0] Configured music source and materialized song queue specification for a single Game Round.
+/// </summary>
+[EngineLayer(EngineTier.Kernel)]
 [GenerateSerializer]
 public sealed record RoomRoundPlanSpec(
     [property: Id(0)] int GameRoundNumber,

@@ -1,7 +1,6 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
-using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game;
 
@@ -52,7 +51,7 @@ public sealed class RoomRuntimeState
 
     /// <summary>
     /// Ordered causal event log for deterministic replay and asynchronous persistence.
-    /// Must only be appended under <see cref="SyncLock"/>.
+    /// Must only be appended inside a single-threaded <c>RoomGrain</c> turn or deterministic replay.
     /// </summary>
     public RoomEventStream EventStream { get; } = new();
 
@@ -63,7 +62,8 @@ public sealed class RoomRuntimeState
         RoomEventEnvelope envelope = EventStream.AppendAndApply(this, payload, occurredAtUtc);
         if (_eventSink is not null && payload.Value is not CharRevealedEvent)
         {
-            _eventSink.TryEnqueueEvent(envelope);
+            RoomRelationalProjection? projection = RoomRelationalProjection.Capture(this, payload);
+            _eventSink.TryEnqueueEvent(envelope, projection);
             if (payload.Value is RoundStartedEvent or RoundCompletedEvent or QueueShrunkSummaryCompletedEvent or GameFinishedEvent)
             {
                 _eventSink.TryEnqueueSnapshot(RoomSnapshotMapper.Capture(this), envelope.Seq, occurredAtUtc);

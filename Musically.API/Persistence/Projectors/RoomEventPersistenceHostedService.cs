@@ -1,58 +1,17 @@
 using System.Threading.Channels;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
-using Musically.API.Game.Engine;
+using Musically.API.Game;
 using Musically.API.Game.Events;
 using Musically.API.Persistence.RoomState;
 using Npgsql;
 
-namespace Musically.API.Game;
+namespace Musically.API.Persistence.Projectors;
 
 /// <summary>
-/// [Layer 0] Non-blocking sink for causal domain events and round-boundary snapshots produced by room grains.
+/// Background service that batches causal <see cref="RoomEventEnvelope"/> writes, round-boundary
+/// <see cref="RoomRuntimeSnapshot"/> upserts, and reactive relational SQL projections via a bounded channel.
 /// </summary>
-[EngineLayer(EngineTier.Kernel, "Async room event & snapshot sink contract")]
-public interface IRoomEventSink
-{
-    bool TryEnqueueEvent(RoomEventEnvelope envelope);
-
-    bool TryEnqueueSnapshot(RoomRuntimeSnapshot snapshot, long seq, DateTimeOffset updatedAtUtc);
-
-    Task DrainAsync(CancellationToken cancellationToken = default);
-}
-
-/// <summary>
-/// [Layer 0] No-op room event sink used in unit tests without persistence stores.
-/// </summary>
-[EngineLayer(EngineTier.Kernel)]
-public sealed class NoOpRoomEventSink : IRoomEventSink
-{
-    public bool TryEnqueueEvent(RoomEventEnvelope envelope)
-    {
-        _ = envelope;
-        return true;
-    }
-
-    public bool TryEnqueueSnapshot(RoomRuntimeSnapshot snapshot, long seq, DateTimeOffset updatedAtUtc)
-    {
-        _ = snapshot;
-        _ = seq;
-        _ = updatedAtUtc;
-        return true;
-    }
-
-    public Task DrainAsync(CancellationToken cancellationToken = default)
-    {
-        _ = cancellationToken;
-        return Task.CompletedTask;
-    }
-}
-
-/// <summary>
-/// [Layer 0] Background service that batches causal <see cref="RoomEventEnvelope"/> writes and round-boundary
-/// <see cref="RoomRuntimeSnapshot"/> upserts via a bounded channel with zero synchronous hot-path DB I/O.
-/// </summary>
-[EngineLayer(EngineTier.Kernel, "Batched Channel room_events & room_snapshots sink")]
 public sealed class RoomEventPersistenceHostedService : BackgroundService, IRoomEventSink
 {
     public const int DefaultBatchSize = 200;
@@ -61,9 +20,11 @@ public sealed class RoomEventPersistenceHostedService : BackgroundService, IRoom
 
     private sealed record PendingWorkItem(
         PersistedRoomEventRecord? EventRecord = null,
-        PersistedRoomSnapshotRecord? SnapshotRecord = null);
+        PersistedRoomSnapshotRecord? SnapshotRecord = null,
+        ProjectedRoomEventItem? ProjectionItem = null);
 
     private readonly IRoomEventStore? _eventStore;
+    private readonly IRoomEventRelationalProjector? _relationalProjector;
     private readonly ILogger<RoomEventPersistenceHostedService> _logger;
     private readonly TimeSpan _flushInterval;
     private readonly int _batchSize;
@@ -76,13 +37,25 @@ public sealed class RoomEventPersistenceHostedService : BackgroundService, IRoom
     [ActivatorUtilitiesConstructor]
     public RoomEventPersistenceHostedService(
         IRoomEventStore? eventStore = null,
+        IRoomEventRelationalProjector? relationalProjector = null,
         ILogger<RoomEventPersistenceHostedService>? logger = null)
-        : this(eventStore, logger, DefaultFlushInterval, DefaultBatchSize, DefaultChannelCapacity)
+        : this(eventStore, relationalProjector, logger, DefaultFlushInterval, DefaultBatchSize, DefaultChannelCapacity)
     {
     }
 
     public RoomEventPersistenceHostedService(
         IRoomEventStore? eventStore,
+        ILogger<RoomEventPersistenceHostedService>? logger,
+        TimeSpan flushInterval,
+        int batchSize,
+        int capacity = DefaultChannelCapacity)
+        : this(eventStore, relationalProjector: null, logger, flushInterval, batchSize, capacity)
+    {
+    }
+
+    public RoomEventPersistenceHostedService(
+        IRoomEventStore? eventStore,
+        IRoomEventRelationalProjector? relationalProjector,
         ILogger<RoomEventPersistenceHostedService>? logger,
         TimeSpan flushInterval,
         int batchSize,
@@ -104,6 +77,7 @@ public sealed class RoomEventPersistenceHostedService : BackgroundService, IRoom
         }
 
         _eventStore = eventStore;
+        _relationalProjector = relationalProjector;
         _logger = logger ?? NullLogger<RoomEventPersistenceHostedService>.Instance;
         _flushInterval = flushInterval;
         _batchSize = batchSize;
@@ -115,7 +89,7 @@ public sealed class RoomEventPersistenceHostedService : BackgroundService, IRoom
         });
     }
 
-    public bool TryEnqueueEvent(RoomEventEnvelope envelope)
+    public bool TryEnqueueEvent(RoomEventEnvelope envelope, RoomRelationalProjection? projection = null)
     {
         ArgumentNullException.ThrowIfNull(envelope);
         if (_eventStore is null || Volatile.Read(ref _disposed) != 0)
@@ -132,7 +106,11 @@ public sealed class RoomEventPersistenceHostedService : BackgroundService, IRoom
             payloadJson,
             envelope.OccurredAtUtc);
 
-        return TryWriteItem(new PendingWorkItem(EventRecord: record), envelope.RoomCode, envelope.Seq);
+        ProjectedRoomEventItem? projItem = _relationalProjector is not null
+            ? new ProjectedRoomEventItem(envelope, projection)
+            : null;
+
+        return TryWriteItem(new PendingWorkItem(EventRecord: record, ProjectionItem: projItem), envelope.RoomCode, envelope.Seq);
     }
 
     public bool TryEnqueueSnapshot(RoomRuntimeSnapshot snapshot, long seq, DateTimeOffset updatedAtUtc)
@@ -342,6 +320,7 @@ public sealed class RoomEventPersistenceHostedService : BackgroundService, IRoom
         }
 
         List<PersistedRoomEventRecord> events = [];
+        List<ProjectedRoomEventItem> projectionItems = [];
         Dictionary<string, PersistedRoomSnapshotRecord> latestSnapshots = new(StringComparer.Ordinal);
 
         for (int i = 0; i < batch.Count; i++)
@@ -350,6 +329,11 @@ public sealed class RoomEventPersistenceHostedService : BackgroundService, IRoom
             if (item.EventRecord is not null)
             {
                 events.Add(item.EventRecord);
+            }
+
+            if (item.ProjectionItem is not null)
+            {
+                projectionItems.Add(item.ProjectionItem);
             }
 
             if (item.SnapshotRecord is { } snap &&
@@ -368,7 +352,6 @@ public sealed class RoomEventPersistenceHostedService : BackgroundService, IRoom
             }
             catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation)
             {
-                // Isolate any deleted/missing room FK from other active rooms sharing the batch.
                 foreach (IGrouping<string, PersistedRoomEventRecord> group in events.GroupBy(e => e.RoomCode, StringComparer.Ordinal))
                 {
                     try
@@ -381,6 +364,11 @@ public sealed class RoomEventPersistenceHostedService : BackgroundService, IRoom
                     }
                 }
             }
+        }
+
+        if (_relationalProjector is not null && projectionItems.Count > 0)
+        {
+            await _relationalProjector.ProjectEventsAsync(projectionItems, cancellationToken);
         }
 
         foreach (PersistedRoomSnapshotRecord snapshot in latestSnapshots.Values)

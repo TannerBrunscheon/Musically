@@ -5,7 +5,7 @@
 ## Domain Concepts
 
 ### Game / Room (`RoomRuntimeState`)
-- **Definition**: An active or completed multiplayer trivia session keyed by uppercase `roomCode`, owning 1..20 sequential `GameRound`s, in-memory `SemaphoreSlim(1, 1)` synchronization, and persisted metadata in `rooms`.
+- **Definition**: An active or completed multiplayer trivia session keyed by uppercase `roomCode`, owning 1..20 sequential `GameRound`s, single-threaded Orleans `IRoomGrain` actor turn execution (`RoomGrain`), and persisted event/projection metadata in PostgreSQL.
 - **Synonyms**: Session (AVOID for room), Lobby (only `RoomStatus.Lobby`).
 - **Relationships**: Owned by one authenticated `Host` (`hostUserId` + SHA-256 `hostToken`); joined by 0..100 `Player`s.
 

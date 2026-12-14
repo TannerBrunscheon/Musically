@@ -40,7 +40,8 @@ internal sealed record RecordedBroadcast(string Target, string Method, object?[]
 
 internal sealed class RecordingGameClient(
     string target,
-    ConcurrentQueue<RecordedBroadcast> log) : IGameClient
+    ConcurrentQueue<RecordedBroadcast> log,
+    Func<string, string, object?[], Task>? onBroadcastAsync = null) : IGameClient
 {
     public Task LoadTrack(Guid roundId, string providerType, string playbackUri, int startOffsetMs, int durationMs)
         => Record("LoadTrack", roundId, providerType, playbackUri, startOffsetMs, durationMs);
@@ -124,24 +125,30 @@ internal sealed class RecordingGameClient(
     public Task DisplayTokenRevoked(string roomCode)
         => Record("DisplayTokenRevoked", roomCode);
 
-    private Task Record(string method, params object?[] args)
+    private async Task Record(string method, params object?[] args)
     {
+        if (onBroadcastAsync is not null)
+        {
+            await onBroadcastAsync(target, method, args);
+        }
+
         log.Enqueue(new RecordedBroadcast(target, method, args));
-        return Task.CompletedTask;
     }
 }
 
-internal sealed class RecordingHubClients(ConcurrentQueue<RecordedBroadcast> log) : IHubClients<IGameClient>
+internal sealed class RecordingHubClients(
+    ConcurrentQueue<RecordedBroadcast> log,
+    Func<string, string, object?[], Task>? onBroadcastAsync = null) : IHubClients<IGameClient>
 {
-    public IGameClient All => new RecordingGameClient("all", log);
-    public IGameClient AllExcept(IReadOnlyList<string> excludedConnectionIds) => new RecordingGameClient("all-except", log);
-    public IGameClient Client(string connectionId) => new RecordingGameClient($"client:{connectionId}", log);
-    public IGameClient Clients(IReadOnlyList<string> connectionIds) => new RecordingGameClient("clients", log);
-    public IGameClient Group(string groupName) => new RecordingGameClient(groupName, log);
-    public IGameClient Groups(IReadOnlyList<string> groupNames) => new RecordingGameClient(string.Join(",", groupNames), log);
-    public IGameClient GroupExcept(string groupName, IReadOnlyList<string> excludedConnectionIds) => new RecordingGameClient(groupName, log);
-    public IGameClient User(string userId) => new RecordingGameClient($"user:{userId}", log);
-    public IGameClient Users(IReadOnlyList<string> userIds) => new RecordingGameClient("users", log);
+    public IGameClient All => new RecordingGameClient("all", log, onBroadcastAsync);
+    public IGameClient AllExcept(IReadOnlyList<string> excludedConnectionIds) => new RecordingGameClient("all-except", log, onBroadcastAsync);
+    public IGameClient Client(string connectionId) => new RecordingGameClient($"client:{connectionId}", log, onBroadcastAsync);
+    public IGameClient Clients(IReadOnlyList<string> connectionIds) => new RecordingGameClient("clients", log, onBroadcastAsync);
+    public IGameClient Group(string groupName) => new RecordingGameClient(groupName, log, onBroadcastAsync);
+    public IGameClient Groups(IReadOnlyList<string> groupNames) => new RecordingGameClient(string.Join(",", groupNames), log, onBroadcastAsync);
+    public IGameClient GroupExcept(string groupName, IReadOnlyList<string> excludedConnectionIds) => new RecordingGameClient(groupName, log, onBroadcastAsync);
+    public IGameClient User(string userId) => new RecordingGameClient($"user:{userId}", log, onBroadcastAsync);
+    public IGameClient Users(IReadOnlyList<string> userIds) => new RecordingGameClient("users", log, onBroadcastAsync);
 }
 
 internal sealed class RecordingGroupManager : IGroupManager
@@ -168,32 +175,13 @@ internal sealed class FakeHubContext : IHubContext<GameHub, IGameClient>
     public RecordingGroupManager GroupManager { get; } = new();
     public IGroupManager Groups => GroupManager;
 
-    public FakeHubContext()
+    public FakeHubContext(Func<string, string, object?[], Task>? onBroadcastAsync = null)
     {
-        Clients = new RecordingHubClients(Broadcasts);
+        Clients = new RecordingHubClients(Broadcasts, onBroadcastAsync);
     }
 
     public List<RecordedBroadcast> GetByMethod(string method) =>
         Broadcasts.Where(b => b.Method == method).ToList();
-}
-
-internal sealed class RecordingSolveEventSink : ISolveEventSink
-{
-    public ConcurrentQueue<RoundSolveEvent> Events { get; } = new();
-
-    public bool TryEnqueue(RoundSolveEvent evt)
-    {
-        Events.Enqueue(evt);
-        return true;
-    }
-
-    public ValueTask EnqueueAsync(RoundSolveEvent evt, CancellationToken cancellationToken = default)
-    {
-        Events.Enqueue(evt);
-        return ValueTask.CompletedTask;
-    }
-
-    public Task DrainAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 }
 
 internal sealed class TestUserContext

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
 using Musically.API.Music;
@@ -115,14 +116,25 @@ public sealed class GameFlowService(
     {
         try
         {
-            StartedRoundRecord started = await StartPersistedRoundAsync(
+            SelectedTrack selected = await roundStore.SelectNextTrackAsync(
                 normalizedCode,
-                hostUserId,
-                hostToken,
-                allowAutoAdvance,
-                prep,
+                prep.ProviderType,
+                prep.AllowedTrackIds,
+                prep.PreferredTrackId,
                 cancellationToken);
-            SelectedTrack resolvedTrack = await ResolvePlaybackTrackAsync(started.Track);
+
+            StartedRoundRecord started = new(
+                Guid.NewGuid(),
+                normalizedCode,
+                prep.NextRoundNumber,
+                TotalRounds: 1,
+                RandomNumberGenerator.GetInt32(1, int.MaxValue),
+                MaskedInitial: string.Empty,
+                selected,
+                prep.NextGameRoundNumber,
+                prep.NextSongNumber);
+
+            SelectedTrack resolvedTrack = await ResolvePlaybackTrackAsync(selected);
             return (started, resolvedTrack);
         }
         catch
@@ -131,38 +143,6 @@ public sealed class GameFlowService(
             throw;
         }
     }
-
-    private Task<StartedRoundRecord> StartPersistedRoundAsync(
-        string roomCode,
-        Guid hostUserId,
-        string? hostToken,
-        bool allowAutoAdvance,
-        StartRoundPreparation prep,
-        CancellationToken cancellationToken) =>
-        allowAutoAdvance
-            ? roundStore.StartRoundForAutoAdvanceAsync(
-                roomCode,
-                hostUserId,
-                prep.NextRoundNumber,
-                prep.NextGameRoundNumber,
-                prep.NextSongNumber,
-                maskedInitial: string.Empty,
-                prep.ProviderType,
-                prep.AllowedTrackIds,
-                prep.PreferredTrackId,
-                cancellationToken)
-            : roundStore.StartRoundAsync(
-                roomCode,
-                hostUserId,
-                hostToken!,
-                prep.NextRoundNumber,
-                prep.NextGameRoundNumber,
-                prep.NextSongNumber,
-                maskedInitial: string.Empty,
-                prep.ProviderType,
-                prep.AllowedTrackIds,
-                prep.PreferredTrackId,
-                cancellationToken);
 
     private async Task<SelectedTrack> ResolvePlaybackTrackAsync(SelectedTrack track)
     {

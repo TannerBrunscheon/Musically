@@ -8,6 +8,7 @@ using Musically.API.Game.Replay;
 using Musically.API.Music;
 using Musically.API.Music.Local;
 using Musically.API.Persistence.Music.Catalog.InMemory;
+using Musically.API.Persistence.Projectors;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.RoomState;
 using Musically.API.Persistence.RoomState.InMemory;
@@ -42,7 +43,6 @@ public sealed class GameTapeReplayBuilderTests
         FakeHubContext hub = new();
 
         using EngineTestHarness harness = stores.CreateHarness(
-            new NoOpSolveEventSink(),
             hub,
             time,
             "node-replay-unit",
@@ -173,7 +173,7 @@ public sealed class GameTapeReplayBuilderTests
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 13, 18, 0, 0, TimeSpan.Zero));
         SelectedTrack[] catalog = CreateCatalogTracks(2);
         InMemoryStoreBundle stores = new(catalog);
-        RoomEventPersistenceHostedService sink = new(stores.RoomEvents);
+        using RoomEventPersistenceHostedService sink = new(stores.RoomEvents, stores.Projector);
 
         Guid hostId = Guid.NewGuid();
         string roomCode;
@@ -181,7 +181,6 @@ public sealed class GameTapeReplayBuilderTests
         string playerSid = Guid.NewGuid().ToString("D");
 
         using (EngineTestHarness origin = stores.CreateHarness(
-            new NoOpSolveEventSink(),
             new FakeHubContext(),
             time,
             "node-origin",
@@ -203,7 +202,6 @@ public sealed class GameTapeReplayBuilderTests
 
         // Simulate crash recovery into a fresh grain silo where EventStream holds only post-snapshot tail seq > 1
         using EngineTestHarness takeover = stores.CreateHarness(
-            new NoOpSolveEventSink(),
             new FakeHubContext(),
             time,
             "node-takeover",
@@ -245,7 +243,6 @@ public sealed class GameTapeReplayBuilderTests
         await stores.RoomLifecycle.FinishRoomAsync(created.RoomCode);
 
         using EngineTestHarness replayHarness = stores.CreateHarness(
-            new NoOpSolveEventSink(),
             new FakeHubContext(),
             timeProvider: null,
             "node-legacy");

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Microsoft.Extensions.Logging.Abstractions;
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
@@ -204,19 +205,25 @@ internal sealed class RoomGrainRoundHandler(
     {
         try
         {
-            StartedRoundRecord started = await roundStore.StartRoundForAutoAdvanceAsync(
+            SelectedTrack selected = await roundStore.SelectNextTrackAsync(
                 roomCode,
-                hostUserId,
-                prep.NextRoundNumber,
-                prep.NextGameRoundNumber,
-                prep.NextSongNumber,
-                maskedInitial: string.Empty,
                 prep.ProviderType,
                 prep.AllowedTrackIds,
                 prep.PreferredTrackId,
                 CancellationToken.None);
 
-            SelectedTrack resolvedTrack = started.Track;
+            StartedRoundRecord started = new(
+                Guid.NewGuid(),
+                roomCode,
+                prep.NextRoundNumber,
+                TotalRounds: 1,
+                RandomNumberGenerator.GetInt32(1, int.MaxValue),
+                MaskedInitial: string.Empty,
+                selected,
+                prep.NextGameRoundNumber,
+                prep.NextSongNumber);
+
+            SelectedTrack resolvedTrack = selected;
             if (providerRegistry is not null &&
                 providerRegistry.TryGetProvider(resolvedTrack.ProviderType, out IMusicProvider? activeProvider))
             {

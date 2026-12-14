@@ -1,3 +1,4 @@
+using Musically.API.Game;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.RoomState;
 
@@ -7,6 +8,24 @@ internal sealed class CancelAfterStartRoundStore(IRoundStore inner, Cancellation
 {
     public Task<SelectedTrack> SelectNextTrackAsync(string roomCode, CancellationToken cancellationToken = default) =>
         inner.SelectNextTrackAsync(roomCode, cancellationToken);
+
+    public async Task<SelectedTrack> SelectNextTrackAsync(
+        string roomCode,
+        string? providerType,
+        IReadOnlyCollection<Guid>? allowedTrackIds,
+        Guid? preferredTrackId,
+        CancellationToken cancellationToken = default)
+    {
+        SelectedTrack result = await inner.SelectNextTrackAsync(
+            roomCode,
+            providerType,
+            allowedTrackIds,
+            preferredTrackId,
+            cancellationToken);
+        // Simulate caller connection abort immediately after track lookup
+        cts.Cancel();
+        return result;
+    }
 
     public async Task<StartedRoundRecord> StartRoundAsync(
         string roomCode,

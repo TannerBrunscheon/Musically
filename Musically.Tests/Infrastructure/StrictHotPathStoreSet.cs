@@ -4,6 +4,7 @@ using Musically.API.Contracts;
 using Musically.API.Game;
 using Musically.API.Hubs;
 using Musically.API.Music;
+using Musically.API.Persistence.Projectors;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.Rooms.InMemory;
 using Musically.API.Persistence.RoomState;
@@ -22,14 +23,28 @@ internal sealed class StrictHotPathStoreSet
         RoomCreation = new InMemoryRoomCreationStore(Database);
         RoomMembership = new InMemoryRoomMembershipStore(Database);
         RoomRoster = new InMemoryRoomRosterReader(Database);
-        RoundStore = new GuardedRoundStore(new InMemoryRoundStore(Database), _guard);
-        PlaybackState = new GuardedPlaybackStateStore(new InMemoryPlaybackStateStore(Database), _guard);
-        RoomLifecycle = new GuardedRoomLifecycleStore(new InMemoryRoomLifecycleStore(Database), _guard);
-        Moderation = new GuardedModerationStore(new InMemoryModerationStore(Database), _guard);
-        PlayerPresence = new GuardedPlayerPresenceStore(new InMemoryPlayerPresenceStore(Database), _guard);
+        InMemoryRoundStore rawRoundStore = new(Database);
+        InMemoryPlaybackStateStore rawPlaybackState = new(Database);
+        InMemoryRoomLifecycleStore rawRoomLifecycle = new(Database);
+        InMemoryModerationStore rawModeration = new(Database);
+        InMemoryPlayerPresenceStore rawPlayerPresence = new(Database);
+        InMemoryRoomEventStore rawRoomEvents = new(Database);
+        RoundStore = new GuardedRoundStore(rawRoundStore, _guard);
+        PlaybackState = new GuardedPlaybackStateStore(rawPlaybackState, _guard);
+        RoomLifecycle = new GuardedRoomLifecycleStore(rawRoomLifecycle, _guard);
+        Moderation = new GuardedModerationStore(rawModeration, _guard);
+        PlayerPresence = new GuardedPlayerPresenceStore(rawPlayerPresence, _guard);
         RoomRecovery = new GuardedRecoveryStore(new InMemoryRoomRecoveryStore(), _guard);
-        RoomEvents = new GuardedRoomEventStore(new InMemoryRoomEventStore(Database), _guard);
-        RoomEventSink = new RoomEventPersistenceHostedService(RoomEvents);
+        RoomEvents = new GuardedRoomEventStore(rawRoomEvents, _guard);
+        RoomEventRelationalProjector projector = new(
+            new InMemoryRoomEventProjectorBackend(Database),
+            rawRoundStore,
+            rawPlaybackState,
+            rawRoomLifecycle,
+            rawModeration,
+            rawPlayerPresence,
+            NullLogger<RoomEventRelationalProjector>.Instance);
+        RoomEventSink = new RoomEventPersistenceHostedService(rawRoomEvents, projector);
     }
 
     public InMemoryRoomDatabase Database { get; }
@@ -54,7 +69,6 @@ internal sealed class StrictHotPathStoreSet
     public int CallCount => _guard.CallCount;
 
     public EngineTestHarness CreateHarness(
-        ISolveEventSink solveEventSink,
         IHubContext<GameHub, IGameClient> hubContext,
         TimeProvider? timeProvider = null,
         string ownerInstanceId = "node-test-1",
@@ -69,7 +83,6 @@ internal sealed class StrictHotPathStoreSet
             Moderation,
             PlayerPresence,
             RoomRecovery,
-            solveEventSink,
             hubContext,
             timeProvider,
             ownerInstanceId,
@@ -83,6 +96,17 @@ internal sealed class StrictHotPathStoreSet
         {
             guard.Record(nameof(SelectNextTrackAsync));
             return inner.SelectNextTrackAsync(roomCode, cancellationToken);
+        }
+
+        public Task<SelectedTrack> SelectNextTrackAsync(
+            string roomCode,
+            string? providerType,
+            IReadOnlyCollection<Guid>? allowedTrackIds,
+            Guid? preferredTrackId,
+            CancellationToken cancellationToken = default)
+        {
+            guard.Record(nameof(SelectNextTrackAsync));
+            return inner.SelectNextTrackAsync(roomCode, providerType, allowedTrackIds, preferredTrackId, cancellationToken);
         }
 
         public Task<StartedRoundRecord> StartRoundAsync(

@@ -1,3 +1,4 @@
+using Musically.API.Game;
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using Musically.API.Contracts;

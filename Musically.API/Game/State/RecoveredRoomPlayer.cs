@@ -1,5 +1,11 @@
-namespace Musically.API.Persistence.RoomState;
+using Musically.API.Game.Engine;
 
+namespace Musically.API.Game;
+
+/// <summary>
+/// [Layer 0] Recovered player state record hydrated during abandoned-room recovery.
+/// </summary>
+[EngineLayer(EngineTier.Kernel)]
 [GenerateSerializer]
 public sealed record RecoveredRoomPlayer(
     [property: Id(0)] string PlayerSessionId,

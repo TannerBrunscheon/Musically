@@ -2,6 +2,14 @@
 
 > **Retention policy:** 7 most recent milestones live in this hot file; older entries roll to [`archive/changelog-history.md`](../archive/changelog-history.md) — see [`RETENTION_RUNBOOK.md`](RETENTION_RUNBOOK.md). Maintained by the Archivist at mission close.
 
+## [#103] Slice 1 — Domain Value Inversion & Reactive `RoomEvent` Relational Projector — 2026-12-14
+### Changed
+- **Layer `0` Domain Value Inversion (`Musically.API/Game/State/`, `Game/Engine/`):** Relocated 11 domain value records (`SelectedTrack`, `StartedRoundRecord`, `RoomMusicSourceMetadata`, `RoomRoundPlanSpec`, `PlayerScoreSnapshotRecord`, and `Recovered*`) from `Persistence` to `Musically.API.Game` (`[EngineLayer(EngineTier.Kernel)]`), stripped `Persistence` imports from `Game/State/`, `Game/Events/`, and `RoomStateHydration`, moved `IRoomEventSink` to `Game/Engine/`, and introduced `RoomRelationalProjection` captured inside `RoomRuntimeState.RecordAndApplyEvent`.
+- **Reactive `RoomEvent` Projector & Legacy Sink Retirement (`Persistence/Projectors/`):** Deleted `RoundPersistenceHostedService`, `RoundSolveEvent`, `ISolveEventSink`, `NoOpSolveEventSink`, and `Musically.API/Game/Hosting/`; relocated `RoomEventPersistenceHostedService` to `Persistence/Projectors/` paired with sequence-ordered `RoomEventRelationalProjector` (`PostgresRoomEventProjectorBackend`, `InMemoryRoomEventProjectorBackend`, and synchronous `InMemoryRoomEventSink` for InMemory DI/test parity); guarded `RoomStateHydration.ApplyMusicSourceIfMissing` against overwriting live room options with lagging DB reads.
+- **Read-Only Track Selection & Docs (`IRoundStore`, `GameFlowService`, `Grains/`, `.docs/`):** Added read-only `SelectNextTrackAsync` to `IRoundStore` and removed inline relational writes from `GameFlowService`, `RoomGrainPlaybackHandler`, `RoomGrainEdgeHandler`, and `RoomGrainLifecycleHandler` (retaining `DrainAsync()` on game completion); updated `EngineTestHarness`, `InMemoryStoreBundle`, `PostgresStoreBundle`, `StrictHotPathStoreSet`, `RoundPersistenceHostedServiceTests`, `Persistence/Projectors/README.md`, and architecture docs.
+### Verified
+- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build` InMemory (**`338/338` passed**), `MUSICALLY_TEST_DB=... dotnet test Musically.sln --no-build` against PostgreSQL 17 + Flyway (**`338/338` passed**), `Musically.Web` (`lint:oxlint` `0` errors across `96` files, `vue-tsc` + `vite build` clean, `vitest` **`13/13` files, `64/64` passed**), and `./scripts/run-loadtest.sh compose standard` (**PASS** — `20` hosts + `1000` players, `4000/4000` guesses `0.00%` err, p95 `1.6 ms`, `4000/4000` Postgres DB parity `score parity = True`, `SIGKILL` crash recovery `2011 ms`).
+
 ## [#76] Slice 5 — Explicit `[EngineLayer]` Prominence, `Hosting/` Layer `0` Sinks & Generalized DAG Rule — 2026-12-14
 ### Changed
 - **Layer `0` `Hosting/` Sink Separation & `Grains/` Relocation (`Musically.API/Game/`):** Relocated `RoomTickDecisions`, `RoomTickOutcome`, `SummaryTickDecisions`, and `SummaryTickOutcome` from `Musically.API.Game.Hosting` into `Musically.API.Game.Grains`, leaving `Musically.API/Game/Hosting/` holding strictly Layer `0` async batched DB sinks (`RoundPersistenceHostedService`, `RoomEventPersistenceHostedService`, `RoundSolveEvent`), and extracted `RoomGrain.SyncTimer` to eliminate timer registration/disposal duplication (`RoomGrain.cs` `497`L).
@@ -49,13 +57,6 @@
 ### Verified
 - `npm --prefix Musically.Web run lint:oxlint` (`0` warnings/errors across `96` files), `npm --prefix Musically.Web run build` (`vue-tsc --build` + `vite build` clean), `npm --prefix Musically.Web test -- --run` (`13/13` files, `64/64` passed), and `dotnet test Musically.sln --no-restore` (`312/312` passed).
 
-## [#83] Slice 1 — Three-Way Layer `1` Lifecycle Split — 2026-12-14
-### Changed
-- **Layer `1` Collaborator Split (`Musically.API/Game/Lifecycle/`):** Decomposed `RoomLifecycleService` (`403`L, `9` deps) into `ConnectionPresenceService` (`58`L, `4` deps: `HandleDisconnectAsync`, `internal UnbindIfChangedAsync`), `RoomMembershipService` (`205`L, `6` deps: `JoinRoomAsHostAsync`, `RecoverHostTokenAsync`, `JoinRoomAsPlayerAsync`, `GetRoomPlayersPageAsync`, `LinkClaimedPlayerSessionAsync`), and slimmed `RoomLifecycleService` (`174`L, `7` deps: `CreateRoomAsync`, `BindHostConnectionAsync`, `FinishGameAsync`, `FinishGameCoreAsync`), preserving ADR 8 role-segregated stores, `LifecycleDecisions`, and all SignalR/`RoomEvent` wire contracts.
-- **DI, Edge Callers, Docs & Tests:** Registered `ConnectionPresenceService` and `RoomMembershipService` singletons in `GameEngineServiceCollectionExtensions`, migrated `GameHub`, `StageDisplayService`, `ProfileController`, `EngineTestHarness`, `MusicCatalogAndDependencyInjectionTests`, `ProfileAndTelemetryIntegrationTests`, and `13` test suites, added constructor boundary & cross-room unbind tests in `RoomLifecycleServiceTests`, and updated `Musically.API/Game/Lifecycle/README.md` + `Musically.API/Game/README.md`.
-### Verified
-- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build` InMemory (**`312/312` passed**), `MUSICALLY_TEST_DB=... dotnet test Musically.sln --no-build` against PostgreSQL 17 + Flyway (**`312/312` passed**), `npm --prefix Musically.Web run lint:oxlint` (`0` warnings/errors), `npm --prefix Musically.Web run build` (clean), and `npm --prefix Musically.Web test -- --run` (`13/13` files, `64/64` passed).
-
 ---
 
-**Archive:** Older entries are in [archive/changelog-history.md](../archive/changelog-history.md). Last archive sweep: session 13.
+**Archive:** Older entries are in [archive/changelog-history.md](../archive/changelog-history.md). Last archive sweep: session 14.

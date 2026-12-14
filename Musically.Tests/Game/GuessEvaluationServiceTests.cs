@@ -1,5 +1,6 @@
 using Musically.API.Contracts;
 using Musically.API.Game;
+using Musically.API.Game.Events;
 using Musically.API.Game.Guessing;
 using Musically.API.Hubs;
 using Musically.API.Persistence.RoomState;
@@ -13,7 +14,7 @@ public sealed class GuessEvaluationServiceTests
     [Fact]
     public async Task SubmitGuess_And_Tick_PerformZeroDbCalls_And_EnforceCooldownAndPauseRejection()
     {
-        (EngineTestHarness harness, FakeHubContext hub, RecordingSolveEventSink sink, StrictHotPathStoreSet store, ManualTimeProvider time) =
+        (EngineTestHarness harness, FakeHubContext hub, StrictHotPathStoreSet store, ManualTimeProvider time) =
             EngineTestHarness.CreateStrictHarness();
         using (harness)
         {
@@ -92,11 +93,16 @@ public sealed class GuessEvaluationServiceTests
             Assert.Equal(2, hostNotifs.Count);
             Assert.NotEqual(Guid.Parse(sid), (Guid)hostNotifs[0].Args[0]!); // Never leaks secret playerSessionId
 
-            RoundSolveEvent[] sinkEvents = [.. sink.Events];
-            Assert.Equal(2, sinkEvents.Length);
-            Assert.Equal("artist", sinkEvents[0].SolveTarget);
-            Assert.Equal("title", sinkEvents[1].SolveTarget);
+            Assert.True(harness.TryGetRoomState(room.RoomCode, out RoomRuntimeState? hotState));
+            PartSolvedEvent[] solveEvents = [.. hotState!.EventStream.Envelopes.Select(e => e.Payload.Value).OfType<PartSolvedEvent>()];
+            Assert.Equal(2, solveEvents.Length);
+            Assert.Equal(RevealTarget.Artist, solveEvents[0].Target);
+            Assert.Equal(RevealTarget.Title, solveEvents[1].Target);
             store.FailOnAnyCall = false;
+
+            await harness.DrainEventSinkAsync();
+            Assert.True(store.Database.Rooms.TryGetValue(room.RoomCode, out var roomEntry));
+            Assert.Equal(solveEvents.Sum(e => e.PointsAwarded), roomEntry!.Players[sid].TotalScore);
 
             // 6. Duplicate guess after solving BOTH parts -> GuessRejected("AlreadySolved", 0)
             // Add a second player so round doesn't end on tick yet
@@ -110,7 +116,7 @@ public sealed class GuessEvaluationServiceTests
     [Fact]
     public async Task ConcurrentGuesses_UnderSemaphoreSlim_AssignUniqueRanksAndExactScores()
     {
-        (EngineTestHarness harness, FakeHubContext hub, RecordingSolveEventSink sink, _, ManualTimeProvider time) =
+        (EngineTestHarness harness, FakeHubContext hub, _, ManualTimeProvider time) =
             EngineTestHarness.CreateStrictHarness();
         using (harness)
         {
@@ -151,7 +157,10 @@ public sealed class GuessEvaluationServiceTests
             Assert.Equal(playerCount, acceptedTitle.Count);
             Assert.Equal(playerCount, rejected.Count);
             Assert.All(rejected, r => Assert.Equal("AlreadySolvedTitle", r.Args[1]));
-            Assert.Equal(playerCount, sink.Events.Count);
+            Assert.True(harness.TryGetRoomState(room.RoomCode, out RoomRuntimeState? concurrentState));
+            Assert.Equal(
+                playerCount,
+                concurrentState!.EventStream.Envelopes.Count(e => e.Payload.Value is PartSolvedEvent));
 
             int[] ranks = acceptedTitle.Select(a => (int)a.Args[4]!).OrderBy(x => x).ToArray();
             Assert.Equal(Enumerable.Range(1, playerCount), ranks);
@@ -174,7 +183,7 @@ public sealed class GuessEvaluationServiceTests
     [Fact]
     public async Task SignalRPayloads_StayStrictlyUnderByteBudgets()
     {
-        (EngineTestHarness harness, FakeHubContext hub, _, _, ManualTimeProvider time) =
+        (EngineTestHarness harness, FakeHubContext hub, _, ManualTimeProvider time) =
             EngineTestHarness.CreateStrictHarness();
         using (harness)
         {
@@ -269,7 +278,7 @@ public sealed class GuessEvaluationServiceTests
 
         GuessDecisionResult mismatch = GuessEvaluationDecisions.EvaluateGuess(state, "p1", Guid.NewGuid(), "Title", now);
         Assert.True(mismatch.Outcome is GuessRejectedOutcome { Reason: "RoundMismatch" });
-        Assert.Null(mismatch.SolveEvent);
+        Assert.Empty(state.EventStream.Envelopes);
 
         GuessDecisionResult notInRoom = GuessEvaluationDecisions.EvaluateGuess(state, "missing", round.RoundId, "Title", now);
         Assert.True(notInRoom.Outcome is GuessRejectedOutcome { Reason: "PlayerNotInRoom" });

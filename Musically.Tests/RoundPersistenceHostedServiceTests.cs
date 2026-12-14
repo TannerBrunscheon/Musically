@@ -4,11 +4,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Musically.API.Auth;
+using Musically.API.Contracts;
 using Musically.API.Game;
-using Musically.API.Persistence.Rooms;
+using Musically.API.Game.Events;
+using Musically.API.Persistence.Projectors;
 using Musically.API.Persistence.Rooms.Postgres;
-using Musically.API.Persistence.RoomState;
-using Musically.API.Persistence.RoomState.Postgres;
 using Musically.Tests.Infrastructure;
 using Npgsql;
 
@@ -25,52 +25,47 @@ public sealed class RoundPersistenceHostedServiceTests(RoundPersistenceDatabaseF
     public Task DisposeAsync() => Task.CompletedTask;
 
     [Fact]
-    public async Task NullDataSource_RoundPersistenceHostedService_ActsAsNoOpSinkAndResolvesFromDi()
+    public async Task NullStores_RoomEventPersistenceHostedService_ActsAsNoOpSinkAndResolvesFromDi()
     {
         ServiceCollection services = new();
         services.AddLogging();
-        services.AddSingleton<RoundPersistenceHostedService>();
-        services.AddSingleton<ISolveEventSink>(sp => sp.GetRequiredService<RoundPersistenceHostedService>());
+        services.AddSingleton<RoomEventPersistenceHostedService>();
+        services.AddSingleton<IRoomEventSink>(sp => sp.GetRequiredService<RoomEventPersistenceHostedService>());
 
         await using ServiceProvider provider = services.BuildServiceProvider();
-        RoundPersistenceHostedService hosted = provider.GetRequiredService<RoundPersistenceHostedService>();
-        ISolveEventSink sink = provider.GetRequiredService<ISolveEventSink>();
+        RoomEventPersistenceHostedService hosted = provider.GetRequiredService<RoomEventPersistenceHostedService>();
+        IRoomEventSink sink = provider.GetRequiredService<IRoomEventSink>();
 
         Assert.Same(hosted, sink);
 
         await hosted.StartAsync(CancellationToken.None);
 
-        RoundSolveEvent evt = new(
-            Guid.NewGuid(),
-            "  ab12  ",
-            1,
-            Guid.NewGuid().ToString("D").ToUpperInvariant(),
-            null,
-            "  Guest  ",
-            2500,
-            800,
-            800,
-            DateTimeOffset.UtcNow);
+        RoomEventEnvelope envelope = new(
+            Seq: 1,
+            RoomCode: "  ab12  ",
+            OccurredAtUtc: DateTimeOffset.UtcNow,
+            SchemaVersion: RoomEventEnvelope.CurrentSchemaVersion,
+            Payload: new PartSolvedEvent(
+                Guid.NewGuid(),
+                1,
+                Guid.NewGuid().ToString("D").ToUpperInvariant(),
+                Guid.NewGuid(),
+                null,
+                "  Guest  ",
+                RevealTarget.Title,
+                2500,
+                800,
+                1));
 
-        Assert.True(sink.TryEnqueue(evt));
-        await sink.EnqueueAsync(evt, CancellationToken.None);
+        Assert.True(sink.TryEnqueueEvent(
+            envelope,
+            new RoomRelationalProjection(RoundNumber: 1, AuthoritativeTotalScore: 800, DisplayName: "  Guest  ")));
         await sink.DrainAsync(CancellationToken.None);
-        await hosted.DrainPendingAsync(CancellationToken.None);
         await hosted.StopAsync(CancellationToken.None);
-
-        RoundSolveEvent normalized = evt.Normalized();
-        Assert.Equal("AB12", normalized.RoomCode);
-        Assert.Equal(evt.PlayerSessionId.ToLowerInvariant(), normalized.PlayerSessionId);
-        Assert.Equal("Guest", normalized.DisplayName);
-
-        NoOpSolveEventSink noOp = new();
-        Assert.True(noOp.TryEnqueue(evt));
-        await noOp.EnqueueAsync(evt, CancellationToken.None);
-        await noOp.DrainAsync(CancellationToken.None);
     }
 
     [Fact]
-    public async Task RoundPersistence_BatchesAt50ItemsImmediatelyAndIsIdempotent()
+    public async Task EventProjector_BatchesAt50ItemsImmediatelyAndIsIdempotent()
     {
         if (fixture.DataSource is null)
         {
@@ -80,14 +75,15 @@ public sealed class RoundPersistenceHostedServiceTests(RoundPersistenceDatabaseF
         (Guid hostUserId, string roomCode, string hostToken) = await fixture.CreateHostAndRoomAsync("Host50");
         Guid trackId = await fixture.InsertTrackAsync("Midnight Skyline (Radio Edit)", "Midnight Skyline", "Sample Quartet", "/media/m1", true);
 
-        PostgresRoundStore roundStore = new(fixture.DataSource);
-        StartedRoundRecord round1 = await roundStore.StartRoundAsync(roomCode, hostUserId, hostToken, 1, 1, 1, "________ _______");
+        PostgresStoreBundle pgStores = new(fixture.DataSource);
+        StartedRoundRecord round1 = await pgStores.RoundStore.StartRoundAsync(roomCode, hostUserId, hostToken, 1, 1, 1, "________ _______");
         Assert.Equal(trackId, round1.Track.TrackId);
 
         // Long interval proves flushing happened via the 50-item threshold, not the timer.
-        using RoundPersistenceHostedService service = new(
-            fixture.DataSource,
-            NullLogger<RoundPersistenceHostedService>.Instance,
+        using RoomEventPersistenceHostedService service = new(
+            pgStores.RoomEvents,
+            pgStores.Projector,
+            NullLogger<RoomEventPersistenceHostedService>.Instance,
             TimeSpan.FromSeconds(30),
             batchSize: 50);
 
@@ -102,36 +98,50 @@ public sealed class RoundPersistenceHostedServiceTests(RoundPersistenceDatabaseF
             await membership.JoinRoomAsPlayerAsync(roomCode, sid, null, $"Player {i}");
         }
 
-        // Enqueue 48 distinct players + 1 player twice in the same batch (with ascending total score) = 50 items.
+        long seq = 1;
         string repeatSid = sessionIds[0];
         for (int i = 0; i < 49; i++)
         {
             int score = 500 + i;
-            Assert.True(service.TryEnqueue(new RoundSolveEvent(
-                round1.RoundId,
-                roomCode,
-                1,
-                sessionIds[i].ToUpperInvariant(),
-                null,
-                $"Player {i}",
-                1200 + i,
-                score,
-                score,
-                DateTimeOffset.UtcNow)));
+            Assert.True(service.TryEnqueueEvent(
+                new RoomEventEnvelope(
+                    Seq: seq++,
+                    RoomCode: roomCode,
+                    OccurredAtUtc: DateTimeOffset.UtcNow,
+                    SchemaVersion: RoomEventEnvelope.CurrentSchemaVersion,
+                    Payload: new PartSolvedEvent(
+                        round1.RoundId,
+                        1,
+                        sessionIds[i].ToUpperInvariant(),
+                        Guid.NewGuid(),
+                        null,
+                        $"Player {i}",
+                        RevealTarget.Title,
+                        1200 + i,
+                        score,
+                        i + 1)),
+                new RoomRelationalProjection(RoundNumber: 1, AuthoritativeTotalScore: score, DisplayName: $"Player {i}")));
         }
 
         // 50th item triggers immediate batch flush! Also has higher AuthoritativeTotalScore for sessionIds[0].
-        Assert.True(service.TryEnqueue(new RoundSolveEvent(
-            round1.RoundId,
-            roomCode,
-            1,
-            repeatSid,
-            null,
-            "Player 0",
-            1200,
-            500,
-            1250,
-            DateTimeOffset.UtcNow)));
+        Assert.True(service.TryEnqueueEvent(
+            new RoomEventEnvelope(
+                Seq: seq++,
+                RoomCode: roomCode,
+                OccurredAtUtc: DateTimeOffset.UtcNow,
+                SchemaVersion: RoomEventEnvelope.CurrentSchemaVersion,
+                Payload: new PartSolvedEvent(
+                    round1.RoundId,
+                    1,
+                    repeatSid,
+                    Guid.NewGuid(),
+                    null,
+                    "Player 0",
+                    RevealTarget.Title,
+                    1200,
+                    500,
+                    1)),
+            new RoomRelationalProjection(RoundNumber: 1, AuthoritativeTotalScore: 1250, DisplayName: "Player 0")));
 
         // Wait briefly for the immediate threshold flush (much less than the 30s timer).
         int persistedCount = 0;
@@ -152,19 +162,26 @@ public sealed class RoundPersistenceHostedServiceTests(RoundPersistenceDatabaseF
         Assert.Equal(49, persistedCount);
 
         // Enqueue a stale lower total score and duplicate round result; verify idempotency and GREATEST().
-        await service.EnqueueAsync(new RoundSolveEvent(
-            round1.RoundId,
-            roomCode,
-            1,
-            repeatSid,
-            null,
-            "Player 0",
-            9000,
-            150,
-            300,
-            DateTimeOffset.UtcNow));
+        Assert.True(service.TryEnqueueEvent(
+            new RoomEventEnvelope(
+                Seq: seq++,
+                RoomCode: roomCode,
+                OccurredAtUtc: DateTimeOffset.UtcNow,
+                SchemaVersion: RoomEventEnvelope.CurrentSchemaVersion,
+                Payload: new PartSolvedEvent(
+                    round1.RoundId,
+                    1,
+                    repeatSid,
+                    Guid.NewGuid(),
+                    null,
+                    "Player 0",
+                    RevealTarget.Title,
+                    9000,
+                    150,
+                    2)),
+            new RoomRelationalProjection(RoundNumber: 1, AuthoritativeTotalScore: 300, DisplayName: "Player 0")));
 
-        await service.DrainPendingAsync();
+        await service.DrainAsync();
 
         await using NpgsqlConnection verifyConn = await fixture.DataSource.OpenConnectionAsync();
         int player0Score = await verifyConn.ExecuteScalarAsync<int>(
@@ -181,7 +198,7 @@ public sealed class RoundPersistenceHostedServiceTests(RoundPersistenceDatabaseF
     }
 
     [Fact]
-    public async Task RoundPersistence_FlushesOn500MsTimerAndDrainsRemainingOnStopAsync()
+    public async Task EventProjector_FlushesOnTimerAndDrainsRemainingOnStopAsync()
     {
         if (fixture.DataSource is null)
         {
@@ -191,30 +208,38 @@ public sealed class RoundPersistenceHostedServiceTests(RoundPersistenceDatabaseF
         (Guid hostUserId, string roomCode, string hostToken) = await fixture.CreateHostAndRoomAsync("HostTimer");
         _ = await fixture.InsertTrackAsync("Paper Lanterns", "Paper Lanterns", "glass & cedar", "/media/p1", true);
 
-        PostgresRoundStore roundStore = new(fixture.DataSource);
-        StartedRoundRecord round = await roundStore.StartRoundAsync(roomCode, hostUserId, hostToken, 1, 1, 1, "_____ ________");
+        PostgresStoreBundle pgStores = new(fixture.DataSource);
+        StartedRoundRecord round = await pgStores.RoundStore.StartRoundAsync(roomCode, hostUserId, hostToken, 1, 1, 1, "_____ ________");
 
-        using RoundPersistenceHostedService service = new(
-            fixture.DataSource,
-            NullLogger<RoundPersistenceHostedService>.Instance);
+        using RoomEventPersistenceHostedService service = new(
+            pgStores.RoomEvents,
+            pgStores.Projector,
+            NullLogger<RoomEventPersistenceHostedService>.Instance);
 
         await service.StartAsync(CancellationToken.None);
 
-        // Enqueue 3 events (< 50 batch threshold); should flush on the 500ms timer.
+        long seq = 1;
         for (int i = 0; i < 3; i++)
         {
             string sid = Guid.NewGuid().ToString("D").ToLowerInvariant();
-            Assert.True(service.TryEnqueue(new RoundSolveEvent(
-                round.RoundId,
-                roomCode,
-                1,
-                sid,
-                null,
-                $"TimerPlayer{i}",
-                3000 + (i * 100),
-                750,
-                750,
-                DateTimeOffset.UtcNow)));
+            Assert.True(service.TryEnqueueEvent(
+                new RoomEventEnvelope(
+                    Seq: seq++,
+                    RoomCode: roomCode,
+                    OccurredAtUtc: DateTimeOffset.UtcNow,
+                    SchemaVersion: RoomEventEnvelope.CurrentSchemaVersion,
+                    Payload: new PartSolvedEvent(
+                        round.RoundId,
+                        1,
+                        sid,
+                        Guid.NewGuid(),
+                        null,
+                        $"TimerPlayer{i}",
+                        RevealTarget.Title,
+                        3000 + (i * 100),
+                        750,
+                        i + 1)),
+                new RoomRelationalProjection(RoundNumber: 1, AuthoritativeTotalScore: 750, DisplayName: $"TimerPlayer{i}")));
         }
 
         int timerCount = 0;
@@ -238,17 +263,24 @@ public sealed class RoundPersistenceHostedServiceTests(RoundPersistenceDatabaseF
         for (int i = 0; i < 4; i++)
         {
             string sid = Guid.NewGuid().ToString("D").ToLowerInvariant();
-            Assert.True(service.TryEnqueue(new RoundSolveEvent(
-                round.RoundId,
-                roomCode,
-                1,
-                sid,
-                null,
-                $"ShutdownPlayer{i}",
-                4000 + i,
-                600,
-                600,
-                DateTimeOffset.UtcNow)));
+            Assert.True(service.TryEnqueueEvent(
+                new RoomEventEnvelope(
+                    Seq: seq++,
+                    RoomCode: roomCode,
+                    OccurredAtUtc: DateTimeOffset.UtcNow,
+                    SchemaVersion: RoomEventEnvelope.CurrentSchemaVersion,
+                    Payload: new PartSolvedEvent(
+                        round.RoundId,
+                        1,
+                        sid,
+                        Guid.NewGuid(),
+                        null,
+                        $"ShutdownPlayer{i}",
+                        RevealTarget.Title,
+                        4000 + i,
+                        600,
+                        4 + i)),
+                new RoomRelationalProjection(RoundNumber: 1, AuthoritativeTotalScore: 600, DisplayName: $"ShutdownPlayer{i}")));
         }
 
         await service.StopAsync(CancellationToken.None);
@@ -266,7 +298,7 @@ public sealed class RoundPersistenceHostedServiceTests(RoundPersistenceDatabaseF
     }
 
     [Fact]
-    public async Task RoundPersistence_PreservesClaimedUserIdWhenEventUserIdIsNull()
+    public async Task EventProjector_PreservesClaimedUserIdWhenEventUserIdIsNull()
     {
         if (fixture.DataSource is null)
         {
@@ -291,7 +323,6 @@ public sealed class RoundPersistenceHostedServiceTests(RoundPersistenceDatabaseF
         string guestSid = Guid.NewGuid().ToString("D").ToLowerInvariant();
         await membership.JoinRoomAsPlayerAsync(roomCode, guestSid, null, "Guest Before Claim");
 
-        // Simulate POST /api/profile/claim-guest setting room_players.user_id while solve event had UserId = null.
         await using (NpgsqlConnection claimConn = await fixture.DataSource.OpenConnectionAsync())
         {
             await claimConn.ExecuteAsync(
@@ -299,38 +330,51 @@ public sealed class RoundPersistenceHostedServiceTests(RoundPersistenceDatabaseF
                 new { claimedUser.UserId, RoomCode = roomCode, Sid = guestSid });
         }
 
-        PostgresRoundStore roundStore = new(fixture.DataSource);
-        StartedRoundRecord round = await roundStore.StartRoundAsync(roomCode, hostUserId, hostToken, 1, 1, 1, "________ ______");
+        PostgresStoreBundle pgStores = new(fixture.DataSource);
+        StartedRoundRecord round = await pgStores.RoundStore.StartRoundAsync(roomCode, hostUserId, hostToken, 1, 1, 1, "________ ______");
 
-        using RoundPersistenceHostedService service = new(fixture.DataSource);
-        await service.EnqueueAsync(new RoundSolveEvent(
-            round.RoundId,
-            roomCode,
-            1,
-            guestSid,
-            null,
-            "Guest Before Claim",
-            2100,
-            880,
-            880,
-            DateTimeOffset.UtcNow));
+        using RoomEventPersistenceHostedService service = new(pgStores.RoomEvents, pgStores.Projector);
+        Assert.True(service.TryEnqueueEvent(
+            new RoomEventEnvelope(
+                Seq: 1,
+                RoomCode: roomCode,
+                OccurredAtUtc: DateTimeOffset.UtcNow,
+                SchemaVersion: RoomEventEnvelope.CurrentSchemaVersion,
+                Payload: new PartSolvedEvent(
+                    round.RoundId,
+                    1,
+                    guestSid,
+                    Guid.NewGuid(),
+                    null,
+                    "Guest Before Claim",
+                    RevealTarget.Title,
+                    2100,
+                    880,
+                    1)),
+            new RoomRelationalProjection(RoundNumber: 1, AuthoritativeTotalScore: 880, DisplayName: "Guest Before Claim")));
 
-        // Also verify event with non-null UserId populates room_players.user_id when previously null.
         string signedInSid = Guid.NewGuid().ToString("D").ToLowerInvariant();
         await membership.JoinRoomAsPlayerAsync(roomCode, signedInSid, null, "Late Claim");
-        await service.EnqueueAsync(new RoundSolveEvent(
-            round.RoundId,
-            roomCode,
-            1,
-            signedInSid,
-            hostUserId,
-            "Late Claim",
-            2500,
-            840,
-            840,
-            DateTimeOffset.UtcNow));
+        Assert.True(service.TryEnqueueEvent(
+            new RoomEventEnvelope(
+                Seq: 2,
+                RoomCode: roomCode,
+                OccurredAtUtc: DateTimeOffset.UtcNow,
+                SchemaVersion: RoomEventEnvelope.CurrentSchemaVersion,
+                Payload: new PartSolvedEvent(
+                    round.RoundId,
+                    1,
+                    signedInSid,
+                    Guid.NewGuid(),
+                    hostUserId,
+                    "Late Claim",
+                    RevealTarget.Title,
+                    2500,
+                    840,
+                    2)),
+            new RoomRelationalProjection(RoundNumber: 1, AuthoritativeTotalScore: 840, DisplayName: "Late Claim")));
 
-        await service.DrainPendingAsync();
+        await service.DrainAsync();
 
         await using NpgsqlConnection verifyConn = await fixture.DataSource.OpenConnectionAsync();
         Guid? persistedGuestResultUserId = await verifyConn.ExecuteScalarAsync<Guid?>(
@@ -349,7 +393,7 @@ public sealed class RoundPersistenceHostedServiceTests(RoundPersistenceDatabaseF
     }
 
     [Fact]
-    public async Task RoundPersistence_AllowsSeparateTitleAndArtistRowsForSamePlayerAndRound()
+    public async Task EventProjector_AllowsSeparateTitleAndArtistRowsForSamePlayerAndRound()
     {
         if (fixture.DataSource is null)
         {
@@ -358,27 +402,49 @@ public sealed class RoundPersistenceHostedServiceTests(RoundPersistenceDatabaseF
 
         (Guid hostUserId, string roomCode, string hostToken) = await fixture.CreateHostAndRoomAsync("Dual Host");
         Guid trackId = await fixture.InsertTrackAsync("Dual Song", "Dual Song", "Dual Artist", "/media/dual", isActive: true);
-        PostgresRoundStore roundStore = new(fixture.DataSource);
-        StartedRoundRecord started = await roundStore.StartRoundAsync(roomCode, hostUserId, hostToken, 1, 1, 1, "_");
+        PostgresStoreBundle pgStores = new(fixture.DataSource);
+        StartedRoundRecord started = await pgStores.RoundStore.StartRoundAsync(roomCode, hostUserId, hostToken, 1, 1, 1, "_");
 
         PostgresRoomMembershipStore membership = new(fixture.DataSource);
         string sid = Guid.NewGuid().ToString("D");
         await membership.JoinRoomAsPlayerAsync(roomCode, sid, null, "Dual Player", CancellationToken.None);
 
-        RoundPersistenceHostedService service = new(
-            fixture.DataSource,
-            NullLogger<RoundPersistenceHostedService>.Instance,
+        using RoomEventPersistenceHostedService service = new(
+            pgStores.RoomEvents,
+            pgStores.Projector,
+            NullLogger<RoomEventPersistenceHostedService>.Instance,
             TimeSpan.FromMilliseconds(100),
             50);
         await service.StartAsync(CancellationToken.None);
 
         DateTimeOffset now = DateTimeOffset.UtcNow;
-        await service.EnqueueAsync(new RoundSolveEvent(started.RoundId, roomCode, 1, sid, null, "Dual Player", 4000, 460, 460, now, "artist"));
-        await service.EnqueueAsync(new RoundSolveEvent(started.RoundId, roomCode, 1, sid, null, "Dual Player", 7000, 440, 900, now.AddSeconds(3), "title"));
+        Assert.True(service.TryEnqueueEvent(
+            new RoomEventEnvelope(
+                Seq: 1,
+                RoomCode: roomCode,
+                OccurredAtUtc: now,
+                SchemaVersion: RoomEventEnvelope.CurrentSchemaVersion,
+                Payload: new PartSolvedEvent(started.RoundId, 1, sid, Guid.NewGuid(), null, "Dual Player", RevealTarget.Artist, 4000, 460, 1)),
+            new RoomRelationalProjection(RoundNumber: 1, AuthoritativeTotalScore: 460, DisplayName: "Dual Player")));
+        Assert.True(service.TryEnqueueEvent(
+            new RoomEventEnvelope(
+                Seq: 2,
+                RoomCode: roomCode,
+                OccurredAtUtc: now.AddSeconds(3),
+                SchemaVersion: RoomEventEnvelope.CurrentSchemaVersion,
+                Payload: new PartSolvedEvent(started.RoundId, 1, sid, Guid.NewGuid(), null, "Dual Player", RevealTarget.Title, 7000, 440, 1)),
+            new RoomRelationalProjection(RoundNumber: 1, AuthoritativeTotalScore: 900, DisplayName: "Dual Player")));
         // Duplicate title solve should be ignored cleanly without losing the artist row
-        await service.EnqueueAsync(new RoundSolveEvent(started.RoundId, roomCode, 1, sid, null, "Dual Player", 9000, 100, 900, now.AddSeconds(5), "title"));
+        Assert.True(service.TryEnqueueEvent(
+            new RoomEventEnvelope(
+                Seq: 3,
+                RoomCode: roomCode,
+                OccurredAtUtc: now.AddSeconds(5),
+                SchemaVersion: RoomEventEnvelope.CurrentSchemaVersion,
+                Payload: new PartSolvedEvent(started.RoundId, 1, sid, Guid.NewGuid(), null, "Dual Player", RevealTarget.Title, 9000, 100, 1)),
+            new RoomRelationalProjection(RoundNumber: 1, AuthoritativeTotalScore: 900, DisplayName: "Dual Player")));
 
-        await service.DrainPendingAsync();
+        await service.DrainAsync();
 
         await using NpgsqlConnection conn = await fixture.DataSource.OpenConnectionAsync();
         int rowCount = await conn.ExecuteScalarAsync<int>(

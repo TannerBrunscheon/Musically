@@ -6,6 +6,7 @@ using Musically.API.Persistence.Music.Catalog.Postgres;
 using Musically.API.Persistence.Music.Connections;
 using Musically.API.Persistence.Music.Connections.InMemory;
 using Musically.API.Persistence.Music.Connections.Postgres;
+using Musically.API.Persistence.Projectors;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.Rooms.InMemory;
 using Musically.API.Persistence.Rooms.Postgres;
@@ -56,9 +57,8 @@ public static class PersistenceServiceCollectionExtensions
             services.AddSingleton<IRoomEventStore, PostgresRoomEventStore>();
             services.AddSingleton<IMusicConnectionStore, PostgresMusicConnectionStore>();
             services.AddSingleton<ITrackCatalogService, PostgresTrackCatalogService>();
-            services.AddSingleton<RoundPersistenceHostedService>();
-            services.AddSingleton<ISolveEventSink>(sp => sp.GetRequiredService<RoundPersistenceHostedService>());
-            services.AddHostedService(sp => sp.GetRequiredService<RoundPersistenceHostedService>());
+            services.AddSingleton<IRoomEventProjectorBackend, PostgresRoomEventProjectorBackend>();
+            services.AddSingleton<IRoomEventRelationalProjector, RoomEventRelationalProjector>();
             services.AddSingleton<RoomEventPersistenceHostedService>();
             services.AddSingleton<IRoomEventSink>(sp => sp.GetRequiredService<RoomEventPersistenceHostedService>());
             services.AddHostedService(sp => sp.GetRequiredService<RoomEventPersistenceHostedService>());
@@ -78,10 +78,9 @@ public static class PersistenceServiceCollectionExtensions
             services.AddSingleton<IRoomEventStore, InMemoryRoomEventStore>();
             services.AddSingleton<IMusicConnectionStore, InMemoryMusicConnectionStore>();
             services.AddSingleton<ITrackCatalogService, InMemoryTrackCatalogService>();
-            services.AddSingleton<ISolveEventSink, NoOpSolveEventSink>();
-            services.AddSingleton<RoomEventPersistenceHostedService>();
-            services.AddSingleton<IRoomEventSink>(sp => sp.GetRequiredService<RoomEventPersistenceHostedService>());
-            services.AddHostedService(sp => sp.GetRequiredService<RoomEventPersistenceHostedService>());
+            services.AddSingleton<IRoomEventProjectorBackend, InMemoryRoomEventProjectorBackend>();
+            services.AddSingleton<IRoomEventRelationalProjector, RoomEventRelationalProjector>();
+            services.AddSingleton<IRoomEventSink, InMemoryRoomEventSink>();
         }
 
         return services;

@@ -1,4 +1,4 @@
-using Musically.API.Persistence.RoomState;
+using Musically.API.Game;
 
 namespace Musically.API.Music;
 
