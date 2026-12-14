@@ -7,6 +7,7 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
+| `#70` Slice 1 | 2026-12-13 | Characterization Net & Wire-Contract Snapshots (`12` black-box tests, `218/218` xUnit) | 10 |
 | `#38` | 2026-12-07 | Room & Round Options Panel (`RoomOptionsDto`, `V10` persistence, Lobby ScoringMode lock, Settings tab & Stage reveal sync) | 9 |
 | `#37` | 2026-12-07 | Host Admin Console (`/host`), read-only Stage Display (`/stage`), within-round Song Queue Editor, live moderation & reveal sync | 9 |
 | `#32 / #33` | 2026-12-05 | Unique music-themed guest display name generator (`GET /api/players/suggest-name`), paginated Host lobby roster, and clean reveal masking improvements | 5 |
@@ -18,6 +19,16 @@
 | `#22` | 2026-12-01 | Repository bootstrap, Docker Compose stack, Railway IaC, and health probes | 1 |
 
 ---
+
+## [#70] Slice 1 — Characterization Net & Wire-Contract Snapshots — 2026-12-13
+### Added
+- **12 new black-box characterization tests** (`Musically.Tests/Characterization/`): 8 hub method signature tests, 3 contracts surface tests, 1 API route inventory test, all touching only public surface (zero references to `RoomEngineService`, `IRoomStateStore`, `IRoomDirectoryService`, `RoomRuntimeState`, `Musically.API.Game.*`).
+- **Characterization oracle snapshot:** `36` `GameHub` public methods pinned (per-method `[Authorize]` flag), `21` `IGameClient` callbacks pinned, `26` `Musically.API.Contracts` types snapshotted (`20` DTOs/records + `4` enums + `RevealTargetWire` + `IGameClient`).
+- **Wire-contract invariants** embedded in `.docs/quality/validation-baselines.md` § Characterization Oracle Baselines — frozen until Slice 7 cleanup.
+### Verified
+- `218/218` xUnit (`206` + `12` characterization, with/without `MUSICALLY_TEST_DB`), `53/53` Vitest, `0` build warnings, `0` production edits, `0` UI changes.
+### Notes
+- Archived from `CHANGELOG.md` on 2026-12-13 during Scout task-board normalization.
 
 ## [#38] — 2026-12-07
 ### Added

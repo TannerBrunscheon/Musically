@@ -2,6 +2,13 @@
 
 > **Retention policy:** 7 most recent milestones live in this hot file; older entries roll to [`archive/changelog-history.md`](../archive/changelog-history.md) — see [`RETENTION_RUNBOOK.md`](RETENTION_RUNBOOK.md). Maintained by the Archivist at mission close.
 
+## [Scout] GitHub Issue Board Normalization — 2026-12-13
+### Changed
+- **GitHub Issues (`33` open issues):** Stripped legacy `[Card XXX]` / `(Milestone N)` prefixes from every title, created and applied primary type labels (`feature`, `refactor`, `core`, `chore`) alongside preserved `status:*` and complete `area:*` labels per `LLM_AGENT_GUIDE.md` §10, and standardized all descriptions to `## Goal` + `- **Depends On:**` + `## Scope` + `## Acceptance Criteria` with `#<issue>` cross-references (removing redundant in-body status/kanban migration footers).
+- **Roadmap (`.docs/strategy/roadmap.md`):** Removed the remaining legacy Card identifier from the `#70` milestone entry.
+### Verified
+- `python3 .agents/scripts/gh_project.py board` (`14` Todo, `19` In review; zero legacy Card numbers remaining), `python3 -m py_compile .agents/scripts/gh_project.py`.
+
 ## [#70] Slice 7 — Integration Test Split, Engineering Standards & LoadTest Gate — 2026-12-13
 ### Changed
 - **Integration Test Split (`Musically.Tests/Integration/`):** Unfroze and split `Musically.Tests/ApiIntegrationTests.cs` (`792` lines, deleted) into `ApiIntegrationTestBase.cs` (`129`L), `AuthIntegrationTests.cs` (`188`L, 5 `[Fact]`s), `GameHubAndWebSocketIntegrationTests.cs` (`117`L, 2 `[Fact]`s), and `ProfileAndTelemetryIntegrationTests.cs` (`342`L, 3 `[Fact]`s) plus Shelf Index `README.md`, preserving all 10 integration tests verbatim.
@@ -54,14 +61,6 @@
 - **Test Suites & Shared Infrastructure (`Musically.Tests/`):** Extracted shared fixtures, collections, store bundles, and single-role decorators into `Infrastructure/`; split `RoundPersistenceTests` and `PostgresPersistenceTests` into 6 cohesive suites; fixed connected-player roster parity in `InMemoryRoomRosterReader` & `InMemoryRoomMembershipStore` (`3` new unit tests).
 ### Verified
 - `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `221/221` xUnit (`218` + `3` new Slice 2 tests; Postgres facts compile cleanly and early-return when `MUSICALLY_TEST_DB` unset), `53/53` Vitest, `0` oxlint issues, `0` frozen-oracle changes.
-
-## [#70] Slice 1 — Characterization Net & Wire-Contract Snapshots — 2026-12-13
-### Added
-- **12 new black-box characterization tests** (`Musically.Tests/Characterization/`): 8 hub method signature tests, 3 contracts surface tests, 1 API route inventory test, all touching only public surface (zero references to `RoomEngineService`, `IRoomStateStore`, `IRoomDirectoryService`, `RoomRuntimeState`, `Musically.API.Game.*`).
-- **Characterization oracle snapshot:** `36` `GameHub` public methods pinned (per-method `[Authorize]` flag), `21` `IGameClient` callbacks pinned, `26` `Musically.API.Contracts` types snapshotted (`20` DTOs/records + `4` enums + `RevealTargetWire` + `IGameClient`).
-- **Wire-contract invariants** embedded in `.docs/quality/validation-baselines.md` § Characterization Oracle Baselines — frozen until Slice 7 cleanup.
-### Verified
-- `218/218` xUnit (`206` + `12` characterization, with/without `MUSICALLY_TEST_DB`), `53/53` Vitest, `0` build warnings, `0` production edits, `0` UI changes.
 
 ---
 
