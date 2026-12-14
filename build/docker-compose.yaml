@@ -1,7 +1,7 @@
 services:
   # PostgreSQL 17 Database (primary persistence + PostgreSignalR LISTEN/NOTIFY backplane)
   db:
-    image: postgres:17
+    image: postgres:19
     container_name: musically_db_local
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-musicallyuser}
