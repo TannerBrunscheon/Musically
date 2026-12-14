@@ -2,6 +2,7 @@ using Musically.API.Contracts;
 using Musically.API.Game;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Lifecycle;
+using Musically.API.Game.Shared;
 using Musically.API.Hubs;
 using Musically.API.Persistence.Projectors;
 using Musically.API.Persistence.Rooms;
@@ -191,24 +192,24 @@ public sealed class RoomLifecycleServiceTests
 
         // First host connection disconnect leaves second host connection active -> HostDisconnectedAtUtc stays null
         DisconnectOutcome firstHost = LifecycleDecisions.DecideDisconnect(
-            state, new ConnectionBinding("DEC1", ConnectionRole.Host, null), "conn-host-1", now);
+            state, ConnectionRole.Host, null, "conn-host-1", now);
         Assert.True(firstHost is DisconnectedHostOrDisplay);
         Assert.Null(state.HostDisconnectedAtUtc);
 
         // Final host connection disconnect while Playing -> stamps HostDisconnectedAtUtc
         DisconnectOutcome lastHost = LifecycleDecisions.DecideDisconnect(
-            state, new ConnectionBinding("DEC1", ConnectionRole.Host, null), "conn-host-2", now);
+            state, ConnectionRole.Host, null, "conn-host-2", now);
         Assert.True(lastHost is DisconnectedHostOrDisplay);
         Assert.Equal(now, state.HostDisconnectedAtUtc);
 
         // First player connection disconnect leaves player connected until final connection closes
         DisconnectOutcome firstPlayer = LifecycleDecisions.DecideDisconnect(
-            state, new ConnectionBinding("DEC1", ConnectionRole.Player, "sid-alice"), "conn-p-1", now);
+            state, ConnectionRole.Player, "sid-alice", "conn-p-1", now);
         Assert.True(firstPlayer is DisconnectedHostOrDisplay);
         Assert.True(player.IsConnected);
 
         DisconnectOutcome lastPlayer = LifecycleDecisions.DecideDisconnect(
-            state, new ConnectionBinding("DEC1", ConnectionRole.Player, "sid-alice"), "conn-p-2", now.AddSeconds(5));
+            state, ConnectionRole.Player, "sid-alice", "conn-p-2", now.AddSeconds(5));
         if (lastPlayer is not DisconnectedPlayerPresence disconnected)
         {
             Assert.Fail("Expected DisconnectedPlayerPresence.");

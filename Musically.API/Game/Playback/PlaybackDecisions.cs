@@ -1,7 +1,7 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
-using Musically.API.Game.Flow;
+using Musically.API.Game.Shared;
 
 namespace Musically.API.Game.Playback;
 
@@ -120,7 +120,7 @@ internal static class PlaybackDecisions
             throw new InvalidOperationException("Song completion is already in progress.");
         }
 
-        return GameFlowDecisions.TransitionToRoundSummary(state, state.CurrentRound, nowUtc);
+        return RoundEndTransition.TransitionToRoundSummary(state, state.CurrentRound, nowUtc);
     }
 
     public static SyncPlaybackDispatch? DecideSyncPlaybackTime(

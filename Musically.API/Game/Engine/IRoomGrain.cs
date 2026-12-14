@@ -1,6 +1,4 @@
 using Musically.API.Contracts;
-using Musically.API.Persistence.Rooms;
-using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game.Engine;
 
@@ -36,7 +34,7 @@ public interface IRoomGrain : IGrainWithStringKey
 
     Task FinishGameAsync(Guid hostUserId, string? hostToken, bool allowAutoAdvance);
 
-    Task HandleDisconnectAsync(ConnectionBinding binding, string connectionId);
+    Task HandleDisconnectAsync(ConnectionRole role, string? playerSessionId, string connectionId);
 
     Task<StartRoundPreparation> PrepareStartNextRoundAsync(Guid hostUserId, string? hostToken, bool allowAutoAdvance);
 

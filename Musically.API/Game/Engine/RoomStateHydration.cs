@@ -137,7 +137,6 @@ internal static class RoomStateHydration
         string connectionId,
         DateTimeOffset nowUtc,
         IReadOnlyList<PlayerSummaryDto> fallbackTopPlayers,
-        ConnectionBindingRegistry connectionBindings,
         bool isRecovery = false)
     {
         RoomEvent evt = isRecovery
@@ -146,7 +145,6 @@ internal static class RoomStateHydration
         state.RecordAndApplyEvent(evt, nowUtc);
         state.HostConnectionIds.Add(connectionId);
 
-        connectionBindings.Set(connectionId, new ConnectionBinding(state.RoomCode, ConnectionRole.Host, PlayerSessionId: null));
         return state.BuildSyncSnapshot(
             callerPlayerSessionId: null,
             includeHostPlayback: true,

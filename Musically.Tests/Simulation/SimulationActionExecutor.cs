@@ -8,7 +8,9 @@ using Musically.API.Game.Grains;
 using Musically.API.Game.Guessing;
 using Musically.API.Game.Lifecycle;
 using Musically.API.Game.Playback;
+using Musically.API.Game.Shared;
 using Musically.API.Game.Stage;
+using Musically.API.Hubs;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.RoomState;
 using Musically.API.Security;
@@ -195,7 +197,9 @@ internal sealed class SimulationActionExecutor
         }
         else if (roll < 0.62)
         {
-            StageDisplayDecisions.DecideJoinDisplay(state, InitialDisplayToken, $"conn-stage-{_stepCounter}", _clock.UtcNow, null, _connections);
+            string displayConnId = $"conn-stage-{_stepCounter}";
+            StageDisplayDecisions.DecideJoinDisplay(state, InitialDisplayToken, displayConnId, _clock.UtcNow, null);
+            _connections[displayConnId] = new ConnectionBinding(state.RoomCode, ConnectionRole.Display, null);
             _displayConnected = true;
         }
         else

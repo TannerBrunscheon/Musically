@@ -1,13 +1,13 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
+using Musically.API.Game;
 
-namespace Musically.API.Game.Engine;
+namespace Musically.API.Hubs;
 
 /// <summary>
-/// [Layer 0] Tracks live SignalR transport connection bindings on the current API node
+/// Tracks live SignalR transport connection bindings on the current API node
 /// (<c>connectionId -&gt; RoomCode, Role, PlayerSessionId</c>) so disconnects route cleanly to the owning room grain.
 /// </summary>
-[EngineLayer(EngineTier.Kernel, "Node-local SignalR connection binding map")]
 public sealed class ConnectionBindingRegistry
 {
     public ConcurrentDictionary<string, ConnectionBinding> Connections { get; } = new(StringComparer.Ordinal);

@@ -1,7 +1,7 @@
 # Shelf Index: `Musically.API/Game/Engine`
 
 ## Directory Mission
-Shared, dependency-free Layer `0` engine kernel primitives (`ActiveRoomRegistry`, `ConnectionBindingRegistry`, `RoomBroadcaster`, `HostAuthorization`, `RoomStateHydration`, `[EngineLayer]`, and Layer `0` `IRoomGrain` contracts) used by all game feature coordinators and grain handlers.
+Shared, dependency-free Layer `0` engine kernel primitives (`ActiveRoomRegistry`, `IRoomEventSink`, `RoomStateHydration`, `[EngineLayer]`, `GameTimeProvider`, and Layer `0` `IRoomGrain` contracts) free of SignalR and transport registries.
 
 ## File Registry
 
@@ -16,11 +16,6 @@ Shared, dependency-free Layer `0` engine kernel primitives (`ActiveRoomRegistry`
 | `GrainEdgeContracts.cs` | Layer `0` Orleans-serializable Slice 3 display-join, display-roster, and playlist-commit grain contracts | Active |
 | `GrainRecoveryAndReplayContracts.cs` | Layer `0` Orleans-serializable replay stream contracts and test-only `IRoomRuntimeObserver` hook | Active |
 | `RoomStateHydration.cs` | Pure static Layer `0` helpers for grain state snapshot creation, music source hydration, round plans, and host binding | Active |
-| `ConnectionRole.cs` | Enum classifying a SignalR connection as `Host`, `Display`, or `Player` | Active |
-| `ConnectionBinding.cs` | Immutable record binding a connection ID to room code, role, and optional session ID | Active |
-| `ConnectionBindingRegistry.cs` | Thread-safe connection-to-room binding store for SignalR hubs | Active |
 | `ActiveRoomRegistry.cs` | Authoritative lightweight index of active room codes, host owner ID, and `#75` `IRoomEventSink` | Active |
-| `HostAuthorization.cs` | Centralized constant-time host credential validation (`hostUserId` + `hostToken`) | Active |
-| `RoomBroadcaster.cs` | Semantic `IGameClient` group/client wrapper and 20-char chunked reveal dispatcher | Active |
 
 > **Note to AI**: This is a local index — the project holds more files than these, though these are the only files in this specific directory. For a file not listed here, consult the Master Floor Map at [`.docs/README.md`](../../../.docs/README.md).

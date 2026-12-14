@@ -1,4 +1,6 @@
+using Musically.API.Contracts;
 using Musically.API.Game.Engine;
+using Musically.API.Hubs;
 
 namespace Musically.API.Game.Lifecycle;
 
@@ -19,7 +21,7 @@ public sealed class ConnectionPresenceService(
         }
 
         await grains.GetGrain<IRoomGrain>(binding.RoomCode)
-            .HandleDisconnectAsync(binding, connectionId);
+            .HandleDisconnectAsync(binding.Role, binding.PlayerSessionId, connectionId);
     }
 
     internal async Task UnbindIfChangedAsync(

@@ -1,8 +1,7 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
-using Musically.API.Hubs;
-using Musically.API.Persistence.RoomState;
+using Musically.API.Game.Shared;
 using Musically.API.Security;
 
 namespace Musically.API.Game.Flow;
@@ -146,37 +145,8 @@ internal static class GameFlowDecisions
     public static EndRoundTickAction TransitionToRoundSummary(
         RoomRuntimeState state,
         RoomRoundConfig round,
-        DateTimeOffset nowUtc)
-    {
-        int activeRound = Math.Max(1, round.GameRoundNumber);
-        int effectiveSongsInRound = state.GetEffectiveSongsInRound(activeRound);
-        bool hasMoreSongsInRound = round.SongNumber < effectiveSongsInRound;
-        bool hasMoreGameRounds = activeRound < state.TotalRounds;
-        bool isGameFinished = !hasMoreSongsInRound && !hasMoreGameRounds;
-
-        RoomStatus nextStatus = hasMoreSongsInRound
-            ? RoomStatus.SongSummary
-            : (isGameFinished ? RoomStatus.Finished : RoomStatus.RoundSummary);
-
-        state.RecordAndApplyEvent(
-            new RoundCompletedEvent(round.RoundId, activeRound, round.SongNumber, nextStatus),
-            nowUtc);
-
-        IReadOnlyList<PlayerScoreSnapshotRecord> snapshots = state.BuildPlayerScoreSnapshots(activeRound);
-        SummaryDetailsDto summary = state.LastSummaryDetails!;
-        IReadOnlyList<PlayerSummaryDto> legacyTop15 = state.BuildTopLeaderboard(GameGroupNames.MaxLeaderboardEntries);
-
-        return new EndRoundTickAction(
-            round.RoundId,
-            round.CleanTitle,
-            round.ArtistName,
-            round.AlbumArtUrl,
-            summary,
-            isGameFinished,
-            state.TotalRounds,
-            snapshots,
-            legacyTop15);
-    }
+        DateTimeOffset nowUtc) =>
+        RoundEndTransition.TransitionToRoundSummary(state, round, nowUtc);
 
     public static RoomRoundConfig BuildRoundConfig(
         StartedRoundRecord started,

@@ -2,6 +2,14 @@
 
 > **Retention policy:** 7 most recent milestones live in this hot file; older entries roll to [`archive/changelog-history.md`](../archive/changelog-history.md) — see [`RETENTION_RUNBOOK.md`](RETENTION_RUNBOOK.md). Maintained by the Archivist at mission close.
 
+## [#103] Slice 2 — Pure `L0` Kernel & `L1` Shared Room Rules (`Zero SignalR / Hubs / Persistence`) — 2026-12-14
+### Changed
+- **Pure `Layer 0` Rules, Projections & Contracts (`Game/Rules/`, `Game/State/`, `Game/Engine/`, `Hubs/`):** Extracted `RoomDomainRules` (`Musically.API.Game`) from `GameGroupNames`, relocated `PlayerJoinResult` and `ConnectionRole` into `Game/State/`, moved sorted roster pagination into `RoomStateProjections`, stripped `Hubs` & `Persistence` imports out of `Game/State/`, `Game/Rules/`, `Game/Events/`, `IRoomGrain`, `InitializeCreatedRoomRequest`, and `GameFlowDecisions`, and moved `RoomBroadcaster`, `ConnectionBinding`, and `ConnectionBindingRegistry` to Edge `Musically.API/Hubs/`.
+- **Shared `Layer 1` Consolidation (`Musically.API/Game/Shared/`):** Consolidated `HostAuthorization`, `EndRoundTickAction`, `RoundEndTransition` (`TransitionToRoundSummary`), `LifecycleOutcomes` (`LifecycleDecisions` taking `ConnectionRole`), and `RoomCreationRuntimePlanner` (`CreateRuntimeState`) into pure Layer `1` `Musically.API.Game.Shared` (zero SQL stores, Orleans, or SignalR), decoupling `StageDisplayDecisions` and `ModerationDecisions` from transport binding dictionaries and registering `Musically.API.Game.Shared` at Layer `1` in `EngineArchitectureDagTests`.
+- **Shelf Indexes:** Added `Game/Shared/README.md` and updated `Game/`, `Engine/`, `Lifecycle/`, `Flow/`, `Rules/`, `State/`, `Hubs/`, and `Persistence/Rooms/` Shelf Indexes.
+### Verified
+- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build` InMemory (**`338/338` passed**), `MUSICALLY_TEST_DB=... dotnet test Musically.sln --no-build` against PostgreSQL 17 + Flyway (**`338/338` passed**), and `Musically.Web` (`lint:oxlint` `0` errors across `96` files, `vue-tsc` + `vite build` clean, `vitest` **`13/13` files, `64/64` passed**).
+
 ## [#103] Slice 1 — Domain Value Inversion & Reactive `RoomEvent` Relational Projector — 2026-12-14
 ### Changed
 - **Layer `0` Domain Value Inversion (`Musically.API/Game/State/`, `Game/Engine/`):** Relocated 11 domain value records (`SelectedTrack`, `StartedRoundRecord`, `RoomMusicSourceMetadata`, `RoomRoundPlanSpec`, `PlayerScoreSnapshotRecord`, and `Recovered*`) from `Persistence` to `Musically.API.Game` (`[EngineLayer(EngineTier.Kernel)]`), stripped `Persistence` imports from `Game/State/`, `Game/Events/`, and `RoomStateHydration`, moved `IRoomEventSink` to `Game/Engine/`, and introduced `RoomRelationalProjection` captured inside `RoomRuntimeState.RecordAndApplyEvent`.
@@ -50,13 +58,6 @@
 ### Verified
 - `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build` InMemory (**`314/314` passed**), `MUSICALLY_TEST_DB=... dotnet test Musically.sln --no-build` against PostgreSQL 17 + Flyway (**`314/314` passed**), and `Musically.Web` (`lint:oxlint` `0` errors, `build` clean, `vitest` **`13/13` files, `64/64` passed**).
 
-## [#83] Slice 2 — Grouped `GameHubClient` Domain RPC Namespaces — 2026-12-14
-### Changed
-- **Grouped Client Facade (`Musically.Web/src/services/gameHubClient.ts`):** Slimmed `gameHubClient.ts` (`316`L -> `232`L) by removing all `36` flat RPC property wrappers, constructor re-assignments, and private backing fields, exposing `readonly host`, `queue`, `moderation`, `options`, and `player` directly from `services/hub/*HubRpc.ts` factories while preserving SignalR connection lifecycle & event subscription hooks.
-- **Composables & Specs (`Musically.Web/src/`):** Migrated all `13` composable callers (`useHostQueue`, `useHostModeration`, `useHostAudio`, `useLobbyRoster`, `useScoreboards`, `usePlayerGuess`, `usePlayerGame`, `useStageDisplay`, and `host/{useHostTransport,useHostRoomLifecycle,useStageLink,useHostSummary,useHostRoomOptions}`) and `4` Vitest suites (`gameHubClient.spec.ts`, `hostSpotifySetup.spec.ts`, `hostLobbyAndPlaying.spec.ts`, `hostComposables.spec.ts`) to `hub.<group>.<method>` with `0` flat calls remaining.
-### Verified
-- `npm --prefix Musically.Web run lint:oxlint` (`0` warnings/errors across `96` files), `npm --prefix Musically.Web run build` (`vue-tsc --build` + `vite build` clean), `npm --prefix Musically.Web test -- --run` (`13/13` files, `64/64` passed), and `dotnet test Musically.sln --no-restore` (`312/312` passed).
-
 ---
 
-**Archive:** Older entries are in [archive/changelog-history.md](../archive/changelog-history.md). Last archive sweep: session 14.
+**Archive:** Older entries are in [archive/changelog-history.md](../archive/changelog-history.md). Last archive sweep: session 15.

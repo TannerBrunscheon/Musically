@@ -11,9 +11,10 @@ Hosts the single-threaded Orleans `RoomGrain` actor handlers, in-memory room sta
 |---|---|---|---|
 | [`State/`](State/) | 0 | `RoomStateMachine`, slim zero-lock `RoomRuntimeState`, `RoomRelationalProjection`, domain track/plan/recovery records, and `RoomStateProjections` | Active |
 | [`Events/`](Events/) | 0 | Immutable `RoomEvent` log, `RoomEventEnvelope`, `RoomEventReducer` / `Apply`, `RoomEventStream.Replay`, and `GameTapeReplayBuilder` | Active |
-| [`Rules/`](Rules/) | 0 | Pure `GuessMatcher`, `RevealScheduleBuilder`, `ScoreCalculator`, and `TitleSanitizer` | Active |
-| [`Engine/`](Engine/) | 0 | Shared Kernel (`EngineLayer`, `IRoomGrain`, `IRoomEventSink`, `Grain*Contracts`, `ActiveRoomRegistry`, `ConnectionBindingRegistry`, `RoomStateHydration`, `RoomBroadcaster`, `HostAuthorization`) | Active |
-| [`Lifecycle/`](Lifecycle/) | 1 | `RoomLifecycleService` (create, finish game), `RoomMembershipService` (join, recover token, roster, session claim), `ConnectionPresenceService` (disconnect, unbind) | Active |
+| [`Rules/`](Rules/) | 0 | Pure `GuessMatcher`, `RevealScheduleBuilder`, `ScoreCalculator`, `TitleSanitizer`, and `RoomDomainRules` | Active |
+| [`Engine/`](Engine/) | 0 | Shared Kernel (`EngineLayer`, `IRoomGrain`, `IRoomEventSink`, `Grain*Contracts`, `ActiveRoomRegistry`, `RoomStateHydration`) | Active |
+| [`Shared/`](Shared/) | 1 | Shared pure room rules (`HostAuthorization`, `RoundEndTransition`, `EndRoundTickAction`, `LifecycleDecisions`, `RoomCreationRuntimePlanner`) | Active |
+| [`Lifecycle/`](Lifecycle/) | 1 | `RoomLifecycleService` (create, finish game), `RoomMembershipService` (join, recover token, roster, session claim), `ConnectionPresenceService` (disconnect, unbind), `RoomCreationPlanner` | Active |
 | [`Flow/`](Flow/) | 2 | `GameFlowService` & `GameFlowDecisions` (round/song progression & reveal completion) | Active |
 | `Stage/`, `Options/`, `Moderation/`, `Queue/`, `Playback/`, `Guessing/`, `Recovery/`, `Replay/` | 3 | Mutual-isolation feature, playback, guessing, startup crash-recovery, and post-game replay coordinators | Active |
 | [`Grains/`](Grains/) | 4 | `RoomGrain`, `OrleansStartupRecoveryTask`, focused grain turn handlers, and grain tick evaluators (`RoomTickDecisions`, `SummaryTickDecisions`) | Active |
@@ -57,7 +58,8 @@ flowchart TD
         Flow["Flow / GameFlowService"]
     end
 
-    subgraph L1["Layer 1 — Room Lifecycle, Membership & Presence"]
+    subgraph L1["Layer 1 — Shared Pure Rules & Lifecycle Coordinators"]
+        Shared["Shared / HostAuth, RoundEndTransition & LifecycleDecisions"]
         Lifecycle["Lifecycle / RoomLifecycleService, RoomMembershipService & ConnectionPresenceService"]
     end
 
@@ -96,7 +98,7 @@ flowchart TD
 | Namespace / Type | Layer | Allowed Dependencies | Enforced By |
 |---|---|---|---|
 | `Musically.API.Game`, `Musically.API.Game.Engine`, `Musically.API.Game.Events`, `Musically.API.Game.Rules` | `0` | Layer `0` only | `EngineArchitectureDagTests` |
-| `Musically.API.Game.Lifecycle` | `1` | Layer `0` + same namespace | `EngineArchitectureDagTests` |
+| `Musically.API.Game.Shared`, `Musically.API.Game.Lifecycle` | `1` | Layer `0` + same namespace | `EngineArchitectureDagTests` |
 | `Musically.API.Game.Flow` | `2` | Layers `0–1` + same namespace | `EngineArchitectureDagTests` |
 | `Musically.API.Game.{Stage, Options, Moderation, Queue, Playback, Guessing, Recovery, Replay}` | `3` | Layers `0–2` + same namespace (zero cross-namespace sibling edges) | `EngineArchitectureDagTests` |
 | `Musically.API.Game.Grains` | `4` | Layers `0–3` + same namespace | `EngineArchitectureDagTests` |

@@ -6,6 +6,8 @@ using Musically.API.Game.Lifecycle;
 using Musically.API.Game.Moderation;
 using Musically.API.Game.Options;
 using Musically.API.Game.Queue;
+using Musically.API.Game.Shared;
+using Musically.API.Hubs;
 using Musically.API.Persistence.RoomState;
 
 namespace Musically.Tests.Simulation;
@@ -135,7 +137,12 @@ internal static class SimulationControlActions
         }
         else if (players.Count > 2)
         {
-            ModerationDecisions.DecideKickPlayer(state, hostUserId, activeHostToken, target.PublicPlayerId, "Sim kick", connections, nowUtc);
+            KickPlayerDispatch kicked = ModerationDecisions.DecideKickPlayer(
+                state, hostUserId, activeHostToken, target.PublicPlayerId, "Sim kick", nowUtc);
+            foreach (string connId in kicked.EvictedConnectionIds)
+            {
+                connections.TryRemove(connId, out _);
+            }
             playerSids.Remove(target.PlayerSessionId);
         }
         else
@@ -143,7 +150,7 @@ internal static class SimulationControlActions
             string connId = target.ConnectionIds.FirstOrDefault() ?? string.Empty;
             if (!string.IsNullOrEmpty(connId) && connections.TryRemove(connId, out ConnectionBinding? binding))
             {
-                LifecycleDecisions.DecideDisconnect(state, binding, connId, nowUtc);
+                LifecycleDecisions.DecideDisconnect(state, binding.Role, binding.PlayerSessionId, connId, nowUtc);
             }
         }
     }
@@ -156,7 +163,7 @@ internal static class SimulationControlActions
         string? connId = state.HostConnectionIds.FirstOrDefault();
         if (connId is not null && connections.TryRemove(connId, out ConnectionBinding? binding))
         {
-            LifecycleDecisions.DecideDisconnect(state, binding, connId, nowUtc);
+            LifecycleDecisions.DecideDisconnect(state, binding.Role, binding.PlayerSessionId, connId, nowUtc);
             return false;
         }
 

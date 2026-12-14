@@ -1,13 +1,12 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
-using Musically.API.Persistence.RoomState;
 
-namespace Musically.API.Game.Flow;
+namespace Musically.API.Game.Shared;
 
 /// <summary>
-/// [Layer 2] Pure flow transition result emitted when a song round completes into summary or finished state.
+/// [Layer 1] Shared outcome payload emitted when a song round completes into summary or finished state.
 /// </summary>
-[EngineLayer(EngineTier.Flow)]
+[EngineLayer(EngineTier.Lifecycle)]
 public sealed record EndRoundTickAction(
     Guid RoundId,
     string CleanTitle,

@@ -1,7 +1,5 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
-using Musically.API.Hubs;
-using Musically.API.Persistence.Shared;
 
 namespace Musically.API.Game;
 
@@ -37,7 +35,27 @@ public static class RoomStateProjections
             .Select(p => p.ToSummaryDto())
             .ToArray();
 
-        return RoomInputGuards.BuildPageFromSortedRoster(state.RoomCode, ordered, page, pageSize);
+        return BuildPageFromSortedRoster(state.RoomCode, ordered, page, pageSize);
+    }
+
+    public static RoomPlayersPageDto BuildPageFromSortedRoster(
+        string roomCode,
+        IReadOnlyList<PlayerSummaryDto> sortedAllPlayers,
+        int page,
+        int pageSize)
+    {
+        int clampedPageSize = Math.Clamp(pageSize, 1, 50);
+        int totalCount = sortedAllPlayers.Count;
+        int totalPages = Math.Max(1, (int)Math.Ceiling(totalCount / (double)clampedPageSize));
+        int clampedPage = Math.Clamp(page, 1, totalPages);
+        int skip = (clampedPage - 1) * clampedPageSize;
+
+        IReadOnlyList<PlayerSummaryDto> pageSlice = sortedAllPlayers
+            .Skip(skip)
+            .Take(clampedPageSize)
+            .ToArray();
+
+        return new RoomPlayersPageDto(roomCode, totalCount, clampedPage, clampedPageSize, totalPages, pageSlice);
     }
 
     public static IReadOnlyList<PlayerSummaryDto> BuildFullSongLeaderboard(this RoomRuntimeState state) =>
@@ -164,8 +182,8 @@ public static class RoomStateProjections
             primaryTitle,
             secondaryTitle,
             state.PlayersBySessionId.Count,
-            primaryFull.Take(GameGroupNames.MaxSummaryPreviewEntries).ToArray(),
-            secondaryFull.Take(GameGroupNames.MaxSummaryPreviewEntries).ToArray());
+            primaryFull.Take(RoomDomainRules.MaxSummaryPreviewEntries).ToArray(),
+            secondaryFull.Take(RoomDomainRules.MaxSummaryPreviewEntries).ToArray());
 
         RoomScoreboardsDto full = new(
             state.RoomCode,
