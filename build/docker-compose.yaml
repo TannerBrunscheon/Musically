@@ -1,7 +1,7 @@
 services:
-  # PostgreSQL 17 Database (primary persistence + PostgreSignalR LISTEN/NOTIFY backplane)
+  # PostgreSQL 19 Database (primary persistence + PostgreSignalR LISTEN/NOTIFY backplane)
   db:
-    image: postgres:17
+    image: postgres:19
     container_name: musically_db_local
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-musicallyuser}
@@ -10,7 +10,7 @@ services:
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
-      - postgres_data_local:/var/lib/postgresql/data
+      - postgres_data_local:/var/lib/postgresql
     restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
