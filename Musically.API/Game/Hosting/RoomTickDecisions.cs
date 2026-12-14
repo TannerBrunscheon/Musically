@@ -1,4 +1,5 @@
 using Musically.API.Contracts;
+using Musically.API.Game.Events;
 using Musically.API.Game.Flow;
 
 namespace Musically.API.Game.Hosting;
@@ -29,7 +30,7 @@ internal static class RoomTickDecisions
         if (hostDisconnectExpired || heartbeatExpired)
         {
             int previousOffset = state.LastKnownAudioOffsetMs;
-            state.PausePlayback(previousOffset, nowUtc);
+            state.RecordAndApplyEvent(new PlaybackPausedEvent(round.RoundId, elapsedMs, previousOffset), nowUtc);
             return new PauseRoundTickAction(round.RoundId, elapsedMs, previousOffset);
         }
 
@@ -48,15 +49,20 @@ internal static class RoomTickDecisions
                 break;
             }
 
-            if (state.TryApplyReveal(step.Target, step.Index, step.Char))
+            HashSet<int> revealed = step.Target == RevealTarget.Artist ? state.RevealedArtistIndices : state.RevealedIndices;
+            if (!revealed.Contains(step.Index))
             {
                 pendingReveals ??= [];
                 pendingReveals.Add(new CharRevealDto(step.Index, step.Char, step.Target));
             }
         }
 
-        return pendingReveals is { Count: > 0 }
-            ? new RevealCharactersTickAction(round.RoundId, pendingReveals)
-            : new NoTickAction();
+        if (pendingReveals is { Count: > 0 })
+        {
+            state.RecordAndApplyEvent(new CharRevealedEvent(round.RoundId, pendingReveals), nowUtc);
+            return new RevealCharactersTickAction(round.RoundId, pendingReveals);
+        }
+
+        return new NoTickAction();
     }
 }

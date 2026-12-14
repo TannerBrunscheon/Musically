@@ -1,4 +1,5 @@
 using Musically.API.Contracts;
+using Musically.API.Game.Events;
 using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game;
@@ -31,7 +32,8 @@ public sealed class RoomRuntimeState : IDisposable
         string hostTokenHash,
         int totalRounds,
         int songsPerRound = 1,
-        ScoringMode scoringMode = ScoringMode.Absolute)
+        ScoringMode scoringMode = ScoringMode.Absolute,
+        DateTimeOffset? createdAtUtc = null)
     {
         RoomCode = roomCode;
         HostUserId = hostUserId;
@@ -40,8 +42,25 @@ public sealed class RoomRuntimeState : IDisposable
         TotalRounds = totalRounds;
         SongsPerRound = Math.Max(1, songsPerRound);
         ScoringMode = scoringMode;
-        CreatedAtUtc = DateTimeOffset.UtcNow;
+        CreatedAtUtc = createdAtUtc ?? DateTimeOffset.UtcNow;
         LastHeartbeatPersistedUtc = CreatedAtUtc;
+    }
+
+    /// <summary>
+    /// Ordered causal event log for deterministic replay and asynchronous persistence.
+    /// Must only be appended under <see cref="SyncLock"/>.
+    /// </summary>
+    public RoomEventStream EventStream { get; } = new();
+
+    internal RoomEventEnvelope RecordAndApplyEvent(RoomEvent payload, DateTimeOffset occurredAtUtc) =>
+        EventStream.AppendAndApply(this, payload, occurredAtUtc);
+
+    internal void RecordAndApplyEvents(IEnumerable<RoomEvent> payloads, DateTimeOffset occurredAtUtc)
+    {
+        foreach (RoomEvent payload in payloads)
+        {
+            EventStream.AppendAndApply(this, payload, occurredAtUtc);
+        }
     }
 
     /// <summary>
@@ -58,15 +77,15 @@ public sealed class RoomRuntimeState : IDisposable
     public string RoomCode { get; }
     public Guid HostUserId { get; internal set; }
     public string HostName { get; }
-    public string HostTokenHash { get; set; }
-    public string? DisplayToken { get; set; }
-    public string? DisplayTokenHash { get; set; }
+    public string HostTokenHash { get; internal set; }
+    public string? DisplayToken { get; internal set; }
+    public string? DisplayTokenHash { get; internal set; }
     public int TotalRounds { get; }
-    public int SongsPerRound { get; set; }
-    public ScoringMode ScoringMode { get; set; }
-    public string ProviderType { get; set; } = "local";
-    public string? ExternalPlaylistId { get; set; }
-    public IReadOnlyList<Guid>? PlaylistTrackIds { get; set; }
+    public int SongsPerRound { get; internal set; }
+    public ScoringMode ScoringMode { get; internal set; }
+    public string ProviderType { get; internal set; } = "local";
+    public string? ExternalPlaylistId { get; internal set; }
+    public IReadOnlyList<Guid>? PlaylistTrackIds { get; internal set; }
     public List<RoomRoundPlanState> RoundPlans { get; } = [];
     public Dictionary<Guid, SelectedTrack> TrackMetadataById { get; } = [];
     public DateTimeOffset CreatedAtUtc { get; }
@@ -82,31 +101,31 @@ public sealed class RoomRuntimeState : IDisposable
     public bool RequiresHeartbeatPersistence =>
         Status is RoomStatus.Buffering or RoomStatus.Playing or RoomStatus.Paused or RoomStatus.SongSummary or RoomStatus.RoundSummary;
     public bool IsFinished => Status == RoomStatus.Finished;
-    public int CurrentRoundNumber { get; set; }
-    public int CurrentGameRoundNumber { get; set; }
-    public int CurrentSongNumber { get; set; }
-    public RoomRoundConfig? CurrentRound { get; set; }
-    public SummaryDetailsDto? LastSummaryDetails { get; set; }
+    public int CurrentRoundNumber { get; internal set; }
+    public int CurrentGameRoundNumber { get; internal set; }
+    public int CurrentSongNumber { get; internal set; }
+    public RoomRoundConfig? CurrentRound { get; internal set; }
+    public SummaryDetailsDto? LastSummaryDetails { get; internal set; }
 
     // Round timing & pause state
-    public DateTimeOffset? StartedAtUtc { get; set; }
-    public DateTimeOffset? PausedAtUtc { get; set; }
-    public long PausedDurationMs { get; set; }
-    public long DriftAdjustmentMs { get; set; }
-    public int LastKnownAudioOffsetMs { get; set; }
-    public DateTimeOffset? LastHostHeartbeatUtc { get; set; }
-    public DateTimeOffset? HostDisconnectedAtUtc { get; set; }
-    public DateTimeOffset LastHeartbeatPersistedUtc { get; set; }
-    public bool RoundEndDispatched { get; set; }
-    public bool IsStartingRound { get; set; }
-    public bool AutoAdvanceEnabled { get; set; }
-    public int SummaryDurationMs { get; set; } = DefaultSummaryDurationMs;
-    public bool EndSongEarlyEnabled { get; set; } = true;
-    public int ScoreboardRevealIntervalMs { get; set; } = ScoreCalculator.DefaultRevealStepIntervalMs;
-    public DateTimeOffset? RoundSummaryEnteredAtUtc { get; set; }
-    public bool ScoreboardRevealCompleted { get; set; }
-    public DateTimeOffset? ScoreboardRevealCompletedAtUtc { get; set; }
-    public bool IsAutoAdvancing { get; set; }
+    public DateTimeOffset? StartedAtUtc { get; internal set; }
+    public DateTimeOffset? PausedAtUtc { get; internal set; }
+    public long PausedDurationMs { get; internal set; }
+    public long DriftAdjustmentMs { get; internal set; }
+    public int LastKnownAudioOffsetMs { get; internal set; }
+    public DateTimeOffset? LastHostHeartbeatUtc { get; internal set; }
+    public DateTimeOffset? HostDisconnectedAtUtc { get; internal set; }
+    public DateTimeOffset LastHeartbeatPersistedUtc { get; internal set; }
+    public bool RoundEndDispatched { get; internal set; }
+    public bool IsStartingRound { get; internal set; }
+    public bool AutoAdvanceEnabled { get; internal set; }
+    public int SummaryDurationMs { get; internal set; } = DefaultSummaryDurationMs;
+    public bool EndSongEarlyEnabled { get; internal set; } = true;
+    public int ScoreboardRevealIntervalMs { get; internal set; } = ScoreCalculator.DefaultRevealStepIntervalMs;
+    public DateTimeOffset? RoundSummaryEnteredAtUtc { get; internal set; }
+    public bool ScoreboardRevealCompleted { get; internal set; }
+    public DateTimeOffset? ScoreboardRevealCompletedAtUtc { get; internal set; }
+    public bool IsAutoAdvancing { get; internal set; }
 
     // Reveal tracking (dedupes backward drift so characters never un-reveal or re-emit)
     public HashSet<int> RevealedIndices { get; } = [];
@@ -138,26 +157,6 @@ public sealed class RoomRuntimeState : IDisposable
         }
 
         return null;
-    }
-
-    public HostActiveSongDto? BuildHostActiveSong()
-    {
-        if (CurrentRound is null)
-        {
-            return null;
-        }
-
-        int activeGameRound = Math.Max(1, CurrentRound.GameRoundNumber);
-        return new HostActiveSongDto(
-            CurrentRound.RoundId,
-            CurrentRound.CleanTitle,
-            CurrentRound.RawTitle,
-            CurrentRound.ArtistName,
-            CurrentRound.AlbumArtUrl,
-            CurrentRound.ProviderType,
-            activeGameRound,
-            Math.Max(1, CurrentRound.SongNumber),
-            GetEffectiveSongsInRound(activeGameRound));
     }
 
     public string? GetCurrentMask() => GetCurrentTitleMask();
@@ -309,63 +308,6 @@ public sealed class RoomRuntimeState : IDisposable
             {
                 player.CurrentRoundScore = 0;
             }
-        }
-    }
-
-    public void RecomputeAllGameScores()
-    {
-        if (ScoringMode == ScoringMode.Absolute)
-        {
-            foreach (RoomPlayerState player in PlayersBySessionId.Values)
-            {
-                int sum = 0;
-                foreach (int pts in player.RoundScoresByRound.Values)
-                {
-                    sum += pts;
-                }
-
-                player.TotalScore = Math.Max(0, sum);
-            }
-
-            return;
-        }
-
-        HashSet<int> rounds = [];
-        foreach (RoomPlayerState player in PlayersBySessionId.Values)
-        {
-            foreach (int r in player.RoundScoresByRound.Keys)
-            {
-                rounds.Add(r);
-            }
-        }
-
-        Dictionary<string, int> totals = new(PlayersBySessionId.Count, StringComparer.Ordinal);
-        foreach (string sid in PlayersBySessionId.Keys)
-        {
-            totals[sid] = 0;
-        }
-
-        foreach (int roundNumber in rounds)
-        {
-            int maxRoundScore = 0;
-            foreach (RoomPlayerState player in PlayersBySessionId.Values)
-            {
-                if (player.RoundScoresByRound.TryGetValue(roundNumber, out int pts) && pts > maxRoundScore)
-                {
-                    maxRoundScore = pts;
-                }
-            }
-
-            foreach (RoomPlayerState player in PlayersBySessionId.Values)
-            {
-                int pts = player.RoundScoresByRound.GetValueOrDefault(roundNumber, 0);
-                totals[player.PlayerSessionId] += ScoreCalculator.CalculateRelativeGameScore(pts, maxRoundScore);
-            }
-        }
-
-        foreach (RoomPlayerState player in PlayersBySessionId.Values)
-        {
-            player.TotalScore = totals[player.PlayerSessionId];
         }
     }
 

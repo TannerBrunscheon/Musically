@@ -1,4 +1,5 @@
 using Musically.API.Contracts;
+using Musically.API.Game.Events;
 using Musically.API.Hubs;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.RoomState;
@@ -50,17 +51,16 @@ internal static class QueueOutcomeBuilder
             return (songContext, null);
         }
 
-        plan.IsCompleted = true;
         bool isFinalRound = state.CurrentGameRoundNumber >= state.TotalRounds;
-        SummaryKind summaryKind = isFinalRound ? SummaryKind.Game : SummaryKind.Round;
         RoomStatus nextStatus = isFinalRound ? RoomStatus.Finished : RoomStatus.RoundSummary;
-        IReadOnlyList<PlayerScoreSnapshotRecord> snapshots = state.FinalizeRoundScores(
-            state.CurrentGameRoundNumber,
-            markCompleted: true);
 
-        state.CompleteSummaryOnShrink(nextStatus, isFinalRound ? null : nowUtc);
-        (SummaryDetailsDto summary, _) = state.BuildDualScoreboards(summaryKind, nextStatus, state.CurrentRound);
-        state.LastSummaryDetails = summary;
+        state.RecordAndApplyEvent(
+            new QueueShrunkSummaryCompletedEvent(plan.GameRoundNumber, nextStatus),
+            nowUtc);
+        plan.IsCompleted = true;
+
+        IReadOnlyList<PlayerScoreSnapshotRecord> snapshots = state.BuildPlayerScoreSnapshots(state.CurrentGameRoundNumber);
+        SummaryDetailsDto summary = state.LastSummaryDetails!;
 
         CompleteRoundPersistenceOptions persistence = new(
             nextStatus,

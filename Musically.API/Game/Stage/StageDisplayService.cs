@@ -52,7 +52,8 @@ public sealed class StageDisplayService(
                 hostUserId,
                 hostToken,
                 forceRotate,
-                registry.Connections);
+                registry.Connections,
+                timeProvider.GetUtcNow());
             roomLock.Release(); // Hot-path invariant: release per-room lock before awaiting DB persistence and SignalR broadcasts.
         }
 

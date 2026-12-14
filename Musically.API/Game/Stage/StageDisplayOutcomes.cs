@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
+using Musically.API.Game.Events;
 using Musically.API.Security;
 
 namespace Musically.API.Game.Stage;
@@ -22,7 +23,8 @@ internal static class StageDisplayDecisions
         Guid hostUserId,
         string hostToken,
         bool forceRotate,
-        ConcurrentDictionary<string, ConnectionBinding> connections)
+        ConcurrentDictionary<string, ConnectionBinding> connections,
+        DateTimeOffset? nowUtc = null)
     {
         HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
         if (!forceRotate &&
@@ -34,8 +36,9 @@ internal static class StageDisplayDecisions
 
         string activeToken = SecurityGuards.GenerateHostToken();
         string nextHash = SecurityGuards.HashHostToken(activeToken);
-        state.DisplayToken = activeToken;
-        state.DisplayTokenHash = nextHash;
+        state.RecordAndApplyEvent(
+            new DisplayTokenRotatedEvent(activeToken, nextHash),
+            nowUtc ?? DateTimeOffset.UtcNow);
 
         string[] revokedConnectionIds = [];
         if (state.DisplayConnectionIds.Count > 0)
@@ -68,6 +71,7 @@ internal static class StageDisplayDecisions
             throw new InvalidOperationException("Invalid or revoked stage display link.");
         }
 
+        state.RecordAndApplyEvent(new DisplayJoinedEvent(), nowUtc);
         state.DisplayConnectionIds.Add(connectionId);
         connections[connectionId] = new ConnectionBinding(state.RoomCode, ConnectionRole.Display, PlayerSessionId: null);
         return state.BuildSyncSnapshot(

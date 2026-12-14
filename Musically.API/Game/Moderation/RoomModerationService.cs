@@ -11,8 +11,10 @@ namespace Musically.API.Game.Moderation;
 public sealed class RoomModerationService(
     RoomRegistry registry,
     RoomBroadcaster broadcaster,
-    IModerationStore moderation)
+    IModerationStore moderation,
+    TimeProvider? timeProvider = null)
 {
+    private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
     public async Task<ModerationRosterPageDto> GetModerationRosterAsync(
         string roomCode,
         Guid hostUserId,
@@ -60,7 +62,8 @@ public sealed class RoomModerationService(
                 playerId,
                 gameRoundNumber,
                 deltaPoints,
-                normalizedReason);
+                normalizedReason,
+                _timeProvider.GetUtcNow());
             roomLock.Release(); // Hot-path invariant: release per-room lock before awaiting DB persistence and SignalR broadcasts.
         }
 
@@ -93,7 +96,8 @@ public sealed class RoomModerationService(
                 hostToken,
                 playerId,
                 normalizedReason,
-                registry.Connections);
+                registry.Connections,
+                _timeProvider.GetUtcNow());
             roomLock.Release(); // Hot-path invariant: release per-room lock before awaiting DB persistence and SignalR broadcasts.
         }
 

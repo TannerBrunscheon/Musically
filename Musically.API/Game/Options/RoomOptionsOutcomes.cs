@@ -1,5 +1,6 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
+using Musically.API.Game.Events;
 using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game.Options;
@@ -21,6 +22,7 @@ internal static class RoomOptionsDecisions
     {
         HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
 
+        ScoringMode nextScoringMode = state.ScoringMode;
         if (options.ScoringMode.HasValue && options.ScoringMode.Value != state.ScoringMode)
         {
             if (!state.IsLobby)
@@ -28,44 +30,29 @@ internal static class RoomOptionsDecisions
                 throw new InvalidOperationException("Scoring mode cannot be changed once the game has started.");
             }
 
-            state.ScoringMode = options.ScoringMode.Value;
+            nextScoringMode = options.ScoringMode.Value;
         }
 
-        if (options.EndSongEarlyEnabled.HasValue)
-        {
-            state.EndSongEarlyEnabled = options.EndSongEarlyEnabled.Value;
-        }
-
-        if (validatedRevealMs.HasValue)
-        {
-            state.ScoreboardRevealIntervalMs = validatedRevealMs.Value;
-        }
-
+        bool nextEndSongEarly = options.EndSongEarlyEnabled ?? state.EndSongEarlyEnabled;
+        int nextRevealIntervalMs = validatedRevealMs ?? state.ScoreboardRevealIntervalMs;
         bool wasAutoAdvance = state.AutoAdvanceEnabled;
-        if (options.AutoAdvanceEnabled.HasValue)
-        {
-            state.AutoAdvanceEnabled = options.AutoAdvanceEnabled.Value;
-        }
+        bool nextAutoAdvance = options.AutoAdvanceEnabled ?? state.AutoAdvanceEnabled;
+        int nextSummaryDurationMs = options.SummaryDurationMs.HasValue
+            ? RoomRuntimeState.ClampSummaryDurationMs(options.SummaryDurationMs.Value)
+            : state.SummaryDurationMs;
+        bool resetAutoAdvancing = options.AutoAdvanceEnabled.HasValue || options.SummaryDurationMs.HasValue;
+        bool resetSummaryHoldTimer = resetAutoAdvancing && nextAutoAdvance && !wasAutoAdvance && state.IsSummaryPhase;
 
-        if (options.SummaryDurationMs.HasValue)
-        {
-            state.SummaryDurationMs = RoomRuntimeState.ClampSummaryDurationMs(options.SummaryDurationMs.Value);
-        }
-
-        if (options.AutoAdvanceEnabled.HasValue || options.SummaryDurationMs.HasValue)
-        {
-            state.IsAutoAdvancing = false;
-            if (state.AutoAdvanceEnabled &&
-                !wasAutoAdvance &&
-                state.IsSummaryPhase)
-            {
-                state.RoundSummaryEnteredAtUtc = nowUtc;
-                if (state.ScoreboardRevealCompleted)
-                {
-                    state.ScoreboardRevealCompletedAtUtc = nowUtc;
-                }
-            }
-        }
+        state.RecordAndApplyEvent(
+            new RoomOptionsUpdatedEvent(
+                nextScoringMode,
+                nextEndSongEarly,
+                nextAutoAdvance,
+                nextSummaryDurationMs,
+                nextRevealIntervalMs,
+                resetAutoAdvancing,
+                resetSummaryHoldTimer),
+            nowUtc);
 
         RoomOptionsDto updatedOptions = state.BuildRoomOptionsDto();
         RoomOptionsPersistenceRequest persistenceReq = new(

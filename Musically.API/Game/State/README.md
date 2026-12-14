@@ -8,8 +8,9 @@ Authoritative room state models (`1` top-level type per file), explicit `7x7` `R
 | File | Purpose | Status |
 |---|---|---|
 | `RoomStateMachine.cs` | Explicit `7x7` `AllowedTransitions` table and `CanTransition` / `ValidateTransition` guards | Active |
-| `RoomRuntimeState.cs` | Core per-room mutable state, `SyncLock`, atomic FSM transitions, clocks, and reveal masks (`495` lines) | Active |
-| `RoomStateProjections.cs` | `Build*` leaderboard/DTO/sync snapshot and score-snapshot extension helpers extracted from `RoomRuntimeState` | Active |
+| `RoomRuntimeState.cs` | Core per-room state container, `SyncLock`, `EventStream`, atomic FSM transitions, `internal set` event-owned setters, clocks, and reveal masks | Active |
+| `RoomStateProjections.cs` | `Build*` leaderboard/DTO/sync snapshot, `BuildHostActiveSong`, `BuildRoomQueue`, and score-snapshot extension helpers extracted from `RoomRuntimeState` | Active |
+| `RoomScoringExtensions.cs` | `RecomputeAllGameScores` across `Absolute` and `Relative` scoring modes | Active |
 | `RoomRoundConfig.cs` | Immutable active song challenge configuration record | Active |
 | `RoomRoundPlanState.cs` | Mutable per-game-round playlist and song-count plan state | Active |
 | `RoomQueuePlanner.cs` | Pure cross-round non-duplicate queue materialization planner | Active |

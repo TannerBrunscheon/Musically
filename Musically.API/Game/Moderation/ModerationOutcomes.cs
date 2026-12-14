@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
+using Musically.API.Game.Events;
 using Musically.API.Hubs;
 using Musically.API.Persistence.RoomState;
 
@@ -79,7 +80,8 @@ internal static class ModerationDecisions
         Guid playerId,
         int gameRoundNumber,
         int deltaPoints,
-        string? normalizedReason)
+        string? normalizedReason,
+        DateTimeOffset? nowUtc = null)
     {
         HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
         RoomPlayerState target = state.FindPlayerByPublicId(playerId)
@@ -101,20 +103,22 @@ internal static class ModerationDecisions
             ? target.CurrentRoundScore
             : target.RoundScoresByRound.GetValueOrDefault(gameRoundNumber, 0);
         int nextRoundScore = Math.Max(0, previousRoundScore + deltaPoints);
-
-        if (isActiveRound)
-        {
-            target.CurrentRoundScore = nextRoundScore;
-        }
-
         bool persistRoundSummaryScores = isCompletedRound || state.ScoringMode == ScoringMode.Absolute;
-        if (persistRoundSummaryScores)
-        {
-            target.RoundScoresByRound[gameRoundNumber] = nextRoundScore;
-            state.RecomputeAllGameScores();
-        }
 
-        SummaryDetailsDto? updatedSummary = RefreshSummaryIfInSummaryPhase(state);
+        state.RecordAndApplyEvent(
+            new ScoreAdjustedEvent(
+                target.PublicPlayerId,
+                target.PlayerSessionId,
+                gameRoundNumber,
+                deltaPoints,
+                nextRoundScore,
+                isActiveRound,
+                persistRoundSummaryScores,
+                normalizedReason,
+                hostUserId),
+            nowUtc ?? DateTimeOffset.UtcNow);
+
+        SummaryDetailsDto? updatedSummary = state.IsSummaryOrFinishedPhase ? state.LastSummaryDetails : null;
         IReadOnlyList<PlayerSummaryDto> topPlayers = state.BuildTopLeaderboard(GameGroupNames.MaxLeaderboardEntries);
         int activePlayerCount = state.ActiveConnectedPlayerCount;
         ModerationPlayerDto updatedPlayerDto = BuildModerationPlayerDto(state, target);
@@ -148,36 +152,35 @@ internal static class ModerationDecisions
         string hostToken,
         Guid playerId,
         string? normalizedReason,
-        ConcurrentDictionary<string, ConnectionBinding> connections)
+        ConcurrentDictionary<string, ConnectionBinding> connections,
+        DateTimeOffset? nowUtc = null)
     {
         HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
         RoomPlayerState target = state.FindPlayerByPublicId(playerId)
             ?? throw new InvalidOperationException("Player was not found in this room.");
 
         string targetSid = target.PlayerSessionId;
+        Guid targetPublicPlayerId = target.PublicPlayerId;
         Guid? targetUserId = target.UserId;
         string targetDisplayName = target.DisplayName;
         string[] evictedConnectionIds = target.ConnectionIds.ToArray();
 
-        state.KickedSessionIds.Add(targetSid);
-        if (targetUserId.HasValue)
-        {
-            state.KickedUserIds.Add(targetUserId.Value);
-        }
-
-        state.PlayersBySessionId.Remove(targetSid);
-        state.SolvedTitlePlayers.Remove(targetSid);
-        state.SolvedArtistPlayers.Remove(targetSid);
-        state.WrongGuessLastAttemptUtc.Remove(targetSid);
+        state.RecordAndApplyEvent(
+            new PlayerKickedEvent(
+                targetSid,
+                targetPublicPlayerId,
+                targetUserId,
+                targetDisplayName,
+                normalizedReason,
+                hostUserId),
+            nowUtc ?? DateTimeOffset.UtcNow);
 
         foreach (string connId in evictedConnectionIds)
         {
             connections.TryRemove(connId, out _);
         }
 
-        state.RecomputeAllGameScores();
-
-        SummaryDetailsDto? updatedSummary = RefreshSummaryIfInSummaryPhase(state);
+        SummaryDetailsDto? updatedSummary = state.IsSummaryOrFinishedPhase ? state.LastSummaryDetails : null;
         IReadOnlyList<PlayerSummaryDto> topPlayers = state.BuildTopLeaderboard(GameGroupNames.MaxLeaderboardEntries);
         int activePlayerCount = state.ActiveConnectedPlayerCount;
 
@@ -206,7 +209,7 @@ internal static class ModerationDecisions
         KickPlayerPersistenceRequest persistenceRequest = new(
             state.RoomCode,
             targetSid,
-            target.PublicPlayerId,
+            targetPublicPlayerId,
             targetUserId,
             targetDisplayName,
             hostUserId,
@@ -228,24 +231,6 @@ internal static class ModerationDecisions
     {
         string? normalized = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
         return normalized is { Length: > 200 } ? normalized[..200] : normalized;
-    }
-
-    private static SummaryDetailsDto? RefreshSummaryIfInSummaryPhase(RoomRuntimeState state)
-    {
-        if (!state.IsSummaryOrFinishedPhase)
-        {
-            return null;
-        }
-
-        SummaryKind summaryKind = state.Status switch
-        {
-            RoomStatus.SongSummary => SummaryKind.Song,
-            RoomStatus.RoundSummary => SummaryKind.Round,
-            _ => SummaryKind.Game
-        };
-        (SummaryDetailsDto preview, _) = state.BuildDualScoreboards(summaryKind, state.Status, state.CurrentRound);
-        state.LastSummaryDetails = preview;
-        return preview;
     }
 
     private static ModerationPlayerDto BuildModerationPlayerDto(

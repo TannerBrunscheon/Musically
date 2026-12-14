@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Musically.API.Game.Hosting;
 using Musically.API.Game.Recovery;
 
-namespace Musically.API.Game;
+namespace Musically.API.Game.Hosting;
 
 /// <summary>
 /// Background hosted service executing the 250ms in-memory room tick loop and ~2s heartbeat/recovery sweep

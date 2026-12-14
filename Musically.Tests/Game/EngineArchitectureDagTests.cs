@@ -9,7 +9,8 @@ public sealed class EngineArchitectureDagTests
     private static readonly IReadOnlyDictionary<string, int> NamespaceLayers =
         new Dictionary<string, int>(StringComparer.Ordinal)
         {
-            ["Musically.API.Game"] = 0,          // RoomRuntimeState, RoomStateMachine, rules, RoomTickHostedService (Layer 4 concrete host)
+            ["Musically.API.Game"] = 0,          // RoomRuntimeState, RoomStateMachine, rules, RoundPersistenceHostedService
+            ["Musically.API.Game.Events"] = 0,   // RoomEvent, RoomEventReducer, RoomEventStream
             ["Musically.API.Game.Engine"] = 0,   // Shared kernel
             ["Musically.API.Game.Lifecycle"] = 1,
             ["Musically.API.Game.Flow"] = 2,
@@ -82,11 +83,6 @@ public sealed class EngineArchitectureDagTests
 
     private static int ResolveTypeLayer(Type type)
     {
-        if (type.Name == "RoomTickHostedService")
-        {
-            return 4;
-        }
-
         if (type.Name == "SummaryAutoAdvanceService")
         {
             return 3;

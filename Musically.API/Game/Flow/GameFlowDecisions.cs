@@ -1,4 +1,5 @@
 using Musically.API.Contracts;
+using Musically.API.Game.Events;
 using Musically.API.Hubs;
 using Musically.API.Persistence.RoomState;
 using Musically.API.Security;
@@ -23,8 +24,7 @@ internal static class GameFlowDecisions
     {
         if (!state.ScoreboardRevealCompleted)
         {
-            state.ScoreboardRevealCompleted = true;
-            state.ScoreboardRevealCompletedAtUtc = nowUtc;
+            state.RecordAndApplyEvent(new ScoreboardRevealCompletedEvent(), nowUtc);
         }
         _ = hostUserId;
         _ = hostToken;
@@ -43,8 +43,7 @@ internal static class GameFlowDecisions
 
         if (state.IsSummaryOrFinishedPhase && !state.ScoreboardRevealCompleted)
         {
-            state.ScoreboardRevealCompleted = true;
-            state.ScoreboardRevealCompletedAtUtc = nowUtc;
+            state.RecordAndApplyEvent(new ScoreboardRevealCompletedEvent(), nowUtc);
             return true;
         }
 
@@ -152,47 +151,22 @@ internal static class GameFlowDecisions
         RoomRoundConfig round,
         DateTimeOffset nowUtc)
     {
-        state.PausedAtUtc = null;
-        state.ScoreboardRevealCompleted = false;
-        state.ScoreboardRevealCompletedAtUtc = null;
-        state.IsAutoAdvancing = false;
-
         int activeRound = Math.Max(1, round.GameRoundNumber);
         int effectiveSongsInRound = state.GetEffectiveSongsInRound(activeRound);
         bool hasMoreSongsInRound = round.SongNumber < effectiveSongsInRound;
         bool hasMoreGameRounds = activeRound < state.TotalRounds;
         bool isGameFinished = !hasMoreSongsInRound && !hasMoreGameRounds;
 
-        RoomRoundPlanState? plan = state.GetRoundPlan(activeRound);
-        if (plan is not null)
-        {
-            plan.PlayedSongsCount = Math.Max(plan.PlayedSongsCount, round.SongNumber);
-            if (!hasMoreSongsInRound)
-            {
-                plan.IsCompleted = true;
-            }
-        }
+        RoomStatus nextStatus = hasMoreSongsInRound
+            ? RoomStatus.SongSummary
+            : (isGameFinished ? RoomStatus.Finished : RoomStatus.RoundSummary);
 
-        SummaryKind summaryKind;
-        RoomStatus nextStatus;
-        IReadOnlyList<PlayerScoreSnapshotRecord> snapshots;
+        state.RecordAndApplyEvent(
+            new RoundCompletedEvent(round.RoundId, activeRound, round.SongNumber, nextStatus),
+            nowUtc);
 
-        if (hasMoreSongsInRound)
-        {
-            summaryKind = SummaryKind.Song;
-            nextStatus = RoomStatus.SongSummary;
-            snapshots = state.BuildPlayerScoreSnapshots(activeRound);
-        }
-        else
-        {
-            summaryKind = isGameFinished ? SummaryKind.Game : SummaryKind.Round;
-            nextStatus = isGameFinished ? RoomStatus.Finished : RoomStatus.RoundSummary;
-            snapshots = state.FinalizeRoundScores(activeRound, markCompleted: true);
-        }
-
-        state.CompleteActiveSong(nextStatus, isGameFinished ? null : nowUtc);
-        (SummaryDetailsDto summary, _) = state.BuildDualScoreboards(summaryKind, nextStatus, round);
-        state.LastSummaryDetails = summary;
+        IReadOnlyList<PlayerScoreSnapshotRecord> snapshots = state.BuildPlayerScoreSnapshots(activeRound);
+        SummaryDetailsDto summary = state.LastSummaryDetails!;
         IReadOnlyList<PlayerSummaryDto> legacyTop15 = state.BuildTopLeaderboard(GameGroupNames.MaxLeaderboardEntries);
 
         return new EndRoundTickAction(

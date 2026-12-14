@@ -7,6 +7,7 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
+| `#70` Slice 3 | 2026-12-13 | Engine Kernel & Edge Feature Collaborators (`RoomRegistry`, 5 collaborators, `229/229` xUnit) | 11 |
 | `#70` Slice 2 | 2026-12-13 | Persistence Role Segregation & Store Split (9 role interfaces, `221/221` xUnit) | 11 |
 | `#70` Slice 1 | 2026-12-13 | Characterization Net & Wire-Contract Snapshots (`12` black-box tests, `218/218` xUnit) | 10 |
 | `#38` | 2026-12-07 | Room & Round Options Panel (`RoomOptionsDto`, `V10` persistence, Lobby ScoringMode lock, Settings tab & Stage reveal sync) | 9 |
@@ -20,6 +21,15 @@
 | `#22` | 2026-12-01 | Repository bootstrap, Docker Compose stack, Railway IaC, and health probes | 1 |
 
 ---
+
+## [#70] Slice 3 — Engine Kernel & Edge Feature Collaborators — 2026-12-13
+### Changed
+- **Shared Engine Kernel (`Musically.API/Game/Engine/`):** Extracted `RoomRegistry`, `RoomLockHandle`, `RoomBroadcaster`, `HostAuthorization`, `ConnectionRole`, and `ConnectionBinding` as a dependency-free runtime base shared across all game services, plus `AcquireLockAsync`, `BuildConnectedPlayersPage`, `FinalizeRoundScores`, and `BuildPlayerScoreSnapshots` helpers on `RoomRuntimeState`.
+- **Edge Collaborators (`Decide -> Release Lock -> Dispatch`):** Extracted `Lifecycle/` (`RoomLifecycleService`, `RoomCreationPlanner`, `LifecycleOutcomes`), `Stage/` (`StageDisplayService`, `StageDisplayOutcomes`), `Options/` (`RoomOptionsService`, `RoomOptionsOutcomes`), `Moderation/` (`RoomModerationService`, `ModerationOutcomes`), and `Queue/` (`RoundQueueService`, `QueuePlanMutationHelper`, `QueueValidationHelpers`, `QueueTrackResolver`, `QueueOutcomes`).
+- **DI & Boundary Routing:** Registered kernel + all 5 collaborators as singletons in `Program.cs`; rewired `GameHub` and `ProfileController` directly to the collaborators; reduced `RoomEngineService.cs` from `4,372` to `1,633` lines.
+- **Test Harness & Suite Split (`Musically.Tests/`):** Extracted shared doubles, Postgres fixture/collection, and `EngineTestHarness` into `Infrastructure/`; ported all 13 Slice 3 `[Fact]` tests 1:1 and added 8 pure `Decide*` TDD unit tests across `Game/{RoomLifecycleServiceTests,StageDisplayServiceTests,RoomOptionsServiceTests,RoomModerationServiceTests,RoundQueueServiceTests}.cs`.
+### Verified
+- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `229/229` xUnit (`221` + `8` pure `Decide*` tests against live Postgres 17 `musically_db_local`), `53/53` Vitest (`Musically.Web`), `0` oxlint issues, `0` frozen-oracle changes.
 
 ## [#70] Slice 2 — Persistence Role Segregation & Store Split — 2026-12-13
 ### Changed

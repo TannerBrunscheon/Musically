@@ -1,5 +1,6 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
+using Musically.API.Game.Events;
 using Musically.API.Game.Flow;
 
 namespace Musically.API.Game.Playback;
@@ -42,7 +43,7 @@ internal static class PlaybackDecisions
             throw new InvalidOperationException("Round is not awaiting playback confirmation.");
         }
 
-        state.StartPlaying(nowUtc);
+        state.RecordAndApplyEvent(new PlaybackStartedEvent(roundId), nowUtc);
 
         int activeGameRound = Math.Max(1, state.CurrentGameRoundNumber);
         SongContextDto songContext = new(
@@ -77,7 +78,7 @@ internal static class PlaybackDecisions
         }
 
         int elapsedMs = state.ComputeEffectiveElapsedMs(nowUtc);
-        state.PausePlayback(elapsedMs, nowUtc);
+        state.RecordAndApplyEvent(new PlaybackPausedEvent(roundId, elapsedMs, elapsedMs), nowUtc);
         return new PausePlaybackDispatch(elapsedMs, elapsedMs);
     }
 
@@ -122,7 +123,15 @@ internal static class PlaybackDecisions
             return null;
         }
 
-        bool driftAdjusted = state.TryAdjustDrift(audioCurrentTimeMs, nowUtc, out _);
+        int clampedAudioMs = Math.Max(0, audioCurrentTimeMs);
+        int serverElapsedMs = state.ComputeEffectiveElapsedMs(nowUtc);
+        int deltaMs = clampedAudioMs - serverElapsedMs;
+        bool driftAdjusted = Math.Abs(deltaMs) > RoomRuntimeState.DriftThresholdMs;
+
+        state.RecordAndApplyEvent(
+            new PlaybackDriftAdjustedEvent(roundId, clampedAudioMs, deltaMs),
+            nowUtc);
+
         int driftAdjustmentMs = (int)Math.Clamp(state.DriftAdjustmentMs, int.MinValue, int.MaxValue);
         return new SyncPlaybackDispatch(driftAdjusted, driftAdjustmentMs, state.LastKnownAudioOffsetMs);
     }
@@ -146,9 +155,17 @@ internal static class PlaybackDecisions
             ? Math.Max(0L, (long)Math.Floor((nowUtc - state.PausedAtUtc.Value).TotalMilliseconds))
             : 0L;
 
-        state.ResumePlayback(pauseDelta, nowUtc);
+        state.RecordAndApplyEvent(new PlaybackResumedEvent(roundId, pauseDelta), nowUtc);
 
-        bool driftAdjusted = state.TryAdjustDrift(audioCurrentTimeMs, nowUtc, out _);
+        int clampedAudioMs = Math.Max(0, audioCurrentTimeMs);
+        int serverElapsedMs = state.ComputeEffectiveElapsedMs(nowUtc);
+        int deltaMs = clampedAudioMs - serverElapsedMs;
+        bool driftAdjusted = Math.Abs(deltaMs) > RoomRuntimeState.DriftThresholdMs;
+
+        state.RecordAndApplyEvent(
+            new PlaybackDriftAdjustedEvent(roundId, clampedAudioMs, deltaMs),
+            nowUtc);
+
         int elapsedMs = state.ComputeEffectiveElapsedMs(nowUtc);
         int pausedDurationMs = (int)Math.Clamp(state.PausedDurationMs, 0, int.MaxValue);
         int driftAdjustmentMs = (int)Math.Clamp(state.DriftAdjustmentMs, int.MinValue, int.MaxValue);
