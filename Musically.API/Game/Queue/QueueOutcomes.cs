@@ -1,4 +1,5 @@
 using Musically.API.Contracts;
+using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
 using Musically.API.Hubs;
 using Musically.API.Persistence.Rooms;
@@ -6,6 +7,10 @@ using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game.Queue;
 
+/// <summary>
+/// [Layer 3] Dispatch payload emitted when shrinking a round's queue finalizes the current song/round.
+/// </summary>
+[EngineLayer(EngineTier.Feature)]
 public sealed record ShrinkFinalizedRoundDispatch(
     Guid RoundId,
     DateTimeOffset CompletedAtUtc,
@@ -15,6 +20,10 @@ public sealed record ShrinkFinalizedRoundDispatch(
     int TotalRounds,
     IReadOnlyList<PlayerSummaryDto> Top15);
 
+/// <summary>
+/// [Layer 3] Dispatch payload returned after mutating a room's queued playlist or song order inside a grain turn.
+/// </summary>
+[EngineLayer(EngineTier.Feature)]
 public sealed record QueueMutationDispatch(
     string RoomCode,
     RoomRoundPlanSpec UpdatedSpec,
@@ -22,6 +31,10 @@ public sealed record QueueMutationDispatch(
     SongContextDto? UpdatedSongContext = null,
     ShrinkFinalizedRoundDispatch? ShrinkFinalizedRound = null);
 
+/// <summary>
+/// [Layer 3] Outcome builder projecting updated queue specs and shrink finalization dispatches.
+/// </summary>
+[EngineLayer(EngineTier.Feature)]
 internal static class QueueOutcomeBuilder
 {
     public static (SongContextDto? SongContext, ShrinkFinalizedRoundDispatch? ShrinkFinalized)

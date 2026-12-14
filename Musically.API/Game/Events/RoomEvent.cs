@@ -1,8 +1,11 @@
+using Musically.API.Game.Engine;
+
 namespace Musically.API.Game.Events;
 
 /// <summary>
-/// Discriminated union of all causal state-transition events recorded in a room's event log.
+/// [Layer 0] Discriminated union of all causal state-transition events recorded in a room's event log.
 /// </summary>
+[EngineLayer(EngineTier.Kernel, "Causal domain event discriminated union")]
 public union RoomEvent(
     RoomCreatedEvent,
     HostJoinedEvent,

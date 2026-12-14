@@ -4,9 +4,10 @@ using System.Diagnostics.CodeAnalysis;
 namespace Musically.API.Game.Engine;
 
 /// <summary>
-/// Tracks live SignalR transport connection bindings on the current API node
+/// [Layer 0] Tracks live SignalR transport connection bindings on the current API node
 /// (<c>connectionId -&gt; RoomCode, Role, PlayerSessionId</c>) so disconnects route cleanly to the owning room grain.
 /// </summary>
+[EngineLayer(EngineTier.Kernel, "Node-local SignalR connection binding map")]
 public sealed class ConnectionBindingRegistry
 {
     public ConcurrentDictionary<string, ConnectionBinding> Connections { get; } = new(StringComparer.Ordinal);

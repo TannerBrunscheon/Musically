@@ -1,9 +1,12 @@
+using Musically.API.Game.Engine;
+
 namespace Musically.API.Game;
 
 /// <summary>
-/// Pure helper for materializing ordered per-round track queues from a round's playlist pool while
+/// [Layer 0] Pure helper for materializing ordered per-round track queues from a round's playlist pool while
 /// avoiding cross-round duplicates wherever the pool size permits.
 /// </summary>
+[EngineLayer(EngineTier.Kernel, "Round track queue materialization helper")]
 public static class RoomQueuePlanner
 {
     public static List<Guid> MaterializeRoundQueue(

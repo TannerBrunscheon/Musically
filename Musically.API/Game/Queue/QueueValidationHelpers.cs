@@ -1,8 +1,13 @@
 using Musically.API.Contracts;
+using Musically.API.Game.Engine;
 using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game.Queue;
 
+/// <summary>
+/// [Layer 3] Pure validation and indexing helpers for upcoming queue mutations and track search filters.
+/// </summary>
+[EngineLayer(EngineTier.Feature)]
 internal static class QueueValidationHelpers
 {
     public static RoomRoundPlanState RequireRoundPlanUnderLock(RoomRuntimeState state, int gameRoundNumber)

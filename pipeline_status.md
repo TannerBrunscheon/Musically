@@ -5,12 +5,12 @@
 | Category | Status / Value |
 | :--- | :--- |
 | **Integrity Score** | 🟢 [Integrity: 100%] |
-| **Mission State** | [IN-FLIGHT: architect] — Issue `#76` (Slice 5) |
-| **Active Persona** | Architect |
-| **Active Mission** | `#76` — Microsoft Orleans Virtual Actors (Zero-Lock Room Grains) (Major) |
-| **Pipeline Phase** | Phase 1 — Architect Planning (Slice 5: Explicit `[EngineLayer]` Prominence, `Hosting/` Layer `0` Sinks & Generalized DAG Enforcement) |
-| **Coordination Files** | 01 ✅  02 ✅  03 ✅  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
-| **Session Count** | 12 |
+| **Mission State** | [MISSION COMPLETE] |
+| **Active Persona** | Archivist |
+| **Active Mission** | `(none — ready for /lfe-whats-next; completed #76 Microsoft Orleans Virtual Actors, Slices 1–5)` |
+| **Pipeline Phase** | Mission Complete — Ready for `/lfe-whats-next` (`#76` PRs targeting `develop`) |
+| **Coordination Files** | 01 ⬜  02 ⬜  03 ⬜  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
+| **Session Count** | 13 |
 | **Last Architecture Sweep** | 10 (2026-12-13) |
 | **Authorized Scope** | `(none)` |
 
@@ -27,9 +27,9 @@
 5. **Skill Authority:** Brain types `/lfe-boot`, `/lfe-whats-next`, `/lfe-scout`, `/lfe-extract-domain`, or `LFE-FORCE`.
 
 ## 📜 Recent Missions (max 3 — full history: [.docs/quality/CHANGELOG.md](.docs/quality/CHANGELOG.md) → [.docs/archive/changelog-history.md](.docs/archive/changelog-history.md))
+- `#76` — Microsoft Orleans Virtual Actors (`IRoomGrain` / Zero-Lock Room Grains, Slices 1–5 complete; `338/338` xUnit InMemory & Postgres 17, `64/64` Vitest, `20x50` LoadTest + `SIGKILL` recovery PASS) → `.docs/quality/CHANGELOG.md` (`#76` 2026-12-14)
 - `#83` — Miscellaneous Architecture Deepening (`RoomLifecycleService` 3-way Layer `1` split & grouped `GameHubClient` domain namespaces; `312/312` xUnit, `64/64` Vitest) → `.docs/quality/CHANGELOG.md` (`#83` 2026-12-14)
 - `#75` — Event-Sourced Room Timeline, Deterministic Simulation Harness & Game Tape Replay (Slices 1–5 complete; `310/310` xUnit, `64/64` Vitest, Visual Sign-off) → `.docs/quality/CHANGELOG.md` (`#75` 2026-12-14)
-- `#85` — Eliminate late-bound summary-timer closures in Host composables (`60/60` Vitest, `292/292` xUnit) → `.docs/quality/CHANGELOG.md` (`#85` 2026-12-13)
 
 ---
 

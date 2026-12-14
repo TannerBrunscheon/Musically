@@ -8,6 +8,10 @@ using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game.Queue;
 
+/// <summary>
+/// [Layer 3] Pure queue mutation decision helper handling reorder, playlist swap, song replacement, and song count resize.
+/// </summary>
+[EngineLayer(EngineTier.Feature, "Pure round queue mutation decisions")]
 internal static class QueuePlanMutationHelper
 {
     public static QueueMutationDispatch DecideReorder(

@@ -7,6 +7,7 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
+| `#75` Slice 5 | 2026-12-14 | Post-Game Replay Viewer (`ReplayView.vue`) & Finished "Watch Replay" Button (`64/64` Vitest, `310/310` xUnit) | 13 |
 | `#75` Slice 4 | 2026-12-14 | Deterministic Game Tape Replay Builder & `GET /api/rooms/{roomCode}/replay` (`310/310` xUnit Postgres 17) | 12 |
 | `#75` Slice 3 | 2026-12-13 | `V11` `room_events` & `room_snapshots`, Async Batch Persistence & Recovery (`303/303` xUnit, `20x50` LoadTest) | 12 |
 | `#75` Slice 2 | 2026-12-13 | Deterministic Simulation Harness (`>= 1,000` Seeded Runs) & `#55`/`#56` Docs (`299/299` xUnit, `60/60` Vitest) | 12 |
@@ -31,6 +32,14 @@
 | `#22` | 2026-12-01 | Repository bootstrap, Docker Compose stack, Railway IaC, and health probes | 1 |
 
 ---
+
+## [#75] Slice 5 — Post-Game Replay Viewer (`ReplayView.vue`) & Finished "Watch Replay" Button — 2026-12-14
+### Changed
+- **Frontend Replay Types, Client & Pure Frame Folding (`Musically.Web/src/`):** Added `types/replay.ts` (`GameTapeEventKind = 0..10`, `ReplayTimelineSegment`, `ReplayTimelineMarker`), anonymous `fetchRoomReplay` (`services/replayApi.ts`), pure deterministic `deriveReplayFrame`, `countPlayedRounds`, `buildReplaySegments`, and `buildReplayMarkers` (`utils/replayFrame.ts` reusing `applyRevealsToDualMasks` from `maskUtils.ts`), reactive `useRoomReplay.ts` (`1x / 2x / 4x`, `AbortController` + timer disposal), and shared `useReplayNavigation.ts`.
+- **Replay View, Route & Finished Entry (`views/ReplayView.vue`, `HostAdminMonitorPanel.vue`, `PlayerSummaryPanel.vue`):** Registered `/replay/:roomCode` in `router/index.ts`, built `ReplayView.vue` (`436`L, composing `RevealBoard.vue` & `LeaderboardPanel.vue`, clean badge-free header showing actual `playedRoundsCount` for `#48` compatibility, clickable colored song/break segment bars + round-end markers, full-height dark `Timeline Feed`, and `409`/`404` states), and added a compact **Watch Replay** CTA exclusively on `RoomStatus.Finished` screens.
+- **Follow-Up Backlog Cards:** Created GitHub Issues `#91` (*Full-App WCAG 2.2 AA Accessibility Audit & Remediation*, `Todo`) and `#92` (*Post-Song & Post-Round Top-3 Podium Leaderboard Rework (`2-1-3` Reveal)*, `Todo`). Closed **ADR 9** (`Accepted`) in `.docs/architecture/architecture-decisions.md`.
+### Verified
+- `npm --prefix Musically.Web run lint:oxlint` (`0` warnings/errors across `96` files), `npm --prefix Musically.Web run build` (`vue-tsc --build` + `vite build` clean), `npm --prefix Musically.Web test -- --run` (`13` files, `64/64` passed including `replay.spec.ts` & `router.spec.ts`), `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test` (`310/310` passed), and Brain Visual Floor sign-off (`VISUAL-OK 2026-12-14T09:40:36-06:00`).
 
 ## [#75] Slice 4 — Deterministic Game Tape Replay Builder & `GET /api/rooms/{roomCode}/replay` — 2026-12-14
 ### Changed

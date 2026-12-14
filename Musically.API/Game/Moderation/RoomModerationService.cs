@@ -5,9 +5,10 @@ using Musically.API.Persistence.Shared;
 namespace Musically.API.Game.Moderation;
 
 /// <summary>
-/// Manages host-only player moderation (searchable roster, per-round public-ID score adjustments, and kicks)
+/// [Layer 3] Manages host-only player moderation (searchable roster, per-round public-ID score adjustments, and kicks)
 /// via lock-free <see cref="IRoomGrain"/> turns.
 /// </summary>
+[EngineLayer(EngineTier.Feature, "Host moderation coordinator")]
 public sealed class RoomModerationService(IGrainFactory grains)
 {
     public Task<ModerationRosterPageDto> GetModerationRosterAsync(

@@ -1,9 +1,14 @@
 using Musically.API.Contracts;
+using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
 using Musically.API.Game.Flow;
 
-namespace Musically.API.Game.Hosting;
+namespace Musically.API.Game.Grains;
 
+/// <summary>
+/// [Layer 4] Pure 250ms grain tick evaluator deciding early round end, host timeout pause, expiry, or character reveals.
+/// </summary>
+[EngineLayer(EngineTier.Hosting, "Pure 250ms grain tick evaluator")]
 internal static class RoomTickDecisions
 {
     public static RoomTickOutcome EvaluateRoomTick(RoomRuntimeState state, DateTimeOffset nowUtc)

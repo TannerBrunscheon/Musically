@@ -1,10 +1,12 @@
+using Musically.API.Game.Engine;
 using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game;
 
 /// <summary>
-/// Immutable configuration for a single played song challenge within a Round.
+/// [Layer 0] Immutable configuration for a single played song challenge within a Round.
 /// </summary>
+[EngineLayer(EngineTier.Kernel)]
 public sealed record RoomRoundConfig(
     Guid RoundId,
     int RoundNumber,

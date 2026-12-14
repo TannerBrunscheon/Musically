@@ -1,11 +1,13 @@
 using Musically.API.Contracts;
+using Musically.API.Game.Engine;
 
 namespace Musically.API.Game;
 
 /// <summary>
-/// Per-player mutable state within a room, keyed in memory by secret lowercase playerSessionId
+/// [Layer 0] Per-player mutable state within a room, keyed in memory by secret lowercase playerSessionId
 /// while exposing only <see cref="PublicPlayerId"/> to clients.
 /// </summary>
+[EngineLayer(EngineTier.Kernel)]
 public sealed class RoomPlayerState
 {
     public required string PlayerSessionId { get; init; }

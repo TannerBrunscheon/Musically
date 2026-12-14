@@ -8,9 +8,10 @@ using Musically.API.Persistence.Shared;
 namespace Musically.API.Game.Stage;
 
 /// <summary>
-/// Manages read-only Stage Display token retrieval/rotation, display joins, and paginated Stage rosters
+/// [Layer 3] Manages read-only Stage Display token retrieval/rotation, display joins, and paginated Stage rosters
 /// while delegating room state turns lock-free to <see cref="IRoomGrain"/>.
 /// </summary>
+[EngineLayer(EngineTier.Feature, "Stage Display pre-grain & grain coordinator")]
 public sealed class StageDisplayService(
     IGrainFactory grains,
     IRoomMembershipStore roomMembership,

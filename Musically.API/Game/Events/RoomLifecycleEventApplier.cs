@@ -1,9 +1,14 @@
 using Musically.API.Contracts;
+using Musically.API.Game.Engine;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game.Events;
 
+/// <summary>
+/// [Layer 0] Pure lifecycle-event appliers (create, join, recover, disconnect, finish) for <see cref="RoomEventReducer"/>.
+/// </summary>
+[EngineLayer(EngineTier.Kernel)]
 internal static class RoomLifecycleEventApplier
 {
     public static void ApplyRoomCreated(RoomRuntimeState state, RoomCreatedEvent evt)

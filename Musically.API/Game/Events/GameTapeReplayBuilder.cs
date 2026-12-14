@@ -1,13 +1,15 @@
 using Musically.API.Contracts;
 using Musically.API.Contracts.Replay;
+using Musically.API.Game.Engine;
 
 namespace Musically.API.Game.Events;
 
 /// <summary>
-/// Pure Layer 0 left-fold builder converting a causal <see cref="RoomEventEnvelope"/> stream into a
+/// [Layer 0] Pure left-fold builder converting a causal <see cref="RoomEventEnvelope"/> stream into a
 /// public-safe <see cref="GameTapeReplayDto"/> with deterministically derived reveal steps.
 /// Contains zero DB I/O, network calls, or wall-clock reads.
 /// </summary>
+[EngineLayer(EngineTier.Kernel, "Deterministic event-log GameTapeReplayDto builder")]
 public static class GameTapeReplayBuilder
 {
     public const int MaxNonPlayingGapMs = GameTapeAccumulator.MaxNonPlayingGapMs;

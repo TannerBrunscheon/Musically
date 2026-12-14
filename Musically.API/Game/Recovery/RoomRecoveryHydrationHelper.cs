@@ -5,8 +5,9 @@ using Musically.API.Persistence.RoomState;
 namespace Musically.API.Game.Recovery;
 
 /// <summary>
-/// Shared state hydration and catch-up reveal helpers for event-stream and legacy relational room recovery.
+/// [Layer 3] Shared state hydration and catch-up reveal helpers for event-stream and legacy relational room recovery.
 /// </summary>
+[EngineLayer(EngineTier.Feature, "Recovered room state hydration & catch-up reveal helper")]
 internal static class RoomRecoveryHydrationHelper
 {
     public static List<CharRevealDto>? ApplyDueCatchUpReveals(

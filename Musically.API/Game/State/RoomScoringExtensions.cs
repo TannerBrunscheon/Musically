@@ -1,10 +1,12 @@
 using Musically.API.Contracts;
+using Musically.API.Game.Engine;
 
 namespace Musically.API.Game;
 
 /// <summary>
-/// Authoritative per-room total-score recomputation helper across Absolute and Relative scoring modes.
+/// [Layer 0] Authoritative per-room total-score recomputation helper across Absolute and Relative scoring modes.
 /// </summary>
+[EngineLayer(EngineTier.Kernel, "Room total-score recomputation extensions")]
 public static class RoomScoringExtensions
 {
     public static void RecomputeAllGameScores(this RoomRuntimeState state)

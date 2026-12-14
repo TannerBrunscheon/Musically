@@ -1,12 +1,14 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Musically.API.Game.Engine;
 
 namespace Musically.API.Game;
 
 /// <summary>
-/// Pure guess normalizer and Damerau-Levenshtein fuzzy matcher for song title and artist guesses.
+/// [Layer 0] Pure guess normalizer and Damerau-Levenshtein fuzzy matcher for song title and artist guesses.
 /// </summary>
+[EngineLayer(EngineTier.Kernel, "Pure fuzzy guess matching rules")]
 public static partial class GuessMatcher
 {
     [GeneratedRegex(@"\s*(?:,|feat\.|ft\.|featuring)\s+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

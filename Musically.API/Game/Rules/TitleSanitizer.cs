@@ -1,11 +1,13 @@
 using System.Text.RegularExpressions;
+using Musically.API.Game.Engine;
 
 namespace Musically.API.Game;
 
 /// <summary>
-/// Pure helper that strips trailing edition/version tags from raw track titles
+/// [Layer 0] Pure helper that strips trailing edition/version tags from raw track titles
 /// while preserving featured artist credits and core song titles that legitimately contain hyphens or parentheses.
 /// </summary>
+[EngineLayer(EngineTier.Kernel, "Pure track title sanitization rules")]
 public static partial class TitleSanitizer
 {
     [GeneratedRegex(

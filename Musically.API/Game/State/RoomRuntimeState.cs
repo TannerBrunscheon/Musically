@@ -1,13 +1,15 @@
 using Musically.API.Contracts;
+using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
 using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game;
 
 /// <summary>
-/// Authoritative in-memory state for a single trivia room, mutated exclusively inside
+/// [Layer 0] Authoritative in-memory state for a single trivia room, mutated exclusively inside
 /// its owning <c>RoomGrain</c> actor turn or deterministic test/replay left-folds.
 /// </summary>
+[EngineLayer(EngineTier.Kernel, "Authoritative single-room runtime state container")]
 public sealed class RoomRuntimeState
 {
     public const int WrongGuessCooldownMs = 1000;

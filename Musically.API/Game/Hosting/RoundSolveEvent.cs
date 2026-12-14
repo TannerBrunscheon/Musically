@@ -1,11 +1,13 @@
 using Musically.API.Contracts;
+using Musically.API.Game.Engine;
 using Musically.API.Hubs;
 
 namespace Musically.API.Game;
 
 /// <summary>
-/// Represents an in-memory round solve event queued for asynchronous batch persistence.
+/// [Layer 0] Represents an in-memory round solve event queued for asynchronous batch persistence.
 /// </summary>
+[EngineLayer(EngineTier.Kernel)]
 public sealed record RoundSolveEvent(
 	Guid RoundId,
 	string RoomCode,

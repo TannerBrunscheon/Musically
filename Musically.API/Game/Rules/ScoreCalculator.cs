@@ -1,8 +1,11 @@
+using Musically.API.Game.Engine;
+
 namespace Musically.API.Game;
 
 /// <summary>
-/// Pure decay score calculator, relative round normalization, and scoreboard reveal pacing helpers.
+/// [Layer 0] Pure decay score calculator, relative round normalization, and scoreboard reveal pacing helpers.
 /// </summary>
+[EngineLayer(EngineTier.Kernel, "Pure scoring and relative normalization rules")]
 public static class ScoreCalculator
 {
     public const int MaxPoints = 1000;
