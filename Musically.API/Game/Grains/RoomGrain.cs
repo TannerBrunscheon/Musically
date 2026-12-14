@@ -114,9 +114,9 @@ internal sealed class RoomGrain(
         SyncTimers();
     }
 
-    public async Task HandleDisconnectAsync(ConnectionBinding binding, string connectionId)
+    public async Task HandleDisconnectAsync(ConnectionRole role, string? playerSessionId, string connectionId)
     {
-        await lifecycle.HandleDisconnectAsync(_state, binding, connectionId);
+        await lifecycle.HandleDisconnectAsync(_state, role, playerSessionId, connectionId);
         SyncTimers();
     }
 

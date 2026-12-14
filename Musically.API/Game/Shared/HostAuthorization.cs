@@ -1,11 +1,12 @@
+using Musically.API.Game.Engine;
 using Musically.API.Security;
 
-namespace Musically.API.Game.Engine;
+namespace Musically.API.Game.Shared;
 
 /// <summary>
-/// [Layer 0] Stateless host user ID and token hash verification helper.
+/// [Layer 1] Stateless shared host user ID and token hash verification helper.
 /// </summary>
-[EngineLayer(EngineTier.Kernel)]
+[EngineLayer(EngineTier.Lifecycle)]
 public static class HostAuthorization
 {
     public static void VerifyHostCredentials(

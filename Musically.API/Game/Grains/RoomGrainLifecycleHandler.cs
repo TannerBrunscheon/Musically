@@ -4,6 +4,7 @@ using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
 using Musically.API.Game.Lifecycle;
 using Musically.API.Game.Recovery;
+using Musically.API.Game.Shared;
 using Musically.API.Hubs;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.RoomState;
@@ -192,7 +193,7 @@ internal sealed class RoomGrainLifecycleHandler(
 
     public RoomRuntimeState InitializeCreatedRoom(InitializeCreatedRoomRequest request)
     {
-        RoomRuntimeState state = RoomCreationPlanner.CreateRuntimeState(request, activeRooms.EventSink);
+        RoomRuntimeState state = RoomCreationRuntimePlanner.CreateRuntimeState(request, activeRooms.EventSink);
         state.RecordAndApplyEvent(new HostJoinedEvent(state.HostUserId, state.HostTokenHash), request.CreatedAtUtc);
         state.HostConnectionIds.Add(request.HostConnectionId);
         connectionBindings.Set(
@@ -242,15 +243,16 @@ internal sealed class RoomGrainLifecycleHandler(
     {
         RoomStateHydration.ApplyMusicSourceIfMissing(state, musicSource);
 
-        return RoomStateHydration.BindJoinedHost(
+        RoomSyncSnapshotDto snapshot = RoomStateHydration.BindJoinedHost(
             state,
             callerUserId,
             hostTokenHash,
             connectionId,
             timeProvider.GetUtcNow(),
             dbSnapshot.TopPlayers,
-            connectionBindings,
             isRecovery);
+        connectionBindings.Set(connectionId, new ConnectionBinding(state.RoomCode, ConnectionRole.Host, PlayerSessionId: null));
+        return snapshot;
     }
 
     public PlayerJoinResult BindJoinedPlayer(
@@ -366,7 +368,8 @@ internal sealed class RoomGrainLifecycleHandler(
 
     public async Task HandleDisconnectAsync(
         RoomRuntimeState? state,
-        ConnectionBinding binding,
+        ConnectionRole role,
+        string? playerSessionId,
         string connectionId)
     {
         if (state is null)
@@ -376,7 +379,8 @@ internal sealed class RoomGrainLifecycleHandler(
 
         DisconnectOutcome outcome = LifecycleDecisions.DecideDisconnect(
             state,
-            binding,
+            role,
+            playerSessionId,
             connectionId,
             timeProvider.GetUtcNow());
 

@@ -7,9 +7,8 @@ Room creation, host/player join & token recovery, guest session claim linking, p
 
 | File | Purpose | Status |
 |---|---|---|
-| `ConnectionPresenceService.cs` | Singleton SignalR connection binding, room-switch unbind, and player disconnect presence handler | Active |
-| `LifecycleOutcomes.cs` | Outcome unions (`LinkClaimedPlayerOutcome`, `DisconnectOutcome`), dispatch records, and pure `LifecycleDecisions` | Active |
-| `RoomCreationPlanner.cs` | Pure creation metadata resolution and per-round queue plan materialization helpers | Active |
+| `ConnectionPresenceService.cs` | Singleton Edge transport connection binding, room-switch unbind, and player disconnect presence handler | Active |
+| `RoomCreationPlanner.cs` | Async external playlist resolution and per-round queue plan materializer used during room creation | Active |
 | `RoomLifecycleService.cs` | Singleton lifecycle orchestrator for room creation, host connection binding, and game finish | Active |
 | `RoomMembershipService.cs` | Singleton membership orchestrator for host/player join, host token recovery, lobby roster paging, and guest session claim linking | Active |
 

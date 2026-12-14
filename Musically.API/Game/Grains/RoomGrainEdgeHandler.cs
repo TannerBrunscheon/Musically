@@ -3,6 +3,7 @@ using Musically.API.Game.Engine;
 using Musically.API.Game.Moderation;
 using Musically.API.Game.Options;
 using Musically.API.Game.Queue;
+using Musically.API.Game.Shared;
 using Musically.API.Game.Stage;
 using Musically.API.Hubs;
 using Musically.API.Security;
@@ -30,7 +31,6 @@ internal sealed class RoomGrainEdgeHandler(
             hostUserId,
             hostToken,
             forceRotate,
-            connectionBindings.Connections,
             timeProvider.GetUtcNow());
 
         switch (outcome)
@@ -44,6 +44,7 @@ internal sealed class RoomGrainEdgeHandler(
                     string displayGroup = GameGroupNames.DisplayGroup(rotated.RoomCode);
                     foreach (string revokedId in rotated.RevokedConnectionIds)
                     {
+                        connectionBindings.TryRemove(revokedId, out _);
                         await broadcaster.Client(revokedId).DisplayTokenRevoked(rotated.RoomCode);
                         await broadcaster.RemoveFromGroupAsync(revokedId, displayGroup, CancellationToken.None);
                     }
@@ -83,13 +84,14 @@ internal sealed class RoomGrainEdgeHandler(
             RoomStateHydration.ApplyMusicSourceIfMissing(state, musicSource);
         }
 
-        return StageDisplayDecisions.DecideJoinDisplay(
+        RoomSyncSnapshotDto snapshot = StageDisplayDecisions.DecideJoinDisplay(
             state,
             displayToken,
             connectionId,
             timeProvider.GetUtcNow(),
-            dbSnapshot?.TopPlayers,
-            connectionBindings.Connections);
+            dbSnapshot?.TopPlayers);
+        connectionBindings.Set(connectionId, new ConnectionBinding(state.RoomCode, ConnectionRole.Display, PlayerSessionId: null));
+        return snapshot;
     }
 
     public static DisplayPlayersPageOutcome TryGetDisplayPlayersPage(
@@ -190,12 +192,12 @@ internal sealed class RoomGrainEdgeHandler(
             hostToken,
             playerId,
             normalizedReason,
-            connectionBindings.Connections,
             timeProvider.GetUtcNow());
 
         string playersGroup = GameGroupNames.PlayersGroup(dispatch.RoomCode);
         foreach (string connId in dispatch.EvictedConnectionIds)
         {
+            connectionBindings.TryRemove(connId, out _);
             await broadcaster.Client(connId).KickedFromRoom(dispatch.RoomCode, "Removed from room");
             await broadcaster.RemoveFromGroupAsync(connId, playersGroup, CancellationToken.None);
         }

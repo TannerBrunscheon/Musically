@@ -3,6 +3,8 @@ using Musically.API.Game.Engine;
 using Musically.API.Game.Flow;
 using Musically.API.Game.Guessing;
 using Musically.API.Game.Playback;
+using Musically.API.Game.Shared;
+using Musically.API.Hubs;
 using Musically.API.Persistence.Shared;
 
 namespace Musically.API.Game.Grains;

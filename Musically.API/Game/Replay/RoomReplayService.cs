@@ -2,7 +2,6 @@ using Musically.API.Contracts;
 using Musically.API.Contracts.Replay;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
-using Musically.API.Hubs;
 using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game.Replay;
@@ -23,8 +22,8 @@ public sealed class RoomReplayService(
         string? roomCode,
         CancellationToken cancellationToken = default)
     {
-        string normalizedCode = GameGroupNames.NormalizeRoomCode(roomCode);
-        if (!GameGroupNames.IsValidRoomCode(normalizedCode))
+        string normalizedCode = RoomDomainRules.NormalizeRoomCode(roomCode);
+        if (!RoomDomainRules.IsValidRoomCode(normalizedCode))
         {
             return new ReplayRoomNotFound();
         }

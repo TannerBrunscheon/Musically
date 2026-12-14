@@ -1,10 +1,8 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
-using Musically.API.Hubs;
 using Musically.API.Music;
 using Musically.API.Persistence.Rooms;
-using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game.Lifecycle;
 
@@ -80,7 +78,7 @@ internal static class RoomCreationPlanner
                 ? roundCfg.PlaylistName.Trim()
                 : null;
             int configuredSongs = roundCfg?.SongsPerRound.HasValue == true
-                ? GameGroupNames.ClampSongsPerRound(roundCfg.SongsPerRound.Value)
+                ? RoomDomainRules.ClampSongsPerRound(roundCfg.SongsPerRound.Value)
                 : clampedSongsPerRound;
 
             int effectiveSongs = configuredSongs;
@@ -191,98 +189,5 @@ internal static class RoomCreationPlanner
             hierarchyOptions,
             roundPlanStates,
             allResolvedSelectedTracks);
-    }
-
-    public static RoomRuntimeState CreateRuntimeState(
-        string roomCode,
-        Guid hostUserId,
-        string sanitizedHostName,
-        string hostTokenHash,
-        int clampedRounds,
-        int clampedSongsPerRound,
-        ScoringMode scoringMode,
-        string displayToken,
-        string displayTokenHash,
-        bool autoAdvance,
-        int clampedSummaryDurationMs,
-        bool endSongEarlyEnabled,
-        int validatedRevealIntervalMs,
-        BuiltRoomPlanResult plan,
-        DateTimeOffset? createdAtUtc = null,
-        IRoomEventSink? eventSink = null)
-    {
-        DateTimeOffset timestampUtc = createdAtUtc ?? DateTimeOffset.UtcNow;
-        RoomRuntimeState state = new(
-            roomCode,
-            hostUserId,
-            sanitizedHostName,
-            hostTokenHash,
-            clampedRounds,
-            clampedSongsPerRound,
-            scoringMode,
-            timestampUtc);
-
-        state.AttachEventSink(eventSink);
-
-        RoomCreatedEvent createdEvent = new(
-            hostUserId,
-            sanitizedHostName,
-            hostTokenHash,
-            clampedRounds,
-            clampedSongsPerRound,
-            scoringMode,
-            displayToken,
-            displayTokenHash,
-            plan.NormalizedDefaultProvider,
-            plan.NormalizedDefaultPlaylistId,
-            plan.PrimaryPlaylistTrackIds,
-            autoAdvance,
-            clampedSummaryDurationMs,
-            endSongEarlyEnabled,
-            validatedRevealIntervalMs,
-            plan.RoundPlanStates.Select(p => p.ToSpec()).ToArray(),
-            plan.AllResolvedSelectedTracks);
-
-        state.RecordAndApplyEvent(createdEvent, timestampUtc);
-        return state;
-    }
-
-    public static RoomRuntimeState CreateRuntimeState(
-        InitializeCreatedRoomRequest request,
-        IRoomEventSink? eventSink = null)
-    {
-        RoomRuntimeState state = new(
-            request.RoomCode,
-            request.HostUserId,
-            request.SanitizedHostName,
-            request.HostTokenHash,
-            request.ClampedRounds,
-            request.ClampedSongsPerRound,
-            request.ScoringMode,
-            request.CreatedAtUtc);
-
-        state.AttachEventSink(eventSink);
-
-        RoomCreatedEvent createdEvent = new(
-            request.HostUserId,
-            request.SanitizedHostName,
-            request.HostTokenHash,
-            request.ClampedRounds,
-            request.ClampedSongsPerRound,
-            request.ScoringMode,
-            request.DisplayToken,
-            request.DisplayTokenHash,
-            request.NormalizedDefaultProvider,
-            request.NormalizedDefaultPlaylistId,
-            request.PrimaryPlaylistTrackIds,
-            request.AutoAdvance,
-            request.ClampedSummaryDurationMs,
-            request.EndSongEarlyEnabled,
-            request.ValidatedRevealIntervalMs,
-            request.RoundPlans,
-            request.AllResolvedSelectedTracks);
-
-        state.RecordAndApplyEvent(createdEvent, request.CreatedAtUtc);
-        return state;
     }
 }

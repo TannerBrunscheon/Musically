@@ -1,7 +1,6 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
-using Musically.API.Hubs;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.RoomState;
 
@@ -89,7 +88,7 @@ internal static class QueueOutcomeBuilder
             persistence,
             isFinalRound,
             state.TotalRounds,
-            state.BuildTopLeaderboard(GameGroupNames.MaxLeaderboardEntries));
+            state.BuildTopLeaderboard(RoomDomainRules.MaxLeaderboardEntries));
 
         return (songContext, finalized);
     }

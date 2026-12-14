@@ -1,7 +1,7 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
-using Musically.API.Game.Flow;
+using Musically.API.Game.Shared;
 
 namespace Musically.API.Game.Grains;
 
@@ -23,7 +23,7 @@ internal static class RoomTickDecisions
 
         if (state.EndSongEarlyEnabled && !state.RoundEndDispatched && state.HaveAllActivePlayersSolved())
         {
-            return GameFlowDecisions.TransitionToRoundSummary(state, round, nowUtc);
+            return RoundEndTransition.TransitionToRoundSummary(state, round, nowUtc);
         }
 
         bool hostDisconnectExpired = state.HostDisconnectedAtUtc.HasValue &&
@@ -41,7 +41,7 @@ internal static class RoomTickDecisions
 
         if (!state.RoundEndDispatched && elapsedMs >= round.DurationMs)
         {
-            return GameFlowDecisions.TransitionToRoundSummary(state, round, nowUtc);
+            return RoundEndTransition.TransitionToRoundSummary(state, round, nowUtc);
         }
 
         List<CharRevealDto>? pendingReveals = null;

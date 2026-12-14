@@ -1,10 +1,8 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
-using Musically.API.Hubs;
-using Musically.API.Security;
 
-namespace Musically.API.Game.Lifecycle;
+namespace Musically.API.Game.Shared;
 
 /// <summary>
 /// [Layer 1] Outcome payload emitted when a guest player session is claimed by an authenticated user.
@@ -60,9 +58,9 @@ public sealed record DisconnectedPlayerPresence(
 public union DisconnectOutcome(DisconnectedHostOrDisplay, DisconnectedPlayerPresence);
 
 /// <summary>
-/// [Layer 1] Pure decision evaluators for claiming guest sessions, finishing games, and handling disconnects.
+/// [Layer 1] Shared pure decision evaluators for claiming guest sessions, finishing games, and handling disconnects.
 /// </summary>
-[EngineLayer(EngineTier.Lifecycle, "Pure lifecycle membership & disconnect decisions")]
+[EngineLayer(EngineTier.Lifecycle, "Shared lifecycle membership & disconnect decisions")]
 internal static class LifecycleDecisions
 {
     public static LinkClaimedPlayerOutcome DecideLinkClaimedPlayer(
@@ -80,7 +78,7 @@ internal static class LifecycleDecisions
                 return new ClaimedPlayerUpdated(
                     state.RoomCode,
                     state.ActiveConnectedPlayerCount,
-                    state.BuildTopLeaderboard(GameGroupNames.MaxLeaderboardEntries));
+                    state.BuildTopLeaderboard(RoomDomainRules.MaxLeaderboardEntries));
             }
         }
 
@@ -111,18 +109,19 @@ internal static class LifecycleDecisions
         state.RecordAndApplyEvent(new GameFinishedEvent(hostUserId), nowUtc ?? DateTimeOffset.UtcNow);
 
         SummaryDetailsDto summaryDetails = state.LastSummaryDetails!;
-        IReadOnlyList<PlayerSummaryDto> finalLeaderboard = state.BuildTopLeaderboard(GameGroupNames.MaxLeaderboardEntries);
+        IReadOnlyList<PlayerSummaryDto> finalLeaderboard = state.BuildTopLeaderboard(RoomDomainRules.MaxLeaderboardEntries);
 
         return new FinishGameDispatch(state.RoomCode, state.TotalRounds, summaryDetails, finalLeaderboard);
     }
 
     public static DisconnectOutcome DecideDisconnect(
         RoomRuntimeState state,
-        ConnectionBinding binding,
+        ConnectionRole role,
+        string? playerSessionId,
         string connectionId,
         DateTimeOffset nowUtc)
     {
-        if (binding.Role == ConnectionRole.Host)
+        if (role == ConnectionRole.Host)
         {
             state.HostConnectionIds.Remove(connectionId);
             bool enteredPlayingGrace = state.HostConnectionIds.Count == 0 && state.IsPlaying;
@@ -133,7 +132,7 @@ internal static class LifecycleDecisions
             return new DisconnectedHostOrDisplay();
         }
 
-        if (binding.Role == ConnectionRole.Display)
+        if (role == ConnectionRole.Display)
         {
             state.DisplayConnectionIds.Remove(connectionId);
             state.RecordAndApplyEvent(
@@ -142,18 +141,18 @@ internal static class LifecycleDecisions
             return new DisconnectedHostOrDisplay();
         }
 
-        if (binding.PlayerSessionId is not null &&
-            state.PlayersBySessionId.TryGetValue(binding.PlayerSessionId, out RoomPlayerState? player))
+        if (playerSessionId is not null &&
+            state.PlayersBySessionId.TryGetValue(playerSessionId, out RoomPlayerState? player))
         {
             player.ConnectionIds.Remove(connectionId);
             if (player.ConnectionIds.Count == 0)
             {
                 state.RecordAndApplyEvent(new PlayerDisconnectedEvent(player.PlayerSessionId), nowUtc);
                 return new DisconnectedPlayerPresence(
-                    binding.RoomCode,
+                    state.RoomCode,
                     player.PlayerSessionId,
                     state.ActiveConnectedPlayerCount,
-                    state.BuildTopLeaderboard(GameGroupNames.MaxLeaderboardEntries));
+                    state.BuildTopLeaderboard(RoomDomainRules.MaxLeaderboardEntries));
             }
         }
 

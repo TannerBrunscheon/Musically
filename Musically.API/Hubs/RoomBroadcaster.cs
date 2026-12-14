@@ -1,14 +1,11 @@
 using Microsoft.AspNetCore.SignalR;
 using Musically.API.Contracts;
-using Musically.API.Hubs;
 
-namespace Musically.API.Game.Engine;
+namespace Musically.API.Hubs;
 
 /// <summary>
-/// [Layer 0] Wraps <see cref="IHubContext{THub, T}"/> group/connection routing and chunked reveal broadcasting.
-/// Always invoked outside state-mutation critical steps.
+/// Edge adapter wrapping <see cref="IHubContext{THub, T}"/> group/connection routing and chunked reveal broadcasting.
 /// </summary>
-[EngineLayer(EngineTier.Kernel, "SignalR group and reveal batch broadcaster")]
 public sealed class RoomBroadcaster(IHubContext<GameHub, IGameClient> hubContext)
 {
     public const int RevealBatchChunkSize = 20;

@@ -1,7 +1,7 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
-using Musically.API.Hubs;
+using Musically.API.Game.Shared;
 using Musically.API.Music;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.RoomState;
@@ -127,10 +127,10 @@ internal static class QueuePlanMutationHelper
             gameRoundNumber,
             $"Round {gameRoundNumber} is already completed and cannot accept new songs.");
 
-        if (plan.QueuedTrackIds.Count >= GameGroupNames.MaxSongsPerRound ||
-            plan.EffectiveSongsCount >= GameGroupNames.MaxSongsPerRound)
+        if (plan.QueuedTrackIds.Count >= RoomDomainRules.MaxSongsPerRound ||
+            plan.EffectiveSongsCount >= RoomDomainRules.MaxSongsPerRound)
         {
-            throw new InvalidOperationException($"Round {gameRoundNumber} has reached the maximum of {GameGroupNames.MaxSongsPerRound} songs.");
+            throw new InvalidOperationException($"Round {gameRoundNumber} has reached the maximum of {RoomDomainRules.MaxSongsPerRound} songs.");
         }
 
         if (plan.QueuedTrackIds.Contains(trackId))
@@ -255,7 +255,7 @@ internal static class QueuePlanMutationHelper
         int distinctPoolCount = plan.PlaylistTrackIds is { Count: > 0 }
             ? plan.PlaylistTrackIds.Distinct().Count()
             : plan.QueuedTrackIds.Count;
-        int maxAllowed = Math.Clamp(Math.Max(minAllowed, distinctPoolCount), minAllowed, GameGroupNames.MaxSongsPerRound);
+        int maxAllowed = Math.Clamp(Math.Max(minAllowed, distinctPoolCount), minAllowed, RoomDomainRules.MaxSongsPerRound);
 
         if (targetSongCount < minAllowed || targetSongCount > maxAllowed)
         {
@@ -416,7 +416,7 @@ internal static class QueuePlanMutationHelper
         }
 
         HashSet<Guid> usedInOtherRounds = QueueValidationHelpers.CollectUsedTrackIdsInOtherRounds(state, gameRoundNumber);
-        int configuredSongs = Math.Clamp(plan.ConfiguredSongsCount, 1, GameGroupNames.MaxSongsPerRound);
+        int configuredSongs = Math.Clamp(plan.ConfiguredSongsCount, 1, RoomDomainRules.MaxSongsPerRound);
         int effectiveSongs = Math.Min(configuredSongs, distinctIds.Length);
         bool isCapped = distinctIds.Length < configuredSongs;
         List<Guid> nextQueue = RoomQueuePlanner.MaterializeRoundQueue(distinctIds, effectiveSongs, usedInOtherRounds);

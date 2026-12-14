@@ -1,8 +1,7 @@
-using System.Collections.Concurrent;
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
-using Musically.API.Hubs;
+using Musically.API.Game.Shared;
 using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game.Moderation;
@@ -131,7 +130,7 @@ internal static class ModerationDecisions
             nowUtc ?? DateTimeOffset.UtcNow);
 
         SummaryDetailsDto? updatedSummary = state.IsSummaryOrFinishedPhase ? state.LastSummaryDetails : null;
-        IReadOnlyList<PlayerSummaryDto> topPlayers = state.BuildTopLeaderboard(GameGroupNames.MaxLeaderboardEntries);
+        IReadOnlyList<PlayerSummaryDto> topPlayers = state.BuildTopLeaderboard(RoomDomainRules.MaxLeaderboardEntries);
         int activePlayerCount = state.ActiveConnectedPlayerCount;
         ModerationPlayerDto updatedPlayerDto = BuildModerationPlayerDto(state, target);
 
@@ -164,7 +163,6 @@ internal static class ModerationDecisions
         string hostToken,
         Guid playerId,
         string? normalizedReason,
-        ConcurrentDictionary<string, ConnectionBinding> connections,
         DateTimeOffset? nowUtc = null)
     {
         HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
@@ -187,13 +185,8 @@ internal static class ModerationDecisions
                 hostUserId),
             nowUtc ?? DateTimeOffset.UtcNow);
 
-        foreach (string connId in evictedConnectionIds)
-        {
-            connections.TryRemove(connId, out _);
-        }
-
         SummaryDetailsDto? updatedSummary = state.IsSummaryOrFinishedPhase ? state.LastSummaryDetails : null;
-        IReadOnlyList<PlayerSummaryDto> topPlayers = state.BuildTopLeaderboard(GameGroupNames.MaxLeaderboardEntries);
+        IReadOnlyList<PlayerSummaryDto> topPlayers = state.BuildTopLeaderboard(RoomDomainRules.MaxLeaderboardEntries);
         int activePlayerCount = state.ActiveConnectedPlayerCount;
 
         HashSet<int> completedRounds = [];

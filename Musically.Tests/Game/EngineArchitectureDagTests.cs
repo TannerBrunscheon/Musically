@@ -12,8 +12,9 @@ public sealed class EngineArchitectureDagTests
         {
             ["Musically.API.Game"] = 0,          // RoomRuntimeState, RoomStateMachine, SelectedTrack, IRoomEventSink
             ["Musically.API.Game.Events"] = 0,   // RoomEvent, RoomEventReducer, RoomEventStream
-            ["Musically.API.Game.Rules"] = 0,    // GuessMatcher, RevealScheduleBuilder, ScoreCalculator, TitleSanitizer
+            ["Musically.API.Game.Rules"] = 0,    // GuessMatcher, RevealScheduleBuilder, ScoreCalculator, TitleSanitizer, RoomDomainRules
             ["Musically.API.Game.Engine"] = 0,   // Shared kernel & Layer 0 IRoomGrain contracts
+            ["Musically.API.Game.Shared"] = 1,   // Shared Layer 1 HostAuthorization, RoundEndTransition, LifecycleDecisions, RoomCreationRuntimePlanner
             ["Musically.API.Game.Lifecycle"] = 1,
             ["Musically.API.Game.Flow"] = 2,
             ["Musically.API.Game.Stage"] = 3,

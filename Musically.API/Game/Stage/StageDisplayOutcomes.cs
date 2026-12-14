@@ -1,7 +1,7 @@
-using System.Collections.Concurrent;
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
+using Musically.API.Game.Shared;
 using Musically.API.Security;
 
 namespace Musically.API.Game.Stage;
@@ -39,7 +39,6 @@ internal static class StageDisplayDecisions
         Guid hostUserId,
         string hostToken,
         bool forceRotate,
-        ConcurrentDictionary<string, ConnectionBinding> connections,
         DateTimeOffset? nowUtc = null)
     {
         HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
@@ -61,10 +60,6 @@ internal static class StageDisplayDecisions
         {
             revokedConnectionIds = state.DisplayConnectionIds.ToArray();
             state.DisplayConnectionIds.Clear();
-            foreach (string revokedId in revokedConnectionIds)
-            {
-                connections.TryRemove(revokedId, out _);
-            }
         }
 
         return new RotatedDisplayToken(
@@ -79,8 +74,7 @@ internal static class StageDisplayDecisions
         string displayToken,
         string connectionId,
         DateTimeOffset nowUtc,
-        IReadOnlyList<PlayerSummaryDto>? fallbackTopPlayers,
-        ConcurrentDictionary<string, ConnectionBinding> connections)
+        IReadOnlyList<PlayerSummaryDto>? fallbackTopPlayers)
     {
         if (!SecurityGuards.VerifyHostToken(displayToken, state.DisplayTokenHash))
         {
@@ -89,7 +83,6 @@ internal static class StageDisplayDecisions
 
         state.RecordAndApplyEvent(new DisplayJoinedEvent(), nowUtc);
         state.DisplayConnectionIds.Add(connectionId);
-        connections[connectionId] = new ConnectionBinding(state.RoomCode, ConnectionRole.Display, PlayerSessionId: null);
         return state.BuildSyncSnapshot(
             callerPlayerSessionId: null,
             includeHostPlayback: false,

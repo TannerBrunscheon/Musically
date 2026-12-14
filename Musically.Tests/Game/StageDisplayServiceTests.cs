@@ -127,7 +127,7 @@ public sealed class StageDisplayServiceTests
         };
 
         DisplayTokenOutcome cached = StageDisplayDecisions.DecideGetOrRotateDisplayToken(
-            state, hostId, hostToken, forceRotate: false, connections);
+            state, hostId, hostToken, forceRotate: false);
         if (cached is not ExistingDisplayTokenValid existing)
         {
             Assert.Fail("Expected ExistingDisplayTokenValid.");
@@ -136,7 +136,7 @@ public sealed class StageDisplayServiceTests
         Assert.Equal(initialDisplayToken, existing.Result.DisplayToken);
 
         DisplayTokenOutcome rotatedOutcome = StageDisplayDecisions.DecideGetOrRotateDisplayToken(
-            state, hostId, hostToken, forceRotate: true, connections);
+            state, hostId, hostToken, forceRotate: true);
         if (rotatedOutcome is not RotatedDisplayToken rotated)
         {
             Assert.Fail("Expected RotatedDisplayToken.");
@@ -145,6 +145,10 @@ public sealed class StageDisplayServiceTests
         Assert.NotEqual(initialDisplayToken, rotated.Result.DisplayToken);
         Assert.Equal(["disp-1"], rotated.RevokedConnectionIds);
         Assert.Empty(state.DisplayConnectionIds);
+        foreach (string revokedId in rotated.RevokedConnectionIds)
+        {
+            connections.TryRemove(revokedId, out _);
+        }
         Assert.False(connections.ContainsKey("disp-1"));
     }
 

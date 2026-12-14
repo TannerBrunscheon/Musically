@@ -1,6 +1,5 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
-using Musically.API.Hubs;
 using Musically.API.Music;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.RoomState;
@@ -63,8 +62,8 @@ public sealed class RoomLifecycleService(
         bool endSongEarlyEnabled = true,
         int scoreboardRevealIntervalMs = ScoreCalculator.DefaultRevealStepIntervalMs)
     {
-        int clampedRounds = GameGroupNames.ClampTotalRounds(totalRounds);
-        int clampedSongsPerRound = GameGroupNames.ClampSongsPerRound(songsPerRound);
+        int clampedRounds = RoomDomainRules.ClampTotalRounds(totalRounds);
+        int clampedSongsPerRound = RoomDomainRules.ClampSongsPerRound(songsPerRound);
         int clampedSummaryDurationMs = RoomRuntimeState.ClampSummaryDurationMs(summaryDurationMs);
         int validatedRevealIntervalMs = ScoreCalculator.ValidateRevealStepIntervalMs(scoreboardRevealIntervalMs);
 

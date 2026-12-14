@@ -7,6 +7,7 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
+| `#83` Slice 2 | 2026-12-14 | Grouped `GameHubClient` Domain RPC Namespaces (`64/64` Vitest, `312/312` xUnit) | 15 |
 | `#83` Slice 1 | 2026-12-14 | Three-Way Layer `1` Lifecycle Split (`312/312` xUnit, `64/64` Vitest) | 14 |
 | `#75` Slice 5 | 2026-12-14 | Post-Game Replay Viewer (`ReplayView.vue`) & Finished "Watch Replay" Button (`64/64` Vitest, `310/310` xUnit) | 13 |
 | `#75` Slice 4 | 2026-12-14 | Deterministic Game Tape Replay Builder & `GET /api/rooms/{roomCode}/replay` (`310/310` xUnit Postgres 17) | 12 |
@@ -33,6 +34,13 @@
 | `#22` | 2026-12-01 | Repository bootstrap, Docker Compose stack, Railway IaC, and health probes | 1 |
 
 ---
+
+## [#83] Slice 2 — Grouped `GameHubClient` Domain RPC Namespaces — 2026-12-14
+### Changed
+- **Grouped Client Facade (`Musically.Web/src/services/gameHubClient.ts`):** Slimmed `gameHubClient.ts` (`316`L -> `232`L) by removing all `36` flat RPC property wrappers, constructor re-assignments, and private backing fields, exposing `readonly host`, `queue`, `moderation`, `options`, and `player` directly from `services/hub/*HubRpc.ts` factories while preserving SignalR connection lifecycle & event subscription hooks.
+- **Composables & Specs (`Musically.Web/src/`):** Migrated all `13` composable callers (`useHostQueue`, `useHostModeration`, `useHostAudio`, `useLobbyRoster`, `useScoreboards`, `usePlayerGuess`, `usePlayerGame`, `useStageDisplay`, and `host/{useHostTransport,useHostRoomLifecycle,useStageLink,useHostSummary,useHostRoomOptions}`) and `4` Vitest suites (`gameHubClient.spec.ts`, `hostSpotifySetup.spec.ts`, `hostLobbyAndPlaying.spec.ts`, `hostComposables.spec.ts`) to `hub.<group>.<method>` with `0` flat calls remaining.
+### Verified
+- `npm --prefix Musically.Web run lint:oxlint` (`0` warnings/errors across `96` files), `npm --prefix Musically.Web run build` (`vue-tsc --build` + `vite build` clean), `npm --prefix Musically.Web test -- --run` (`13/13` files, `64/64` passed), and `dotnet test Musically.sln --no-restore` (`312/312` passed).
 
 ## [#83] Slice 1 — Three-Way Layer `1` Lifecycle Split — 2026-12-14
 ### Changed
