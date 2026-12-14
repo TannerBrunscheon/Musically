@@ -10,34 +10,27 @@ namespace Musically.API.Game.Grains;
 
 /// <summary>
 /// [Layer 4] Single-threaded Orleans room virtual actor keyed by uppercase <c>roomCode</c>.
-/// Owns per-room state activation and the <c>250 ms</c> grain timer while delegating turn logic
-/// to cohesive internal Layer 4 handlers without manual per-room mutexes.
+/// Owns per-room state activation, the <c>250 ms</c> tick timer, and the <c>2 s</c> active-heartbeat timer
+/// while delegating turn logic to cohesive internal Layer 4 handlers without manual per-room mutexes.
 /// </summary>
-[EngineLayer(EngineTier.Hosting, "Orleans RoomGrain actor entrypoint & 250ms grain timer")]
+[EngineLayer(EngineTier.Hosting, "Orleans RoomGrain actor entrypoint, 250ms tick & 2s heartbeat timers")]
 internal sealed class RoomGrain(
-    RoomRegistry registry,
     ActiveRoomRegistry activeRooms,
     RoomGrainLifecycleHandler lifecycle,
     RoomGrainRoundHandler rounds,
     RoomGrainPlaybackHandler playback,
     RoomGrainEdgeHandler edge,
-    TimeProvider timeProvider) : Grain, IRoomGrain
+    GameTimeProvider timeProvider,
+    IRoomRuntimeObserver? runtimeObserver = null) : Grain, IRoomGrain
 {
     private RoomRuntimeState? _state;
     private IGrainTimer? _tickTimer;
+    private IGrainTimer? _heartbeatTimer;
 
     public override async Task OnActivateAsync(CancellationToken cancellationToken)
     {
         string roomCode = this.GetPrimaryKeyString();
         activeRooms.RegisterActivated(roomCode);
-
-        // Adopt state when an existing pre-Orleans bridge collaborator already hydrated this room.
-        if (_state is null && registry.Rooms.TryGetValue(roomCode, out RoomRuntimeState? existing))
-        {
-            _state = existing;
-            await base.OnActivateAsync(cancellationToken);
-            return;
-        }
 
         if (_state is null)
         {
@@ -49,12 +42,13 @@ internal sealed class RoomGrain(
         }
 
         await base.OnActivateAsync(cancellationToken);
-        SyncTickTimer();
+        SyncTimers();
     }
 
     public override Task OnDeactivateAsync(DeactivationReason reason, CancellationToken cancellationToken)
     {
-        DisposeTickTimer();
+        DisposeTimers();
+        runtimeObserver?.OnRoomStateDetached(this.GetPrimaryKeyString());
         activeRooms.UnregisterDeactivated(this.GetPrimaryKeyString());
         return base.OnDeactivateAsync(reason, cancellationToken);
     }
@@ -118,11 +112,14 @@ internal sealed class RoomGrain(
     public async Task FinishGameAsync(Guid hostUserId, string? hostToken, bool allowAutoAdvance)
     {
         await lifecycle.FinishGameAsync(RequireState(), hostUserId, hostToken, allowAutoAdvance);
-        SyncTickTimer();
+        SyncTimers();
     }
 
-    public Task HandleDisconnectAsync(ConnectionBinding binding, string connectionId) =>
-        lifecycle.HandleDisconnectAsync(_state, binding, connectionId);
+    public async Task HandleDisconnectAsync(ConnectionBinding binding, string connectionId)
+    {
+        await lifecycle.HandleDisconnectAsync(_state, binding, connectionId);
+        SyncTimers();
+    }
 
     public Task<StartRoundPreparation> PrepareStartNextRoundAsync(Guid hostUserId, string? hostToken, bool allowAutoAdvance) =>
         Task.FromResult(RoomGrainRoundHandler.PrepareStartNextRound(_state, hostUserId, hostToken, allowAutoAdvance));
@@ -152,11 +149,11 @@ internal sealed class RoomGrain(
             started.TotalRounds);
         AttachRuntimeState(state);
 
-        return rounds.CommitStartedRoundAsync(state, hostUserId, hostToken, started, resolvedTrack, prep, SyncTickTimer);
+        return rounds.CommitStartedRoundAsync(state, hostUserId, hostToken, started, resolvedTrack, prep, SyncTimers);
     }
 
     public Task CompleteScoreboardRevealAsync(Guid hostUserId, string hostToken) =>
-        rounds.CompleteScoreboardRevealAsync(RequireState(), hostUserId, hostToken, SyncTickTimer);
+        rounds.CompleteScoreboardRevealAsync(RequireState(), hostUserId, hostToken, SyncTimers);
 
     public Task NotifyStageRevealCompletedAsync(string displayToken) =>
         rounds.NotifyStageRevealCompletedAsync(RequireState(), displayToken);
@@ -169,7 +166,7 @@ internal sealed class RoomGrain(
         if (_state is not null)
         {
             SummaryTickDecisions.ResetAutoAdvanceAfterFailure(_state, timeProvider.GetUtcNow());
-            SyncTickTimer();
+            SyncTimers();
         }
 
         return Task.CompletedTask;
@@ -178,19 +175,19 @@ internal sealed class RoomGrain(
     public async Task ConfirmPlaybackStartedAsync(Guid hostUserId, string hostToken, Guid roundId)
     {
         await playback.ConfirmPlaybackStartedAsync(RequireState(), hostUserId, hostToken, roundId);
-        SyncTickTimer();
+        SyncTimers();
     }
 
     public async Task PausePlaybackAsync(Guid hostUserId, string hostToken, Guid roundId)
     {
         await playback.PausePlaybackAsync(RequireState(), hostUserId, hostToken, roundId);
-        SyncTickTimer();
+        SyncTimers();
     }
 
     public async Task SkipCurrentSongAsync(Guid hostUserId, string hostToken, Guid roundId)
     {
         await playback.SkipCurrentSongAsync(RequireState(), hostUserId, hostToken, roundId);
-        SyncTickTimer();
+        SyncTimers();
     }
 
     public Task SyncPlaybackTimeAsync(Guid hostUserId, string hostToken, Guid roundId, int audioCurrentTimeMs) =>
@@ -199,7 +196,7 @@ internal sealed class RoomGrain(
     public async Task ResumePlaybackAsync(Guid hostUserId, string hostToken, Guid roundId, int audioCurrentTimeMs)
     {
         await playback.ResumePlaybackAsync(RequireState(), hostUserId, hostToken, roundId, audioCurrentTimeMs);
-        SyncTickTimer();
+        SyncTimers();
     }
 
     public Task SubmitGuessAsync(string normalizedPlayerSessionId, Guid roundId, string guessText, string connectionId) =>
@@ -209,11 +206,11 @@ internal sealed class RoomGrain(
     {
         if (_state is null)
         {
-            DisposeTickTimer();
+            DisposeTimers();
             return Task.FromResult(new GrainTickStepResult(false));
         }
 
-        return rounds.RunTickStepAsync(_state, SyncTickTimer);
+        return rounds.RunTickStepAsync(_state, SyncTimers);
     }
 
     public Task<DisplayTokenResultDto> GetOrRotateDisplayTokenAsync(Guid hostUserId, string hostToken, bool forceRotate) =>
@@ -238,7 +235,7 @@ internal sealed class RoomGrain(
         Task.FromResult(RoomGrainEdgeHandler.TryGetDisplayPlayersPage(_state, displayToken, page, pageSize));
 
     public Task<RoomOptionsDto> UpdateRoomOptionsAsync(Guid hostUserId, string hostToken, UpdateRoomOptionsInputDto options) =>
-        edge.UpdateRoomOptionsAsync(RequireState(), hostUserId, hostToken, options, SyncTickTimer);
+        edge.UpdateRoomOptionsAsync(RequireState(), hostUserId, hostToken, options, SyncTimers);
 
     public Task<ModerationRosterPageDto> GetModerationRosterAsync(
         Guid hostUserId,
@@ -307,7 +304,7 @@ internal sealed class RoomGrain(
             state,
             prefetchedTracks: null,
             now => QueuePlanMutationHelper.DecideReorder(state, hostUserId, hostToken, gameRoundNumber, orderedUpcomingTrackIds, now),
-            SyncTickTimer);
+            SyncTimers);
     }
 
     public Task<RoomQueueDto> ReplaceQueuedTrackAsync(
@@ -323,7 +320,7 @@ internal sealed class RoomGrain(
             state,
             prefetchedTracks,
             now => QueuePlanMutationHelper.DecideReplace(state, hostUserId, hostToken, gameRoundNumber, songNumber, replacementTrackId, now),
-            SyncTickTimer);
+            SyncTimers);
     }
 
     public Task<RoomQueueDto> AddTrackToRoundQueueAsync(
@@ -338,7 +335,7 @@ internal sealed class RoomGrain(
             state,
             prefetchedTracks,
             now => QueuePlanMutationHelper.DecideAdd(state, hostUserId, hostToken, gameRoundNumber, trackId, now),
-            SyncTickTimer);
+            SyncTimers);
     }
 
     public Task<RoomQueueDto> RemoveQueuedTrackAsync(
@@ -352,7 +349,7 @@ internal sealed class RoomGrain(
             state,
             prefetchedTracks: null,
             now => QueuePlanMutationHelper.DecideRemove(state, hostUserId, hostToken, gameRoundNumber, songNumber, now),
-            SyncTickTimer);
+            SyncTimers);
     }
 
     public Task<RoomQueueDto> SetRoundSongCountAsync(
@@ -367,7 +364,7 @@ internal sealed class RoomGrain(
             state,
             prefetchedTracks,
             now => QueuePlanMutationHelper.DecideSetSongCount(state, hostUserId, hostToken, gameRoundNumber, targetSongCount, now),
-            SyncTickTimer);
+            SyncTimers);
     }
 
     public Task<RoomQueueDto> ShuffleRoundQueueAsync(
@@ -381,7 +378,7 @@ internal sealed class RoomGrain(
             state,
             prefetchedTracks,
             now => QueuePlanMutationHelper.DecideShuffle(state, hostUserId, hostToken, gameRoundNumber, now),
-            SyncTickTimer);
+            SyncTimers);
     }
 
     public Task EnsureHostAndUnstartedRoundAsync(Guid hostUserId, string hostToken, int gameRoundNumber)
@@ -391,7 +388,22 @@ internal sealed class RoomGrain(
     }
 
     public Task<RoomQueueDto> CommitUpdatedRoundPlaylistAsync(CommitUpdatedPlaylistRequest request) =>
-        edge.CommitUpdatedRoundPlaylistAsync(RequireState(), request, SyncTickTimer);
+        edge.CommitUpdatedRoundPlaylistAsync(RequireState(), request, SyncTimers);
+
+    public async Task RecoverAbandonedRoomAsync(RecoveredRoomRecord recovered)
+    {
+        RoomRuntimeState recoveredState = await lifecycle.RecoverAbandonedRoomAsync(_state, recovered);
+        AttachRuntimeState(recoveredState);
+    }
+
+    public async Task PublishHeartbeatIfActiveAsync()
+    {
+        await lifecycle.PublishHeartbeatIfActiveAsync(_state, this.GetPrimaryKeyString());
+        SyncTimers();
+    }
+
+    public Task<GrainLiveReplayOutcome> GetLiveReplaySnapshotAsync() =>
+        Task.FromResult(RoomGrainLifecycleHandler.BuildLiveReplaySnapshot(_state));
 
     private RoomRuntimeState RequireState() =>
         _state ?? throw new InvalidOperationException($"Room '{this.GetPrimaryKeyString()}' was not found.");
@@ -414,11 +426,11 @@ internal sealed class RoomGrain(
     private void AttachRuntimeState(RoomRuntimeState state)
     {
         _state = state;
-        registry.Rooms[state.RoomCode] = state;
-        SyncTickTimer();
+        runtimeObserver?.OnRoomStateAttached(state);
+        SyncTimers();
     }
 
-    private void SyncTickTimer()
+    private void SyncTimers()
     {
         bool shouldTick = _state is not null &&
                           (_state.IsPlaying || (_state.IsSummaryPhase && _state.AutoAdvanceEnabled));
@@ -435,15 +447,50 @@ internal sealed class RoomGrain(
         }
         else if (!shouldTick && _tickTimer is not null)
         {
-            DisposeTickTimer();
+            _tickTimer.Dispose();
+            _tickTimer = null;
+        }
+
+        bool shouldHeartbeat = _state is not null && _state.RequiresHeartbeatPersistence;
+        if (shouldHeartbeat && _heartbeatTimer is null)
+        {
+            _heartbeatTimer = this.RegisterGrainTimer(
+                OnGrainHeartbeatTimerAsync,
+                new GrainTimerCreationOptions
+                {
+                    DueTime = TimeSpan.FromSeconds(2),
+                    Period = TimeSpan.FromSeconds(2),
+                    KeepAlive = true
+                });
+        }
+        else if (!shouldHeartbeat && _heartbeatTimer is not null)
+        {
+            _heartbeatTimer.Dispose();
+            _heartbeatTimer = null;
+        }
+
+        if (_state is { Status: RoomStatus.Finished } finished &&
+            finished.HostConnectionIds.Count == 0 &&
+            finished.DisplayConnectionIds.Count == 0 &&
+            finished.ActiveConnectedPlayerCount == 0)
+        {
+            DisposeTimers();
+            this.DeactivateOnIdle();
         }
     }
 
-    private void DisposeTickTimer()
+    private void DisposeTimers()
     {
         _tickTimer?.Dispose();
         _tickTimer = null;
+        _heartbeatTimer?.Dispose();
+        _heartbeatTimer = null;
     }
+
+    private Task OnGrainHeartbeatTimerAsync(CancellationToken cancellationToken) =>
+        cancellationToken.IsCancellationRequested
+            ? Task.CompletedTask
+            : PublishHeartbeatIfActiveAsync();
 
     private async Task OnGrainTickTimerAsync(CancellationToken cancellationToken)
     {

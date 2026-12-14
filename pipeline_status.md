@@ -5,10 +5,10 @@
 | Category | Status / Value |
 | :--- | :--- |
 | **Integrity Score** | 🟢 [Integrity: 100%] |
-| **Mission State** | [IN-FLIGHT: architect] — Issue `#76` (Slice 4) |
+| **Mission State** | [IN-FLIGHT: architect] — Issue `#76` (Slice 5) |
 | **Active Persona** | Architect |
 | **Active Mission** | `#76` — Microsoft Orleans Virtual Actors (Zero-Lock Room Grains) (Major) |
-| **Pipeline Phase** | Phase 1 — Architect (Slice 4: Boot Recovery, Legacy Mutex/Scanner Deletion, Docs & `Musically.LoadTest`) |
+| **Pipeline Phase** | Phase 1 — Architect Planning (Slice 5: Explicit `[EngineLayer]` Prominence, `Hosting/` Layer `0` Sinks & Generalized DAG Enforcement) |
 | **Coordination Files** | 01 ✅  02 ✅  03 ✅  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
 | **Session Count** | 12 |
 | **Last Architecture Sweep** | 10 (2026-12-13) |
@@ -21,7 +21,7 @@
 
 ### 📋 Active Constraints
 1. **Docs-First:** `.docs/` and `CONTEXT.md` are the Single Source of Truth.
-2. **Hot-Path Discipline:** Zero synchronous DB I/O on SignalR hot path; `SemaphoreSlim(1, 1)` room locks; `< 1 KB` delta payloads.
+2. **Hot-Path Discipline:** Zero synchronous DB I/O on SignalR hot path; lock-free Orleans `IRoomGrain` actor turns; `< 1 KB` delta payloads.
 3. **No Cowboy Coding:** Major changes run Architect -> Builder -> Inspector -> Archivist; minor fixes (max 3 files) route via `/lfe-scout`.
 4. **GitHub Issue Board Sync:** Reference `#<issue>` (`Refs #<issue>` on `develop`; `Closes #<issue>` on `main`) and sync statuses via `.agents/scripts/gh_project.py`.
 5. **Skill Authority:** Brain types `/lfe-boot`, `/lfe-whats-next`, `/lfe-scout`, `/lfe-extract-domain`, or `LFE-FORCE`.

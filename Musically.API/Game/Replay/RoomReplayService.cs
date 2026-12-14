@@ -8,11 +8,13 @@ using Musically.API.Persistence.RoomState;
 namespace Musically.API.Game.Replay;
 
 /// <summary>
-/// Resolves finished-room <see cref="GameTapeReplayDto"/> payloads across in-memory
-/// <see cref="RoomRegistry"/> rooms, crash-recovered tail streams, and persisted <c>room_events</c>.
+/// [Layer 3] Resolves finished-room <see cref="GameTapeReplayDto"/> payloads across active
+/// <see cref="IRoomGrain"/> streams, crash-recovered tail merges, and persisted <c>room_events</c>.
 /// </summary>
+[EngineLayer(EngineTier.Feature, "Lock-free finished-room GameTapeReplayDto lookup coordinator")]
 public sealed class RoomReplayService(
-    RoomRegistry registry,
+    IGrainFactory grains,
+    ActiveRoomRegistry activeRooms,
     IRoomLifecycleStore roomLifecycle,
     IRoomEventStore roomEventStore,
     IRoomEventSink? eventSink = null)
@@ -27,9 +29,15 @@ public sealed class RoomReplayService(
             return new ReplayRoomNotFound();
         }
 
-        if (registry.TryGetRoom(normalizedCode, out RoomRuntimeState? liveState) && liveState is not null)
+        if (activeRooms.IsActive(normalizedCode))
         {
-            return await BuildFromLiveOrMergedStreamAsync(normalizedCode, liveState, cancellationToken);
+            GrainLiveReplayOutcome live = await grains.GetGrain<IRoomGrain>(normalizedCode)
+                .GetLiveReplaySnapshotAsync();
+
+            if (live.HasState)
+            {
+                return await BuildFromGrainSnapshotAsync(normalizedCode, live, cancellationToken);
+            }
         }
 
         if (eventSink is not null)
@@ -52,35 +60,27 @@ public sealed class RoomReplayService(
             normalizedCode,
             cancellationToken);
 
-        IReadOnlyList<RoomEventEnvelope> envelopes = DeserializeRecords(persistedRecords);
+        IReadOnlyList<RoomEventEnvelope> envelopes = DeserializePersistedRecords(persistedRecords);
         GameTapeReplayDto? replay = GameTapeReplayBuilder.Build(envelopes);
         return replay is null
             ? new ReplayDataUnavailable()
             : replay;
     }
 
-    private async Task<RoomReplayLookupOutcome> BuildFromLiveOrMergedStreamAsync(
+    private async Task<RoomReplayLookupOutcome> BuildFromGrainSnapshotAsync(
         string normalizedCode,
-        RoomRuntimeState liveState,
+        GrainLiveReplayOutcome live,
         CancellationToken cancellationToken)
     {
-        RoomStatus status;
-        RoomEventEnvelope[] liveEnvelopes;
-        await using (await liveState.AcquireLockAsync(cancellationToken))
+        if (live.Status != RoomStatus.Finished)
         {
-            status = liveState.Status;
-            liveEnvelopes = status == RoomStatus.Finished
-                ? [.. liveState.EventStream.Envelopes]
-                : [];
+            return new ReplayRoomNotFinished(live.Status);
         }
 
-        if (status != RoomStatus.Finished)
-        {
-            return new ReplayRoomNotFinished(status);
-        }
+        IReadOnlyList<RoomEventEnvelope> liveEnvelopes = DeserializeGrainEnvelopes(live.Envelopes);
 
         // Complete in-memory timeline starting at seq 1 requires no DB round-trip or async sink wait.
-        if (liveEnvelopes.Length > 0 && liveEnvelopes[0].Seq == 1)
+        if (liveEnvelopes.Count > 0 && liveEnvelopes[0].Seq == 1)
         {
             GameTapeReplayDto? inMemoryReplay = GameTapeReplayBuilder.Build(liveEnvelopes);
             return inMemoryReplay is null
@@ -99,7 +99,7 @@ public sealed class RoomReplayService(
             cancellationToken);
 
         IReadOnlyList<RoomEventEnvelope> merged = MergePersistedAndLive(
-            DeserializeRecords(persistedRecords),
+            DeserializePersistedRecords(persistedRecords),
             liveEnvelopes);
 
         GameTapeReplayDto? replay = GameTapeReplayBuilder.Build(merged);
@@ -108,7 +108,15 @@ public sealed class RoomReplayService(
             : replay;
     }
 
-    private static IReadOnlyList<RoomEventEnvelope> DeserializeRecords(IReadOnlyList<PersistedRoomEventRecord> records)
+    private static IReadOnlyList<RoomEventEnvelope> DeserializeGrainEnvelopes(IReadOnlyList<GrainReplayEnvelopeDto> records) =>
+        DeserializeEnvelopes(records, r => (r.Seq, r.RoomCode, r.OccurredAtUtc, r.SchemaVersion, r.EventType, r.PayloadJson));
+
+    private static IReadOnlyList<RoomEventEnvelope> DeserializePersistedRecords(IReadOnlyList<PersistedRoomEventRecord> records) =>
+        DeserializeEnvelopes(records, r => (r.Seq, r.RoomCode, r.OccurredAtUtc, r.SchemaVersion, r.EventType, r.PayloadJson));
+
+    private static IReadOnlyList<RoomEventEnvelope> DeserializeEnvelopes<TRecord>(
+        IReadOnlyList<TRecord> records,
+        Func<TRecord, (long Seq, string RoomCode, DateTimeOffset OccurredAtUtc, int SchemaVersion, string EventType, string PayloadJson)> selector)
     {
         if (records.Count == 0)
         {
@@ -118,14 +126,9 @@ public sealed class RoomReplayService(
         List<RoomEventEnvelope> envelopes = new(records.Count);
         for (int i = 0; i < records.Count; i++)
         {
-            PersistedRoomEventRecord record = records[i];
-            RoomEvent payload = RoomEventSerializer.DeserializePayload(record.EventType, record.PayloadJson);
-            envelopes.Add(new RoomEventEnvelope(
-                record.Seq,
-                record.RoomCode,
-                record.OccurredAtUtc,
-                record.SchemaVersion,
-                payload));
+            (long seq, string code, DateTimeOffset occurredAtUtc, int schemaVersion, string eventType, string payloadJson) = selector(records[i]);
+            RoomEvent payload = RoomEventSerializer.DeserializePayload(eventType, payloadJson);
+            envelopes.Add(new RoomEventEnvelope(seq, code, occurredAtUtc, schemaVersion, payload));
         }
 
         return envelopes;
@@ -133,9 +136,9 @@ public sealed class RoomReplayService(
 
     private static IReadOnlyList<RoomEventEnvelope> MergePersistedAndLive(
         IReadOnlyList<RoomEventEnvelope> persisted,
-        RoomEventEnvelope[] live)
+        IReadOnlyList<RoomEventEnvelope> live)
     {
-        if (live.Length == 0)
+        if (live.Count == 0)
         {
             return persisted;
         }
@@ -145,7 +148,7 @@ public sealed class RoomReplayService(
             return live;
         }
 
-        Dictionary<long, RoomEventEnvelope> bySeq = new(persisted.Count + live.Length);
+        Dictionary<long, RoomEventEnvelope> bySeq = new(persisted.Count + live.Count);
         foreach (RoomEventEnvelope env in persisted)
         {
             bySeq[env.Seq] = env;

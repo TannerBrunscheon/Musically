@@ -50,7 +50,7 @@ public sealed class GuessEvaluationServiceTests
 
             // 3. Advance past silence (0-4000ms) -> 250ms ticks emit RevealCharacters with ZERO DB calls
             time.Advance(TimeSpan.FromMilliseconds(5000)); // total 5500ms
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
             Assert.NotEmpty(hub.GetByMethod("RevealCharacters"));
             Assert.Equal(callsBeforeHotPath, store.CallCount);
 
@@ -72,7 +72,7 @@ public sealed class GuessEvaluationServiceTests
             Assert.Equal(0, dupArtistReject.Args[2]);
 
             // Tick does NOT end round yet because only Artist was solved!
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
             Assert.Empty(hub.GetByMethod("RoundEnded"));
 
             // 5. Solve remaining Title separately -> GuessAccepted("title", fullySolved=true)
@@ -157,14 +157,14 @@ public sealed class GuessEvaluationServiceTests
             Assert.Equal(Enumerable.Range(1, playerCount), ranks);
 
             // Not finished yet until all 40 active players solve Artist as well
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
             Assert.Empty(hub.GetByMethod("RoundEnded"));
 
             await Task.WhenAll(players.Select(p =>
                 harness.Guessing.SubmitGuessAsync(room.RoomCode, p.Sid, roundId, "Sample Quartet", connectionId: p.ConnId)));
 
             // Next tick detects all 40 active players solved BOTH Title & Artist and caps leaderboard to Top 15
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
             RecordedBroadcast roundEnded = Assert.Single(hub.GetByMethod("RoundEnded"));
             IReadOnlyList<PlayerSummaryDto> top15 = Assert.IsAssignableFrom<IReadOnlyList<PlayerSummaryDto>>(roundEnded.Args[4]);
             Assert.Equal(15, top15.Count);
@@ -199,7 +199,7 @@ public sealed class GuessEvaluationServiceTests
             {
                 time.Advance(TimeSpan.FromSeconds(5));
                 await harness.Playback.SyncPlaybackTimeAsync(room.RoomCode, hostId, room.HostToken, roundId, (step + 1) * 5000);
-                await harness.Tick.ProcessTickAsync();
+                await harness.ProcessTickAsync();
             }
 
             await harness.Guessing.SubmitGuessAsync(room.RoomCode, sessionIds[0], roundId, "Midnight Skyline", connectionId: "conn-p-0");
@@ -209,7 +209,7 @@ public sealed class GuessEvaluationServiceTests
             {
                 time.Advance(TimeSpan.FromSeconds(4));
                 await harness.Playback.SyncPlaybackTimeAsync(room.RoomCode, hostId, room.HostToken, roundId, 15000 + ((step + 1) * 4000));
-                await harness.Tick.ProcessTickAsync();
+                await harness.ProcessTickAsync();
             }
 
             // Check < 1024 bytes for RevealCharacters, GuessAccepted, GuessRejected, PlayerSolvedNotification
@@ -261,7 +261,7 @@ public sealed class GuessEvaluationServiceTests
     public void GuessEvaluationDecisions_RejectsMismatchPausedAndNonMemberWithoutMutation()
     {
         DateTimeOffset now = new(2026, 12, 13, 15, 20, 0, TimeSpan.Zero);
-        using RoomRuntimeState state = new("GUE1", Guid.NewGuid(), "Host", SecurityGuards.HashHostToken("tok"), 2);
+        RoomRuntimeState state = new("GUE1", Guid.NewGuid(), "Host", SecurityGuards.HashHostToken("tok"), 2);
         CombinedRevealSchedule schedule = RevealScheduleBuilder.BuildCombined("Title", "Artist", 30000, new Random(3));
         RoomRoundConfig round = new(Guid.NewGuid(), 1, Guid.NewGuid(), "local", "/m/1", "Title", "Title", "Artist", null, 0, 30000, 1, schedule.InitialTitleMask, schedule.InitialArtistMask, schedule);
         state.BeginBufferingRound(round);

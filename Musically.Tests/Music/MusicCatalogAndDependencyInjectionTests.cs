@@ -3,12 +3,14 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Musically.API.DependencyInjection;
 using Musically.API.Game;
+using Musically.API.Game.Engine;
 using Musically.API.Game.Flow;
+using Musically.API.Game.Grains;
 using Musically.API.Game.Guessing;
-using Musically.API.Game.Hosting;
 using Musically.API.Game.Lifecycle;
 using Musically.API.Game.Playback;
 using Musically.API.Game.Recovery;
+using Musically.API.Game.Replay;
 using Musically.API.Music;
 using Musically.API.Music.Local;
 using Musically.API.Music.Spotify;
@@ -86,9 +88,14 @@ public sealed class MusicCatalogAndDependencyInjectionTests
         Assert.NotNull(provider.GetRequiredService<GameFlowService>());
         Assert.NotNull(provider.GetRequiredService<PlaybackCoordinator>());
         Assert.NotNull(provider.GetRequiredService<GuessEvaluationService>());
-        Assert.NotNull(provider.GetRequiredService<RoomTickProcessor>());
+        Assert.NotNull(provider.GetRequiredService<ActiveRoomRegistry>());
+        Assert.NotNull(provider.GetRequiredService<RoomGrainLifecycleHandler>());
+        Assert.NotNull(provider.GetRequiredService<RoomGrainPlaybackHandler>());
+        Assert.NotNull(provider.GetRequiredService<RoomGrainRoundHandler>());
+        Assert.NotNull(provider.GetRequiredService<RoomGrainEdgeHandler>());
         Assert.NotNull(provider.GetRequiredService<RoomRecoveryService>());
-        Assert.Contains(provider.GetServices<IHostedService>(), s => s is RoomTickHostedService);
+        Assert.NotNull(provider.GetRequiredService<RoomReplayService>());
+        Assert.DoesNotContain(provider.GetServices<IHostedService>(), s => s.GetType().Name.Contains("RoomTick", StringComparison.Ordinal));
         Assert.Contains(provider.GetServices<IHostedService>(), s => s is LocalDemoTrackSeeder);
     }
 }

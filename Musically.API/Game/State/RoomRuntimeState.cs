@@ -5,10 +5,10 @@ using Musically.API.Persistence.RoomState;
 namespace Musically.API.Game;
 
 /// <summary>
-/// Authoritative in-memory state for a single trivia room.
-/// All mutations and hot-path reads must hold <see cref="SyncLock"/>.
+/// Authoritative in-memory state for a single trivia room, mutated exclusively inside
+/// its owning <c>RoomGrain</c> actor turn or deterministic test/replay left-folds.
 /// </summary>
-public sealed class RoomRuntimeState : IDisposable
+public sealed class RoomRuntimeState
 {
     public const int WrongGuessCooldownMs = 1000;
     public const int DriftThresholdMs = 400;
@@ -77,17 +77,6 @@ public sealed class RoomRuntimeState : IDisposable
         {
             RecordAndApplyEvent(payload, occurredAtUtc);
         }
-    }
-
-    /// <summary>
-    /// Dedicated per-room mutual exclusion lock guarding all mutable room, round, and song state.
-    /// </summary>
-    public SemaphoreSlim SyncLock { get; } = new(1, 1);
-
-    public async ValueTask<Engine.RoomLockHandle> AcquireLockAsync(CancellationToken cancellationToken = default)
-    {
-        await SyncLock.WaitAsync(cancellationToken);
-        return new Engine.RoomLockHandle(SyncLock);
     }
 
     public string RoomCode { get; }
@@ -448,6 +437,4 @@ public sealed class RoomRuntimeState : IDisposable
 
         return activeCount > 0;
     }
-
-    public void Dispose() => SyncLock.Dispose();
 }

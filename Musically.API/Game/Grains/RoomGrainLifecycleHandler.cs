@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
@@ -11,18 +12,21 @@ using Musically.API.Security;
 namespace Musically.API.Game.Grains;
 
 /// <summary>
-/// [Layer 4] Grain-internal lifecycle, activation hydration, and membership turn handler for <see cref="RoomGrain"/>.
+/// [Layer 4] Grain-internal lifecycle, activation hydration, abandoned-room recovery, heartbeat, and membership handler for <see cref="RoomGrain"/>.
 /// </summary>
-[EngineLayer(EngineTier.Hosting, "Orleans RoomGrain lifecycle & hydration turn handler")]
+[EngineLayer(EngineTier.Hosting, "Orleans RoomGrain lifecycle, recovery & heartbeat turn handler")]
 internal sealed class RoomGrainLifecycleHandler(
-    RoomRegistry registry,
+    ActiveRoomRegistry activeRooms,
     ConnectionBindingRegistry connectionBindings,
     RoomBroadcaster broadcaster,
     IRoomLifecycleStore roomLifecycle,
     IPlayerPresenceStore playerPresence,
-    TimeProvider timeProvider,
-    IRoomEventStore? roomEventStore = null)
+    GameTimeProvider timeProvider,
+    IRoomEventStore? roomEventStore = null,
+    ILogger<RoomGrainLifecycleHandler>? logger = null)
 {
+    private readonly ILogger<RoomGrainLifecycleHandler> _logger = logger ?? NullLogger<RoomGrainLifecycleHandler>.Instance;
+
     public async Task<RoomRuntimeState?> TryHydrateRecoveredAsync(string roomCode, CancellationToken cancellationToken)
     {
         if (roomEventStore is null)
@@ -52,13 +56,144 @@ internal sealed class RoomGrainLifecycleHandler(
                 tailEnvelopes)
             : RoomEventStream.Replay(tailEnvelopes);
 
-        restored.AttachEventSink(registry.EventSink);
+        restored.AttachEventSink(activeRooms.EventSink);
         return restored;
+    }
+
+    public async Task<RoomRuntimeState> RecoverAbandonedRoomAsync(
+        RoomRuntimeState? existing,
+        RecoveredRoomRecord recovered)
+    {
+        DateTimeOffset now = timeProvider.GetUtcNow();
+        RoomRuntimeState state;
+        bool addedNew = false;
+        List<CharRevealDto>? catchUpReveals = null;
+
+        if (existing is not null)
+        {
+            state = existing;
+            state.DisplayTokenHash ??= recovered.DisplayTokenHash;
+            RoomRecoveryHydrationHelper.ReconcileRelationalSolvesAndPlayers(state, recovered);
+
+            if (state.CurrentRound is null && recovered.CurrentRound is not null)
+            {
+                RoomRecoveryHydrationHelper.ApplyRoomMetadataUnderLock(state, recovered);
+                RoomRecoveryHydrationHelper.RestorePlayersAndBlocklistUnderLock(state, recovered);
+                catchUpReveals = RoomRecoveryHydrationHelper.RestoreCurrentRoundUnderLock(state, recovered, recovered.CurrentRound, now);
+            }
+            else if (state.CurrentRound is { } hydratedRound)
+            {
+                catchUpReveals = RoomRecoveryHydrationHelper.ApplyDueCatchUpReveals(state, hydratedRound.Schedule, now);
+            }
+        }
+        else
+        {
+            addedNew = true;
+            state = new RoomRuntimeState(
+                recovered.RoomCode,
+                recovered.HostUserId,
+                recovered.HostName,
+                recovered.HostTokenHash,
+                recovered.TotalRounds,
+                recovered.SongsPerRound,
+                recovered.ScoringMode)
+            {
+                ProviderType = recovered.ProviderType,
+                ExternalPlaylistId = recovered.ExternalPlaylistId,
+                PlaylistTrackIds = recovered.PlaylistTrackIds,
+                DisplayTokenHash = recovered.DisplayTokenHash,
+                EndSongEarlyEnabled = recovered.EndSongEarlyEnabled,
+                AutoAdvanceEnabled = recovered.AutoAdvanceEnabled,
+                SummaryDurationMs = recovered.SummaryDurationMs,
+                ScoreboardRevealIntervalMs = recovered.ScoreboardRevealIntervalMs,
+                CurrentRoundNumber = recovered.CurrentRoundNumber,
+                CurrentGameRoundNumber = recovered.CurrentGameRoundNumber,
+                CurrentSongNumber = recovered.CurrentSongNumber
+            };
+            state.HydrateRecoveredStatus(recovered.Status);
+            RoomStateHydration.HydrateRoundPlans(state, recovered.RoundPlans);
+            state.AttachEventSink(activeRooms.EventSink);
+
+            RoomRecoveryHydrationHelper.ApplyRoomMetadataUnderLock(state, recovered);
+            RoomRecoveryHydrationHelper.RestorePlayersAndBlocklistUnderLock(state, recovered);
+
+            if (recovered.CurrentRound is not null)
+            {
+                catchUpReveals = RoomRecoveryHydrationHelper.RestoreCurrentRoundUnderLock(state, recovered, recovered.CurrentRound, now);
+            }
+        }
+
+        if (state.IsPlaying)
+        {
+            state.LastHostHeartbeatUtc = now;
+            if (state.HostConnectionIds.Count == 0)
+            {
+                state.HostDisconnectedAtUtc ??= now;
+            }
+        }
+
+        if (addedNew || state.CurrentRound is not null)
+        {
+            _logger.LogInformation(
+                "Recovered abandoned room {RoomCode} (status={Status}, round={RoundNumber}, eventHydrated={EventHydrated}) onto instance {InstanceId}.",
+                recovered.RoomCode,
+                state.Status,
+                state.CurrentRoundNumber,
+                !addedNew,
+                activeRooms.OwnerInstanceId);
+        }
+
+        if (catchUpReveals is { Count: > 0 } && state.CurrentRound is { } round)
+        {
+            await broadcaster.BroadcastRevealChunksAsync(recovered.RoomCode, round.RoundId, catchUpReveals);
+        }
+
+        return state;
+    }
+
+    public async Task PublishHeartbeatIfActiveAsync(RoomRuntimeState? state, string roomCode)
+    {
+        if (state is null || !state.RequiresHeartbeatPersistence)
+        {
+            return;
+        }
+
+        await roomLifecycle.UpdateHeartbeatsAsync([roomCode], activeRooms.OwnerInstanceId, CancellationToken.None);
+        state.LastHeartbeatPersistedUtc = timeProvider.GetUtcNow();
+    }
+
+    public static GrainLiveReplayOutcome BuildLiveReplaySnapshot(RoomRuntimeState? state)
+    {
+        if (state is null)
+        {
+            return new GrainLiveReplayOutcome(HasState: false, RoomStatus.Lobby, []);
+        }
+
+        if (state.Status != RoomStatus.Finished)
+        {
+            return new GrainLiveReplayOutcome(HasState: true, state.Status, []);
+        }
+
+        GrainReplayEnvelopeDto[] serialized = state.EventStream.Envelopes
+            .Select(e =>
+            {
+                (string eventType, string payloadJson) = RoomEventSerializer.SerializePayload(e.Payload);
+                return new GrainReplayEnvelopeDto(
+                    e.Seq,
+                    e.RoomCode,
+                    e.OccurredAtUtc,
+                    e.SchemaVersion,
+                    eventType,
+                    payloadJson);
+            })
+            .ToArray();
+
+        return new GrainLiveReplayOutcome(HasState: true, RoomStatus.Finished, serialized);
     }
 
     public RoomRuntimeState InitializeCreatedRoom(InitializeCreatedRoomRequest request)
     {
-        RoomRuntimeState state = RoomCreationPlanner.CreateRuntimeState(request, registry.EventSink);
+        RoomRuntimeState state = RoomCreationPlanner.CreateRuntimeState(request, activeRooms.EventSink);
         state.RecordAndApplyEvent(new HostJoinedEvent(state.HostUserId, state.HostTokenHash), request.CreatedAtUtc);
         state.HostConnectionIds.Add(request.HostConnectionId);
         connectionBindings.Set(
@@ -73,7 +208,7 @@ internal sealed class RoomGrainLifecycleHandler(
         Guid hostUserId,
         string hostTokenHash,
         RoomMusicSourceMetadata? musicSource) =>
-        existing ?? registry.GetOrCreateRoomFromSnapshot(snapshot, hostUserId, hostTokenHash, musicSource);
+        existing ?? RoomStateHydration.CreateFromSnapshot(snapshot, hostUserId, hostTokenHash, musicSource, activeRooms.EventSink);
 
     public RoomRuntimeState EnsureStartedState(
         RoomRuntimeState? existing,
@@ -87,19 +222,14 @@ internal sealed class RoomGrainLifecycleHandler(
             return existing;
         }
 
-        return registry.Rooms.GetOrAdd(
+        RoomRuntimeState created = new(
             roomCode,
-            code =>
-            {
-                RoomRuntimeState created = new(
-                    code,
-                    hostUserId,
-                    "Host",
-                    string.IsNullOrWhiteSpace(hostToken) ? string.Empty : SecurityGuards.HashHostToken(hostToken),
-                    totalRounds);
-                created.AttachEventSink(registry.EventSink);
-                return created;
-            });
+            hostUserId,
+            "Host",
+            string.IsNullOrWhiteSpace(hostToken) ? string.Empty : SecurityGuards.HashHostToken(hostToken),
+            totalRounds);
+        created.AttachEventSink(activeRooms.EventSink);
+        return created;
     }
 
     public RoomSyncSnapshotDto BindJoinedHost(
@@ -111,15 +241,16 @@ internal sealed class RoomGrainLifecycleHandler(
         RoomMusicSourceMetadata musicSource,
         bool isRecovery)
     {
-        RoomRegistry.ApplyMusicSourceIfMissingUnderLock(state, musicSource);
+        RoomStateHydration.ApplyMusicSourceIfMissing(state, musicSource);
 
-        return registry.BindJoinedHostUnderLock(
+        return RoomStateHydration.BindJoinedHost(
             state,
             callerUserId,
             hostTokenHash,
             connectionId,
             timeProvider.GetUtcNow(),
             dbSnapshot.TopPlayers,
+            connectionBindings,
             isRecovery);
     }
 
@@ -131,7 +262,7 @@ internal sealed class RoomGrainLifecycleHandler(
         string sanitizedName,
         string connectionId)
     {
-        RoomRegistry.ApplyMusicSourceIfMissingUnderLock(state, directoryResult.MusicSource);
+        RoomStateHydration.ApplyMusicSourceIfMissing(state, directoryResult.MusicSource);
 
         bool duplicateInMemory = state.PlayersBySessionId.Values.Any(p =>
             !string.Equals(p.PlayerSessionId, normalizedPlayerSessionId, StringComparison.Ordinal) &&

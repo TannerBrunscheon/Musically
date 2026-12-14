@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using Musically.API.Game;
 using Musically.API.Game.Engine;
 
 namespace Musically.Tests.Game;
@@ -23,14 +24,14 @@ public sealed class EngineArchitectureDagTests
             ["Musically.API.Game.Guessing"] = 3,
             ["Musically.API.Game.Recovery"] = 3,
             ["Musically.API.Game.Replay"] = 3,
-            ["Musically.API.Game.Hosting"] = 4,  // RoomTickProcessor sits at 4; SummaryAutoAdvanceService checked explicitly at tier 3 below
+            ["Musically.API.Game.Hosting"] = 4,  // Legacy Hosting tier (scheduled for Layer 0 sink cleanup in Slice 5)
             ["Musically.API.Game.Grains"] = 4,   // Orleans RoomGrain actor host sits at Layer 4 above engine collaborators & kernel
         };
 
     [Fact]
     public void GameNamespaces_FormStrictAcyclicLayerDag_WithoutServiceLocators()
     {
-        Assembly apiAssembly = typeof(RoomRegistry).Assembly;
+        Assembly apiAssembly = typeof(ActiveRoomRegistry).Assembly;
         Type[] gameTypes = apiAssembly
             .GetTypes()
             .Where(t => t.Namespace is not null &&
@@ -53,6 +54,10 @@ public sealed class EngineArchitectureDagTests
                 Assert.False(
                     typeof(IServiceProvider).IsAssignableFrom(depType),
                     $"{sourceType.FullName} injects {depType.FullName} (service locator bypasses DAG).");
+
+                Assert.False(
+                    depType == typeof(SemaphoreSlim),
+                    $"{sourceType.FullName} holds a SemaphoreSlim member/parameter in zero-lock grain engine.");
 
                 if (depType == sourceType || depType.Namespace is null || !NamespaceLayers.ContainsKey(depType.Namespace))
                 {
@@ -87,15 +92,31 @@ public sealed class EngineArchitectureDagTests
         }
     }
 
-    private static int ResolveTypeLayer(Type type)
+    [Fact]
+    public void GameAssembly_ContainsZeroLegacyRoomLocksRegistriesOrTickScanners()
     {
-        if (type.Name == "SummaryAutoAdvanceService")
+        Assembly apiAssembly = typeof(ActiveRoomRegistry).Assembly;
+        string[] forbiddenTypeNames =
+        [
+            "RoomRegistry",
+            "RoomLockHandle",
+            "RoomTickProcessor",
+            "RoomTickHostedService",
+            "SummaryAutoAdvanceService"
+        ];
+
+        Type[] allTypes = apiAssembly.GetTypes();
+        foreach (string forbidden in forbiddenTypeNames)
         {
-            return 3;
+            Assert.DoesNotContain(allTypes, t => string.Equals(t.Name, forbidden, StringComparison.Ordinal));
         }
 
-        return NamespaceLayers[type.Namespace!];
+        Assert.Null(typeof(RoomRuntimeState).GetProperty("SyncLock", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance));
+        Assert.Null(typeof(RoomRuntimeState).GetMethod("AcquireLockAsync", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance));
     }
+
+    private static int ResolveTypeLayer(Type type) =>
+        NamespaceLayers[type.Namespace!];
 
     private static IEnumerable<(Type DepType, bool IsStructural)> CollectInspectedDependencyTypes(Type type)
     {

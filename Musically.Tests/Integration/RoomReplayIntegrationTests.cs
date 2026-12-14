@@ -177,7 +177,7 @@ public sealed class PostgresRoomReplayIntegrationTests(PostgresDatabaseFixture f
             Assert.True(dbEvents > 0);
         }
 
-        // Boot a completely fresh server instance with empty RoomRegistry -> must load from Postgres room_events
+        // Boot a completely fresh server instance -> must load from Postgres room_events
         await using WebApplicationFactory<Program> restartedServer = CreatePostgresFactory(
             connectionString,
             new TestUserContext { IsAuthenticated = false });

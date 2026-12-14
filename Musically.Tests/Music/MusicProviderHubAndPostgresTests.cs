@@ -345,7 +345,7 @@ public sealed class MusicProviderHubAndPostgresTests(MusicProvidersDatabaseFixtu
                 "conn-cold-host");
             spRoom = recoveredCreds;
 
-            Assert.True(coldHarness.Registry.TryGetRoom(spRoom.RoomCode, out RoomRuntimeState? coldState));
+            Assert.True(coldHarness.TryGetRoomState(spRoom.RoomCode, out RoomRuntimeState? coldState));
             Assert.NotNull(coldState);
             Assert.Equal("spotify", coldState.ProviderType);
             Assert.Equal("pl_trivia_90s", coldState.ExternalPlaylistId);
@@ -375,7 +375,7 @@ public sealed class MusicProviderHubAndPostgresTests(MusicProvidersDatabaseFixtu
             registry);
 
         await crashRecoveryHarness.Recovery.ProcessHeartbeatAndRecoveryAsync();
-        Assert.True(crashRecoveryHarness.Registry.TryGetRoom(spRoom.RoomCode, out RoomRuntimeState? runtimeState));
+        Assert.True(crashRecoveryHarness.TryGetRoomState(spRoom.RoomCode, out RoomRuntimeState? runtimeState));
         Assert.NotNull(runtimeState?.CurrentRound);
         Assert.Equal("spotify", runtimeState.ProviderType);
         Assert.Equal("pl_trivia_90s", runtimeState.ExternalPlaylistId);

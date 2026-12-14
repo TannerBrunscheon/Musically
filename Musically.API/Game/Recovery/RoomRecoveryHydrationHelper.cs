@@ -79,8 +79,8 @@ internal static class RoomRecoveryHydrationHelper
         state.CurrentRoundNumber = recovered.CurrentRoundNumber;
         state.CurrentGameRoundNumber = recovered.CurrentGameRoundNumber;
         state.CurrentSongNumber = recovered.CurrentSongNumber;
-        RoomRegistry.HydrateRoundPlansUnderLock(state, recovered.RoundPlans);
-        RoomRegistry.SyncRoundPlanProgressFromRecoveryUnderLock(state);
+        RoomStateHydration.HydrateRoundPlans(state, recovered.RoundPlans);
+        RoomStateHydration.SyncRoundPlanProgressFromRecovery(state);
     }
 
     public static void RestorePlayersAndBlocklistUnderLock(RoomRuntimeState state, RecoveredRoomRecord recovered)

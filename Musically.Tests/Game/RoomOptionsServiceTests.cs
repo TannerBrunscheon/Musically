@@ -96,7 +96,7 @@ public sealed class RoomOptionsServiceTests(RoomEngineDatabaseFixture fixture) :
         await node1.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
         Guid r1 = (Guid)hub1.GetByMethod("LoadTrack")[^1].Args[0]!;
         await node1.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, r1);
-        Assert.True(node1.Registry.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
+        Assert.True(node1.TryGetRoomState(room.RoomCode, out RoomRuntimeState? state));
 
         // Changing ScoringMode after game started MUST throw InvalidOperationException
         InvalidOperationException lockEx = await Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -110,7 +110,7 @@ public sealed class RoomOptionsServiceTests(RoomEngineDatabaseFixture fixture) :
         // Alice solves both Title & Artist while EndSongEarlyEnabled == false -> next tick keeps Playing!
         await node1.Guessing.SubmitGuessAsync(room.RoomCode, aliceSid, r1, song1Title, caller: null, connectionId: "conn-alice-opt");
         await node1.Guessing.SubmitGuessAsync(room.RoomCode, aliceSid, r1, song1Artist, caller: null, connectionId: "conn-alice-opt");
-        await node1.Tick.ProcessTickAsync();
+        await node1.ProcessTickAsync();
         Assert.Equal(RoomStatus.Playing, state.Status);
 
         // Host turns EndSongEarlyEnabled ON mid-song -> next tick completes Song 1 cleanly!
@@ -119,7 +119,7 @@ public sealed class RoomOptionsServiceTests(RoomEngineDatabaseFixture fixture) :
             hostId,
             room.HostToken,
             new UpdateRoomOptionsInputDto(EndSongEarlyEnabled: true, ScoreboardRevealIntervalMs: 1000));
-        await node1.Tick.ProcessTickAsync();
+        await node1.ProcessTickAsync();
         Assert.Equal(RoomStatus.SongSummary, state.Status);
 
         // Crash & recover from Postgres -> verify all room options survived cleanly!
@@ -128,7 +128,7 @@ public sealed class RoomOptionsServiceTests(RoomEngineDatabaseFixture fixture) :
         using EngineTestHarness node2 = pgStores.CreateHarness(new RecordingSolveEventSink(), hub2, time, "opt-node-2");
         await node2.Recovery.ProcessHeartbeatAndRecoveryAsync();
 
-        Assert.True(node2.Registry.TryGetRoom(room.RoomCode, out RoomRuntimeState? recovered));
+        Assert.True(node2.TryGetRoomState(room.RoomCode, out RoomRuntimeState? recovered));
         Assert.Equal(ScoringMode.Relative, recovered!.ScoringMode);
         Assert.True(recovered.EndSongEarlyEnabled);
         Assert.True(recovered.AutoAdvanceEnabled);
@@ -142,7 +142,7 @@ public sealed class RoomOptionsServiceTests(RoomEngineDatabaseFixture fixture) :
         Guid hostId = Guid.NewGuid();
         string hostToken = SecurityGuards.GenerateHostToken();
         DateTimeOffset now = new(2026, 12, 13, 12, 30, 0, TimeSpan.Zero);
-        using RoomRuntimeState state = new("OPT1", hostId, "Host", SecurityGuards.HashHostToken(hostToken), 2)
+        RoomRuntimeState state = new("OPT1", hostId, "Host", SecurityGuards.HashHostToken(hostToken), 2)
         {
             AutoAdvanceEnabled = false,
             ScoreboardRevealCompleted = true,
@@ -185,7 +185,7 @@ public sealed class RoomOptionsServiceTests(RoomEngineDatabaseFixture fixture) :
             await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
             await harness.Playback.SkipCurrentSongAsync(room.RoomCode, hostId, room.HostToken, roundId);
 
-            Assert.True(harness.Registry.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
+            Assert.True(harness.TryGetRoomState(room.RoomCode, out RoomRuntimeState? state));
             Assert.Equal(RoomStatus.RoundSummary, state!.Status);
             Assert.False(state.AutoAdvanceEnabled);
 

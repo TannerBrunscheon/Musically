@@ -27,14 +27,14 @@ public sealed class SummaryAutoAdvanceServiceTests
             await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
             await harness.Guessing.SubmitGuessAsync(room.RoomCode, sid, roundId, "Midnight Skyline", connectionId: "conn-p1");
             await harness.Guessing.SubmitGuessAsync(room.RoomCode, sid, roundId, "Sample Quartet", connectionId: "conn-p1");
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
 
-            Assert.True(harness.Registry.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
+            Assert.True(harness.TryGetRoomState(room.RoomCode, out RoomRuntimeState? state));
             Assert.False(state!.AutoAdvanceEnabled);
             Assert.Equal(RoomStatus.RoundSummary, state.Status);
 
             time.Advance(TimeSpan.FromSeconds(60));
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
 
             Assert.Equal(RoomStatus.RoundSummary, state.Status);
             Assert.Single(hub.GetByMethod("LoadTrack"));
@@ -58,7 +58,7 @@ public sealed class SummaryAutoAdvanceServiceTests
                 autoAdvance: true,
                 summaryDurationMs: 1000); // clamped to MinSummaryDurationMs (3000ms)
 
-            Assert.True(harness.Registry.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
+            Assert.True(harness.TryGetRoomState(room.RoomCode, out RoomRuntimeState? state));
             Assert.True(state!.AutoAdvanceEnabled);
             Assert.Equal(RoomRuntimeState.MinSummaryDurationMs, state.SummaryDurationMs);
 
@@ -71,17 +71,17 @@ public sealed class SummaryAutoAdvanceServiceTests
             await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, round1);
             await harness.Guessing.SubmitGuessAsync(room.RoomCode, sid, round1, "Midnight Skyline", connectionId: "conn-p1");
             await harness.Guessing.SubmitGuessAsync(room.RoomCode, sid, round1, "Sample Quartet", connectionId: "conn-p1");
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
             Assert.Equal(RoomStatus.RoundSummary, state.Status);
 
             // Before 3000ms -> stays in RoundSummary
             time.Advance(TimeSpan.FromMilliseconds(2500));
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
             Assert.Equal(RoomStatus.RoundSummary, state.Status);
 
             // At 3000ms -> auto-advances to Round 2 (Buffering + LoadTrack)
             time.Advance(TimeSpan.FromMilliseconds(500));
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
             Assert.Equal(RoomStatus.Buffering, state.Status);
             Assert.Equal(2, state.CurrentRoundNumber);
             Assert.Equal(2, hub.GetByMethod("LoadTrack").Count);
@@ -92,11 +92,11 @@ public sealed class SummaryAutoAdvanceServiceTests
             await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, round2);
             await harness.Guessing.SubmitGuessAsync(room.RoomCode, sid, round2, "Midnight Skyline", connectionId: "conn-p1");
             await harness.Guessing.SubmitGuessAsync(room.RoomCode, sid, round2, "Sample Quartet", connectionId: "conn-p1");
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
             Assert.Equal(RoomStatus.RoundSummary, state.Status);
 
             time.Advance(TimeSpan.FromSeconds(15));
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
             Assert.Equal(RoomStatus.RoundSummary, state.Status);
             Assert.Equal(2, hub.GetByMethod("LoadTrack").Count);
 
@@ -106,7 +106,7 @@ public sealed class SummaryAutoAdvanceServiceTests
 
             // Toggling enabled=true while already in RoundSummary triggers after 30000ms -> Round 3
             time.Advance(TimeSpan.FromMilliseconds(30000));
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
             Assert.Equal(3, state.CurrentRoundNumber);
 
             for (int r = 3; r <= 5; r++)
@@ -115,13 +115,13 @@ public sealed class SummaryAutoAdvanceServiceTests
                 await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
                 await harness.Guessing.SubmitGuessAsync(room.RoomCode, sid, roundId, "Midnight Skyline", connectionId: "conn-p1");
                 await harness.Guessing.SubmitGuessAsync(room.RoomCode, sid, roundId, "Sample Quartet", connectionId: "conn-p1");
-                await harness.Tick.ProcessTickAsync();
+                await harness.ProcessTickAsync();
 
                 if (r < 5)
                 {
                     Assert.Equal(RoomStatus.RoundSummary, state.Status);
                     time.Advance(TimeSpan.FromMilliseconds(30000));
-                    await harness.Tick.ProcessTickAsync();
+                    await harness.ProcessTickAsync();
                     Assert.Equal(RoomStatus.Buffering, state.Status);
                     Assert.Equal(r + 1, state.CurrentRoundNumber);
                 }
@@ -160,9 +160,9 @@ public sealed class SummaryAutoAdvanceServiceTests
             await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, round1);
             await harness.Guessing.SubmitGuessAsync(room.RoomCode, sid, round1, "Midnight Skyline", connectionId: "conn-p1");
             await harness.Guessing.SubmitGuessAsync(room.RoomCode, sid, round1, "Sample Quartet", connectionId: "conn-p1");
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
 
-            Assert.True(harness.Registry.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
+            Assert.True(harness.TryGetRoomState(room.RoomCode, out RoomRuntimeState? state));
             Assert.Equal(RoomStatus.RoundSummary, state!.Status);
 
             // Host manually advances at 4000ms (before 5000ms auto-advance fires)
@@ -175,7 +175,7 @@ public sealed class SummaryAutoAdvanceServiceTests
 
             // Advance past original 5000ms mark -> tick does NOT double-start Round 3
             time.Advance(TimeSpan.FromMilliseconds(5000));
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
             Assert.Equal(RoomStatus.Buffering, state.Status);
             Assert.Equal(2, state.CurrentRoundNumber);
             Assert.Equal(2, hub.GetByMethod("LoadTrack").Count);
@@ -216,7 +216,7 @@ public sealed class SummaryAutoAdvanceServiceTests
             await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
             Guid r1 = (Guid)hub.GetByMethod("LoadTrack")[^1].Args[0]!;
             await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, r1);
-            Assert.True(harness.Registry.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
+            Assert.True(harness.TryGetRoomState(room.RoomCode, out RoomRuntimeState? state));
 
             // Let the round timer expire to enter SongSummary (keeping host audio heartbeat alive every 5s)
             for (int s = 5; s <= 30; s += 5)
@@ -224,7 +224,7 @@ public sealed class SummaryAutoAdvanceServiceTests
                 time.Advance(TimeSpan.FromSeconds(5));
                 await harness.Playback.SyncPlaybackTimeAsync(room.RoomCode, hostId, room.HostToken, r1, s * 1000);
             }
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
             Assert.Equal(RoomStatus.SongSummary, state!.Status);
 
             // Broadcast stays capped at 10 per board (< 4 KB PostgreSignalR budget) while GetRoomScoreboardsAsync returns all 23!
@@ -240,17 +240,17 @@ public sealed class SummaryAutoAdvanceServiceTests
 
             // With 23 players, reveal hold = (4 + 5) * 1.5s = 13.5s -> 10s > 3s summaryDurationMs must STILL hold!
             time.Advance(TimeSpan.FromSeconds(10));
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
             Assert.Equal(RoomStatus.SongSummary, state.Status);
 
             // Host clicks Reveal All -> broadcasts ScoreboardRevealCompleted + holds SummaryDurationMs so #1 stays visible before advancing!
             await harness.Flow.CompleteScoreboardRevealAsync(room.RoomCode, hostId, room.HostToken);
             Assert.Single(hub.GetByMethod("ScoreboardRevealCompleted"));
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
             Assert.Equal(RoomStatus.SongSummary, state.Status);
 
             time.Advance(TimeSpan.FromMilliseconds(RoomRuntimeState.MinSummaryDurationMs));
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
             Assert.Equal(RoomStatus.Buffering, state.Status);
             Assert.Equal(2, state.CurrentSongNumber);
         }
@@ -291,7 +291,7 @@ public sealed class SummaryAutoAdvanceServiceTests
             await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
             Guid r1 = (Guid)hub.GetByMethod("LoadTrack")[^1].Args[0]!;
             await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, r1);
-            Assert.True(harness.Registry.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
+            Assert.True(harness.TryGetRoomState(room.RoomCode, out RoomRuntimeState? state));
 
             // Finish Song 1 -> enters SongSummary
             await harness.Playback.SkipCurrentSongAsync(room.RoomCode, hostId, room.HostToken, r1);
@@ -302,17 +302,17 @@ public sealed class SummaryAutoAdvanceServiceTests
 
             // At 9s (right when full board finishes revealing): STILL holding for summaryDurationMs
             time.Advance(TimeSpan.FromSeconds(9));
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
             Assert.Equal(RoomStatus.SongSummary, state.Status);
 
             // At 13s (4s of 5s post-reveal hold elapsed): STILL holding
             time.Advance(TimeSpan.FromSeconds(4));
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
             Assert.Equal(RoomStatus.SongSummary, state.Status);
 
             // At 14s (full 9s reveal + 5s summary hold elapsed): auto-advances to Song 2
             time.Advance(TimeSpan.FromSeconds(1));
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
             Assert.Equal(RoomStatus.Buffering, state.Status);
             Assert.Equal(2, state.CurrentSongNumber);
         }
@@ -355,14 +355,14 @@ public sealed class SummaryAutoAdvanceServiceTests
             await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
             Guid r1 = (Guid)hub.GetByMethod("LoadTrack")[^1].Args[0]!;
             await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, r1);
-            Assert.True(harness.Registry.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
+            Assert.True(harness.TryGetRoomState(room.RoomCode, out RoomRuntimeState? state));
 
             await harness.Playback.SkipCurrentSongAsync(room.RoomCode, hostId, room.HostToken, r1);
             Assert.Equal(RoomStatus.SongSummary, state!.Status);
 
             // Even after 20s (> fallback reveal estimate + hold), Stage is connected and has not said "I'm done" yet -> STILL holds!
             time.Advance(TimeSpan.FromSeconds(20));
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
             Assert.Equal(RoomStatus.SongSummary, state.Status);
             Assert.False(state.ScoreboardRevealCompleted);
 
@@ -373,12 +373,12 @@ public sealed class SummaryAutoAdvanceServiceTests
 
             // Holding for summaryDurationMs (4s < 5s -> STILL SongSummary)
             time.Advance(TimeSpan.FromSeconds(4));
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
             Assert.Equal(RoomStatus.SongSummary, state.Status);
 
             // 5s hold elapsed since Stage finished revealing -> advances cleanly to Song 2
             time.Advance(TimeSpan.FromSeconds(1));
-            await harness.Tick.ProcessTickAsync();
+            await harness.ProcessTickAsync();
             Assert.Equal(RoomStatus.Buffering, state.Status);
             Assert.Equal(2, state.CurrentSongNumber);
         }
@@ -389,7 +389,7 @@ public sealed class SummaryAutoAdvanceServiceTests
     {
         DateTimeOffset now = new(2026, 12, 13, 15, 40, 0, TimeSpan.Zero);
         Guid hostId = Guid.NewGuid();
-        using RoomRuntimeState state = new("SUM1", hostId, "Host", SecurityGuards.HashHostToken("tok"), 2)
+        RoomRuntimeState state = new("SUM1", hostId, "Host", SecurityGuards.HashHostToken("tok"), 2)
         {
             AutoAdvanceEnabled = true,
             SummaryDurationMs = 5000
@@ -439,14 +439,14 @@ public sealed class SummaryAutoAdvanceServiceTests
 
             // Per-grain timer or skip moves round to summary; force summary cleanly then let IGrainTimer advance to Round 2.
             await EngineTestUtilities.WaitUntilAsync(
-                () => harness.Registry.TryGetRoom(room.RoomCode, out RoomRuntimeState? s) && s!.Status == RoomStatus.RoundSummary,
+                () => harness.TryGetRoomState(room.RoomCode, out RoomRuntimeState? s) && s!.Status == RoomStatus.RoundSummary,
                 TimeSpan.FromSeconds(5));
 
             await harness.Flow.CompleteScoreboardRevealAsync(room.RoomCode, hostId, room.HostToken);
             time.Advance(TimeSpan.FromSeconds(6));
 
             await EngineTestUtilities.WaitUntilAsync(() => hub.GetByMethod("LoadTrack").Count >= 2, TimeSpan.FromSeconds(5));
-            Assert.True(harness.Registry.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
+            Assert.True(harness.TryGetRoomState(room.RoomCode, out RoomRuntimeState? state));
             Assert.Equal(2, state!.CurrentRoundNumber);
             Assert.Equal(RoomStatus.Buffering, state.Status);
         }

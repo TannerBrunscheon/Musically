@@ -74,7 +74,7 @@ public sealed class RoomEventReplayTests
 
         // Round 1 Song 1
         await harness.Flow.StartNextRoundAsync(created.RoomCode, hostId, created.HostToken);
-        Assert.True(harness.Registry.TryGetRoom(created.RoomCode, out RoomRuntimeState? liveState));
+        Assert.True(harness.TryGetRoomState(created.RoomCode, out RoomRuntimeState? liveState));
         Guid round1Song1Id = liveState!.CurrentRound!.RoundId;
         await harness.Playback.ConfirmPlaybackStartedAsync(created.RoomCode, hostId, created.HostToken, round1Song1Id);
 
@@ -82,7 +82,7 @@ public sealed class RoomEventReplayTests
         time.Advance(TimeSpan.FromSeconds(4));
         await harness.Playback.SyncPlaybackTimeAsync(created.RoomCode, hostId, created.HostToken, round1Song1Id, audioCurrentTimeMs: 4_000);
         time.Advance(TimeSpan.FromSeconds(5));
-        await harness.Tick.ProcessTickAsync();
+        await harness.ProcessTickAsync();
         Assert.Contains(liveState.EventStream.Envelopes, e => e.Payload is CharRevealedEvent);
         await harness.Guessing.SubmitGuessAsync(created.RoomCode, aliceSid, round1Song1Id, "definitely wrong title", connectionId: "conn-alice");
 
@@ -104,7 +104,7 @@ public sealed class RoomEventReplayTests
         await harness.Guessing.SubmitGuessAsync(created.RoomCode, bobSid, round1Song1Id, liveState.CurrentRound.ArtistName, connectionId: "conn-bob");
 
         // EndSongEarly triggers SongSummary
-        await harness.Tick.ProcessTickAsync();
+        await harness.ProcessTickAsync();
         Assert.Equal(RoomStatus.SongSummary, liveState.Status);
 
         // Stage notifies reveal completion
@@ -113,11 +113,11 @@ public sealed class RoomEventReplayTests
         // Host disconnects during summary -> Summary tick emits SummaryAutoAdvanceResetEvent, then host recovers token
         await harness.Presence.HandleDisconnectAsync("conn-host-1");
         time.Advance(TimeSpan.FromSeconds(5));
-        await harness.Tick.ProcessTickAsync(); // Host absent -> defers and resets timer
+        await harness.ProcessTickAsync(); // Host absent -> defers and resets timer
 
         (CreateRoomResultDto recovered, _) = await harness.Membership.RecoverHostTokenAsync(created.RoomCode, hostId, "conn-host-2");
         time.Advance(TimeSpan.FromSeconds(10));
-        await harness.Tick.ProcessTickAsync(); // Host present -> auto-advances to Round 1 Song 2 (emits SummaryAutoAdvanceStarted + RoundStarted)
+        await harness.ProcessTickAsync(); // Host present -> auto-advances to Round 1 Song 2 (emits SummaryAutoAdvanceStarted + RoundStarted)
         Assert.Equal(RoomStatus.Buffering, liveState.Status);
         Assert.Equal(2, liveState.CurrentSongNumber);
 
@@ -200,7 +200,7 @@ public sealed class RoomEventReplayTests
         // Host playlist swap + replace + remove + add before Round 1 starts
         await harness.RoundQueue.UpdateRoundPlaylistAsync(created.RoomCode, hostId, created.HostToken, 2, "local", null, "Custom Pack");
         await harness.RoundQueue.RemoveQueuedTrackAsync(created.RoomCode, hostId, created.HostToken, 1, 2);
-        Assert.True(harness.Registry.TryGetRoom(created.RoomCode, out RoomRuntimeState? liveState));
+        Assert.True(harness.TryGetRoomState(created.RoomCode, out RoomRuntimeState? liveState));
         Guid poolTrack = liveState!.RoundPlans[0].PlaylistTrackIds!.First(id => !liveState.RoundPlans[0].QueuedTrackIds.Contains(id));
         await harness.RoundQueue.AddTrackToRoundQueueAsync(created.RoomCode, hostId, created.HostToken, 1, poolTrack);
         Guid replaceTrack = liveState.RoundPlans[0].PlaylistTrackIds!.First(id => !liveState.RoundPlans[0].QueuedTrackIds.Contains(id));
@@ -222,7 +222,7 @@ public sealed class RoomEventReplayTests
         await harness.Guessing.SubmitGuessAsync(created.RoomCode, p1Sid, round1Id, liveState.CurrentRound.ArtistName, connectionId: "conn-p1");
         await harness.Presence.HandleDisconnectAsync("conn-host");
         time.Advance(TimeSpan.FromSeconds(4)); // > HostDisconnectGraceMs (3000ms) -> auto-pause
-        await harness.Tick.ProcessTickAsync();
+        await harness.ProcessTickAsync();
         Assert.Equal(RoomStatus.Paused, liveState.Status);
 
         // Host rejoins and completes song via skip -> SongSummary -> FinishGameAsync early

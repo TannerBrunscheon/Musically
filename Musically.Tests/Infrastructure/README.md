@@ -9,7 +9,7 @@ Shared xUnit database fixtures, sequential collection definitions, store bundles
 |---|---|---|
 | `RoomEngineDatabaseFixture.cs` | Isolated `test_room_engine` schema fixture + `RoomEngineCollection` for Postgres engine/collaborator tests | Active |
 | `EngineTestDoubles.cs` | Shared `ManualTimeProvider`, `FakeHubContext`, `RecordingSolveEventSink`, and `TestCookieAuthHandler` doubles | Active |
-| `EngineTestHarness.cs` | Wires shared `RoomRegistry`, `RoomBroadcaster`, and all Layer `1..4` collaborators (`CreateStrictHarness`) | Active |
+| `EngineTestHarness.cs` | Boots an isolated localhost Orleans silo, `TestRoomStateObserver`, `ActiveRoomRegistry`, `RoomBroadcaster`, and Layer `1..4` services (`CreateStrictHarness`) | Active |
 | `EngineTestUtilities.cs` | Shared async polling (`WaitUntilAsync`), SignalR WebSocket connection helper, and UTF-8 JSON size check | Active |
 | `TestMigrationRunner.cs` | Locates `Musically.sln`, applies Flyway SQL migrations, truncates tables | Active |
 | `PostgresDatabaseFixture.cs` | Shared PostgreSQL 17 (`public` schema) fixture + OIDC principal helper | Active |

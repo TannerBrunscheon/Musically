@@ -72,7 +72,7 @@ public sealed class GameTapeReplayBuilderTests
 
         // Song 1 with pause, resume, forward + backward drift, solve, score adjustment, kick
         await harness.Flow.StartNextRoundAsync(created.RoomCode, hostUserId, created.HostToken);
-        Assert.True(harness.Registry.TryGetRoom(created.RoomCode, out RoomRuntimeState? liveState));
+        Assert.True(harness.TryGetRoomState(created.RoomCode, out RoomRuntimeState? liveState));
         Guid round1Id = liveState!.CurrentRound!.RoundId;
         await harness.Playback.ConfirmPlaybackStartedAsync(created.RoomCode, hostUserId, created.HostToken, round1Id);
 
@@ -88,7 +88,7 @@ public sealed class GameTapeReplayBuilderTests
         await harness.Playback.SyncPlaybackTimeAsync(created.RoomCode, hostUserId, created.HostToken, round1Id, audioCurrentTimeMs: 8_000);
 
         // Live tick emits CharRevealedEvent into live EventStream
-        await harness.Tick.ProcessTickAsync();
+        await harness.ProcessTickAsync();
         time.Advance(TimeSpan.FromSeconds(2));
         await harness.Guessing.SubmitGuessAsync(created.RoomCode, aliceSid, round1Id, liveState.CurrentRound.CleanTitle, connectionId: "conn-a");
         await harness.Guessing.SubmitGuessAsync(created.RoomCode, aliceSid, round1Id, liveState.CurrentRound.ArtistName, connectionId: "conn-a");
@@ -178,6 +178,7 @@ public sealed class GameTapeReplayBuilderTests
 
         Guid hostId = Guid.NewGuid();
         string roomCode;
+        string hostToken;
         string playerSid = Guid.NewGuid().ToString("D");
 
         using (EngineTestHarness origin = stores.CreateHarness(
@@ -190,9 +191,10 @@ public sealed class GameTapeReplayBuilderTests
         {
             CreateRoomResultDto created = await origin.Lifecycle.CreateRoomAsync(hostId, "OriginHost", 1, "conn-host");
             roomCode = created.RoomCode;
+            hostToken = created.HostToken;
             await origin.Membership.JoinRoomAsPlayerAsync(roomCode, playerSid, null, "RecoverPlayer", "conn-p1");
             await origin.Flow.StartNextRoundAsync(roomCode, hostId, created.HostToken);
-            Assert.True(origin.Registry.TryGetRoom(roomCode, out RoomRuntimeState? state));
+            Assert.True(origin.TryGetRoomState(roomCode, out RoomRuntimeState? state));
             Guid roundId = state!.CurrentRound!.RoundId;
             await origin.Playback.ConfirmPlaybackStartedAsync(roomCode, hostId, created.HostToken, roundId);
             time.Advance(TimeSpan.FromSeconds(10));
@@ -200,30 +202,22 @@ public sealed class GameTapeReplayBuilderTests
             await sink.DrainAsync();
         }
 
-        // Simulate crash recovery into a fresh RoomRegistry where EventStream holds only post-snapshot tail seq > 1
-        IRoomEventStore persistedOnly = stores.RoomEvents;
-        RoomEventTailResult loaded = await persistedOnly.LoadSnapshotAndTailAsync(roomCode);
-        Assert.NotNull(loaded.Snapshot);
+        // Simulate crash recovery into a fresh grain silo where EventStream holds only post-snapshot tail seq > 1
+        using EngineTestHarness takeover = stores.CreateHarness(
+            new NoOpSolveEventSink(),
+            new FakeHubContext(),
+            time,
+            "node-takeover",
+            eventStoreOverride: stores.RoomEvents,
+            roomEventSink: sink);
+        await takeover.Grains.GetGrain<IRoomGrain>(roomCode).GetUpcomingQueueAsync(hostId, hostToken);
 
-        RoomRegistry recoveredRegistry = new("node-takeover", sink);
-        RoomRuntimeSnapshot snapshot = RoomSnapshotMapper.Deserialize(loaded.Snapshot!.SnapshotJson);
-        RoomEventEnvelope[] tailEnvelopes = loaded.TailEvents
-            .Select(tail => new RoomEventEnvelope(
-                tail.Seq,
-                tail.RoomCode,
-                tail.OccurredAtUtc,
-                tail.SchemaVersion,
-                RoomEventSerializer.DeserializePayload(tail.EventType, tail.PayloadJson)))
-            .ToArray();
-        RoomRuntimeState recovered = RoomSnapshotMapper.Restore(snapshot, loaded.Snapshot!.Seq, tailEnvelopes);
-        recovered.AttachEventSink(sink);
-
-        recovered.RecordAndApplyEvent(new RoundCompletedEvent(recovered.CurrentRound!.RoundId, 1, 1, RoomStatus.Finished), time.GetUtcNow());
+        Assert.True(takeover.TryGetRoomState(roomCode, out RoomRuntimeState? recovered));
+        Assert.NotNull(recovered!.CurrentRound);
+        await takeover.Playback.SkipCurrentSongAsync(roomCode, hostId, hostToken, recovered.CurrentRound!.RoundId);
         await sink.DrainAsync();
-        recoveredRegistry.Rooms[roomCode] = recovered;
 
-        RoomReplayService replayService = new(recoveredRegistry, stores.RoomLifecycle, stores.RoomEvents, sink);
-        RoomReplayLookupOutcome outcome = await replayService.GetReplayAsync(roomCode);
+        RoomReplayLookupOutcome outcome = await takeover.Replay.GetReplayAsync(roomCode);
 
         GameTapeReplayDto replay = Assert.IsType<GameTapeReplayDto>(outcome.Value);
         Assert.Equal(roomCode, replay.RoomCode);
@@ -251,8 +245,12 @@ public sealed class GameTapeReplayBuilderTests
             new CreateRoomHierarchyOptions());
         await stores.RoomLifecycle.FinishRoomAsync(created.RoomCode);
 
-        RoomReplayService replayService = new(new RoomRegistry("node-legacy"), stores.RoomLifecycle, stores.RoomEvents);
-        RoomReplayLookupOutcome outcome = await replayService.GetReplayAsync(created.RoomCode);
+        using EngineTestHarness replayHarness = stores.CreateHarness(
+            new NoOpSolveEventSink(),
+            new FakeHubContext(),
+            timeProvider: null,
+            "node-legacy");
+        RoomReplayLookupOutcome outcome = await replayHarness.Replay.GetReplayAsync(created.RoomCode);
 
         Assert.IsType<ReplayDataUnavailable>(outcome.Value);
     }

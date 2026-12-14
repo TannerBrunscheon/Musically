@@ -15,13 +15,12 @@ namespace Musically.API.Game.Lifecycle;
 /// </summary>
 [EngineLayer(EngineTier.Lifecycle)]
 public sealed class RoomLifecycleService(
-    RoomRegistry registry,
     ActiveRoomRegistry activeRooms,
     IGrainFactory grains,
     IRoomCreationStore roomCreation,
     IRoomLifecycleStore roomLifecycle,
     ConnectionPresenceService presence,
-    TimeProvider timeProvider,
+    GameTimeProvider timeProvider,
     IMusicProviderRegistry? providerRegistry = null)
 {
     public Task<CreateRoomResultDto> CreateRoomAsync(
@@ -88,7 +87,7 @@ public sealed class RoomLifecycleService(
             hostUserId,
             hostName,
             totalRounds,
-            registry.OwnerInstanceId,
+            activeRooms.OwnerInstanceId,
             built.NormalizedDefaultProvider,
             built.NormalizedDefaultPlaylistId,
             built.PrimaryPlaylistTrackIds,
@@ -156,7 +155,7 @@ public sealed class RoomLifecycleService(
     {
         _ = cancellationToken;
         string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
-        if (!activeRooms.IsActive(normalizedCode) && !registry.Rooms.ContainsKey(normalizedCode))
+        if (!activeRooms.IsActive(normalizedCode))
         {
             throw new InvalidOperationException($"Room '{normalizedCode}' was not found.");
         }

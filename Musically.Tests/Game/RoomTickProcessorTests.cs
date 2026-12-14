@@ -1,7 +1,7 @@
-using Microsoft.Extensions.Logging.Abstractions;
 using Musically.API.Contracts;
 using Musically.API.Game;
 using Musically.API.Game.Engine;
+using Musically.API.Game.Grains;
 using Musically.API.Game.Hosting;
 using Musically.API.Hubs;
 using Musically.API.Persistence.RoomState;
@@ -81,7 +81,7 @@ public sealed class RoomTickProcessorTests
         await harness.Guessing.SubmitGuessAsync(roomA.RoomCode, playerSidA, roundIdA, "Sample Quartet", connectionId: "conn-pa");
 
         // Run ProcessTickAsync concurrently: Room A blocks inside CompleteRoundAsync, yet Room B still receives RevealCharacters!
-        Task tickTask = harness.Tick.ProcessTickAsync();
+        Task tickTask = harness.ProcessTickAsync();
         await roomAEnteredComplete.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
         DateTime deadline = DateTime.UtcNow.AddSeconds(2);
@@ -156,13 +156,13 @@ public sealed class RoomTickProcessorTests
         await harness.Guessing.SubmitGuessAsync(roomA.RoomCode, playerA, roundIdA, "Midnight Skyline", connectionId: "conn-pa");
         await harness.Guessing.SubmitGuessAsync(roomA.RoomCode, playerA, roundIdA, "Sample Quartet", connectionId: "conn-pa");
 
-        await harness.Tick.ProcessTickAsync();
+        await harness.ProcessTickAsync();
 
         Assert.Contains(hub.GetByMethod("RevealCharacters"), b => (Guid)b.Args[0]! == roundIdB);
     }
 
     [Fact]
-    public async Task RoomTickHostedService_SlowHeartbeatSweep_DoesNotBlockTickLoop()
+    public async Task OrleansStartupRecoveryTask_SlowRecoverySweep_DoesNotBlockPerGrainTimerLoop()
     {
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 2, 18, 0, 0, TimeSpan.Zero));
         InMemoryStoreBundle stores = new(
@@ -179,15 +179,15 @@ public sealed class RoomTickProcessorTests
                 30000)
         ]);
 
-        TaskCompletionSource<bool> heartbeatEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        TaskCompletionSource<bool> releaseHeartbeat = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<bool> recoveryEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<bool> releaseRecovery = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         InterceptingRecoveryStore recoveryStore = new(
             stores.RoomRecovery,
             onClaimAbandoned: async (_, _, _, ct) =>
             {
-                heartbeatEntered.TrySetResult(true);
-                await releaseHeartbeat.Task.WaitAsync(ct);
+                recoveryEntered.TrySetResult(true);
+                await releaseRecovery.Task.WaitAsync(ct);
                 return Array.Empty<RecoveredRoomRecord>();
             });
 
@@ -196,7 +196,7 @@ public sealed class RoomTickProcessorTests
             new RecordingSolveEventSink(),
             hub,
             time,
-            "node-hosted",
+            "node-startup-task",
             recoveryStoreOverride: recoveryStore);
 
         Guid hostId = Guid.NewGuid();
@@ -205,42 +205,31 @@ public sealed class RoomTickProcessorTests
         Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
         await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
 
-        // Keep host heartbeat fresh at 4500ms so advancing to 5500ms & 7500ms stays well inside 6000ms window
         time.Advance(TimeSpan.FromMilliseconds(4500));
         await harness.Playback.SyncPlaybackTimeAsync(room.RoomCode, hostId, room.HostToken, roundId, 4500);
 
-        using RoomTickHostedService hostedService = new(
-            harness.Tick,
-            harness.Recovery,
-            NullLogger<RoomTickHostedService>.Instance,
-            time,
-            TimeSpan.FromMilliseconds(15),
-            TimeSpan.FromSeconds(5));
-
-        using CancellationTokenSource cts = new(TimeSpan.FromSeconds(10));
-        await hostedService.StartAsync(cts.Token);
+        OrleansStartupRecoveryTask startupTask = new(harness.Recovery);
+        Task startupRun = startupTask.Execute(CancellationToken.None);
 
         try
         {
-            // Heartbeat loop is now actively blocked inside ClaimAbandonedActiveRoomsAsync
-            await heartbeatEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            Assert.False(releaseHeartbeat.Task.IsCompleted);
+            await recoveryEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.False(releaseRecovery.Task.IsCompleted);
 
-            // Advance time twice and observe multiple RevealCharacters ticks execute while heartbeat remains blocked
             time.Advance(TimeSpan.FromMilliseconds(1000)); // 5500ms
-            await EngineTestUtilities.WaitUntilAsync(() => hub.GetByMethod("RevealCharacters").Count >= 1, TimeSpan.FromSeconds(3));
+            await EngineTestUtilities.WaitUntilAsync(() => hub.GetByMethod("RevealCharacters").Count >= 1, TimeSpan.FromSeconds(5));
             int countAfterFirstTick = hub.GetByMethod("RevealCharacters").Count;
 
             time.Advance(TimeSpan.FromMilliseconds(2000)); // 7500ms
-            await EngineTestUtilities.WaitUntilAsync(() => hub.GetByMethod("RevealCharacters").Count > countAfterFirstTick, TimeSpan.FromSeconds(3));
+            await EngineTestUtilities.WaitUntilAsync(() => hub.GetByMethod("RevealCharacters").Count > countAfterFirstTick, TimeSpan.FromSeconds(5));
 
             Assert.True(hub.GetByMethod("RevealCharacters").Count > countAfterFirstTick);
-            Assert.False(releaseHeartbeat.Task.IsCompleted);
+            Assert.False(releaseRecovery.Task.IsCompleted);
         }
         finally
         {
-            releaseHeartbeat.TrySetResult(true);
-            await hostedService.StopAsync(CancellationToken.None);
+            releaseRecovery.TrySetResult(true);
+            await startupRun;
         }
     }
 
@@ -248,7 +237,7 @@ public sealed class RoomTickProcessorTests
     public void RoomTickDecisions_EvaluateRoomTick_PausesOnHeartbeatTimeoutAndNoOpsInLobby()
     {
         DateTimeOffset now = new(2026, 12, 13, 15, 30, 0, TimeSpan.Zero);
-        using RoomRuntimeState state = new("TCK1", Guid.NewGuid(), "Host", SecurityGuards.HashHostToken("tok"), 2);
+        RoomRuntimeState state = new("TCK1", Guid.NewGuid(), "Host", SecurityGuards.HashHostToken("tok"), 2);
         Assert.True(RoomTickDecisions.EvaluateRoomTick(state, now) is NoTickAction);
 
         CombinedRevealSchedule schedule = RevealScheduleBuilder.BuildCombined("Title", "Artist", 30000, new Random(4));
@@ -355,7 +344,7 @@ public sealed class RoomTickProcessorTests
             grain.SubmitGuessAsync(playerSid, roundId, "Glass Trio", "conn-alice"),
             grain.PausePlaybackAsync(hostId, room.HostToken, roundId));
 
-        Assert.True(harness.Registry.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
+        Assert.True(harness.TryGetRoomState(room.RoomCode, out RoomRuntimeState? state));
         Assert.Equal(RoomStatus.Paused, state!.Status);
         // Concurrent grain turns serialized without lock contention across both players.
         Assert.Equal(2, state.PlayersBySessionId.Count);

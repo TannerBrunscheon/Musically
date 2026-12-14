@@ -16,12 +16,12 @@ namespace Musically.API.Game.Grains;
 /// </summary>
 [EngineLayer(EngineTier.Hosting, "Orleans RoomGrain Stage/Options/Moderation/Queue turn handler")]
 internal sealed class RoomGrainEdgeHandler(
-    RoomRegistry registry,
+    ConnectionBindingRegistry connectionBindings,
     RoomBroadcaster broadcaster,
     IRoomLifecycleStore roomLifecycle,
     IModerationStore moderation,
     IRoundStore roundStore,
-    TimeProvider timeProvider)
+    GameTimeProvider timeProvider)
 {
     public async Task<DisplayTokenResultDto> GetOrRotateDisplayTokenAsync(
         RoomRuntimeState state,
@@ -34,7 +34,7 @@ internal sealed class RoomGrainEdgeHandler(
             hostUserId,
             hostToken,
             forceRotate,
-            registry.Connections,
+            connectionBindings.Connections,
             timeProvider.GetUtcNow());
 
         switch (outcome)
@@ -86,7 +86,7 @@ internal sealed class RoomGrainEdgeHandler(
     {
         if (musicSource is not null)
         {
-            RoomRegistry.ApplyMusicSourceIfMissingUnderLock(state, musicSource);
+            RoomStateHydration.ApplyMusicSourceIfMissing(state, musicSource);
         }
 
         return StageDisplayDecisions.DecideJoinDisplay(
@@ -95,7 +95,7 @@ internal sealed class RoomGrainEdgeHandler(
             connectionId,
             timeProvider.GetUtcNow(),
             dbSnapshot?.TopPlayers,
-            registry.Connections);
+            connectionBindings.Connections);
     }
 
     public static DisplayPlayersPageOutcome TryGetDisplayPlayersPage(
@@ -198,7 +198,7 @@ internal sealed class RoomGrainEdgeHandler(
             hostToken,
             playerId,
             normalizedReason,
-            registry.Connections,
+            connectionBindings.Connections,
             timeProvider.GetUtcNow());
 
         await moderation.PersistPlayerKickAsync(dispatch.PersistenceRequest, CancellationToken.None);

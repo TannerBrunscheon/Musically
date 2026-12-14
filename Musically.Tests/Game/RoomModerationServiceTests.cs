@@ -56,7 +56,7 @@ public sealed class RoomModerationServiceTests(RoomEngineDatabaseFixture fixture
 
         // Play Round 1: Alice solves quickly, Bob solves later -> Alice wins 1000 Relative pts, Bob gets scaled pts
         await harness.Flow.StartNextRoundAsync(created.RoomCode, hostId, created.HostToken);
-        Assert.True(harness.Registry.TryGetRoom(created.RoomCode, out RoomRuntimeState? state));
+        Assert.True(harness.TryGetRoomState(created.RoomCode, out RoomRuntimeState? state));
         Guid roundId = state!.CurrentRound!.RoundId;
         await harness.Playback.ConfirmPlaybackStartedAsync(created.RoomCode, hostId, created.HostToken, roundId);
 
@@ -67,7 +67,7 @@ public sealed class RoomModerationServiceTests(RoomEngineDatabaseFixture fixture
         time.Advance(TimeSpan.FromSeconds(30));
         await harness.Guessing.SubmitGuessAsync(created.RoomCode, bobSid, roundId, state.CurrentRound.CleanTitle, connectionId: "conn-bob");
         await harness.Guessing.SubmitGuessAsync(created.RoomCode, bobSid, roundId, state.CurrentRound.ArtistName, connectionId: "conn-bob");
-        await harness.Tick.ProcessTickAsync();
+        await harness.ProcessTickAsync();
         Assert.Equal(RoomStatus.RoundSummary, state.Status);
 
         // Searchable moderation roster exposes public playerId only (no playerSessionId property on DTO)
@@ -142,7 +142,7 @@ public sealed class RoomModerationServiceTests(RoomEngineDatabaseFixture fixture
         PlayerJoinResult bobJoin = await harness.Membership.JoinRoomAsPlayerAsync(created.RoomCode, bobSid, bobUserId, "BobKick", "conn-bob");
 
         await harness.Flow.StartNextRoundAsync(created.RoomCode, hostId, created.HostToken);
-        Assert.True(harness.Registry.TryGetRoom(created.RoomCode, out RoomRuntimeState? state));
+        Assert.True(harness.TryGetRoomState(created.RoomCode, out RoomRuntimeState? state));
         Guid roundId = state!.CurrentRound!.RoundId;
         await harness.Playback.ConfirmPlaybackStartedAsync(created.RoomCode, hostId, created.HostToken, roundId);
 
@@ -326,7 +326,7 @@ public sealed class RoomModerationServiceTests(RoomEngineDatabaseFixture fixture
         Guid hostId = Guid.NewGuid();
         string hostToken = SecurityGuards.GenerateHostToken();
         DateTimeOffset now = new(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
-        using RoomRuntimeState state = new("MOD1", hostId, "Host", SecurityGuards.HashHostToken(hostToken), 2)
+        RoomRuntimeState state = new("MOD1", hostId, "Host", SecurityGuards.HashHostToken(hostToken), 2)
         {
             CurrentGameRoundNumber = 1
         };
@@ -350,7 +350,7 @@ public sealed class RoomModerationServiceTests(RoomEngineDatabaseFixture fixture
     {
         Guid hostId = Guid.NewGuid();
         string hostToken = SecurityGuards.GenerateHostToken();
-        using RoomRuntimeState state = new("MOD2", hostId, "Host", SecurityGuards.HashHostToken(hostToken), 3)
+        RoomRuntimeState state = new("MOD2", hostId, "Host", SecurityGuards.HashHostToken(hostToken), 3)
         {
             CurrentGameRoundNumber = 1
         };

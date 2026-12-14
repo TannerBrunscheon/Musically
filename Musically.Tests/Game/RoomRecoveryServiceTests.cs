@@ -1,7 +1,11 @@
 using Dapper;
 using Musically.API.Contracts;
 using Musically.API.Game;
+using Musically.API.Game.Engine;
+using Musically.API.Game.Hosting;
+using Musically.API.Game.Replay;
 using Musically.API.Persistence.Rooms;
+using Musically.API.Persistence.RoomState;
 using Musically.API.Security;
 using Musically.Tests.Infrastructure;
 using Npgsql;
@@ -110,7 +114,7 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
             Assert.Equal("live-node-2", owner);
         }
 
-        Assert.True(recoveryHarness.Registry.TryGetRoom(roomCode, out RoomRuntimeState? recoveredState));
+        Assert.True(recoveryHarness.TryGetRoomState(roomCode, out RoomRuntimeState? recoveredState));
         Assert.Equal(RoomStatus.Playing, recoveredState!.Status);
         Assert.NotEmpty(hub.GetByMethod("RevealCharacters")); // Catch-up deltas emitted
 
@@ -187,7 +191,7 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
         // First startup recovery sweep claims same-container-id immediately AND hydrates the hollow shell!
         await restartedHarness.Recovery.ProcessHeartbeatAndRecoveryAsync();
 
-        Assert.True(restartedHarness.Registry.TryGetRoom(roomCode, out RoomRuntimeState? hydrated));
+        Assert.True(restartedHarness.TryGetRoomState(roomCode, out RoomRuntimeState? hydrated));
         Assert.NotNull(hydrated!.CurrentRound);
         Assert.Equal(roundId, hydrated.CurrentRound.RoundId);
         Assert.True(hydrated.SolvedArtistPlayers.ContainsKey(p1Sid));
@@ -256,12 +260,12 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
             await node1Harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
             Guid roundId = (Guid)hub1.GetByMethod("LoadTrack")[^1].Args[0]!;
             await node1Harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
-            Assert.True(node1Harness.Registry.TryGetRoom(room.RoomCode, out RoomRuntimeState? s1));
+            Assert.True(node1Harness.TryGetRoomState(room.RoomCode, out RoomRuntimeState? s1));
             string title = s1!.CurrentRound!.CleanTitle;
             string artist = s1.CurrentRound.ArtistName;
             await node1Harness.Guessing.SubmitGuessAsync(room.RoomCode, aliceSid, roundId, title, connectionId: "conn-alice");
             await node1Harness.Guessing.SubmitGuessAsync(room.RoomCode, aliceSid, roundId, artist, connectionId: "conn-alice");
-            await node1Harness.Tick.ProcessTickAsync();
+            await node1Harness.ProcessTickAsync();
         }
 
         // Start Round 2 Song 1 on Node 1, then simulate Node 1 crash (> 6s stale heartbeat)
@@ -275,7 +279,7 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
         using EngineTestHarness node2Harness = pgStores.CreateHarness(new RecordingSolveEventSink(), hub2, time, "pg-node-2");
         await node2Harness.Recovery.ProcessHeartbeatAndRecoveryAsync();
 
-        Assert.True(node2Harness.Registry.TryGetRoom(room.RoomCode, out RoomRuntimeState? recovered));
+        Assert.True(node2Harness.TryGetRoomState(room.RoomCode, out RoomRuntimeState? recovered));
         Assert.Equal(2, recovered!.CurrentGameRoundNumber);
         Assert.Equal(1, recovered.CurrentSongNumber);
         Assert.Equal(ScoringMode.Relative, recovered.ScoringMode);
@@ -284,5 +288,155 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
         Assert.Equal(1, recovered.RoundPlans[1].EffectiveSongsCount);
         Assert.Equal(1000, recovered.PlayersBySessionId[aliceSid].TotalScore);
         Assert.True(recovered.PlayersBySessionId[aliceSid].RoundScoresByRound.ContainsKey(1));
+    }
+
+    [Fact]
+    public async Task RoomGrain_FinishedRoomWithZeroConnections_DeactivatesOnIdle_AndServesReplayFromEvents()
+    {
+        ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 14, 18, 0, 0, TimeSpan.Zero));
+        InMemoryStoreBundle stores = new(
+        [
+            new SelectedTrack(
+                Guid.NewGuid(),
+                "Idle Free",
+                "Idle Free",
+                "Grain Quartet",
+                null,
+                "local",
+                "/media/idle-free",
+                0,
+                30000)
+        ]);
+        using RoomEventPersistenceHostedService eventSink = new(stores.RoomEvents);
+        await eventSink.StartAsync(CancellationToken.None);
+
+        FakeHubContext hub = new();
+        using EngineTestHarness harness = stores.CreateHarness(
+            new NoOpSolveEventSink(),
+            hub,
+            time,
+            "node-idle",
+            eventStoreOverride: stores.RoomEvents,
+            roomEventSink: eventSink);
+
+        Guid hostId = Guid.NewGuid();
+        CreateRoomResultDto room = await harness.Lifecycle.CreateRoomAsync(
+            hostId, "IdleHost", totalRounds: 1, "conn-host");
+        string playerSid = Guid.NewGuid().ToString("D");
+        await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, playerSid, null, "Alice", "conn-p1");
+
+        await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+        Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
+        await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
+        await harness.Playback.SkipCurrentSongAsync(room.RoomCode, hostId, room.HostToken, roundId);
+        await eventSink.DrainAsync(CancellationToken.None);
+
+        Assert.True(harness.ActiveRooms.IsActive(room.RoomCode));
+
+        // Disconnect all connections -> grain requests DeactivateOnIdle and unregisters cleanly
+        await harness.Presence.HandleDisconnectAsync("conn-p1");
+        await harness.Presence.HandleDisconnectAsync("conn-host");
+
+        await EngineTestUtilities.WaitUntilAsync(() => !harness.ActiveRooms.IsActive(room.RoomCode), TimeSpan.FromSeconds(5));
+        Assert.False(harness.TryGetRoomState(room.RoomCode, out _));
+
+        // Finished replay remains fully servable from event log after grain deactivation
+        RoomReplayLookupOutcome replayOutcome = await harness.Replay.GetReplayAsync(room.RoomCode);
+        Musically.API.Contracts.Replay.GameTapeReplayDto replay =
+            Assert.IsType<Musically.API.Contracts.Replay.GameTapeReplayDto>(replayOutcome.Value);
+        Assert.Equal(room.RoomCode, replay.RoomCode);
+        Assert.Equal(RoomStatus.Finished, replay.Status);
+
+        await eventSink.StopAsync(CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task RoomGrain_HeartbeatTimer_UpdatesHeartbeatOnlyWhileActiveInGame()
+    {
+        ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 14, 18, 10, 0, TimeSpan.Zero));
+        InMemoryStoreBundle stores = new(
+        [
+            new SelectedTrack(
+                Guid.NewGuid(),
+                "Pulse Track",
+                "Pulse Track",
+                "Heartbeat Duo",
+                null,
+                "local",
+                "/media/pulse",
+                0,
+                30000)
+        ]);
+
+        TaskCompletionSource<string> heartbeatObserved = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        InterceptingLifecycleStore lifecycleStore = new(
+            stores.RoomLifecycle,
+            onHeartbeat: (codes, instanceId) =>
+            {
+                if (codes.Count > 0)
+                {
+                    heartbeatObserved.TrySetResult($"{instanceId}:{string.Join(",", codes)}");
+                }
+            });
+
+        FakeHubContext hub = new();
+        using EngineTestHarness harness = EngineTestHarness.Create(
+            stores.RoomCreation,
+            stores.RoomMembership,
+            stores.RoomRoster,
+            stores.RoundStore,
+            stores.PlaybackState,
+            lifecycleStore,
+            stores.Moderation,
+            stores.PlayerPresence,
+            stores.RoomRecovery,
+            new NoOpSolveEventSink(),
+            hub,
+            time,
+            "node-hb");
+
+        Guid hostId = Guid.NewGuid();
+        CreateRoomResultDto room = await harness.Lifecycle.CreateRoomAsync(hostId, "Host", totalRounds: 1, "conn-host");
+
+        // Lobby should NOT trigger active-game heartbeat persistence.
+        await harness.Grains.GetGrain<IRoomGrain>(room.RoomCode).PublishHeartbeatIfActiveAsync();
+        Assert.False(heartbeatObserved.Task.IsCompleted);
+
+        // Once Playing, per-grain heartbeat persists heartbeat_utc for this room cleanly.
+        await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+        Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
+        await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
+
+        string pulse = await heartbeatObserved.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal($"node-hb:{room.RoomCode}", pulse);
+    }
+
+    private sealed class InterceptingLifecycleStore(
+        IRoomLifecycleStore inner,
+        Action<IReadOnlyCollection<string>, string> onHeartbeat) : IRoomLifecycleStore
+    {
+        public Task UpdateRoomOptionsAsync(RoomOptionsPersistenceRequest request, CancellationToken cancellationToken = default) =>
+            inner.UpdateRoomOptionsAsync(request, cancellationToken);
+
+        public Task UpdateHeartbeatAsync(string roomCode, string ownerInstanceId, CancellationToken cancellationToken = default)
+        {
+            onHeartbeat([roomCode], ownerInstanceId);
+            return inner.UpdateHeartbeatAsync(roomCode, ownerInstanceId, cancellationToken);
+        }
+
+        public Task UpdateHeartbeatsAsync(IReadOnlyCollection<string> roomCodes, string ownerInstanceId, CancellationToken cancellationToken = default)
+        {
+            onHeartbeat(roomCodes, ownerInstanceId);
+            return inner.UpdateHeartbeatsAsync(roomCodes, ownerInstanceId, cancellationToken);
+        }
+
+        public Task UpdateDisplayTokenHashAsync(string roomCode, string displayTokenHash, CancellationToken cancellationToken = default) =>
+            inner.UpdateDisplayTokenHashAsync(roomCode, displayTokenHash, cancellationToken);
+
+        public Task FinishRoomAsync(string roomCode, CancellationToken cancellationToken = default) =>
+            inner.FinishRoomAsync(roomCode, cancellationToken);
+
+        public Task<RoomStatus?> GetRoomStatusAsync(string roomCode, CancellationToken cancellationToken = default) =>
+            inner.GetRoomStatusAsync(roomCode, cancellationToken);
     }
 }

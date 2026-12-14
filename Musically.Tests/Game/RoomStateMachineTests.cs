@@ -41,7 +41,7 @@ public sealed class RoomStateMachineTests
     public void RoomRuntimeState_AtomicTransitions_UpdateCoupledFieldsAndRejectIllegalJumps()
     {
         DateTimeOffset now = new(2026, 12, 13, 14, 0, 0, TimeSpan.Zero);
-        using RoomRuntimeState state = new("FSM1", Guid.NewGuid(), "Host", SecurityGuards.HashHostToken("tok"), 2);
+        RoomRuntimeState state = new("FSM1", Guid.NewGuid(), "Host", SecurityGuards.HashHostToken("tok"), 2);
 
         Assert.True(state.IsLobby);
         Assert.True(state.CanStartNextRound);

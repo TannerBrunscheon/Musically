@@ -10,7 +10,7 @@
 
 | Project Layer | Core (pure, unit-tested, zero DB/HTTP I/O) | Boundary (adapters, I/O, transport, UI) |
 | :--- | :--- | :--- |
-| **Game Logic** | `TitleSanitizer`, `RevealSchedule`, `GuessMatcher`, `ScoreCalculator`, `RoomRuntimeState` | `GameHub`, `RoomTickHostedService`, `RoomEngineService`, `Persistence/*` stores |
+| **Game Logic** | `TitleSanitizer`, `RevealSchedule`, `GuessMatcher`, `ScoreCalculator`, `RoomRuntimeState`, `Decide*` transitions | `GameHub`, `RoomGrain` + `Grains/*Handler`, `Stage`/`Options`/`Moderation`/`Queue`/`Recovery`/`Replay`, `Persistence/*` stores |
 | **Music Sources** | Track resolution & metadata sanitization rules | `LocalDemoMusicProvider` (`/media/*`), `SpotifyMusicProvider` |
 | **Auth & HTTP** | Local `returnUrl` check, CSRF header checks, admin gate rules | Logto OIDC BFF middleware, `AuthController`, `ProfileController`, `TracksController` |
 | **Frontend (`Musically.Web`)** | `maskUtils.ts`, `scoreboardReveal.ts`, `guestNames.ts` | Vue views/panels, SignalR `gameHubClient`, `useHostAudio` / `IHostAudioPlayer`, Pinia stores |
@@ -41,9 +41,9 @@ Any exception (`> 500` lines) requires a documented entry in this section explai
 - **`partial` Class Restriction:** Do **not** use `partial` across engine services, state objects, or persistence classes to hide file size — decompose collaborators or helpers instead. `partial` is restricted solely to source-generated types (e.g., logging/regex) and `Musically.API/Hubs/GameHub.cs` (`GameHub.*.cs` method grouping per Hub surface).
 
 ## Decide-Then-Dispatch Standard
-Backed by [ADR 8](architecture-decisions.md#adr-8-facade-free-engine-collaborators-role-segregated-stores--decide-then-dispatch) and [`Musically.API/AGENTS.md`](../../Musically.API/AGENTS.md):
-- **Pure Lock-Held Decision, External Side-Effect Dispatch:** Engine collaborators (`Musically.API/Game/**`) acquire the per-room `SemaphoreSlim(1, 1)` handle (`AcquireLockAsync`), evaluate guards and state transitions against `RoomRuntimeState`, and return a strongly typed C# 15 `union` outcome. SignalR broadcasts (`RoomBroadcaster`) and async Postgres persistence enqueues/writes happen **after** the lock decision (and DB I/O never runs on the hot path or while holding ticks).
-- **Strict Layer `0..4` Acyclic DAG (`EngineArchitectureDagTests`):** Dependencies in `Musically.API.Game.*` must flow strictly downward (`Engine 0` → `Lifecycle 1` → `Flow 2` → Layer `3` capability collaborators → `Hosting 4`) with zero sibling Layer 3 dependencies and zero `IServiceProvider` service locators. See [`Musically.API/Game/README.md`](../../Musically.API/Game/README.md) for the live Mermaid DAG and layer table.
+Backed by [ADR 8](architecture-decisions.md#adr-8-facade-free-engine-collaborators-role-segregated-stores--decide-then-dispatch) and [ADR 10](architecture-decisions.md#adr-10-single-threaded-orleans-room-grains-iroomgrain-over-75-event-log-sink):
+- **Single-Threaded Grain Turn Decision, External Pre-/Post-Turn Side Effects:** Inside `RoomGrain` (`Musically.API/Game/Grains/`), turns mutate `RoomRuntimeState` sequentially without per-room mutexes via pure `Decide*` modules and `#75` `IRoomEventSink`, while slow external HTTP (Spotify) and pre-grain directory lookups execute in thin stateless coordinators outside grain turns.
+- **Strict Layer `0..4` Acyclic DAG (`EngineArchitectureDagTests`):** Dependencies in `Musically.API.Game.*` must flow strictly downward (`Engine 0` -> `Lifecycle 1` -> `Flow 2` -> Layer `3` capability coordinators -> `Hosting/Grains 4`) with zero sibling Layer `3` dependencies, zero `SemaphoreSlim` room locks, and zero `IServiceProvider` service locators. See [`Musically.API/Game/README.md`](../../Musically.API/Game/README.md) for the live Mermaid DAG and layer table.
 - **Explicit FSM Transitions:** `RoomRuntimeState.Status` uses `private set` and mutates exclusively via explicit guarded transition methods backed by `RoomStateMachine.AllowedTransitions` (`7x7`), preventing invalid ad-hoc phase jumps across collaborators.
 
 ## Vue Component & Composable Boundary Rules

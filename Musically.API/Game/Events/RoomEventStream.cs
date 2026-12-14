@@ -1,8 +1,7 @@
 namespace Musically.API.Game.Events;
 
 /// <summary>
-/// Per-room ordered event stream (guarded externally by <see cref="RoomRuntimeState.SyncLock"/>)
-/// supporting atomic append-and-apply transitions and pure left-fold replay.
+/// Per-room ordered event stream supporting atomic append-and-apply transitions and pure left-fold replay.
 /// </summary>
 public sealed class RoomEventStream
 {

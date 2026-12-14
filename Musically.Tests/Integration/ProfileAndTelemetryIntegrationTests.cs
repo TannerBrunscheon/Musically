@@ -15,6 +15,7 @@ using Musically.API.Game;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Lifecycle;
 using Musically.API.Music.Spotify;
+using Musically.Tests.Infrastructure;
 using OpenTelemetry;
 using OpenTelemetry.Trace;
 
@@ -152,6 +153,7 @@ public sealed class ProfileAndTelemetryIntegrationTests : ApiIntegrationTestBase
         TestUserContext userContext = new() { IsAuthenticated = true };
         StubUserSyncService stubUserSync = new(userContext.UserId);
 
+        EngineTestHarness.TestRoomStateObserver stateObserver = new();
         await using WebApplicationFactory<Program> factory = new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
             {
@@ -169,6 +171,7 @@ public sealed class ProfileAndTelemetryIntegrationTests : ApiIntegrationTestBase
                 {
                     services.AddSingleton(userContext);
                     services.AddSingleton<IUserSyncService>(stubUserSync);
+                    services.AddSingleton<IRoomRuntimeObserver>(stateObserver);
                     const string testScheme = "TestCookie";
                     services.AddAuthentication(options =>
                         {
@@ -247,10 +250,9 @@ public sealed class ProfileAndTelemetryIntegrationTests : ApiIntegrationTestBase
 
         // Second claim by another user must NOT overwrite live player.UserId
         RoomMembershipService roomMembership = factory.Services.GetRequiredService<RoomMembershipService>();
-        RoomRegistry roomRegistry = factory.Services.GetRequiredService<RoomRegistry>();
         Guid intruderUserId = Guid.NewGuid();
         await roomMembership.LinkClaimedPlayerSessionAsync(guestSessionIdLower, intruderUserId, CancellationToken.None);
-        Assert.True(roomRegistry.TryGetRoom(room.RoomCode, out RoomRuntimeState? roomState));
+        Assert.True(stateObserver.TryGetRoom(room.RoomCode, out RoomRuntimeState? roomState));
         Assert.NotNull(roomState);
         Assert.Equal(userContext.UserId, roomState.PlayersBySessionId[guestSessionIdLower].UserId);
 
