@@ -13,7 +13,7 @@
 | ADR 5 | 2026-12-06 | Library-First Engineering (LFE) & GitHub Issue Board Integration | Accepted | hot |
 | ADR 6 | 2026-12-06 | Read-Only Silent Stage Display, Within-Round Queue & Public-ID Moderation | Accepted | hot |
 | ADR 7 | 2026-12-07 | Extensible `RoomOptionsDto` Contract & Mutability-Tier Separation | Accepted | hot |
-| ADR 8 | 2026-12-08 | Facade-Free Engine Collaborators, Role-Segregated Stores & Decide-Then-Dispatch | Proposed | hot |
+| ADR 8 | 2026-12-08 | Facade-Free Engine Collaborators, Role-Segregated Stores & Decide-Then-Dispatch | Accepted | hot |
 
 ---
 
@@ -61,8 +61,8 @@
 
 ## ADR 8: Facade-Free Engine Collaborators, Role-Segregated Stores & Decide-Then-Dispatch
 
-**Status:** Proposed (`#70`)
-**Date:** 2026-12-08 (Updated 2026-12-13 at Slice 4 close)
+**Status:** Accepted (`#70`)
+**Date:** 2026-12-08 (Updated 2026-12-13 at Mission close)
 
 `RoomEngineService` (4.3k lines, deleted in Slice 4) is decomposed into DI-registered collaborators over a shared `RoomRegistry` / `AcquireLockAsync` / `RoomBroadcaster` core with **no facade** — `GameHub`, `RoomTickHostedService`, and tests consume collaborators directly. Fat `IRoomStateStore` / `IRoomDirectoryService` are segregated into role interfaces (one owner per operation). Every collaborator follows **decide-then-dispatch**: a pure transition under the per-room lock returns an outcome `union`; broadcasts/persistence run after release in explicit code order. An in-process event bus and an event-sourced round log were rejected: bus subscription order would hide wire-observable broadcast sequencing, and event sourcing requires schema changes and hot-path writes; revisit only for multi-replica owner-forwarding or replay/audit needs. Zero-behavior-change is proven by frozen hub-level characterization tests plus the `Musically.LoadTest` gate.
 

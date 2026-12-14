@@ -17,12 +17,41 @@
 
 Changes to **Boundary** adapters must not leak into or require changes inside pure **Core** scoring/matching/reveal logic. See [`Musically.API/AGENTS.md`](../../Musically.API/AGENTS.md) and [`Musically.Web/AGENTS.md`](../../Musically.Web/AGENTS.md).
 
-## Folder & Namespace Extensibility Standard
-- **Isolate Enumerated Implementations & Pluggable Backends:** Whenever an abstraction or domain has multiple enumerated implementations or storage backends, keep the provider-agnostic interfaces, outcome unions, and shared contracts at the parent folder level and isolate each concrete implementation inside its own dedicated subfolder and matching CLR namespace so it is immediately clear where to add new implementations in the future:
+## File, Class & Method Size Budgets
+
+All production and test files across `Musically.API`, `Musically.Tests`, and `Musically.Web/src` must stay within soft maintainability ceilings unless explicitly justified here:
+
+| Artifact | Target Ceiling | Hard Review Trigger | Policy & Current Repo Status |
+| :--- | :--- | :--- | :--- |
+| Source / Test File | `<= ~400` lines | `> 500` lines | Split by capability/domain; zero `.cs`, `.ts`, `.vue`, or `.css` files in `Musically.API`, `Musically.Tests`, or `Musically.Web/src` currently exceed `500` lines (`RoomRuntimeState.cs` `495`L, `HostAdminMonitorPanel.vue` `477`L, `RoundQueueServiceTests.cs` `420`L). |
+| Type / Class / Record | `<= ~300` lines | `> 400` lines | Cohesive single responsibility per type; extract projection/mutation helpers (`RoomStateProjections`, `QueuePlanMutationHelper`) when a domain entity grows. |
+| Method / Function / Action | `<= ~35` lines | `> 50` lines | Decompose hot-path collaborators into private decision/transition steps and extract large `.vue` handlers into domain composables. |
+| Component Template + Script | `<= ~350` lines | `> 480` lines | Extract sub-cards, modals, and panel stylesheets (`styles/host.css`) before a panel accumulates multiple workflows. |
+
+Any exception (`> 500` lines) requires a documented entry in this section explaining why splitting would harm cohesion rather than improve it.
+
+## Folder & Namespace Conventions
+- **Isolate Enumerated Implementations & Pluggable Backends:** Whenever an abstraction or domain has multiple enumerated implementations or storage backends, keep provider-agnostic interfaces, outcome unions, and shared contracts at the parent folder level and isolate each concrete implementation inside its own dedicated subfolder and matching CLR namespace (or TypeScript directory) so it is immediately clear where to add new implementations in the future:
   - Music providers (`IMusicProvider`): `Musically.API/Music/Local/` and `Musically.API/Music/Spotify/` (root `Music/` stays provider-agnostic).
   - Persistence domains & storage backends: `Musically.API/Persistence/{Rooms,RoomState,Music/Connections,Music/Catalog}/` keep role interfaces and contracts at the domain level with concrete implementations separated into `Postgres/` and `InMemory/` subfolders/namespaces.
   - Host audio drivers (`IHostAudioPlayer`): `Musically.Web/src/audio/local/` (`Html5AudioPlayer.ts`) and `Musically.Web/src/audio/spotify/` (`SpotifyWebPlaybackPlayer.ts`, `spotifyApi.ts`, `spotifyTypes.ts`) isolate provider drivers while keeping root `audio/` provider-agnostic (`types.ts`, `audioDevices.ts`, `createHostAudioPlayer.ts`, `HostAudioPlayer.ts` barrel).
 - **Practical Depth Over Flat Clutter (Zero Empty Pass-Through Folders):** Folder depth is welcome whenever it clarifies boundaries or future extension points, **except** never create an empty intermediate wrapper folder that has only one subfolder underneath it and no sibling files or subfolders.
+- **Namespace Alignment & Wire Stability:** Every backend subfolder defines a matching CLR namespace (`Musically.API.<Area>.<Subfolder>`), **except** `Musically.API/Contracts/{Room,Scoring,Options,Stage,Queue,Moderation}/` and `Musically.API/Game/State/` which retain `Musically.API.Contracts` and `Musically.API.Game` namespaces to preserve wire-contract stability and clean DI/test imports (see [`architecture-decisions.md#adr-8`](architecture-decisions.md#adr-8-facade-free-engine-collaborators-role-segregated-stores--decide-then-dispatch)).
+- **C# 15 Discriminated Union File Rule:** Place each C# 15 `union` (and its tightly coupled private/nested result case records, or split large domain union sets into per-capability `<Domain>Outcomes.cs` files) in dedicated `*Outcomes.cs` / `*Outcome.cs` files rather than mixing public `union` declarations into service or persistence class files.
+- **`partial` Class Restriction:** Do **not** use `partial` across engine services, state objects, or persistence classes to hide file size — decompose collaborators or helpers instead. `partial` is restricted solely to source-generated types (e.g., logging/regex) and `Musically.API/Hubs/GameHub.cs` (`GameHub.*.cs` method grouping per Hub surface).
+
+## Decide-Then-Dispatch Standard
+Backed by [ADR 8](architecture-decisions.md#adr-8-facade-free-engine-collaborators-role-segregated-stores--decide-then-dispatch) and [`Musically.API/AGENTS.md`](../../Musically.API/AGENTS.md):
+- **Pure Lock-Held Decision, External Side-Effect Dispatch:** Engine collaborators (`Musically.API/Game/**`) acquire the per-room `SemaphoreSlim(1, 1)` handle (`AcquireLockAsync`), evaluate guards and state transitions against `RoomRuntimeState`, and return a strongly typed C# 15 `union` outcome. SignalR broadcasts (`RoomBroadcaster`) and async Postgres persistence enqueues/writes happen **after** the lock decision (and DB I/O never runs on the hot path or while holding ticks).
+- **Strict Layer `0..4` Acyclic DAG (`EngineArchitectureDagTests`):** Dependencies in `Musically.API.Game.*` must flow strictly downward (`Engine 0` → `Lifecycle 1` → `Flow 2` → Layer `3` capability collaborators → `Hosting 4`) with zero sibling Layer 3 dependencies and zero `IServiceProvider` service locators. See [`Musically.API/Game/README.md`](../../Musically.API/Game/README.md) for the live Mermaid DAG and layer table.
+- **Explicit FSM Transitions:** `RoomRuntimeState.Status` uses `private set` and mutates exclusively via explicit guarded transition methods backed by `RoomStateMachine.AllowedTransitions` (`7x7`), preventing invalid ad-hoc phase jumps across collaborators.
+
+## Vue Component & Composable Boundary Rules
+Backed by [`Musically.Web/AGENTS.md`](../../Musically.Web/AGENTS.md) and `vue-best-practices`:
+- **Scoped Session Context (`provideHostSession`):** `HostView.vue` provides a typed `InjectionKey` (`HostSessionContext`) exposing only the singleton `GameHubClient`, room identity/credentials, and a `readonly` reactive room projection — never dumping controller internals through multi-level props.
+- **Capability-Owned Composables:** Panel state and actions live inside single-workflow composables (`Musically.Web/src/composables/host/*`, `usePlayerGuess`, `useSpotifySetup`, `useGameTimers`, `useScoreboards`, `useLobbyRoster`); `useHostGame.ts` acts solely as a lifecycle/listener coordinator with explicit teardown on unmount.
+- **Shared Live State & Shallow Reactivity:** `useRoomLiveState.ts` owns the canonical `FullStateSync` snapshot and incremental SignalR delta folding via `shallowRef` + `computed` + `readonly` exports across Host, Player, and Stage views. Replace immutable arrays/objects atomically rather than mutating deep reactive proxies.
+- **Focused Presentation Panels:** Keep view panels (`components/host/`, `components/player/`) thin, extract sub-cards/modals when templates grow, and isolate host-only styling in `styles/host.css`.
 
 ## Stack-Specific Global Skills (`~/.agents/skills/`)
 When modifying stack layers below, read and follow the installed global skill before coding or reviewing:
