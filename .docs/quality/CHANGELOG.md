@@ -2,6 +2,13 @@
 
 > **Retention policy:** 7 most recent milestones live in this hot file; older entries roll to [`archive/changelog-history.md`](../archive/changelog-history.md) — see [`RETENTION_RUNBOOK.md`](RETENTION_RUNBOOK.md). Maintained by the Archivist at mission close.
 
+## [#75] Slice 2 — Deterministic Simulation Harness (`>= 1,000` Seeded Runs) & `#55`/`#56` Docs — 2026-12-13
+### Changed
+- **Deterministic Simulation Harness (`Musically.Tests/Simulation/`):** Added `SimulationClock`, `SimulationActionExecutor` (`478`L), `SimulationControlActions` (`194`L), `RoomInvariantChecker` (`239`L), `RoomSimulationRunner` (`49`L), and `RoomDeterministicSimulationTests` (`90`L) plus Shelf Index `README.md`, exercising guesses/cooldowns, `250 ms` ticks, backward/forward drift spikes (`> 400 ms`), host disconnects (`> 3 s`), heartbeat timeouts (`> 6 s`), moderation, mid-game queue edits/shrinks, options, and mid-game `RoomEventStream.Replay` restarts with zero production changes to `Musically.API`.
+- **Extension Hooks Docs (`.docs/architecture/simulation-harness.md`):** Documented the simulation loop alongside concrete causal `RoomEvent` & invariant integration hooks for `#55` (Drink Raffles) and `#56` (Teams Mode), indexed in `.docs/architecture/README.md` and `.docs/README.md`.
+### Verified
+- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build --filter "FullyQualifiedName~Simulation"` (`3/3` passed in `863 ms` — `1,000` seeded scenarios + `250` drift/disconnect storms + `20` same-seed double-runs), `dotnet test Musically.sln --no-build` (`299/299` passed without `MUSICALLY_TEST_DB`), `oxlint` (`0` issues), `npm --prefix Musically.Web run build` (clean), and `60/60` Vitest.
+
 ## [#75] Slice 1 — Immutable `RoomEvent` Log & Pure `Apply` Left-Fold Engine — 2026-12-13
 ### Changed
 - **Layer `0` Event Log & Pure Reducer (`Musically.API/Game/Events/`):** Added 28 immutable `RoomEvent` records across `RoomLifecycleEvents`, `RoomGameplayEvents`, and `RoomControlEvents`, C# 15 `RoomEvent` union, `RoomEventEnvelope` (`Seq`, `OccurredAtUtc`, `SchemaVersion = 1`), pure static `RoomEventReducer.Apply` + split domain appliers (`0` DB/I/O, `0` `DateTimeOffset.UtcNow`), and `RoomEventStream` (`AppendAndApply`, `Replay` via `events.Aggregate`).
@@ -49,15 +56,6 @@
 - **Tests (`Musically.Tests/`):** Extracted `MusicProvidersDatabaseFixture` & `MusicProviderTestDoubles`, split `MusicProvidersAndControllersTests.cs` (`1,514` lines) into `SpotifyMusicProviderTests`, `MediaAndCatalogControllersTests`, and `MusicProviderHubAndPostgresTests`, plus added `MusicCatalogAndDependencyInjectionTests` & `OidcClaimsMapper` coverage. Every non-frozen C# file across `Musically.API/` and `Musically.Tests/` is now `<= 495` lines.
 ### Verified
 - `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `292/292` xUnit against live Postgres 17 (`musically_db_local`, up from `288`), `53/53` Vitest (`Musically.Web`), `0` oxlint issues, `0` frozen-oracle diffs.
-
-## [#70] Slice 4 — Hot-Path Collaborators, Explicit FSM, Engine Deletion & Thin `GameHub` — 2026-12-13
-### Changed
-- **Explicit Room FSM (`RoomStateMachine` + `RoomRuntimeState`):** Locked `RoomRuntimeState.Status` to `private set`, introduced `RoomStateMachine` (`7x7` `AllowedTransitions`), semantic phase predicates (`IsLobby`, `IsPlaying`, `CanStartNextRound`, etc.), and atomic transition methods (`HydrateRecoveredStatus`/`HydrateRecoveredRound` reserved strictly for recovery hydration).
-- **Acyclic Layer `0..4` Collaborators & Engine Deletion:** Extracted `Flow/` (`GameFlowService`), `Playback/` (`PlaybackCoordinator`), `Guessing/` (`GuessEvaluationService`), `Hosting/` (`SummaryAutoAdvanceService`, `RoomTickProcessor`), and `Recovery/` (`RoomRecoveryService`); rewired `RoomTickHostedService` with `Interlocked.CompareExchange` non-reentrancy guards; updated `Program.cs` DI; deleted `RoomEngineService.cs` and `EngineOutcomes.cs`.
-- **Thin `GameHub` & `GameHubExceptionFilter`:** Added `GameHubExceptionFilter` (`IHubFilter` translating `ArgumentException`/`InvalidOperationException` -> `HubException(ex.Message)` verbatim without re-wrapping `HubException`, plus resilient `OnDisconnectedAsync` logging) and split `GameHub` across `GameHub.cs` (266 lines), `GameHub.Gameplay.cs` (97 lines), and `GameHub.QueueAndModeration.cs` (181 lines) with zero wire contract renames.
-- **Tests, Guards & Docs:** Ported all `23` remaining `[Fact]` tests 1:1 from `RoomEngineTests.cs` (deleted), added pure `Decide*` unit tests, `RoomStateMachineTests` (`49`-case matrix), `EngineArchitectureDagTests` (Layer `0..4` + zero cycles + zero `IServiceProvider`), and `GameHubExceptionFilterTests`; documented Mermaid DAG + FSM tables in `Musically.API/Game/README.md` and `ADR 8`.
-### Verified
-- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `288/288` xUnit against live Postgres 17 (`musically_db_local`, up from `229`), `53/53` Vitest (`Musically.Web`), `0` oxlint issues, `0` un-authorized oracle changes (`ApiIntegrationTests.cs` lines 22–23 & 686–690 only).
 
 ---
 
