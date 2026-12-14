@@ -70,6 +70,8 @@ public sealed class EngineArchitectureDagTests
                     depType == typeof(SemaphoreSlim),
                     $"{sourceType.FullName} holds a SemaphoreSlim member/parameter in zero-lock grain engine.");
 
+                AssertInfrastructurePurity(sourceType, sourceLayer, depType);
+
                 if (depType == sourceType || !IsGameEngineNamespace(depType.Namespace))
                 {
                     continue;
@@ -146,6 +148,57 @@ public sealed class EngineArchitectureDagTests
          @namespace.StartsWith("Musically.API.Game.", StringComparison.Ordinal));
 
     [Fact]
+    public void EngineTier_DefinesStrictFourLayerHierarchy_0Through3()
+    {
+        EngineTier[] tiers = Enum.GetValues<EngineTier>();
+        Assert.Equal([EngineTier.Kernel, EngineTier.Shared, EngineTier.Feature, EngineTier.Host], tiers);
+        Assert.Equal(0, (int)EngineTier.Kernel);
+        Assert.Equal(1, (int)EngineTier.Shared);
+        Assert.Equal(2, (int)EngineTier.Feature);
+        Assert.Equal(3, (int)EngineTier.Host);
+    }
+
+    private static void AssertInfrastructurePurity(Type sourceType, int sourceLayer, Type depType)
+    {
+        string? ns = depType.Namespace;
+        if (string.IsNullOrEmpty(ns))
+        {
+            return;
+        }
+
+        bool isPersistenceOrNpgsql =
+            IsNamespaceOrChild(ns, "Musically.API.Persistence") ||
+            IsNamespaceOrChild(ns, "Npgsql");
+        bool isMusicOrGateway =
+            IsNamespaceOrChild(ns, "Musically.API.Music") ||
+            IsNamespaceOrChild(ns, "Musically.API.Gateways");
+
+        if (sourceLayer <= 2)
+        {
+            bool isForbiddenPureEngineDep =
+                isPersistenceOrNpgsql ||
+                isMusicOrGateway ||
+                IsNamespaceOrChild(ns, "Orleans") ||
+                IsNamespaceOrChild(ns, "Microsoft.AspNetCore.SignalR") ||
+                IsNamespaceOrChild(ns, "Musically.API.Hubs");
+
+            Assert.False(
+                isForbiddenPureEngineDep,
+                $"Purity violation in Layer {sourceLayer} ({sourceType.FullName}): pure engine layers 0–2 must not reference '{depType.FullName}' ({ns}).");
+        }
+        else if (sourceLayer == 3)
+        {
+            Assert.False(
+                isPersistenceOrNpgsql || isMusicOrGateway,
+                $"Host-layer boundary violation in Layer 3 ({sourceType.FullName}): Grains must delegate DB/music I/O through GrainGatewayPorts rather than referencing '{depType.FullName}' ({ns}).");
+        }
+    }
+
+    private static bool IsNamespaceOrChild(string @namespace, string prefix) =>
+        string.Equals(@namespace, prefix, StringComparison.Ordinal) ||
+        @namespace.StartsWith($"{prefix}.", StringComparison.Ordinal);
+
+    [Fact]
     public void GameAssembly_ContainsZeroLegacyRoomLocksRegistriesOrTickScanners()
     {
         Assembly apiAssembly = typeof(ActiveRoomRegistry).Assembly;
@@ -170,6 +223,22 @@ public sealed class EngineArchitectureDagTests
 
     private static IEnumerable<(Type DepType, bool IsStructural)> CollectInspectedDependencyTypes(Type type)
     {
+        if (type.BaseType is { } baseType && baseType != typeof(object) && baseType != typeof(ValueType))
+        {
+            foreach (Type unwrapped in UnwrapGenericWrappers(baseType))
+            {
+                yield return (unwrapped, true);
+            }
+        }
+
+        foreach (Type iface in type.GetInterfaces())
+        {
+            foreach (Type unwrapped in UnwrapGenericWrappers(iface))
+            {
+                yield return (unwrapped, true);
+            }
+        }
+
         foreach (ConstructorInfo ctor in type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
         {
             foreach (ParameterInfo param in ctor.GetParameters())
@@ -184,8 +253,7 @@ public sealed class EngineArchitectureDagTests
         const BindingFlags nonPrivateMembers = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
         foreach (FieldInfo field in type.GetFields(nonPrivateMembers))
         {
-            if (field.IsPrivate ||
-                field.DeclaringType?.Assembly != type.Assembly ||
+            if (field.DeclaringType?.Assembly != type.Assembly ||
                 field.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false))
             {
                 continue;
@@ -193,7 +261,7 @@ public sealed class EngineArchitectureDagTests
 
             foreach (Type unwrapped in UnwrapGenericWrappers(field.FieldType))
             {
-                yield return (unwrapped, true);
+                yield return (unwrapped, !field.IsPrivate);
             }
         }
 
