@@ -26,6 +26,7 @@ internal sealed class InMemoryStoreBundle
         Moderation = new InMemoryModerationStore(Database);
         PlayerPresence = new InMemoryPlayerPresenceStore(Database);
         RoomRecovery = new InMemoryRoomRecoveryStore();
+        RoomEvents = new InMemoryRoomEventStore(Database);
     }
 
     public InMemoryRoomDatabase Database { get; }
@@ -38,6 +39,7 @@ internal sealed class InMemoryStoreBundle
     public IModerationStore Moderation { get; }
     public IPlayerPresenceStore PlayerPresence { get; }
     public IRoomRecoveryStore RoomRecovery { get; }
+    public IRoomEventStore RoomEvents { get; }
 
     public EngineTestHarness CreateHarness(
         ISolveEventSink solveEventSink,
@@ -46,7 +48,9 @@ internal sealed class InMemoryStoreBundle
         string ownerInstanceId = "node-test-1",
         IMusicProviderRegistry? providerRegistry = null,
         IRoundStore? roundStoreOverride = null,
-        IRoomRecoveryStore? recoveryStoreOverride = null) =>
+        IRoomRecoveryStore? recoveryStoreOverride = null,
+        IRoomEventStore? eventStoreOverride = null,
+        IRoomEventSink? roomEventSink = null) =>
         EngineTestHarness.Create(
             RoomCreation,
             RoomMembership,
@@ -61,5 +65,7 @@ internal sealed class InMemoryStoreBundle
             hubContext,
             timeProvider,
             ownerInstanceId,
-            providerRegistry);
+            providerRegistry,
+            eventStoreOverride ?? RoomEvents,
+            roomEventSink);
 }

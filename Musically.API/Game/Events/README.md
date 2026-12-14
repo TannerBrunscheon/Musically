@@ -12,3 +12,5 @@ Pure Layer `0` immutable room event log and deterministic left-fold reducer (`Na
 - [RoomGameplayEventApplier.cs](RoomGameplayEventApplier.cs) — Pure state appliers for gameplay & timing events (reconstructing `RoomRoundConfig` deterministically from `RevealSeed`).
 - [RoomControlEventApplier.cs](RoomControlEventApplier.cs) — Pure state appliers for options, moderation, and round queue events.
 - [RoomEventStream.cs](RoomEventStream.cs) — Per-room append-and-apply log plus `Replay(IEnumerable<RoomEventEnvelope>)` via `events.Aggregate(...)`.
+- [RoomEventSerializer.cs](RoomEventSerializer.cs) — Versioned JSON codec mapping causal `RoomEvent` payloads while redacting plaintext display tokens before persistence.
+- [RoomSnapshot.cs](RoomSnapshot.cs) — `RoomRuntimeSnapshot` records and `RoomSnapshotMapper.Capture` / `Restore` for snapshot+tail recovery.

@@ -199,7 +199,8 @@ internal static class RoomCreationPlanner
         bool endSongEarlyEnabled,
         int validatedRevealIntervalMs,
         BuiltRoomPlanResult plan,
-        DateTimeOffset? createdAtUtc = null)
+        DateTimeOffset? createdAtUtc = null,
+        IRoomEventSink? eventSink = null)
     {
         DateTimeOffset timestampUtc = createdAtUtc ?? DateTimeOffset.UtcNow;
         RoomRuntimeState state = new(
@@ -211,6 +212,8 @@ internal static class RoomCreationPlanner
             clampedSongsPerRound,
             scoringMode,
             timestampUtc);
+
+        state.AttachEventSink(eventSink);
 
         RoomCreatedEvent createdEvent = new(
             hostUserId,

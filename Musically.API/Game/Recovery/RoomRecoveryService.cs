@@ -1,12 +1,14 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
+using Musically.API.Game.Events;
 using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game.Recovery;
 
 /// <summary>
 /// Periodic heartbeat publisher and abandoned-room crash recovery reconstructor.
+/// Reconstructs rooms from snapshot + tail <c>room_events</c> when available, falling back to relational recovery for legacy rooms.
 /// </summary>
 public sealed class RoomRecoveryService(
     RoomRegistry registry,
@@ -14,7 +16,8 @@ public sealed class RoomRecoveryService(
     IRoomLifecycleStore roomLifecycle,
     IRoomRecoveryStore roomRecovery,
     TimeProvider timeProvider,
-    ILogger<RoomRecoveryService>? logger = null)
+    ILogger<RoomRecoveryService>? logger = null,
+    IRoomEventStore? roomEventStore = null)
 {
     private static readonly TimeSpan AbandonedRoomThreshold = TimeSpan.FromSeconds(5);
 
@@ -52,9 +55,9 @@ public sealed class RoomRecoveryService(
             includeOwnedOnStartup: isStartupSweep,
             cancellationToken);
 
-        foreach (RecoveredRoomRecord recovered in claimed)
+        if (claimed.Count > 0)
         {
-            await ReconstructRecoveredRoomAsync(recovered, cancellationToken);
+            await Task.WhenAll(claimed.Select(r => ReconstructRecoveredRoomAsync(r, cancellationToken)));
         }
     }
 
@@ -62,6 +65,16 @@ public sealed class RoomRecoveryService(
         RecoveredRoomRecord recovered,
         CancellationToken cancellationToken)
     {
+        RoomEventTailResult? tail = roomEventStore is not null
+            ? await roomEventStore.LoadSnapshotAndTailAsync(recovered.RoomCode, cancellationToken)
+            : null;
+
+        if (tail is not null && (tail.Snapshot is not null || tail.TailEvents.Count > 0))
+        {
+            await ReconstructFromEventStreamAsync(recovered, tail, cancellationToken);
+            return;
+        }
+
         bool addedNew = false;
         RoomRuntimeState state = registry.Rooms.GetOrAdd(recovered.RoomCode, _ =>
         {
@@ -89,6 +102,7 @@ public sealed class RoomRecoveryService(
             };
             created.HydrateRecoveredStatus(recovered.Status);
             RoomRegistry.HydrateRoundPlansUnderLock(created, recovered.RoundPlans);
+            created.AttachEventSink(registry.EventSink);
             return created;
         });
 
@@ -104,13 +118,13 @@ public sealed class RoomRecoveryService(
                 return;
             }
 
-            ApplyRoomMetadataUnderLock(state, recovered);
-            RestorePlayersAndBlocklistUnderLock(state, recovered);
+            RoomRecoveryHydrationHelper.ApplyRoomMetadataUnderLock(state, recovered);
+            RoomRecoveryHydrationHelper.RestorePlayersAndBlocklistUnderLock(state, recovered);
 
             if (recovered.CurrentRound is not null)
             {
                 roundId = recovered.CurrentRound.RoundId;
-                catchUpReveals = RestoreCurrentRoundUnderLock(state, recovered, recovered.CurrentRound, now);
+                catchUpReveals = RoomRecoveryHydrationHelper.RestoreCurrentRoundUnderLock(state, recovered, recovered.CurrentRound, now);
             }
 
             roomLock.Release(); // Hot-path invariant: release per-room lock before logging and catch-up broadcasts.
@@ -129,235 +143,89 @@ public sealed class RoomRecoveryService(
         }
     }
 
-    private static void ApplyRoomMetadataUnderLock(RoomRuntimeState state, RecoveredRoomRecord recovered)
-    {
-        state.HostUserId = recovered.HostUserId;
-        state.HostTokenHash = recovered.HostTokenHash;
-        state.DisplayTokenHash ??= recovered.DisplayTokenHash;
-        state.SongsPerRound = Math.Max(1, recovered.SongsPerRound);
-        state.ScoringMode = recovered.ScoringMode;
-        state.EndSongEarlyEnabled = recovered.EndSongEarlyEnabled;
-        state.AutoAdvanceEnabled = recovered.AutoAdvanceEnabled;
-        state.SummaryDurationMs = recovered.SummaryDurationMs;
-        state.ScoreboardRevealIntervalMs = recovered.ScoreboardRevealIntervalMs;
-        state.ProviderType = string.IsNullOrWhiteSpace(recovered.ProviderType) ? state.ProviderType : recovered.ProviderType;
-        state.ExternalPlaylistId ??= recovered.ExternalPlaylistId;
-        state.PlaylistTrackIds ??= recovered.PlaylistTrackIds;
-        state.HydrateRecoveredStatus(recovered.Status);
-        state.CurrentRoundNumber = recovered.CurrentRoundNumber;
-        state.CurrentGameRoundNumber = recovered.CurrentGameRoundNumber;
-        state.CurrentSongNumber = recovered.CurrentSongNumber;
-        RoomRegistry.HydrateRoundPlansUnderLock(state, recovered.RoundPlans);
-        RoomRegistry.SyncRoundPlanProgressFromRecoveryUnderLock(state);
-    }
-
-    private static void RestorePlayersAndBlocklistUnderLock(RoomRuntimeState state, RecoveredRoomRecord recovered)
-    {
-        foreach (RecoveredRoomPlayer p in recovered.Players)
-        {
-            if (state.PlayersBySessionId.TryGetValue(p.PlayerSessionId, out RoomPlayerState? existingPlayer))
-            {
-                existingPlayer.UserId ??= p.UserId;
-                existingPlayer.TotalScore = Math.Max(existingPlayer.TotalScore, p.TotalScore);
-                existingPlayer.CurrentRoundScore = Math.Max(existingPlayer.CurrentRoundScore, p.CurrentRoundScore);
-                existingPlayer.CurrentSongScore = Math.Max(existingPlayer.CurrentSongScore, p.CurrentSongScore);
-                existingPlayer.LastSongPoints ??= p.LastSongPoints > 0 ? p.LastSongPoints : null;
-            }
-            else
-            {
-                state.PlayersBySessionId[p.PlayerSessionId] = new RoomPlayerState
-                {
-                    PlayerSessionId = p.PlayerSessionId,
-                    PublicPlayerId = p.PublicPlayerId,
-                    UserId = p.UserId,
-                    DisplayName = p.DisplayName,
-                    TotalScore = p.TotalScore,
-                    CurrentRoundScore = p.CurrentRoundScore,
-                    CurrentSongScore = p.CurrentSongScore,
-                    LastSongPoints = p.LastSongPoints > 0 ? p.LastSongPoints : null,
-                    LastRoundPoints = p.LastSongPoints > 0 ? p.LastSongPoints : null,
-                    IsConnected = p.IsConnected,
-                    LastSeenUtc = p.LastSeenUtc
-                };
-            }
-        }
-
-        if (recovered.RoundPlayerScores is { Count: > 0 })
-        {
-            foreach (RecoveredRoundPlayerScore rs in recovered.RoundPlayerScores)
-            {
-                if (state.PlayersBySessionId.TryGetValue(rs.PlayerSessionId, out RoomPlayerState? player))
-                {
-                    player.RoundScoresByRound[rs.GameRoundNumber] = rs.RoundScore;
-                }
-            }
-        }
-
-        if (recovered.KickedPlayers is { Count: > 0 })
-        {
-            foreach (RecoveredKickedPlayer kicked in recovered.KickedPlayers)
-            {
-                state.KickedSessionIds.Add(kicked.PlayerSessionId);
-                if (kicked.UserId.HasValue)
-                {
-                    state.KickedUserIds.Add(kicked.UserId.Value);
-                }
-            }
-        }
-    }
-
-    private static List<CharRevealDto>? RestoreCurrentRoundUnderLock(
-        RoomRuntimeState state,
+    private async Task ReconstructFromEventStreamAsync(
         RecoveredRoomRecord recovered,
-        RecoveredRoundRecord round,
-        DateTimeOffset now)
+        RoomEventTailResult tail,
+        CancellationToken cancellationToken)
     {
-        string cleanTitle = string.IsNullOrWhiteSpace(round.Track.CleanTitle)
-            ? TitleSanitizer.Sanitize(round.Track.RawTitle)
-            : round.Track.CleanTitle;
+        RoomEventEnvelope[] tailEnvelopes = tail.TailEvents
+            .Select(e => new RoomEventEnvelope(
+                e.Seq,
+                e.RoomCode,
+                e.OccurredAtUtc,
+                e.SchemaVersion,
+                RoomEventSerializer.DeserializePayload(e.EventType, e.PayloadJson)))
+            .ToArray();
 
-        CombinedRevealSchedule schedule = RevealScheduleBuilder.BuildCombined(
-            cleanTitle,
-            round.Track.ArtistName,
-            round.Track.DurationMs,
-            new Random(round.RevealSeed));
+        RoomRuntimeState restored = tail.Snapshot is not null
+            ? RoomSnapshotMapper.Restore(
+                RoomSnapshotMapper.Deserialize(tail.Snapshot.SnapshotJson),
+                tail.Snapshot.Seq,
+                tailEnvelopes)
+            : RoomEventStream.Replay(tailEnvelopes);
 
-        int recoveredGameRound = round.GameRoundNumber > 0
-            ? round.GameRoundNumber
-            : (recovered.CurrentGameRoundNumber > 0 ? recovered.CurrentGameRoundNumber : round.RoundNumber);
-        int recoveredSongNum = round.SongNumber > 0
-            ? round.SongNumber
-            : (recovered.CurrentSongNumber > 0 ? recovered.CurrentSongNumber : 1);
+        restored.DisplayTokenHash ??= recovered.DisplayTokenHash;
+        RoomRecoveryHydrationHelper.ReconcileRelationalSolvesAndPlayers(restored, recovered);
+        restored.AttachEventSink(registry.EventSink);
 
-        RoomRoundConfig roundConfig = new(
-            round.RoundId,
-            round.RoundNumber,
-            round.Track.TrackId,
-            round.Track.ProviderType,
-            round.Track.PlaybackUri,
-            round.Track.RawTitle,
-            cleanTitle,
-            round.Track.ArtistName,
-            round.Track.AlbumArtUrl,
-            round.Track.StartOffsetMs,
-            round.Track.DurationMs,
-            round.RevealSeed,
-            schedule.InitialTitleMask,
-            schedule.InitialArtistMask,
-            schedule,
-            recoveredGameRound,
-            recoveredSongNum);
-
-        Dictionary<string, int> restoredRoundScores = state.PlayersBySessionId.ToDictionary(
-            kv => kv.Key,
-            kv => kv.Value.CurrentRoundScore,
-            StringComparer.Ordinal);
-        Dictionary<string, int> restoredSongScores = state.PlayersBySessionId.ToDictionary(
-            kv => kv.Key,
-            kv => kv.Value.CurrentSongScore,
-            StringComparer.Ordinal);
-
-        state.HydrateRecoveredRound(roundConfig, recovered.Status);
-        foreach ((string sid, int roundScore) in restoredRoundScores)
+        bool addedNew = false;
+        RoomRuntimeState state = registry.Rooms.GetOrAdd(recovered.RoomCode, _ =>
         {
-            if (state.PlayersBySessionId.TryGetValue(sid, out RoomPlayerState? restoredPlayer))
-            {
-                restoredPlayer.CurrentRoundScore = roundScore;
-                restoredPlayer.CurrentSongScore = restoredSongScores.GetValueOrDefault(sid, 0);
-                restoredPlayer.LastSongPoints = restoredPlayer.CurrentSongScore > 0 ? restoredPlayer.CurrentSongScore : null;
-                restoredPlayer.LastRoundPoints = restoredPlayer.CurrentSongScore > 0 ? restoredPlayer.CurrentSongScore : null;
-                if (state.ScoringMode == ScoringMode.Absolute && roundScore > 0)
-                {
-                    restoredPlayer.RoundScoresByRound[recoveredGameRound] = roundScore;
-                }
-            }
-        }
+            addedNew = true;
+            return restored;
+        });
 
-        state.StartedAtUtc = round.StartedAtUtc;
-        state.PausedAtUtc = round.PausedAtUtc;
-        state.PausedDurationMs = Math.Max(0, round.PausedDurationMs);
-        state.DriftAdjustmentMs = round.DriftAdjustmentMs;
-        state.LastKnownAudioOffsetMs = Math.Max(0, round.LastKnownAudioOffsetMs);
-        state.LastHostHeartbeatUtc = now;
-
-        if (recovered.Status is RoomStatus.SongSummary or RoomStatus.RoundSummary)
-        {
-            state.RoundSummaryEnteredAtUtc = now;
-            state.RoundEndDispatched = true;
-            SummaryKind kind = recovered.Status == RoomStatus.SongSummary ? SummaryKind.Song : SummaryKind.Round;
-            (state.LastSummaryDetails, _) = state.BuildDualScoreboards(kind, recovered.Status, roundConfig);
-        }
-
-        if (recovered.Status == RoomStatus.Playing && state.HostConnectionIds.Count == 0)
-        {
-            state.HostDisconnectedAtUtc = now;
-        }
-
-        ApplyRecoveredSolvesUnderLock(state, recovered.CurrentRoundSolves);
-
-        int elapsedMs = state.ComputeEffectiveElapsedMs(now);
-        IReadOnlyList<RevealStep> dueSteps = schedule.GetRevealedAtOrBefore(elapsedMs);
         List<CharRevealDto>? catchUpReveals = null;
-        foreach (RevealStep step in dueSteps)
+        Guid roundId = Guid.Empty;
+        DateTimeOffset now = timeProvider.GetUtcNow();
+
+        await using (RoomLockHandle roomLock = await state.AcquireLockAsync(cancellationToken))
         {
-            if (state.TryApplyReveal(step.Target, step.Index, step.Char))
+            if (!addedNew)
             {
-                catchUpReveals ??= [];
-                catchUpReveals.Add(new CharRevealDto(step.Index, step.Char, step.Target));
+                if (state.CurrentRound is not null || recovered.CurrentRound is null)
+                {
+                    return;
+                }
+
+                // Hydrate stub entry created concurrently before recovery sweep completed.
+                RoomRecoveryHydrationHelper.ApplyRoomMetadataUnderLock(state, recovered);
+                RoomRecoveryHydrationHelper.RestorePlayersAndBlocklistUnderLock(state, recovered);
+                if (recovered.CurrentRound is not null)
+                {
+                    RoomRecoveryHydrationHelper.RestoreCurrentRoundUnderLock(state, recovered, recovered.CurrentRound, now);
+                }
             }
+
+            if (state.IsPlaying)
+            {
+                state.LastHostHeartbeatUtc = now;
+                if (state.HostConnectionIds.Count == 0)
+                {
+                    state.HostDisconnectedAtUtc ??= now;
+                }
+            }
+
+            if (state.CurrentRound is { } round)
+            {
+                roundId = round.RoundId;
+                catchUpReveals = RoomRecoveryHydrationHelper.ApplyDueCatchUpReveals(state, round.Schedule, now);
+            }
+
+            roomLock.Release(); // Hot-path invariant: release lock before logging & broadcasts.
         }
 
-        return catchUpReveals;
-    }
+        _logger.LogInformation(
+            "Recovered abandoned room {RoomCode} via event stream (snapshotSeq={SnapshotSeq}, tailCount={TailCount}, status={Status}) onto instance {InstanceId}.",
+            recovered.RoomCode,
+            tail.Snapshot?.Seq ?? 0,
+            tailEnvelopes.Length,
+            state.Status,
+            registry.OwnerInstanceId);
 
-    private static void ApplyRecoveredSolvesUnderLock(
-        RoomRuntimeState state,
-        IReadOnlyList<RecoveredRoundSolve> solves)
-    {
-        int titleRank = 0;
-        int artistRank = 0;
-        Dictionary<string, int> solveSongSums = new(StringComparer.Ordinal);
-        foreach (RecoveredRoundSolve solve in solves)
+        if (catchUpReveals is { Count: > 0 } && roundId != Guid.Empty)
         {
-            RevealTarget solveTarget = RevealTargetWire.FromWire(solve.SolveTarget);
-            int rank = solveTarget == RevealTarget.Artist ? ++artistRank : ++titleRank;
-            Dictionary<string, RoundSolveRecord> targetSolves = solveTarget == RevealTarget.Artist
-                ? state.SolvedArtistPlayers
-                : state.SolvedTitlePlayers;
-
-            state.PlayersBySessionId.TryGetValue(solve.PlayerSessionId, out RoomPlayerState? player);
-            Guid publicPlayerId = player?.PublicPlayerId ?? Guid.NewGuid();
-            string displayName = player?.DisplayName ?? "Player";
-            int totalScore = player?.TotalScore ?? solve.PointsAwarded;
-            solveSongSums[solve.PlayerSessionId] = solveSongSums.GetValueOrDefault(solve.PlayerSessionId, 0) + solve.PointsAwarded;
-
-            targetSolves[solve.PlayerSessionId] = new RoundSolveRecord(
-                solve.PlayerSessionId,
-                publicPlayerId,
-                solve.UserId,
-                displayName,
-                solve.SolveTimeMs,
-                solve.PointsAwarded,
-                totalScore,
-                rank,
-                solve.CreatedAtUtc);
-        }
-
-        foreach ((string sid, int songSum) in solveSongSums)
-        {
-            if (state.PlayersBySessionId.TryGetValue(sid, out RoomPlayerState? player))
-            {
-                if (player.CurrentSongScore < songSum)
-                {
-                    player.CurrentSongScore = songSum;
-                }
-                if (player.CurrentRoundScore < player.CurrentSongScore)
-                {
-                    player.CurrentRoundScore = player.CurrentSongScore;
-                }
-                player.LastSongPoints = player.CurrentSongScore;
-                player.LastRoundPoints = player.CurrentSongScore;
-            }
+            await broadcaster.BroadcastRevealChunksAsync(recovered.RoomCode, roundId, catchUpReveals);
         }
     }
 }

@@ -46,20 +46,36 @@ public sealed class RoomRuntimeState : IDisposable
         LastHeartbeatPersistedUtc = CreatedAtUtc;
     }
 
+    private IRoomEventSink? _eventSink;
+
     /// <summary>
     /// Ordered causal event log for deterministic replay and asynchronous persistence.
     /// Must only be appended under <see cref="SyncLock"/>.
     /// </summary>
     public RoomEventStream EventStream { get; } = new();
 
-    internal RoomEventEnvelope RecordAndApplyEvent(RoomEvent payload, DateTimeOffset occurredAtUtc) =>
-        EventStream.AppendAndApply(this, payload, occurredAtUtc);
+    internal void AttachEventSink(IRoomEventSink? sink) => _eventSink = sink;
+
+    internal RoomEventEnvelope RecordAndApplyEvent(RoomEvent payload, DateTimeOffset occurredAtUtc)
+    {
+        RoomEventEnvelope envelope = EventStream.AppendAndApply(this, payload, occurredAtUtc);
+        if (_eventSink is not null && payload.Value is not CharRevealedEvent)
+        {
+            _eventSink.TryEnqueueEvent(envelope);
+            if (payload.Value is RoundStartedEvent or RoundCompletedEvent or QueueShrunkSummaryCompletedEvent or GameFinishedEvent)
+            {
+                _eventSink.TryEnqueueSnapshot(RoomSnapshotMapper.Capture(this), envelope.Seq, occurredAtUtc);
+            }
+        }
+
+        return envelope;
+    }
 
     internal void RecordAndApplyEvents(IEnumerable<RoomEvent> payloads, DateTimeOffset occurredAtUtc)
     {
         foreach (RoomEvent payload in payloads)
         {
-            EventStream.AppendAndApply(this, payload, occurredAtUtc);
+            RecordAndApplyEvent(payload, occurredAtUtc);
         }
     }
 

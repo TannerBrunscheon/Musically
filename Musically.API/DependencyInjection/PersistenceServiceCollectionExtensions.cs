@@ -53,11 +53,15 @@ public static class PersistenceServiceCollectionExtensions
             services.AddSingleton<IModerationStore, PostgresModerationStore>();
             services.AddSingleton<IPlayerPresenceStore, PostgresPlayerPresenceStore>();
             services.AddSingleton<IRoomRecoveryStore, PostgresRoomRecoveryStore>();
+            services.AddSingleton<IRoomEventStore, PostgresRoomEventStore>();
             services.AddSingleton<IMusicConnectionStore, PostgresMusicConnectionStore>();
             services.AddSingleton<ITrackCatalogService, PostgresTrackCatalogService>();
             services.AddSingleton<RoundPersistenceHostedService>();
             services.AddSingleton<ISolveEventSink>(sp => sp.GetRequiredService<RoundPersistenceHostedService>());
             services.AddHostedService(sp => sp.GetRequiredService<RoundPersistenceHostedService>());
+            services.AddSingleton<RoomEventPersistenceHostedService>();
+            services.AddSingleton<IRoomEventSink>(sp => sp.GetRequiredService<RoomEventPersistenceHostedService>());
+            services.AddHostedService(sp => sp.GetRequiredService<RoomEventPersistenceHostedService>());
         }
         else
         {
@@ -71,9 +75,13 @@ public static class PersistenceServiceCollectionExtensions
             services.AddSingleton<IModerationStore, InMemoryModerationStore>();
             services.AddSingleton<IPlayerPresenceStore, InMemoryPlayerPresenceStore>();
             services.AddSingleton<IRoomRecoveryStore, InMemoryRoomRecoveryStore>();
+            services.AddSingleton<IRoomEventStore, InMemoryRoomEventStore>();
             services.AddSingleton<IMusicConnectionStore, InMemoryMusicConnectionStore>();
             services.AddSingleton<ITrackCatalogService, InMemoryTrackCatalogService>();
             services.AddSingleton<ISolveEventSink, NoOpSolveEventSink>();
+            services.AddSingleton<RoomEventPersistenceHostedService>();
+            services.AddSingleton<IRoomEventSink>(sp => sp.GetRequiredService<RoomEventPersistenceHostedService>());
+            services.AddHostedService(sp => sp.GetRequiredService<RoomEventPersistenceHostedService>());
         }
 
         return services;

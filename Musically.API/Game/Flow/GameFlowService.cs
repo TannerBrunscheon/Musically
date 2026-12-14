@@ -194,12 +194,17 @@ public sealed class GameFlowService(
 
         state ??= registry.Rooms.GetOrAdd(
             normalizedCode,
-            code => new RoomRuntimeState(
-                code,
-                hostUserId,
-                "Host",
-                string.IsNullOrWhiteSpace(hostToken) ? string.Empty : SecurityGuards.HashHostToken(hostToken),
-                started.TotalRounds));
+            code =>
+            {
+                RoomRuntimeState created = new(
+                    code,
+                    hostUserId,
+                    "Host",
+                    string.IsNullOrWhiteSpace(hostToken) ? string.Empty : SecurityGuards.HashHostToken(hostToken),
+                    started.TotalRounds);
+                created.AttachEventSink(registry.EventSink);
+                return created;
+            });
 
         HostActiveSongDto? hostActiveSong;
         RoomQueueDto? updatedQueue = null;
