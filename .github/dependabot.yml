@@ -1,10 +1,29 @@
 version: 2
 updates:
   - package-ecosystem: "nuget"
-    directory: "/"
+    directories:
+      - "/"
+      - "/Musically.API"
+      - "/Musically.Tests"
+      - "/Musically.LoadTest"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 10
+    groups:
+      dotnet-minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+    assignees:
+      - "TannerBrunscheon"
+
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
     assignees:
       - "TannerBrunscheon"
 
@@ -13,6 +32,36 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 10
+    groups:
+      vite-and-vue-toolchain:
+        patterns:
+          - "vite"
+          - "@vitejs/*"
+          - "vitest"
+          - "@vitest/*"
+          - "vue"
+          - "vue-router"
+          - "vue-tsc"
+          - "pinia"
+          - "@vue/*"
+          - "oxlint"
+      web-minor-and-patch:
+        applies-to: "version-updates"
+        update-types:
+          - "minor"
+          - "patch"
+    ignore:
+      # vue-tsc currently resolves `typescript/lib/tsc`, which TypeScript 7.0 removed from package exports.
+      - dependency-name: "typescript"
+        versions: [">= 7.0.0"]
+    assignees:
+      - "TannerBrunscheon"
+
+  - package-ecosystem: "docker-compose"
+    directory: "/build"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
     assignees:
       - "TannerBrunscheon"
 
