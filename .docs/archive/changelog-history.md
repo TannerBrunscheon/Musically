@@ -7,6 +7,7 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
+| `#83` Slice 1 | 2026-12-14 | Three-Way Layer `1` Lifecycle Split (`312/312` xUnit, `64/64` Vitest) | 14 |
 | `#75` Slice 5 | 2026-12-14 | Post-Game Replay Viewer (`ReplayView.vue`) & Finished "Watch Replay" Button (`64/64` Vitest, `310/310` xUnit) | 13 |
 | `#75` Slice 4 | 2026-12-14 | Deterministic Game Tape Replay Builder & `GET /api/rooms/{roomCode}/replay` (`310/310` xUnit Postgres 17) | 12 |
 | `#75` Slice 3 | 2026-12-13 | `V11` `room_events` & `room_snapshots`, Async Batch Persistence & Recovery (`303/303` xUnit, `20x50` LoadTest) | 12 |
@@ -32,6 +33,13 @@
 | `#22` | 2026-12-01 | Repository bootstrap, Docker Compose stack, Railway IaC, and health probes | 1 |
 
 ---
+
+## [#83] Slice 1 — Three-Way Layer `1` Lifecycle Split — 2026-12-14
+### Changed
+- **Layer `1` Collaborator Split (`Musically.API/Game/Lifecycle/`):** Decomposed `RoomLifecycleService` (`403`L, `9` deps) into `ConnectionPresenceService` (`58`L, `4` deps: `HandleDisconnectAsync`, `internal UnbindIfChangedAsync`), `RoomMembershipService` (`205`L, `6` deps: `JoinRoomAsHostAsync`, `RecoverHostTokenAsync`, `JoinRoomAsPlayerAsync`, `GetRoomPlayersPageAsync`, `LinkClaimedPlayerSessionAsync`), and slimmed `RoomLifecycleService` (`174`L, `7` deps: `CreateRoomAsync`, `BindHostConnectionAsync`, `FinishGameAsync`, `FinishGameCoreAsync`), preserving ADR 8 role-segregated stores, `LifecycleDecisions`, and all SignalR/`RoomEvent` wire contracts.
+- **DI, Edge Callers, Docs & Tests:** Registered `ConnectionPresenceService` and `RoomMembershipService` singletons in `GameEngineServiceCollectionExtensions`, migrated `GameHub`, `StageDisplayService`, `ProfileController`, `EngineTestHarness`, `MusicCatalogAndDependencyInjectionTests`, `ProfileAndTelemetryIntegrationTests`, and `13` test suites, added constructor boundary & cross-room unbind tests in `RoomLifecycleServiceTests`, and updated `Musically.API/Game/Lifecycle/README.md` + `Musically.API/Game/README.md`.
+### Verified
+- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build` InMemory (**`312/312` passed**), `MUSICALLY_TEST_DB=... dotnet test Musically.sln --no-build` against PostgreSQL 17 + Flyway (**`312/312` passed**), `npm --prefix Musically.Web run lint:oxlint` (`0` warnings/errors), `npm --prefix Musically.Web run build` (clean), and `npm --prefix Musically.Web test -- --run` (`13` files, `64/64` passed).
 
 ## [#75] Slice 5 — Post-Game Replay Viewer (`ReplayView.vue`) & Finished "Watch Replay" Button — 2026-12-14
 ### Changed
