@@ -71,4 +71,4 @@
 
 ---
 
-**Archive:** Older entries are in [archive/architecture-decisions-history.md](../archive/architecture-decisions-history.md). Last archive sweep: session 5.
+**Archive:** Older entries are in [archive/architecture-decisions-history.md](../archive/architecture-decisions-history.md). Last archive sweep: session 10.
