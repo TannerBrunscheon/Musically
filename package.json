@@ -9,7 +9,7 @@
     "smoke-test": "node scripts/smoke-test.mjs"
   },
   "dependencies": {
-    "railway": "^3.20.3"
+    "railway": "^3.22.0"
   },
   "devDependencies": {
     "typescript": "^7.0.2"
