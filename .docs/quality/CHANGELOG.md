@@ -2,6 +2,14 @@
 
 > **Retention policy:** 7 most recent milestones live in this hot file; older entries roll to [`archive/changelog-history.md`](../archive/changelog-history.md) — see [`RETENTION_RUNBOOK.md`](RETENTION_RUNBOOK.md). Maintained by the Archivist at mission close.
 
+## [#76] Slice 3 — Edge Collaborators (`Stage`, `Options`, `Moderation`, `Queue`) & Pre-Grain Spotify Coordinators — 2026-12-14
+### Changed
+- **Orleans Contracts & Layer `0` Extensions (`Music/`, `Game/Engine/`):** Annotated `ResolvedMusicTrack` with Orleans serializer IDs, added `GrainEdgeContracts` (`DisplayJoinCheckOutcome`, `DisplayPlayersPageOutcome`, `CommitUpdatedPlaylistRequest`) at Layer `0`, and extended `IRoomGrain` with Stage, Options, Moderation, and Queue RPCs.
+- **Non-`partial` `RoomGrainEdgeHandler` & Lock-Free Coordinators (`Game/Grains/`, `Stage/`, `Options/`, `Moderation/`, `Queue/`):** Added focused Layer `4` `RoomGrainEdgeHandler` (`381`L, preserving non-`partial` grain architecture and calling `SyncTickTimer()` on option/shrink transitions) wired into `RoomGrain`, `GameEngineServiceCollectionExtensions`, and `EngineTestHarness`; converted `StageDisplayService`, `RoomOptionsService`, `RoomModerationService`, `RoundQueueService`, and `QueueTrackResolver` to lock-free pre-grain coordinators executing cold display DB lookups, missing-track DB fetches, and external Spotify playlist resolution outside grain turns.
+- **Tests & Shelf Indexes:** Added slow external playlist non-blocking concurrency test (`RoundQueueServiceTests`), live auto-advance timer re-sync test (`RoomOptionsServiceTests`), and display roster grain fast-path test (`StageDisplayServiceTests`); updated `Engine/`, `Grains/`, `Queue/`, and `Game/` Shelf Indexes.
+### Verified
+- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build` InMemory (**`320/320` passed**), `MUSICALLY_TEST_DB=... dotnet test Musically.sln --no-build` against PostgreSQL 17 + Flyway (**`320/320` passed**), and `Musically.Web` (`lint:oxlint` `0` errors across `96` files, `vue-tsc` + `vite build` clean, `vitest` **`13/13` files, `64/64` passed**).
+
 ## [#76] Slice 2 — Layer `0` Grain Contract Inversion, Gameplay Execution & Per-Grain `250 ms` `IGrainTimer` — 2026-12-14
 ### Changed
 - **Layer `0` Contracts & Tier Metadata (`Musically.API/Game/Engine/`, `Persistence/RoomState/`):** Relocated `IRoomGrain` and `InitializeCreatedRoomRequest` to Layer `0` (`Engine`), added `EngineLayer` (`EngineTier` `0..4`) + `GrainGameplayContracts` (`StartRoundPreparation`, `GrainTickStepResult`), annotated `StartedRoundRecord` with Orleans serializer IDs, removed all `Grains` imports outside `Game/Grains/`, and updated `EngineArchitectureDagTests` to inspect method parameter and return types (`Task<>` / `ValueTask<>` unwrapped) with `Game.Rules` at Layer `0`.
@@ -48,14 +56,6 @@
 - **Tests (`Musically.Tests/`):** Added `GameTapeReplayBuilderTests` (`5` tests covering live-vs-persisted parity, backward/forward drift, crash-recovered tail+prefix merge, pre-`V11` unavailable fallback, and redaction) and `RoomReplayIntegrationTests` (`2` `WebApplicationFactory` tests covering InMemory status gating & cold post-restart Postgres 17 `room_events` reload).
 ### Verified
 - `MUSICALLY_TEST_DB=... dotnet test Musically.sln --no-restore` (**`310/310` passed against Postgres 17 + Flyway `V11`**, `0` failed, `0` skipped), `npm --prefix Musically.Web run lint:oxlint` (`0` warnings/errors on `89` files), `npm --prefix Musically.Web run build` (clean), and `npm --prefix Musically.Web test -- --run` (`60/60` passed across `12` files).
-
-## [#75] Slice 3 — `V11` `room_events` & `room_snapshots`, Async Batch Persistence & Recovery — 2026-12-13
-### Changed
-- **Flyway `V11` & Stores (`Musically.Database/`, `Persistence/RoomState/`):** Added `V11__room_events_and_snapshots.sql` (`room_events`, `room_snapshots`), updated all 5 Postgres test fixtures + `Musically.Database/README.md`, and implemented `IRoomEventStore` (`PostgresRoomEventStore` with batch `UNNEST` idempotent inserts & monotonic snapshot upserts; `InMemoryRoomEventStore`).
-- **Codec, Snapshots & Bounded Channel Writer (`Game/Events/`, `Game/Hosting/`):** Added `RoomEventSerializer` (redacting plaintext `DisplayToken` from persisted DB JSONB), `RoomSnapshotMapper` (`RoomRuntimeSnapshot` capture/restore), `RoomEventStream.RestoreSnapshotCursor`, and Layer `0` `IRoomEventSink` / `RoomEventPersistenceHostedService` (`25 ms` / `200` batching, excluding `CharRevealedEvent` ticks, capturing round-boundary snapshots).
-- **Crash Recovery & Hot-Path Proof (`Game/Recovery/`, `Musically.Tests/`):** Upgraded `RoomRecoveryService` + extracted `RoomRecoveryHydrationHelper` for concurrent `snapshot + tail` recovery with relational solve/player reconciliation and pre-`V11` fallback; added `PostgresRoomEventAndRecoveryTests` (`StrictHotPathStoreSet` zero sync DB proof & Postgres 17 `V11` tests).
-### Verified
-- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build` (`303/303` passed against Postgres 17 + Flyway `V11`), `./scripts/run-loadtest.sh compose standard` (**PASS** — `20x50`, `4000/4000` parity, `0.9 ms` p95 Guess, `882 ms` SIGKILL crash recovery), `oxlint`/`build` clean, `60/60` Vitest.
 
 ---
 

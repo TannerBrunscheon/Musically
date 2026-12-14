@@ -124,6 +124,7 @@ internal sealed record EngineTestHarness(
         hostBuilder.Services.AddSingleton<RoomGrainLifecycleHandler>();
         hostBuilder.Services.AddSingleton<RoomGrainPlaybackHandler>();
         hostBuilder.Services.AddSingleton<RoomGrainRoundHandler>();
+        hostBuilder.Services.AddSingleton<RoomGrainEdgeHandler>();
         if (providerRegistry is not null)
         {
             hostBuilder.Services.AddSingleton(providerRegistry);
@@ -172,31 +173,18 @@ internal sealed record EngineTestHarness(
             presence);
 
         StageDisplayService stageDisplay = new(
-            registry,
-            broadcaster,
+            grains,
             roomMembership,
             roomRoster,
-            roomLifecycle,
-            presence,
-            resolvedTime);
+            presence);
 
-        RoomOptionsService roomOptions = new(
-            registry,
-            broadcaster,
-            roomLifecycle,
-            resolvedTime);
+        RoomOptionsService roomOptions = new(grains);
 
-        RoomModerationService roomModeration = new(
-            registry,
-            broadcaster,
-            moderation,
-            resolvedTime);
+        RoomModerationService roomModeration = new(grains);
 
         RoundQueueService roundQueue = new(
-            registry,
-            broadcaster,
+            grains,
             roundStore,
-            resolvedTime,
             providerRegistry);
 
         GameFlowService flow = new(

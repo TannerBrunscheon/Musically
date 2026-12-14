@@ -147,4 +147,32 @@ public sealed class StageDisplayServiceTests
         Assert.Empty(state.DisplayConnectionIds);
         Assert.False(connections.ContainsKey("disp-1"));
     }
+
+    [Fact]
+    public async Task StageDisplay_GetDisplayPlayersPage_ServesFromGrainWhenLoaded_AndValidatesToken()
+    {
+        (EngineTestHarness harness, _, _, _, _) = EngineTestHarness.CreateStrictHarness();
+        using (harness)
+        {
+            Guid hostId = Guid.NewGuid();
+            CreateRoomResultDto room = await harness.Lifecycle.CreateRoomAsync(hostId, "Host", 2, "conn-host");
+            string p1 = Guid.NewGuid().ToString("D");
+            string p2 = Guid.NewGuid().ToString("D");
+            await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, p1, null, "Alice", "conn-a");
+            await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, p2, null, "Bob", "conn-b");
+
+            RoomPlayersPageDto page1 = await harness.StageDisplay.GetDisplayPlayersPageAsync(
+                room.RoomCode,
+                room.DisplayToken!,
+                page: 1,
+                pageSize: 1);
+
+            Assert.Equal(2, page1.TotalCount);
+            Assert.Equal(2, page1.TotalPages);
+            Assert.Single(page1.Players);
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                harness.StageDisplay.GetDisplayPlayersPageAsync(room.RoomCode, "bad-token"));
+        }
+    }
 }

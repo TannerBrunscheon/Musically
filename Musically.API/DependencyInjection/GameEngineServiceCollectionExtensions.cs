@@ -42,6 +42,7 @@ public static class GameEngineServiceCollectionExtensions
         services.AddSingleton<RoomGrainLifecycleHandler>();
         services.AddSingleton<RoomGrainPlaybackHandler>();
         services.AddSingleton<RoomGrainRoundHandler>();
+        services.AddSingleton<RoomGrainEdgeHandler>();
         services.AddSingleton<RoomTickProcessor>();
         services.AddSingleton<RoomRecoveryService>();
         services.AddSingleton<RoomReplayService>();

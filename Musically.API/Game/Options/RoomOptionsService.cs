@@ -1,17 +1,13 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
-using Musically.API.Persistence.RoomState;
+using Musically.API.Persistence.Shared;
 
 namespace Musically.API.Game.Options;
 
 /// <summary>
-/// Manages host-only live room option updates and auto-advance toggles.
+/// Manages host-only live room option updates and auto-advance toggles via lock-free <see cref="IRoomGrain"/> turns.
 /// </summary>
-public sealed class RoomOptionsService(
-    RoomRegistry registry,
-    RoomBroadcaster broadcaster,
-    IRoomLifecycleStore roomLifecycle,
-    TimeProvider timeProvider)
+public sealed class RoomOptionsService(IGrainFactory grains)
 {
     public async Task SetAutoAdvanceAsync(
         string roomCode,
@@ -29,7 +25,7 @@ public sealed class RoomOptionsService(
                 SummaryDurationMs: summaryDurationMs),
             cancellationToken);
 
-    public async Task<RoomOptionsDto> UpdateRoomOptionsAsync(
+    public Task<RoomOptionsDto> UpdateRoomOptionsAsync(
         string roomCode,
         Guid hostUserId,
         string hostToken,
@@ -37,27 +33,13 @@ public sealed class RoomOptionsService(
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(options);
-        int? validatedRevealMs = options.ScoreboardRevealIntervalMs.HasValue
-            ? ScoreCalculator.ValidateRevealStepIntervalMs(options.ScoreboardRevealIntervalMs.Value)
-            : null;
-
-        RoomRuntimeState state = registry.RequireRoom(roomCode);
-        UpdatedRoomOptionsDispatch dispatch;
-
-        await using (RoomLockHandle roomLock = await state.AcquireLockAsync(cancellationToken))
+        if (options.ScoreboardRevealIntervalMs.HasValue)
         {
-            dispatch = RoomOptionsDecisions.DecideUpdateRoomOptions(
-                state,
-                hostUserId,
-                hostToken,
-                options,
-                validatedRevealMs,
-                timeProvider.GetUtcNow());
-            roomLock.Release(); // Hot-path invariant: release per-room lock before awaiting DB persistence and SignalR broadcasts.
+            _ = ScoreCalculator.ValidateRevealStepIntervalMs(options.ScoreboardRevealIntervalMs.Value);
         }
 
-        await roomLifecycle.UpdateRoomOptionsAsync(dispatch.PersistenceRequest, cancellationToken);
-        await broadcaster.Room(dispatch.RoomCode).RoomOptionsUpdated(dispatch.UpdatedOptions);
-        return dispatch.UpdatedOptions;
+        string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
+        return grains.GetGrain<IRoomGrain>(normalizedCode)
+            .UpdateRoomOptionsAsync(hostUserId, hostToken, options);
     }
 }

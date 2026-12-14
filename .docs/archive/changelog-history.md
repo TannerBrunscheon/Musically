@@ -7,6 +7,7 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
+| `#75` Slice 3 | 2026-12-13 | `V11` `room_events` & `room_snapshots`, Async Batch Persistence & Recovery (`303/303` xUnit, `20x50` LoadTest) | 12 |
 | `#75` Slice 2 | 2026-12-13 | Deterministic Simulation Harness (`>= 1,000` Seeded Runs) & `#55`/`#56` Docs (`299/299` xUnit, `60/60` Vitest) | 12 |
 | `#75` Slice 1 | 2026-12-13 | Immutable `RoomEvent` Log & Pure `Apply` Left-Fold Engine (`296/296` xUnit) | 12 |
 | `#85` | 2026-12-13 | Reactive Host Summary Countdown & Closure Removal (`60/60` Vitest, `292/292` xUnit) | 12 |
@@ -29,6 +30,14 @@
 | `#22` | 2026-12-01 | Repository bootstrap, Docker Compose stack, Railway IaC, and health probes | 1 |
 
 ---
+
+## [#75] Slice 3 — `V11` `room_events` & `room_snapshots`, Async Batch Persistence & Recovery — 2026-12-13
+### Changed
+- **Flyway `V11` & Stores (`Musically.Database/`, `Persistence/RoomState/`):** Added `V11__room_events_and_snapshots.sql` (`room_events`, `room_snapshots`), updated all 5 Postgres test fixtures + `Musically.Database/README.md`, and implemented `IRoomEventStore` (`PostgresRoomEventStore` with batch `UNNEST` idempotent inserts & monotonic snapshot upserts; `InMemoryRoomEventStore`).
+- **Codec, Snapshots & Bounded Channel Writer (`Game/Events/`, `Game/Hosting/`):** Added `RoomEventSerializer` (redacting plaintext `DisplayToken` from persisted DB JSONB), `RoomSnapshotMapper` (`RoomRuntimeSnapshot` capture/restore), `RoomEventStream.RestoreSnapshotCursor`, and Layer `0` `IRoomEventSink` / `RoomEventPersistenceHostedService` (`25 ms` / `200` batching, excluding `CharRevealedEvent` ticks, capturing round-boundary snapshots).
+- **Crash Recovery & Hot-Path Proof (`Game/Recovery/`, `Musically.Tests/`):** Upgraded `RoomRecoveryService` + extracted `RoomRecoveryHydrationHelper` for concurrent `snapshot + tail` recovery with relational solve/player reconciliation and pre-`V11` fallback; added `PostgresRoomEventAndRecoveryTests` (`StrictHotPathStoreSet` zero sync DB proof & Postgres 17 `V11` tests).
+### Verified
+- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build` (`303/303` passed against Postgres 17 + Flyway `V11`), `./scripts/run-loadtest.sh compose standard` (**PASS** — `20x50`, `4000/4000` parity, `0.9 ms` p95 Guess, `882 ms` SIGKILL crash recovery), `oxlint`/`build` clean, `60/60` Vitest.
 
 ## [#75] Slice 2 — Deterministic Simulation Harness (`>= 1,000` Seeded Runs) & `#55`/`#56` Docs — 2026-12-13
 ### Changed

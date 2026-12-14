@@ -16,18 +16,19 @@ public sealed record CatalogTrackRecord(
     bool IsActive,
     DateTimeOffset CreatedAtUtc);
 
+[GenerateSerializer]
 public sealed record ResolvedMusicTrack(
-    Guid TrackId,
-    string ProviderType,
-    string? ExternalTrackId,
-    string RawTitle,
-    string CleanTitle,
-    string ArtistName,
-    string? AlbumArtUrl,
-    string? AudioUrl,
-    string PlaybackUri,
-    int StartOffsetMs,
-    int DurationMs)
+    [property: Id(0)] Guid TrackId,
+    [property: Id(1)] string ProviderType,
+    [property: Id(2)] string? ExternalTrackId,
+    [property: Id(3)] string RawTitle,
+    [property: Id(4)] string CleanTitle,
+    [property: Id(5)] string ArtistName,
+    [property: Id(6)] string? AlbumArtUrl,
+    [property: Id(7)] string? AudioUrl,
+    [property: Id(8)] string PlaybackUri,
+    [property: Id(9)] int StartOffsetMs,
+    [property: Id(10)] int DurationMs)
 {
     public SelectedTrack ToSelectedTrack() =>
         new(

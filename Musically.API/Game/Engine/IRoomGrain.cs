@@ -70,4 +70,103 @@ public interface IRoomGrain : IGrainWithStringKey
     Task SubmitGuessAsync(string normalizedPlayerSessionId, Guid roundId, string guessText, string connectionId);
 
     Task<GrainTickStepResult> RunTickStepAsync();
+
+    // Stage display RPCs
+    Task<DisplayTokenResultDto> GetOrRotateDisplayTokenAsync(Guid hostUserId, string hostToken, bool forceRotate);
+
+    Task<DisplayJoinCheckOutcome> CheckDisplayJoinAsync(string displayToken);
+
+    Task<RoomSyncSnapshotDto> JoinRoomAsDisplayAsync(
+        string displayToken,
+        string connectionId,
+        RoomSyncSnapshotDto? dbSnapshot = null,
+        RoomMusicSourceMetadata? musicSource = null);
+
+    Task<DisplayPlayersPageOutcome> TryGetDisplayPlayersPageAsync(string displayToken, int page, int pageSize);
+
+    // Room options RPCs
+    Task<RoomOptionsDto> UpdateRoomOptionsAsync(Guid hostUserId, string hostToken, UpdateRoomOptionsInputDto options);
+
+    // Moderation RPCs
+    Task<ModerationRosterPageDto> GetModerationRosterAsync(
+        Guid hostUserId,
+        string hostToken,
+        string? search,
+        int page,
+        int pageSize);
+
+    Task<ModerationPlayerDto> AdjustPlayerScoreAsync(
+        Guid hostUserId,
+        string hostToken,
+        Guid playerId,
+        int gameRoundNumber,
+        int deltaPoints,
+        string? reason);
+
+    Task KickPlayerAsync(Guid hostUserId, string hostToken, Guid playerId, string? reason);
+
+    // Round queue RPCs
+    Task<Guid[]> GetMissingQueueTrackIdsAsync(
+        Guid hostUserId,
+        string hostToken,
+        int? gameRoundNumber,
+        bool includePool,
+        Guid? validatePoolTrackId = null);
+
+    Task<RoomQueueDto> GetUpcomingQueueAsync(
+        Guid hostUserId,
+        string hostToken,
+        IReadOnlyList<SelectedTrack>? prefetchedTracks = null);
+
+    Task<IReadOnlyList<PlaylistTrackOptionDto>> SearchRoundPlaylistTracksAsync(
+        Guid hostUserId,
+        string hostToken,
+        int gameRoundNumber,
+        string? query,
+        int limit,
+        IReadOnlyList<SelectedTrack>? prefetchedTracks = null);
+
+    Task<RoomQueueDto> ReorderRoundQueueAsync(
+        Guid hostUserId,
+        string hostToken,
+        int gameRoundNumber,
+        IReadOnlyList<Guid> orderedUpcomingTrackIds);
+
+    Task<RoomQueueDto> ReplaceQueuedTrackAsync(
+        Guid hostUserId,
+        string hostToken,
+        int gameRoundNumber,
+        int songNumber,
+        Guid replacementTrackId,
+        IReadOnlyList<SelectedTrack>? prefetchedTracks = null);
+
+    Task<RoomQueueDto> AddTrackToRoundQueueAsync(
+        Guid hostUserId,
+        string hostToken,
+        int gameRoundNumber,
+        Guid trackId,
+        IReadOnlyList<SelectedTrack>? prefetchedTracks = null);
+
+    Task<RoomQueueDto> RemoveQueuedTrackAsync(
+        Guid hostUserId,
+        string hostToken,
+        int gameRoundNumber,
+        int songNumber);
+
+    Task<RoomQueueDto> SetRoundSongCountAsync(
+        Guid hostUserId,
+        string hostToken,
+        int gameRoundNumber,
+        int targetSongCount,
+        IReadOnlyList<SelectedTrack>? prefetchedTracks = null);
+
+    Task<RoomQueueDto> ShuffleRoundQueueAsync(
+        Guid hostUserId,
+        string hostToken,
+        int gameRoundNumber,
+        IReadOnlyList<SelectedTrack>? prefetchedTracks = null);
+
+    Task EnsureHostAndUnstartedRoundAsync(Guid hostUserId, string hostToken, int gameRoundNumber);
+
+    Task<RoomQueueDto> CommitUpdatedRoundPlaylistAsync(CommitUpdatedPlaylistRequest request);
 }
