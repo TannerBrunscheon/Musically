@@ -18,11 +18,7 @@ export interface UseHostRoomOptionsParams {
   hub: GameHubClient;
   roomCode: Ref<string | null>;
   scoringMode: Ref<ScoringMode>;
-  isSummaryStage: Ref<boolean>;
-  scoreboardRevealed: Ref<boolean>;
   requireHostToken: () => string;
-  startSummaryCountdown: (elapsedMs?: number) => void;
-  stopSummaryTimer: () => void;
   setErrorMessage: (message: string | null) => void;
 }
 
@@ -72,13 +68,6 @@ export function useHostRoomOptions(params: UseHostRoomOptionsParams) {
         patch,
       );
       applyRoomOptions(updated);
-      if (params.isSummaryStage.value) {
-        if (!updated.autoAdvanceEnabled) {
-          params.stopSummaryTimer();
-        } else if (params.scoreboardRevealed.value) {
-          params.startSummaryCountdown(0);
-        }
-      }
       return true;
     } catch (err) {
       params.setErrorMessage(

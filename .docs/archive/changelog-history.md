@@ -7,6 +7,7 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
+| `#70` Slice 2 | 2026-12-13 | Persistence Role Segregation & Store Split (9 role interfaces, `221/221` xUnit) | 11 |
 | `#70` Slice 1 | 2026-12-13 | Characterization Net & Wire-Contract Snapshots (`12` black-box tests, `218/218` xUnit) | 10 |
 | `#38` | 2026-12-07 | Room & Round Options Panel (`RoomOptionsDto`, `V10` persistence, Lobby ScoringMode lock, Settings tab & Stage reveal sync) | 9 |
 | `#37` | 2026-12-07 | Host Admin Console (`/host`), read-only Stage Display (`/stage`), within-round Song Queue Editor, live moderation & reveal sync | 9 |
@@ -19,6 +20,16 @@
 | `#22` | 2026-12-01 | Repository bootstrap, Docker Compose stack, Railway IaC, and health probes | 1 |
 
 ---
+
+## [#70] Slice 2 — Persistence Role Segregation & Store Split — 2026-12-13
+### Changed
+- **Persistence Role Interfaces (`Musically.API/Persistence/`):** Split monolithic `IRoomStateStore` and `IRoomDirectoryService` into 9 focused role interfaces across `Rooms/` (`IRoomCreationStore`, `IRoomMembershipStore`, `IRoomRosterReader`) and `RoomState/` (`IRoundStore`, `IPlaybackStateStore`, `IRoomLifecycleStore`, `IModerationStore`, `IPlayerPresenceStore`, `IRoomRecoveryStore`) with PostgreSQL and unified `InMemoryRoomDatabase` (`Shared/`) implementations, single ownership of options/token/kick persistence, and zero dead default shims.
+- **Engine & Track Catalog Wiring:** Updated `RoomEngineService`, `InMemoryTrackCatalogService`, and `Program.cs` DI to consume the 9 role interfaces + `InMemoryRoomDatabase` without `is InMemory*` type casts or duplicate store calls.
+- **Test Suites & Shared Infrastructure (`Musically.Tests/`):** Extracted shared fixtures, collections, store bundles, and single-role decorators into `Infrastructure/`; split `RoundPersistenceTests` and `PostgresPersistenceTests` into 6 cohesive suites; fixed connected-player roster parity in `InMemoryRoomRosterReader` & `InMemoryRoomMembershipStore` (`3` new unit tests).
+### Verified
+- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `221/221` xUnit (`218` + `3` new Slice 2 tests; Postgres facts compile cleanly and early-return when `MUSICALLY_TEST_DB` unset), `53/53` Vitest, `0` oxlint issues, `0` frozen-oracle changes.
+### Notes
+- Archived from `CHANGELOG.md` on 2026-12-13 by the Archivist when `#85` shipped.
 
 ## [#70] Slice 1 — Characterization Net & Wire-Contract Snapshots — 2026-12-13
 ### Added

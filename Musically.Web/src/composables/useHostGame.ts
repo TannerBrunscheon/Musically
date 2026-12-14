@@ -83,18 +83,11 @@ export function useHostGame(
     live.durationMs,
   );
 
-  let startSummaryCountdownFn = (_elapsedMs?: number): void => {};
-  let stopSummaryTimerFn = (): void => {};
-
   const roomOptions = useHostRoomOptions({
     hub: gameHubClient,
     roomCode: live.roomCode,
     scoringMode: live.scoringMode,
-    isSummaryStage: live.isSummaryStage,
-    scoreboardRevealed: computed(() => summary.scoreboardRevealed.value),
     requireHostToken,
-    startSummaryCountdown: (elapsed) => startSummaryCountdownFn(elapsed),
-    stopSummaryTimer: () => stopSummaryTimerFn(),
     setErrorMessage: (msg) => {
       errorMessage.value = msg;
     },
@@ -115,9 +108,6 @@ export function useHostGame(
       errorMessage.value = msg;
     },
   });
-
-  startSummaryCountdownFn = summary.startSummaryCountdown;
-  stopSummaryTimerFn = summary.stopSummaryTimer;
 
   const stageLink = useStageLink({
     hub: gameHubClient,
