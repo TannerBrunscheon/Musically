@@ -2,11 +2,12 @@ using Dapper;
 using Musically.API.Contracts;
 using Musically.API.Game;
 using Musically.API.Game.Events;
+using Musically.API.Persistence.Projectors;
 using Musically.API.Persistence.Shared;
 using Npgsql;
 using NpgsqlTypes;
 
-namespace Musically.API.Persistence.Projectors;
+namespace Musically.API.Persistence.Projectors.Postgres;
 
 internal sealed class PostgresRoomEventProjectorBackend(NpgsqlDataSource dataSource) : IRoomEventProjectorBackend
 {

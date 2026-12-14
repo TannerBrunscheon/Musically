@@ -1,9 +1,10 @@
 using Musically.API.Contracts;
 using Musically.API.Game;
 using Musically.API.Game.Events;
+using Musically.API.Persistence.Projectors;
 using Musically.API.Persistence.Shared;
 
-namespace Musically.API.Persistence.Projectors;
+namespace Musically.API.Persistence.Projectors.InMemory;
 
 internal sealed class InMemoryRoomEventProjectorBackend(InMemoryRoomDatabase database) : IRoomEventProjectorBackend
 {

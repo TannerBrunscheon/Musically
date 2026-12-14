@@ -1,8 +1,9 @@
 using Musically.API.Game;
 using Musically.API.Game.Events;
+using Musically.API.Persistence.Projectors;
 using Musically.API.Persistence.RoomState;
 
-namespace Musically.API.Persistence.Projectors;
+namespace Musically.API.Persistence.Projectors.InMemory;
 
 /// <summary>
 /// Synchronous <see cref="IRoomEventSink"/> for InMemory mode that appends event logs and runs

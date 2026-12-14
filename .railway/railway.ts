@@ -16,7 +16,7 @@ export default defineRailway((ctx) => {
   const branch = isProd ? "main" : "develop";
   const repoSource = github("TannerBrunscheon/Musically", {
     branch,
-    checkSuites: false,
+    checkSuites: true,
   });
 
   // Managed PostgreSQL (primary persistence + PostgreSignalR LISTEN/NOTIFY backplane).

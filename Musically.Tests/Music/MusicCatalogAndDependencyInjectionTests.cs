@@ -14,6 +14,7 @@ using Musically.API.Persistence.Music.Catalog.InMemory;
 using Musically.API.Persistence.Music.Connections;
 using Musically.API.Persistence.Music.Connections.InMemory;
 using Musically.API.Persistence.Projectors;
+using Musically.API.Persistence.Projectors.InMemory;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.Rooms.InMemory;
 using Musically.API.Persistence.RoomState;

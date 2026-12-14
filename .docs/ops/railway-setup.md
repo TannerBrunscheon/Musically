@@ -21,5 +21,5 @@
 
 ## Optional Spotify App & IaC GitOps
 - Add Redirect URIs `https://<test-domain>/api/music/spotify/callback` and **`http://127.0.0.1:8080/api/music/spotify/callback`** (**never** `localhost` — Spotify rejects it).
-- Provisioning lives in [`.railway/railway.ts`](../../.railway/railway.ts) applied by [`.github/workflows/railway-config.yml`](../../.github/workflows/railway-config.yml) (`RAILWAY_TEST_TOKEN` / `RAILWAY_PROD_TOKEN`).
+- Provisioning lives in [`.railway/railway.ts`](../../.railway/railway.ts) (`checkSuites: true` so Railway waits for GitHub CI checks on `develop`/`main` before deploying) applied by [`.github/workflows/railway-config.yml`](../../.github/workflows/railway-config.yml) (`RAILWAY_TEST_TOKEN` / `RAILWAY_PROD_TOKEN`).
 - Keep `API` private (no public domain) and keep `numReplicas = 1` in v1 (`sleepApplication: false` in production or during load tests).
