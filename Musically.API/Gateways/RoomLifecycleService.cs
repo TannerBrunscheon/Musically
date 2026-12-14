@@ -1,18 +1,19 @@
 using Musically.API.Contracts;
+using Musically.API.Game;
 using Musically.API.Game.Engine;
+using Musically.API.Game.Grains;
 using Musically.API.Music;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.RoomState;
 using Musically.API.Persistence.Shared;
 using Musically.API.Security;
 
-namespace Musically.API.Game.Lifecycle;
+namespace Musically.API.Gateways;
 
 /// <summary>
-/// [Layer 1] Pre-grain coordinator for room creation (external track resolution + DB persistence)
+/// Edge coordinator for room creation (external track resolution + DB persistence)
 /// and explicit game finish dispatch through <see cref="IRoomGrain"/>.
 /// </summary>
-[EngineLayer(EngineTier.Lifecycle)]
 public sealed class RoomLifecycleService(
     ActiveRoomRegistry activeRooms,
     IGrainFactory grains,
@@ -44,7 +45,7 @@ public sealed class RoomLifecycleService(
             songsPerRound: 1,
             roundConfigs: null,
             scoringMode: ScoringMode.Absolute,
-            cancellationToken);
+            cancellationToken: cancellationToken);
 
     public async Task<CreateRoomResultDto> CreateRoomAsync(
         Guid hostUserId,

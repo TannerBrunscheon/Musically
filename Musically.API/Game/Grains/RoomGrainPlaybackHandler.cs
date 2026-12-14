@@ -1,18 +1,18 @@
 using Musically.API.Contracts;
+using Musically.API.Game;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Flow;
 using Musically.API.Game.Guessing;
 using Musically.API.Game.Playback;
 using Musically.API.Game.Shared;
 using Musically.API.Hubs;
-using Musically.API.Persistence.Shared;
 
 namespace Musically.API.Game.Grains;
 
 /// <summary>
-/// [Layer 4] Grain-internal playback synchronization, guess evaluation, and shared pause/end dispatch handler for <see cref="RoomGrain"/>.
+/// [Layer 3] Grain-internal playback synchronization, guess evaluation, and shared pause/end dispatch handler for <see cref="RoomGrain"/>.
 /// </summary>
-[EngineLayer(EngineTier.Hosting, "Orleans RoomGrain playback & hot-path guess handler")]
+[EngineLayer(EngineTier.Host, "Orleans RoomGrain playback & hot-path guess handler")]
 internal sealed class RoomGrainPlaybackHandler(
     RoomBroadcaster broadcaster,
     ActiveRoomRegistry activeRooms,
@@ -121,7 +121,7 @@ internal sealed class RoomGrainPlaybackHandler(
         string guessText,
         string connectionId)
     {
-        string normalizedSid = RoomInputGuards.ValidatePlayerSessionIdOrThrow(normalizedPlayerSessionId);
+        string normalizedSid = RoomDomainRules.ValidatePlayerSessionIdOrThrow(normalizedPlayerSessionId);
         IGameClient targetCaller = broadcaster.Client(connectionId);
 
         GuessDecisionResult result = GuessEvaluationDecisions.EvaluateGuess(

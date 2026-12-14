@@ -7,34 +7,9 @@ namespace Musically.API.Game.Shared;
 /// <summary>
 /// [Layer 1] Pure in-memory room creation planner constructing initial <see cref="RoomRuntimeState"/> and <see cref="RoomCreatedEvent"/>.
 /// </summary>
-[EngineLayer(EngineTier.Lifecycle)]
+[EngineLayer(EngineTier.Shared)]
 internal static class RoomCreationRuntimePlanner
 {
-    public static RoomRuntimeState CreateRuntimeState(
-        InitializeCreatedRoomRequest request,
-        IRoomEventSink? eventSink = null) =>
-        CreateRuntimeState(
-            request.RoomCode,
-            request.HostUserId,
-            request.SanitizedHostName,
-            request.HostTokenHash,
-            request.ClampedRounds,
-            request.ClampedSongsPerRound,
-            request.ScoringMode,
-            request.DisplayToken,
-            request.DisplayTokenHash,
-            request.AutoAdvance,
-            request.ClampedSummaryDurationMs,
-            request.EndSongEarlyEnabled,
-            request.ValidatedRevealIntervalMs,
-            request.NormalizedDefaultProvider,
-            request.NormalizedDefaultPlaylistId,
-            request.PrimaryPlaylistTrackIds,
-            request.RoundPlans,
-            request.AllResolvedSelectedTracks,
-            request.CreatedAtUtc,
-            eventSink);
-
     public static RoomRuntimeState CreateRuntimeState(
         string roomCode,
         Guid hostUserId,

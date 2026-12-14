@@ -17,16 +17,8 @@ public static class RoomInputGuards
         return normalized;
     }
 
-    public static string ValidatePlayerSessionIdOrThrow(string? playerSessionId)
-    {
-        string trimmed = playerSessionId?.Trim() ?? string.Empty;
-        if (!SecurityGuards.IsValidUuidV4(trimmed))
-        {
-            throw new ArgumentException("playerSessionId must be a valid UUIDv4.", nameof(playerSessionId));
-        }
-
-        return trimmed.ToLowerInvariant();
-    }
+    public static string ValidatePlayerSessionIdOrThrow(string? playerSessionId) =>
+        RoomDomainRules.ValidatePlayerSessionIdOrThrow(playerSessionId);
 
     public static string NormalizeDisplayName(string? value, string fallback)
     {

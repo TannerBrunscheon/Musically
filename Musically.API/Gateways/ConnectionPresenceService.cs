@@ -1,13 +1,13 @@
 using Musically.API.Contracts;
-using Musically.API.Game.Engine;
+using Musically.API.Game;
+using Musically.API.Game.Grains;
 using Musically.API.Hubs;
 
-namespace Musically.API.Game.Lifecycle;
+namespace Musically.API.Gateways;
 
 /// <summary>
-/// [Layer 1] Tracks SignalR edge transport bindings and routes disconnect/room-switch unbinds to the owning <see cref="IRoomGrain"/>.
+/// Edge transport connection binding tracker routing disconnect and room-switch unbinds to the owning <see cref="IRoomGrain"/>.
 /// </summary>
-[EngineLayer(EngineTier.Lifecycle)]
 public sealed class ConnectionPresenceService(
     ConnectionBindingRegistry connectionBindings,
     IGrainFactory grains)

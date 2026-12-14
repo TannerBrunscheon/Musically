@@ -7,7 +7,7 @@ namespace Musically.API.Game.Shared;
 /// <summary>
 /// [Layer 1] Shared pure transition helper completing an active song round into song summary, round summary, or finished game state.
 /// </summary>
-[EngineLayer(EngineTier.Lifecycle)]
+[EngineLayer(EngineTier.Shared)]
 internal static class RoundEndTransition
 {
     public static EndRoundTickAction TransitionToRoundSummary(

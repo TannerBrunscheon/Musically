@@ -1,16 +1,18 @@
 using Musically.API.Contracts;
 using Musically.API.Contracts.Replay;
+using Musically.API.Game;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
+using Musically.API.Game.Grains;
+using Musically.API.Game.Replay;
 using Musically.API.Persistence.RoomState;
 
-namespace Musically.API.Game.Replay;
+namespace Musically.API.Gateways;
 
 /// <summary>
-/// [Layer 3] Resolves finished-room <see cref="GameTapeReplayDto"/> payloads across active
+/// Edge coordinator resolving finished-room <see cref="GameTapeReplayDto"/> payloads across active
 /// <see cref="IRoomGrain"/> streams, crash-recovered tail merges, and persisted <c>room_events</c>.
 /// </summary>
-[EngineLayer(EngineTier.Feature, "Lock-free finished-room GameTapeReplayDto lookup coordinator")]
 public sealed class RoomReplayService(
     IGrainFactory grains,
     ActiveRoomRegistry activeRooms,
@@ -78,7 +80,6 @@ public sealed class RoomReplayService(
 
         IReadOnlyList<RoomEventEnvelope> liveEnvelopes = DeserializeGrainEnvelopes(live.Envelopes);
 
-        // Complete in-memory timeline starting at seq 1 requires no DB round-trip or async sink wait.
         if (liveEnvelopes.Count > 0 && liveEnvelopes[0].Seq == 1)
         {
             GameTapeReplayDto? inMemoryReplay = GameTapeReplayBuilder.Build(liveEnvelopes);
@@ -87,7 +88,6 @@ public sealed class RoomReplayService(
                 : inMemoryReplay;
         }
 
-        // Crash-recovered active room holds only post-snapshot tail envelopes; prepend persisted prefix.
         if (eventSink is not null)
         {
             await eventSink.DrainAsync(cancellationToken);

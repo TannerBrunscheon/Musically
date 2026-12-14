@@ -2,36 +2,33 @@ using Musically.API.Contracts;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
 using Musically.API.Game.Shared;
-using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game.Moderation;
 
 /// <summary>
-/// [Layer 3] Dispatch payload produced when a host adjusts a player's score.
+/// [Layer 2] Dispatch payload produced when a host adjusts a player's score.
 /// </summary>
 [EngineLayer(EngineTier.Feature)]
 public sealed record AdjustScoreDispatch(
     string RoomCode,
     ModerationPlayerDto UpdatedPlayer,
-    ScoreAdjustmentPersistenceRequest PersistenceRequest,
     SummaryDetailsDto? UpdatedSummary,
     IReadOnlyList<PlayerSummaryDto> TopPlayers,
     int ActivePlayerCount);
 
 /// <summary>
-/// [Layer 3] Dispatch payload produced when a host kicks a player from the room.
+/// [Layer 2] Dispatch payload produced when a host kicks a player from the room.
 /// </summary>
 [EngineLayer(EngineTier.Feature)]
 public sealed record KickPlayerDispatch(
     string RoomCode,
-    KickPlayerPersistenceRequest PersistenceRequest,
     string[] EvictedConnectionIds,
     SummaryDetailsDto? UpdatedSummary,
     IReadOnlyList<PlayerSummaryDto> TopPlayers,
     int ActivePlayerCount);
 
 /// <summary>
-/// [Layer 3] Pure decision rules for moderation roster pagination, score overrides, and player kicks.
+/// [Layer 2] Pure decision rules for moderation roster pagination, score overrides, and player kicks.
 /// </summary>
 [EngineLayer(EngineTier.Feature, "Pure host moderation decisions")]
 internal static class ModerationDecisions
@@ -134,24 +131,9 @@ internal static class ModerationDecisions
         int activePlayerCount = state.ActiveConnectedPlayerCount;
         ModerationPlayerDto updatedPlayerDto = BuildModerationPlayerDto(state, target);
 
-        IReadOnlyList<PlayerScoreSnapshotRecord> snapshots = state.BuildPlayerScoreSnapshots(gameRoundNumber);
-        ScoreAdjustmentPersistenceRequest persistenceRequest = new(
-            state.RoomCode,
-            target.PlayerSessionId,
-            target.PublicPlayerId,
-            gameRoundNumber,
-            deltaPoints,
-            nextRoundScore,
-            normalizedReason,
-            hostUserId,
-            UpdateActiveRoundScore: isActiveRound,
-            PersistRoundSummaryScores: persistRoundSummaryScores,
-            AllPlayerScores: snapshots);
-
         return new AdjustScoreDispatch(
             state.RoomCode,
             updatedPlayerDto,
-            persistenceRequest,
             updatedSummary,
             topPlayers,
             activePlayerCount);
@@ -189,43 +171,8 @@ internal static class ModerationDecisions
         IReadOnlyList<PlayerSummaryDto> topPlayers = state.BuildTopLeaderboard(RoomDomainRules.MaxLeaderboardEntries);
         int activePlayerCount = state.ActiveConnectedPlayerCount;
 
-        HashSet<int> completedRounds = [];
-        foreach (RoomPlayerState remaining in state.PlayersBySessionId.Values)
-        {
-            foreach (int roundNumber in remaining.RoundScoresByRound.Keys)
-            {
-                completedRounds.Add(roundNumber);
-            }
-        }
-
-        List<(int GameRoundNumber, PlayerScoreSnapshotRecord Snapshot)> remainingRoundSnapshots = [];
-        foreach (int roundNumber in completedRounds.OrderBy(x => x))
-        {
-            foreach (PlayerScoreSnapshotRecord snap in state.BuildPlayerScoreSnapshots(roundNumber))
-            {
-                remainingRoundSnapshots.Add((roundNumber, snap));
-            }
-        }
-
-        (string PlayerSessionId, int TotalScore)[] remainingTotals = state.PlayersBySessionId.Values
-            .Select(p => (p.PlayerSessionId, p.TotalScore))
-            .ToArray();
-
-        KickPlayerPersistenceRequest persistenceRequest = new(
-            state.RoomCode,
-            targetSid,
-            targetPublicPlayerId,
-            targetUserId,
-            targetDisplayName,
-            hostUserId,
-            normalizedReason,
-            completedRounds.OrderBy(x => x).ToArray(),
-            remainingRoundSnapshots,
-            remainingTotals);
-
         return new KickPlayerDispatch(
             state.RoomCode,
-            persistenceRequest,
             evictedConnectionIds,
             updatedSummary,
             topPlayers,

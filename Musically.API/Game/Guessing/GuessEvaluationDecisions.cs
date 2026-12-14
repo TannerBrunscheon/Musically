@@ -1,18 +1,17 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
-using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game.Guessing;
 
 /// <summary>
-/// [Layer 3] Pure guess outcome produced inside a room grain turn (event stream emits <see cref="PartSolvedEvent"/> asynchronously).
+/// [Layer 2] Pure guess outcome produced inside a room grain turn (event stream emits <see cref="PartSolvedEvent"/> asynchronously).
 /// </summary>
 [EngineLayer(EngineTier.Feature)]
 internal sealed record GuessDecisionResult(GuessOutcome Outcome);
 
 /// <summary>
-/// [Layer 3] Pure hot-path guess evaluator checking duplicate solves, cooldowns, and fuzzy title/artist matches.
+/// [Layer 2] Pure hot-path guess evaluator checking duplicate solves, cooldowns, and fuzzy title/artist matches.
 /// </summary>
 [EngineLayer(EngineTier.Feature, "Pure hot-path guess evaluator")]
 internal static class GuessEvaluationDecisions

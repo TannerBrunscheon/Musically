@@ -1,14 +1,14 @@
 using System.Collections.Concurrent;
 using Microsoft.Extensions.DependencyInjection;
-using Musically.API.Game.Events;
+using Musically.API.Game.Engine;
 
-namespace Musically.API.Game.Engine;
+namespace Musically.API.Game.Grains;
 
 /// <summary>
-/// [Layer 0] Lightweight index of currently activated room grain codes, host owner ID, and optional <see cref="IRoomEventSink"/>
+/// [Layer 3] Lightweight index of currently activated room grain codes, host owner ID, and optional <see cref="IRoomEventSink"/>
 /// so cross-room guest claims, replay lookups, and recovery avoid maintaining a parallel mutable room dictionary.
 /// </summary>
-[EngineLayer(EngineTier.Kernel)]
+[EngineLayer(EngineTier.Host)]
 public sealed class ActiveRoomRegistry
 {
     private readonly ConcurrentDictionary<string, byte> _activeRooms = new(StringComparer.Ordinal);

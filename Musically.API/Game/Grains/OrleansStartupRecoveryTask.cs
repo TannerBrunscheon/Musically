@@ -1,15 +1,16 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using Musically.API.Game.Engine;
 using Orleans.Runtime;
 
 namespace Musically.API.Game.Grains;
 
 /// <summary>
-/// [Layer 4] One-shot Orleans startup task claiming abandoned active rooms in PostgreSQL
+/// [Layer 3] One-shot Orleans startup task claiming abandoned active rooms in PostgreSQL
 /// and activating their <see cref="RoomGrain"/> instances automatically after host restarts.
 /// </summary>
-[Engine.EngineLayer(Engine.EngineTier.Hosting, "Orleans one-shot startup abandoned-room recovery task")]
+[EngineLayer(EngineTier.Host, "Orleans one-shot startup abandoned-room recovery task")]
 internal sealed class OrleansStartupRecoveryTask(
-    Recovery.RoomRecoveryService recoveryService,
+    IRoomRecoveryTrigger recoveryService,
     ILogger<OrleansStartupRecoveryTask>? logger = null) : IStartupTask
 {
     private readonly ILogger<OrleansStartupRecoveryTask> _logger = logger ?? NullLogger<OrleansStartupRecoveryTask>.Instance;

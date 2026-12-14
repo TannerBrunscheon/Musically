@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Musically.API.Auth;
-using Musically.API.Game.Lifecycle;
+using Musically.API.Gateways;
 using Musically.API.Security;
 
 namespace Musically.API.Controllers;

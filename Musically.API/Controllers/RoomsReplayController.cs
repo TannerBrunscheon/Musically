@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Musically.API.Contracts.Replay;
 using Musically.API.Game.Replay;
+using Musically.API.Gateways;
 
 namespace Musically.API.Controllers;
 

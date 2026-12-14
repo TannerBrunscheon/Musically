@@ -2,12 +2,12 @@ using Microsoft.Extensions.Logging;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
 
-namespace Musically.API.Game.Grains;
+namespace Musically.API.Game.Tick;
 
 /// <summary>
-/// [Layer 4] Pure summary-phase grain tick evaluator for Stage reveal holds, auto-advance dispatch, and retry reset.
+/// [Layer 2] Pure summary-phase grain tick evaluator for Stage reveal holds, auto-advance dispatch, and retry reset.
 /// </summary>
-[EngineLayer(EngineTier.Hosting, "Pure summary auto-advance grain tick evaluator")]
+[EngineLayer(EngineTier.Feature, "Pure summary auto-advance grain tick evaluator")]
 internal static class SummaryTickDecisions
 {
     public static SummaryTickOutcome EvaluateSummaryTick(

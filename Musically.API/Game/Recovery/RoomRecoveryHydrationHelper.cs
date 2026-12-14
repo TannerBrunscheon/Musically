@@ -1,11 +1,10 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
-using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game.Recovery;
 
 /// <summary>
-/// [Layer 3] Shared state hydration and catch-up reveal helpers for event-stream and legacy relational room recovery.
+/// [Layer 2] Shared state hydration and catch-up reveal helpers for event-stream and legacy relational room recovery.
 /// </summary>
 [EngineLayer(EngineTier.Feature, "Recovered room state hydration & catch-up reveal helper")]
 internal static class RoomRecoveryHydrationHelper

@@ -1,26 +1,23 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
-using Musically.API.Persistence.Rooms;
-using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game.Queue;
 
 /// <summary>
-/// [Layer 3] Dispatch payload emitted when shrinking a round's queue finalizes the current song/round.
+/// [Layer 2] Dispatch payload emitted when shrinking a round's queue finalizes the current song/round.
 /// </summary>
 [EngineLayer(EngineTier.Feature)]
 public sealed record ShrinkFinalizedRoundDispatch(
     Guid RoundId,
     DateTimeOffset CompletedAtUtc,
     SummaryDetailsDto Summary,
-    CompleteRoundPersistenceOptions PersistenceOptions,
     bool GameEnded,
     int TotalRounds,
     IReadOnlyList<PlayerSummaryDto> Top15);
 
 /// <summary>
-/// [Layer 3] Dispatch payload returned after mutating a room's queued playlist or song order inside a grain turn.
+/// [Layer 2] Dispatch payload returned after mutating a room's queued playlist or song order inside a grain turn.
 /// </summary>
 [EngineLayer(EngineTier.Feature)]
 public sealed record QueueMutationDispatch(
@@ -31,7 +28,7 @@ public sealed record QueueMutationDispatch(
     ShrinkFinalizedRoundDispatch? ShrinkFinalizedRound = null);
 
 /// <summary>
-/// [Layer 3] Outcome builder projecting updated queue specs and shrink finalization dispatches.
+/// [Layer 2] Outcome builder projecting updated queue specs and shrink finalization dispatches.
 /// </summary>
 [EngineLayer(EngineTier.Feature)]
 internal static class QueueOutcomeBuilder
@@ -71,21 +68,12 @@ internal static class QueueOutcomeBuilder
             nowUtc);
         plan.IsCompleted = true;
 
-        IReadOnlyList<PlayerScoreSnapshotRecord> snapshots = state.BuildPlayerScoreSnapshots(state.CurrentGameRoundNumber);
         SummaryDetailsDto summary = state.LastSummaryDetails!;
-
-        CompleteRoundPersistenceOptions persistence = new(
-            nextStatus,
-            state.CurrentGameRoundNumber,
-            state.CurrentSongNumber,
-            PersistRoundSummaryScores: true,
-            PlayerScores: snapshots);
 
         ShrinkFinalizedRoundDispatch finalized = new(
             state.CurrentRound.RoundId,
             nowUtc,
             summary,
-            persistence,
             isFinalRound,
             state.TotalRounds,
             state.BuildTopLeaderboard(RoomDomainRules.MaxLeaderboardEntries));

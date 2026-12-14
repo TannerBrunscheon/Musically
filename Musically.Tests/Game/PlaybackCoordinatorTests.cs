@@ -2,6 +2,7 @@ using Musically.API.Contracts;
 using Musically.API.Game;
 using Musically.API.Game.Events;
 using Musically.API.Game.Playback;
+using Musically.API.Gateways;
 using Musically.API.Hubs;
 using Musically.API.Security;
 using Musically.Tests.Infrastructure;

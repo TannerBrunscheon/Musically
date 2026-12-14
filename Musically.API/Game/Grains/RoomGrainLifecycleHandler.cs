@@ -2,45 +2,43 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
-using Musically.API.Game.Lifecycle;
 using Musically.API.Game.Recovery;
 using Musically.API.Game.Shared;
 using Musically.API.Hubs;
-using Musically.API.Persistence.Rooms;
-using Musically.API.Persistence.RoomState;
 using Musically.API.Security;
 
 namespace Musically.API.Game.Grains;
 
 /// <summary>
-/// [Layer 4] Grain-internal lifecycle, activation hydration, abandoned-room recovery, heartbeat, and membership handler for <see cref="RoomGrain"/>.
+/// [Layer 3] Grain-internal lifecycle, activation hydration, abandoned-room recovery, heartbeat, and membership handler for <see cref="RoomGrain"/>.
 /// </summary>
-[EngineLayer(EngineTier.Hosting, "Orleans RoomGrain lifecycle, recovery & heartbeat turn handler")]
+[EngineLayer(EngineTier.Host, "Orleans RoomGrain lifecycle, recovery & heartbeat turn handler")]
 internal sealed class RoomGrainLifecycleHandler(
     ActiveRoomRegistry activeRooms,
     ConnectionBindingRegistry connectionBindings,
     RoomBroadcaster broadcaster,
-    IRoomLifecycleStore roomLifecycle,
+    IRoomHeartbeatGateway heartbeatGateway,
     GameTimeProvider timeProvider,
-    IRoomEventStore? roomEventStore = null,
+    IRoomEventReaderGateway? eventReaderGateway = null,
     ILogger<RoomGrainLifecycleHandler>? logger = null)
 {
     private readonly ILogger<RoomGrainLifecycleHandler> _logger = logger ?? NullLogger<RoomGrainLifecycleHandler>.Instance;
 
     public async Task<RoomRuntimeState?> TryHydrateRecoveredAsync(string roomCode, CancellationToken cancellationToken)
     {
-        if (roomEventStore is null)
+        if (eventReaderGateway is null)
         {
             return null;
         }
 
-        RoomEventTailResult? tail = await roomEventStore.LoadSnapshotAndTailAsync(roomCode, cancellationToken);
-        if (tail.Snapshot is null && tail.TailEvents.Count == 0)
+        (string? snapshotJson, long snapshotSeq, IReadOnlyList<(long Seq, string RoomCode, DateTimeOffset OccurredAtUtc, int SchemaVersion, string EventType, string PayloadJson)> tailEvents) =
+            await eventReaderGateway.LoadSnapshotAndTailAsync(roomCode, cancellationToken);
+        if (snapshotJson is null && tailEvents.Count == 0)
         {
             return null;
         }
 
-        RoomEventEnvelope[] tailEnvelopes = tail.TailEvents
+        RoomEventEnvelope[] tailEnvelopes = tailEvents
             .Select(e => new RoomEventEnvelope(
                 e.Seq,
                 e.RoomCode,
@@ -49,10 +47,10 @@ internal sealed class RoomGrainLifecycleHandler(
                 RoomEventSerializer.DeserializePayload(e.EventType, e.PayloadJson)))
             .ToArray();
 
-        RoomRuntimeState restored = tail.Snapshot is not null
+        RoomRuntimeState restored = snapshotJson is not null
             ? RoomSnapshotMapper.Restore(
-                RoomSnapshotMapper.Deserialize(tail.Snapshot.SnapshotJson),
-                tail.Snapshot.Seq,
+                RoomSnapshotMapper.Deserialize(snapshotJson),
+                snapshotSeq,
                 tailEnvelopes)
             : RoomEventStream.Replay(tailEnvelopes);
 
@@ -158,7 +156,7 @@ internal sealed class RoomGrainLifecycleHandler(
             return;
         }
 
-        await roomLifecycle.UpdateHeartbeatsAsync([roomCode], activeRooms.OwnerInstanceId, CancellationToken.None);
+        await heartbeatGateway.PublishHeartbeatAsync(roomCode, activeRooms.OwnerInstanceId, CancellationToken.None);
         state.LastHeartbeatPersistedUtc = timeProvider.GetUtcNow();
     }
 
@@ -193,7 +191,27 @@ internal sealed class RoomGrainLifecycleHandler(
 
     public RoomRuntimeState InitializeCreatedRoom(InitializeCreatedRoomRequest request)
     {
-        RoomRuntimeState state = RoomCreationRuntimePlanner.CreateRuntimeState(request, activeRooms.EventSink);
+        RoomRuntimeState state = RoomCreationRuntimePlanner.CreateRuntimeState(
+            request.RoomCode,
+            request.HostUserId,
+            request.SanitizedHostName,
+            request.HostTokenHash,
+            request.ClampedRounds,
+            request.ClampedSongsPerRound,
+            request.ScoringMode,
+            request.DisplayToken,
+            request.DisplayTokenHash,
+            request.AutoAdvance,
+            request.ClampedSummaryDurationMs,
+            request.EndSongEarlyEnabled,
+            request.ValidatedRevealIntervalMs,
+            request.NormalizedDefaultProvider,
+            request.NormalizedDefaultPlaylistId,
+            request.PrimaryPlaylistTrackIds,
+            request.RoundPlans,
+            request.AllResolvedSelectedTracks,
+            request.CreatedAtUtc,
+            activeRooms.EventSink);
         state.RecordAndApplyEvent(new HostJoinedEvent(state.HostUserId, state.HostTokenHash), request.CreatedAtUtc);
         state.HostConnectionIds.Add(request.HostConnectionId);
         connectionBindings.Set(

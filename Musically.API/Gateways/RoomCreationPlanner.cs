@@ -1,15 +1,13 @@
 using Musically.API.Contracts;
-using Musically.API.Game.Engine;
-using Musically.API.Game.Events;
+using Musically.API.Game;
 using Musically.API.Music;
 using Musically.API.Persistence.Rooms;
 
-namespace Musically.API.Game.Lifecycle;
+namespace Musically.API.Gateways;
 
 /// <summary>
-/// [Layer 1] Materialized multi-round playlist plan built during room creation outside grain turns.
+/// Materialized multi-round playlist plan built during room creation outside grain turns.
 /// </summary>
-[EngineLayer(EngineTier.Lifecycle)]
 internal sealed record BuiltRoomPlanResult(
     string NormalizedDefaultProvider,
     string? NormalizedDefaultPlaylistId,
@@ -19,9 +17,8 @@ internal sealed record BuiltRoomPlanResult(
     IReadOnlyList<SelectedTrack>? AllResolvedSelectedTracks);
 
 /// <summary>
-/// [Layer 1] Pre-grain room creation planner resolving initial playlists and tracks before activating a grain.
+/// Pre-grain room creation planner resolving initial playlists and tracks before activating a grain.
 /// </summary>
-[EngineLayer(EngineTier.Lifecycle, "Pre-grain room creation playlist planner")]
 internal static class RoomCreationPlanner
 {
     public static async Task<BuiltRoomPlanResult> BuildAsync(
@@ -61,15 +58,14 @@ internal static class RoomCreationPlanner
         HashSet<Guid> usedAcrossRounds = [];
         List<RoomRoundPlanSpec> roundPlanSpecs = new(clampedRounds);
         List<RoomRoundPlanState> roundPlanStates = new(clampedRounds);
-        IReadOnlyList<SelectedTrack>? primarySelectedTracks = null;
+        Dictionary<Guid, SelectedTrack> allSelectedById = [];
         IReadOnlyList<Guid>? primaryPlaylistTrackIds = null;
 
-        for (int roundIdx = 1; roundIdx <= clampedRounds; roundIdx++)
+        for (int roundNum = 1; roundNum <= clampedRounds; roundNum++)
         {
-            configByRound.TryGetValue(roundIdx, out RoundConfigInputDto? roundCfg);
+            configByRound.TryGetValue(roundNum, out RoundConfigInputDto? roundCfg);
             string roundProvider = roundCfg is not null && !string.IsNullOrWhiteSpace(roundCfg.ProviderType)
-                ? (providerRegistry?.NormalizeProviderType(roundCfg.ProviderType)
-                    ?? roundCfg.ProviderType.Trim().ToLowerInvariant())
+                ? (providerRegistry?.NormalizeProviderType(roundCfg.ProviderType) ?? roundCfg.ProviderType.Trim().ToLowerInvariant())
                 : normalizedDefaultProvider;
             string? roundPlaylistId = roundCfg is not null
                 ? (string.IsNullOrWhiteSpace(roundCfg.ExternalPlaylistId) ? normalizedDefaultPlaylistId : roundCfg.ExternalPlaylistId.Trim())
@@ -91,8 +87,8 @@ internal static class RoomCreationPlanner
                 string cacheKey = $"{roundProvider}:{roundPlaylistId ?? string.Empty}";
                 if (!resolvedCache.TryGetValue(cacheKey, out IReadOnlyList<ResolvedMusicTrack>? resolvedList))
                 {
-                    IMusicProvider provider = providerRegistry.GetRequiredProvider(roundProvider);
-                    ResolvePlaylistOutcome playlistOutcome = await provider.ResolvePlaylistTracksAsync(
+                    IMusicProvider activeProvider = providerRegistry.GetRequiredProvider(roundProvider);
+                    ResolvePlaylistOutcome playlistOutcome = await activeProvider.ResolvePlaylistTracksAsync(
                         hostUserId,
                         roundPlaylistId,
                         cancellationToken);
@@ -105,42 +101,50 @@ internal static class RoomCreationPlanner
                         PlaylistNotFoundOrInvalid notFound => throw new InvalidOperationException(notFound.Message),
                         PlaylistProviderError providerError => throw new InvalidOperationException(providerError.Message)
                     };
-
-                    if (resolvedList.Count == 0)
-                    {
-                        throw new InvalidOperationException($"No tracks were resolved for Round {roundIdx} music source.");
-                    }
-
                     resolvedCache[cacheKey] = resolvedList;
                 }
 
-                Guid[] distinctIds = resolvedList.Select(t => t.TrackId).Distinct().ToArray();
-                if (distinctIds.Length == 0)
+                Guid[] distinctPool = resolvedList.Select(t => t.TrackId).Distinct().ToArray();
+                if (distinctPool.Length == 0)
                 {
-                    throw new InvalidOperationException($"No distinct tracks were resolved for Round {roundIdx} music source.");
+                    throw new InvalidOperationException($"No playable tracks were found for Round {roundNum}.");
                 }
 
-                roundTrackIds = distinctIds;
-                if (distinctIds.Length < configuredSongs)
+                foreach (ResolvedMusicTrack resolvedTrack in resolvedList)
                 {
-                    effectiveSongs = distinctIds.Length;
-                    isCapped = true;
+                    allSelectedById.TryAdd(resolvedTrack.TrackId, resolvedTrack.ToSelectedTrack());
                 }
 
-                roundQueuedIds = RoomQueuePlanner.MaterializeRoundQueue(
-                    distinctIds,
-                    effectiveSongs,
-                    usedAcrossRounds);
-
-                if (roundIdx == 1)
+                roundTrackIds = distinctPool;
+                if (roundNum == 1)
                 {
-                    primarySelectedTracks = resolvedList.Select(t => t.ToSelectedTrack()).ToArray();
-                    primaryPlaylistTrackIds = distinctIds;
+                    primaryPlaylistTrackIds = distinctPool;
+                }
+
+                effectiveSongs = Math.Min(configuredSongs, distinctPool.Length);
+                isCapped = distinctPool.Length < configuredSongs;
+                roundQueuedIds = RoomQueuePlanner.MaterializeRoundQueue(distinctPool, effectiveSongs, usedAcrossRounds);
+                foreach (Guid chosen in roundQueuedIds)
+                {
+                    usedAcrossRounds.Add(chosen);
                 }
             }
 
-            roundPlanSpecs.Add(new RoomRoundPlanSpec(
-                roundIdx,
+            if (roundNum == 1 &&
+                string.Equals(roundProvider, "spotify", StringComparison.OrdinalIgnoreCase) &&
+                providerRegistry is null)
+            {
+                throw new InvalidOperationException("Music provider registry is not available.");
+            }
+
+            if (string.IsNullOrWhiteSpace(roundPlaylistName) &&
+                string.Equals(roundProvider, "local", StringComparison.OrdinalIgnoreCase))
+            {
+                roundPlaylistName = "Built-in Demo Pack";
+            }
+
+            RoomRoundPlanSpec spec = new(
+                roundNum,
                 roundProvider,
                 roundPlaylistId,
                 roundPlaylistName,
@@ -148,39 +152,24 @@ internal static class RoomCreationPlanner
                 effectiveSongs,
                 isCapped,
                 roundTrackIds,
-                roundQueuedIds.Count > 0 ? [.. roundQueuedIds] : null));
-
-            roundPlanStates.Add(new RoomRoundPlanState
-            {
-                GameRoundNumber = roundIdx,
-                ProviderType = roundProvider,
-                ExternalPlaylistId = roundPlaylistId,
-                PlaylistName = roundPlaylistName,
-                PlaylistTrackIds = roundTrackIds,
-                QueuedTrackIds = roundQueuedIds,
-                ConfiguredSongsCount = configuredSongs,
-                EffectiveSongsCount = effectiveSongs,
-                IsCappedToPlaylist = isCapped
-            });
+                roundQueuedIds);
+            roundPlanSpecs.Add(spec);
+            roundPlanStates.Add(RoomRoundPlanState.FromSpec(spec));
         }
 
-        IReadOnlyList<SelectedTrack>? allResolvedSelectedTracks = resolvedCache.Count > 0
-            ? resolvedCache.Values
-                .SelectMany(list => list)
-                .DistinctBy(t => t.TrackId)
-                .Select(t => t.ToSelectedTrack())
-                .ToArray()
-            : primarySelectedTracks;
+        IReadOnlyList<SelectedTrack>? allResolvedSelectedTracks = allSelectedById.Count > 0
+            ? allSelectedById.Values.ToArray()
+            : null;
 
         CreateRoomHierarchyOptions hierarchyOptions = new(
-            clampedSongsPerRound,
-            scoringMode,
-            roundPlanSpecs,
-            endSongEarlyEnabled,
-            autoAdvance,
-            clampedSummaryDurationMs,
-            validatedRevealIntervalMs,
-            allResolvedSelectedTracks);
+            SongsPerRound: clampedSongsPerRound,
+            ScoringMode: scoringMode,
+            RoundPlans: roundPlanSpecs,
+            EndSongEarlyEnabled: endSongEarlyEnabled,
+            AutoAdvanceEnabled: autoAdvance,
+            SummaryDurationMs: clampedSummaryDurationMs,
+            ScoreboardRevealIntervalMs: validatedRevealIntervalMs,
+            ResolvedTracks: allResolvedSelectedTracks);
 
         return new BuiltRoomPlanResult(
             normalizedDefaultProvider,

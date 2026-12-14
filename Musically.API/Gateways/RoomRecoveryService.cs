@@ -1,19 +1,19 @@
 using Microsoft.Extensions.Logging.Abstractions;
-using Musically.API.Game.Engine;
+using Musically.API.Game;
+using Musically.API.Game.Grains;
 using Musically.API.Persistence.RoomState;
 
-namespace Musically.API.Game.Recovery;
+namespace Musically.API.Gateways;
 
 /// <summary>
-/// [Layer 3] Startup abandoned-room claim coordinator and test/heartbeat recovery trigger
-/// activating recovered rooms directly onto <see cref="IRoomGrain"/> instances without per-room mutexes.
+/// Edge coordinator claiming abandoned active rooms from PostgreSQL and activating their
+/// <see cref="IRoomGrain"/> instances cleanly without per-room mutexes.
 /// </summary>
-[EngineLayer(EngineTier.Feature, "Abandoned room startup claim & grain recovery coordinator")]
 public sealed class RoomRecoveryService(
     IGrainFactory grains,
     ActiveRoomRegistry activeRooms,
     IRoomRecoveryStore roomRecovery,
-    ILogger<RoomRecoveryService>? logger = null)
+    ILogger<RoomRecoveryService>? logger = null) : IRoomRecoveryTrigger
 {
     private static readonly TimeSpan AbandonedRoomThreshold = TimeSpan.FromSeconds(5);
 

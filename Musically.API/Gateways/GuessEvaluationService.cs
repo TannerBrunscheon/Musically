@@ -1,13 +1,12 @@
 using Musically.API.Contracts;
-using Musically.API.Game.Engine;
+using Musically.API.Game.Grains;
 using Musically.API.Persistence.Shared;
 
-namespace Musically.API.Game.Guessing;
+namespace Musically.API.Gateways;
 
 /// <summary>
-/// [Layer 3] Lock-free hot-path guess submission gateway routing player guesses onto <see cref="IRoomGrain"/>.
+/// Edge hot-path guess submission gateway routing player guesses onto <see cref="IRoomGrain"/>.
 /// </summary>
-[EngineLayer(EngineTier.Feature)]
 public sealed class GuessEvaluationService(IGrainFactory grains)
 {
     public Task SubmitGuessAsync(

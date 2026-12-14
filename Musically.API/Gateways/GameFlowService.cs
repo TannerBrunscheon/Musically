@@ -1,17 +1,18 @@
 using System.Security.Cryptography;
 using Musically.API.Contracts;
-using Musically.API.Game.Engine;
+using Musically.API.Game;
+using Musically.API.Game.Grains;
+using Musically.API.Game.Shared;
 using Musically.API.Music;
 using Musically.API.Persistence.RoomState;
 using Musically.API.Persistence.Shared;
 
-namespace Musically.API.Game.Flow;
+namespace Musically.API.Gateways;
 
 /// <summary>
-/// [Layer 2] Pre-grain coordinator for round/song progression (persisted round start + music provider resolution)
+/// Edge coordinator for round/song progression (track selection + music provider resolution)
 /// and forwarding scoreboard/reveal transitions onto <see cref="IRoomGrain"/>.
 /// </summary>
-[EngineLayer(EngineTier.Flow)]
 public sealed class GameFlowService(
     IGrainFactory grains,
     IRoundStore roundStore,
@@ -139,7 +140,18 @@ public sealed class GameFlowService(
         }
         catch
         {
-            await grain.CancelStartingRoundAsync();
+            try
+            {
+                await grain.CancelStartingRoundAsync();
+            }
+            catch
+            {
+                // Ignore secondary cleanup failure if room grain deactivated.
+            }
+
+            _ = hostUserId;
+            _ = hostToken;
+            _ = allowAutoAdvance;
             throw;
         }
     }
@@ -149,11 +161,8 @@ public sealed class GameFlowService(
         if (providerRegistry is not null &&
             providerRegistry.TryGetProvider(track.ProviderType, out IMusicProvider? activeProvider))
         {
-            ResolvePlaybackOutcome playbackOutcome = await activeProvider.ResolvePlaybackAsync(
-                track,
-                CancellationToken.None);
-
-            return playbackOutcome switch
+            ResolvePlaybackOutcome outcome = await activeProvider.ResolvePlaybackAsync(track);
+            return outcome switch
             {
                 PlaybackResolutionSuccess success => track with
                 {

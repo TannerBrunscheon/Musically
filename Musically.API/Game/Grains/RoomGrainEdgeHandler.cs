@@ -11,9 +11,9 @@ using Musically.API.Security;
 namespace Musically.API.Game.Grains;
 
 /// <summary>
-/// [Layer 4] Grain-internal handler for Stage display, room options, moderation, and round queue turns on <see cref="RoomGrain"/>.
+/// [Layer 3] Grain-internal handler for Stage display, room options, moderation, and round queue turns on <see cref="RoomGrain"/>.
 /// </summary>
-[EngineLayer(EngineTier.Hosting, "Orleans RoomGrain Stage/Options/Moderation/Queue turn handler")]
+[EngineLayer(EngineTier.Host, "Orleans RoomGrain Stage/Options/Moderation/Queue turn handler")]
 internal sealed class RoomGrainEdgeHandler(
     ConnectionBindingRegistry connectionBindings,
     RoomBroadcaster broadcaster,
@@ -278,7 +278,7 @@ internal sealed class RoomGrainEdgeHandler(
         List<Guid> poolIds = plan.PlaylistTrackIds is { Count: > 0 } ? [.. plan.PlaylistTrackIds] : [];
         int clampedLimit = Math.Clamp(limit, 1, 50);
         string trimmedQuery = query?.Trim() ?? string.Empty;
-        return QueueTrackResolver.SearchPoolMatches(state, plan, poolIds, trimmedQuery, clampedLimit);
+        return QueueValidationHelpers.SearchPoolMatches(state, plan, poolIds, trimmedQuery, clampedLimit);
     }
 
     public Task<RoomQueueDto> ExecuteQueueMutationAsync(

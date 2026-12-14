@@ -10,7 +10,7 @@ using Microsoft.Extensions.Options;
 using Musically.API.Auth;
 using Musically.API.Contracts;
 using Musically.API.Game;
-using Musically.API.Game.Lifecycle;
+using Musically.API.Gateways;
 using Musically.API.Music;
 using Musically.API.Music.Local;
 using Musically.API.Music.Spotify;

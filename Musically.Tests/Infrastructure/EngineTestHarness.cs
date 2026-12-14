@@ -10,17 +10,9 @@ using Musically.API.Contracts;
 using Musically.API.Game;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
-using Musically.API.Game.Flow;
 using Musically.API.Game.Grains;
-using Musically.API.Game.Guessing;
-using Musically.API.Game.Lifecycle;
-using Musically.API.Game.Moderation;
-using Musically.API.Game.Options;
-using Musically.API.Game.Playback;
-using Musically.API.Game.Queue;
-using Musically.API.Game.Recovery;
-using Musically.API.Game.Replay;
-using Musically.API.Game.Stage;
+using Musically.API.Game.Shared;
+using Musically.API.Gateways;
 using Musically.API.Hubs;
 using Musically.API.Music;
 using Musically.API.Persistence.Projectors;
@@ -99,8 +91,7 @@ internal sealed record EngineTestHarness(
             {
                 await RoomGrainRoundHandler.ExecuteExternalAutoAdvanceAsync(
                     grain,
-                    RoundStore,
-                    ProviderRegistry,
+                    new RoundTrackPreparationGateway(RoundStore, ProviderRegistry),
                     roomCode,
                     step.AutoAdvanceHostUserId,
                     prep,
@@ -183,6 +174,11 @@ internal sealed record EngineTestHarness(
         hostBuilder.Services.AddSingleton(moderation);
         hostBuilder.Services.AddSingleton(playerPresence);
         hostBuilder.Services.AddSingleton(roomRecovery);
+        hostBuilder.Services.AddSingleton<IRoundTrackPreparationGateway>(
+            new RoundTrackPreparationGateway(roundStore, providerRegistry));
+        RoomGrainStorageGateway grainStorageGateway = new(roomLifecycle, roomEventStore);
+        hostBuilder.Services.AddSingleton<IRoomHeartbeatGateway>(grainStorageGateway);
+        hostBuilder.Services.AddSingleton<IRoomEventReaderGateway>(grainStorageGateway);
         hostBuilder.Services.AddSingleton<RoomGrainLifecycleHandler>();
         hostBuilder.Services.AddSingleton<RoomGrainPlaybackHandler>();
         hostBuilder.Services.AddSingleton<RoomGrainRoundHandler>();

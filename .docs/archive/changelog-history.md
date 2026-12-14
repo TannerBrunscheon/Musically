@@ -7,6 +7,7 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
+| `#76` Slice 1 | 2026-12-14 | Orleans Silo Host, `IRoomGrain` Foundation & Lifecycle/Membership Cutover (`314/314` xUnit, `64/64` Vitest) | 16 |
 | `#83` Slice 2 | 2026-12-14 | Grouped `GameHubClient` Domain RPC Namespaces (`64/64` Vitest, `312/312` xUnit) | 15 |
 | `#83` Slice 1 | 2026-12-14 | Three-Way Layer `1` Lifecycle Split (`312/312` xUnit, `64/64` Vitest) | 14 |
 | `#75` Slice 5 | 2026-12-14 | Post-Game Replay Viewer (`ReplayView.vue`) & Finished "Watch Replay" Button (`64/64` Vitest, `310/310` xUnit) | 13 |
@@ -34,6 +35,14 @@
 | `#22` | 2026-12-01 | Repository bootstrap, Docker Compose stack, Railway IaC, and health probes | 1 |
 
 ---
+
+## [#76] Slice 1 — Orleans Silo Host, `IRoomGrain` Foundation & Lifecycle/Membership Cutover — 2026-12-14
+### Changed
+- **Orleans 10.4.2 Hosting & Serialization (`Directory.Packages.props`, `Program.cs`, `Contracts/`):** Pinned `Microsoft.Orleans.Server` & `Microsoft.Orleans.TestingHost` (`10.4.2`) cleanly on `net11.0`, configured single-silo `UseOrleans(UseLocalhostClustering)` with configurable localhost ports/cluster IDs for parallel test isolation, and annotated grain-boundary DTOs/records with `[GenerateSerializer]` + `[property: Id(...)]` while preserving all SignalR JSON wire payloads.
+- **`IRoomGrain`, `ConnectionBindingRegistry` & Pre-Grain Coordinators (`Game/Grains/`, `Game/Engine/`, `Game/Lifecycle/`):** Implemented `IRoomGrain` / `RoomGrain` (`OnActivateAsync` `#75` snapshot+tail hydration, lock-free FIFO turn execution, transitional `RoomRegistry.Rooms` bridge for Slices 2–3), extracted `ConnectionBindingRegistry` & `ActiveRoomRegistry`, and migrated `RoomLifecycleService`, `RoomMembershipService`, and `ConnectionPresenceService` cleanly (`ADR 10` proposed).
+- **Orleans Test Harness & DAG (`Musically.Tests/`):** Upgraded `EngineTestHarness`, `CharacterizationHubFixture`, `ApiIntegrationTestBase`, and `MusicCatalogAndDependencyInjectionTests` with isolated ephemeral localhost Orleans silos; registered `Musically.API.Game.Grains` at Layer `4` in `EngineArchitectureDagTests`; added cold-silo hydration and concurrent player-join grain tests in `RoomLifecycleServiceTests`.
+### Verified
+- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build` InMemory (**`314/314` passed**), `MUSICALLY_TEST_DB=... dotnet test Musically.sln --no-build` against PostgreSQL 17 + Flyway (**`314/314` passed**), and `Musically.Web` (`lint:oxlint` `0` errors, `build` clean, `vitest` **`13/13` files, `64/64` passed**).
 
 ## [#83] Slice 2 — Grouped `GameHubClient` Domain RPC Namespaces — 2026-12-14
 ### Changed

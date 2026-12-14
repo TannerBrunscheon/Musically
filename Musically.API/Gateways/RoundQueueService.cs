@@ -1,16 +1,16 @@
 using Musically.API.Contracts;
-using Musically.API.Game.Engine;
+using Musically.API.Game;
+using Musically.API.Game.Grains;
 using Musically.API.Music;
 using Musically.API.Persistence.RoomState;
 using Musically.API.Persistence.Shared;
 
-namespace Musically.API.Game.Queue;
+namespace Musically.API.Gateways;
 
 /// <summary>
-/// [Layer 3] Manages host-only pre-materialized round queue inspection and unlocked song/playlist mutations,
+/// Edge coordinator for host-only pre-materialized round queue inspection and unlocked song/playlist mutations,
 /// fetching missing track metadata and resolving external playlists outside lock-free <see cref="IRoomGrain"/> turns.
 /// </summary>
-[EngineLayer(EngineTier.Feature, "Round queue & external playlist coordinator")]
 public sealed class RoundQueueService(
     IGrainFactory grains,
     IRoundStore roundStore,
@@ -148,13 +148,14 @@ public sealed class RoundQueueService(
 
         await grain.EnsureHostAndUnstartedRoundAsync(hostUserId, hostToken, gameRoundNumber);
 
-        // External Spotify HTTP or playlist catalog resolution executes strictly outside the grain turn.
         (IReadOnlyList<ResolvedMusicTrack> resolvedList, Guid[] distinctIds) = await _trackResolver.ResolvePlaylistAsync(
             hostUserId,
             gameRoundNumber,
             normalizedProvider,
             normalizedPlaylistId,
             cancellationToken);
+
+        SelectedTrack[] selectedTracks = resolvedList.Select(t => t.ToSelectedTrack()).ToArray();
 
         return await grain.CommitUpdatedRoundPlaylistAsync(new CommitUpdatedPlaylistRequest(
             hostUserId,
@@ -163,7 +164,7 @@ public sealed class RoundQueueService(
             normalizedProvider,
             normalizedPlaylistId,
             normalizedPlaylistName,
-            resolvedList,
+            selectedTracks,
             distinctIds));
     }
 
