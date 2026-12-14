@@ -56,7 +56,7 @@ public union GuestClaimOutcome(
 [Authorize]
 [Route("api/profile")]
 public sealed class ProfileController(
-    RoomLifecycleService roomLifecycle,
+    RoomMembershipService roomMembership,
     IUserSyncService? userSync = null) : ControllerBase
 {
     [AllowAnonymous]
@@ -230,7 +230,7 @@ public sealed class ProfileController(
             request.AdoptGuestDisplayName,
             cancellationToken);
 
-        await roomLifecycle.LinkClaimedPlayerSessionAsync(
+        await roomMembership.LinkClaimedPlayerSessionAsync(
             normalizedSessionId,
             userId,
             cancellationToken);

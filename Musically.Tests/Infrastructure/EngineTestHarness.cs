@@ -23,7 +23,9 @@ namespace Musically.Tests.Infrastructure;
 internal sealed record EngineTestHarness(
     RoomRegistry Registry,
     RoomBroadcaster Broadcaster,
+    ConnectionPresenceService Presence,
     RoomLifecycleService Lifecycle,
+    RoomMembershipService Membership,
     StageDisplayService StageDisplay,
     RoomOptionsService RoomOptions,
     RoomModerationService RoomModeration,
@@ -57,16 +59,28 @@ internal sealed record EngineTestHarness(
         RoomRegistry registry = new(ownerInstanceId, roomEventSink);
         RoomBroadcaster broadcaster = new(hubContext);
 
+        ConnectionPresenceService presence = new(
+            registry,
+            broadcaster,
+            playerPresence,
+            resolvedTime);
+
         RoomLifecycleService lifecycle = new(
             registry,
             broadcaster,
             roomCreation,
-            roomMembership,
-            roomRoster,
             roomLifecycle,
-            playerPresence,
+            presence,
             resolvedTime,
             providerRegistry);
+
+        RoomMembershipService membership = new(
+            registry,
+            broadcaster,
+            roomMembership,
+            roomRoster,
+            presence,
+            resolvedTime);
 
         StageDisplayService stageDisplay = new(
             registry,
@@ -74,7 +88,7 @@ internal sealed record EngineTestHarness(
             roomMembership,
             roomRoster,
             roomLifecycle,
-            lifecycle,
+            presence,
             resolvedTime);
 
         RoomOptionsService roomOptions = new(
@@ -143,7 +157,9 @@ internal sealed record EngineTestHarness(
         return new EngineTestHarness(
             registry,
             broadcaster,
+            presence,
             lifecycle,
+            membership,
             stageDisplay,
             roomOptions,
             roomModeration,

@@ -115,7 +115,7 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
         Assert.NotEmpty(hub.GetByMethod("RevealCharacters")); // Catch-up deltas emitted
 
         // Reconnecting player gets live mask, elapsedMs, HasSolvedCurrentRound=true (both title & artist), and ZERO Host playback secrets
-        PlayerJoinResult p1Sync = await recoveryHarness.Lifecycle.JoinRoomAsPlayerAsync(roomCode, p1Sid, null, "Solver One", "conn-p1");
+        PlayerJoinResult p1Sync = await recoveryHarness.Membership.JoinRoomAsPlayerAsync(roomCode, p1Sid, null, "Solver One", "conn-p1");
         Assert.Equal(roundId, p1Sync.Snapshot.CurrentRoundId);
         Assert.True(p1Sync.Snapshot.HasSolvedTitle);
         Assert.True(p1Sync.Snapshot.HasSolvedArtist);
@@ -126,7 +126,7 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
         Assert.Null(p1Sync.Snapshot.HostPlaybackProvider);
 
         // Reconnecting host gets HostPlaybackUri & offsets
-        RoomSyncSnapshotDto hostSync = await recoveryHarness.Lifecycle.JoinRoomAsHostAsync(roomCode, hostToken, hostUserId, "conn-host");
+        RoomSyncSnapshotDto hostSync = await recoveryHarness.Membership.JoinRoomAsHostAsync(roomCode, hostToken, hostUserId, "conn-host");
         Assert.Equal("/media/track1", hostSync.HostPlaybackUri);
         Assert.Equal("local", hostSync.HostPlaybackProvider);
         Assert.Equal(14800, hostSync.HostLastKnownAudioOffsetMs);
@@ -181,7 +181,7 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
             "same-container-id");
 
         // Host calls RecoverHostToken BEFORE ProcessHeartbeatAndRecoveryAsync runs -> creates hollow shell
-        (CreateRoomResultDto creds, RoomSyncSnapshotDto earlySnap) = await restartedHarness.Lifecycle.RecoverHostTokenAsync(roomCode, hostUserId, "conn-host-rush");
+        (CreateRoomResultDto creds, RoomSyncSnapshotDto earlySnap) = await restartedHarness.Membership.RecoverHostTokenAsync(roomCode, hostUserId, "conn-host-rush");
         Assert.Null(earlySnap.CurrentRoundId);
 
         // First startup recovery sweep claims same-container-id immediately AND hydrates the hollow shell!
@@ -246,9 +246,9 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
             playlistTrackIds: [t1, t2],
             hierarchyOptions: hierarchy);
 
-        await node1Harness.Lifecycle.JoinRoomAsHostAsync(room.RoomCode, room.HostToken, hostId, "conn-host-1");
+        await node1Harness.Membership.JoinRoomAsHostAsync(room.RoomCode, room.HostToken, hostId, "conn-host-1");
         string aliceSid = Guid.NewGuid().ToString("D");
-        await node1Harness.Lifecycle.JoinRoomAsPlayerAsync(room.RoomCode, aliceSid, null, "AlicePG", "conn-alice");
+        await node1Harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, aliceSid, null, "AlicePG", "conn-alice");
 
         // Play Round 1 (2 songs) on Node 1 -> completes Round 1 & persists game_round_player_scores
         for (int s = 1; s <= 2; s++)

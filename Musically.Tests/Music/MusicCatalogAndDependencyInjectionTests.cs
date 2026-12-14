@@ -76,7 +76,9 @@ public sealed class MusicCatalogAndDependencyInjectionTests
         Assert.IsType<NoOpSolveEventSink>(provider.GetRequiredService<ISolveEventSink>());
         Assert.NotNull(provider.GetRequiredService<IMusicProviderRegistry>().GetRequiredProvider("local"));
         Assert.NotNull(provider.GetRequiredService<IMusicProviderRegistry>().GetRequiredProvider("spotify"));
+        Assert.NotNull(provider.GetRequiredService<ConnectionPresenceService>());
         Assert.NotNull(provider.GetRequiredService<RoomLifecycleService>());
+        Assert.NotNull(provider.GetRequiredService<RoomMembershipService>());
         Assert.NotNull(provider.GetRequiredService<GameFlowService>());
         Assert.NotNull(provider.GetRequiredService<PlaybackCoordinator>());
         Assert.NotNull(provider.GetRequiredService<GuessEvaluationService>());

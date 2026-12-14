@@ -7,6 +7,7 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
+| `Scout` | 2026-12-13 | GitHub Issue Board Normalization (`33` open issues normalized, roadmap synced) | 11 |
 | `#70` Slice 7 | 2026-12-13 | Integration Test Split, Engineering Standards & LoadTest Gate (`292/292` xUnit, `59/59` Vitest) | 11 |
 | `#70` Slice 6 | 2026-12-13 | Frontend Decomposition & Spec Split (`59/59` Vitest, `292/292` xUnit, Visual Sign-off) | 11 |
 | `#70` Slice 5 | 2026-12-13 | Contracts, Music, Auth, Core Rules/State & DI Extensions (`292/292` xUnit) | 11 |
@@ -25,6 +26,13 @@
 | `#22` | 2026-12-01 | Repository bootstrap, Docker Compose stack, Railway IaC, and health probes | 1 |
 
 ---
+
+## [Scout] GitHub Issue Board Normalization — 2026-12-13
+### Changed
+- **GitHub Issues (`33` open issues):** Stripped legacy `[Card XXX]` / `(Milestone N)` prefixes from every title, created and applied primary type labels (`feature`, `refactor`, `core`, `chore`) alongside preserved `status:*` and complete `area:*` labels per `LLM_AGENT_GUIDE.md` §10, and standardized all descriptions to `## Goal` + `- **Depends On:**` + `## Scope` + `## Acceptance Criteria` with `#<issue>` cross-references (removing redundant in-body status/kanban migration footers).
+- **Roadmap (`.docs/strategy/roadmap.md`):** Removed the remaining legacy Card identifier from the `#70` milestone entry.
+### Verified
+- `python3 .agents/scripts/gh_project.py board` (`14` Todo, `19` In review; zero legacy Card numbers remaining), `python3 -m py_compile .agents/scripts/gh_project.py`.
 
 ## [#70] Slice 7 — Integration Test Split, Engineering Standards & LoadTest Gate — 2026-12-13
 ### Changed

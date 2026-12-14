@@ -20,7 +20,7 @@ public sealed class SummaryAutoAdvanceServiceTests
             Guid hostId = Guid.NewGuid();
             CreateRoomResultDto room = await harness.Lifecycle.CreateRoomAsync(hostId, "Host", 5, "conn-host");
             string sid = Guid.NewGuid().ToString("D");
-            await harness.Lifecycle.JoinRoomAsPlayerAsync(room.RoomCode, sid, null, "Player", "conn-p1");
+            await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, sid, null, "Player", "conn-p1");
 
             await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
             Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
@@ -63,7 +63,7 @@ public sealed class SummaryAutoAdvanceServiceTests
             Assert.Equal(RoomRuntimeState.MinSummaryDurationMs, state.SummaryDurationMs);
 
             string sid = Guid.NewGuid().ToString("D");
-            await harness.Lifecycle.JoinRoomAsPlayerAsync(room.RoomCode, sid, null, "Player", "conn-p1");
+            await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, sid, null, "Player", "conn-p1");
 
             // Round 1 -> RoundSummary
             await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
@@ -153,7 +153,7 @@ public sealed class SummaryAutoAdvanceServiceTests
                 summaryDurationMs: 5000);
 
             string sid = Guid.NewGuid().ToString("D");
-            await harness.Lifecycle.JoinRoomAsPlayerAsync(room.RoomCode, sid, null, "Player", "conn-p1");
+            await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, sid, null, "Player", "conn-p1");
 
             await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
             Guid round1 = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
@@ -210,7 +210,7 @@ public sealed class SummaryAutoAdvanceServiceTests
 
             for (int i = 1; i <= 23; i++)
             {
-                await harness.Lifecycle.JoinRoomAsPlayerAsync(room.RoomCode, Guid.NewGuid().ToString("D"), null, $"Player_{i:D2}", $"conn-{i}");
+                await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, Guid.NewGuid().ToString("D"), null, $"Player_{i:D2}", $"conn-{i}");
             }
 
             await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
@@ -285,7 +285,7 @@ public sealed class SummaryAutoAdvanceServiceTests
 
             for (int i = 1; i <= 12; i++)
             {
-                await harness.Lifecycle.JoinRoomAsPlayerAsync(room.RoomCode, Guid.NewGuid().ToString("D"), null, $"Player_{i:D2}", $"conn-{i}");
+                await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, Guid.NewGuid().ToString("D"), null, $"Player_{i:D2}", $"conn-{i}");
             }
 
             await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
@@ -349,7 +349,7 @@ public sealed class SummaryAutoAdvanceServiceTests
             await harness.StageDisplay.JoinRoomAsDisplayAsync(room.RoomCode, display.DisplayToken, "conn-stage");
             for (int i = 1; i <= 12; i++)
             {
-                await harness.Lifecycle.JoinRoomAsPlayerAsync(room.RoomCode, Guid.NewGuid().ToString("D"), null, $"Player_{i:D2}", $"conn-{i}");
+                await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, Guid.NewGuid().ToString("D"), null, $"Player_{i:D2}", $"conn-{i}");
             }
 
             await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);

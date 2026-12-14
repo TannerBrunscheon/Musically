@@ -40,13 +40,13 @@ public sealed class RoomLifecycleServiceTests
 
         // Player joins cold room BEFORE host reconnects
         string playerSid = Guid.NewGuid().ToString("D");
-        await harness.Lifecycle.JoinRoomAsPlayerAsync(created.RoomCode, playerSid, null, "Early Player", "conn-p1");
+        await harness.Membership.JoinRoomAsPlayerAsync(created.RoomCode, playerSid, null, "Early Player", "conn-p1");
 
         Assert.True(harness.Registry.TryGetRoom(created.RoomCode, out RoomRuntimeState? state));
         Assert.Equal(Guid.Empty, state!.HostUserId);
 
         // Host joins -> must populate HostUserId so StartNextRound & FinishGame succeed
-        await harness.Lifecycle.JoinRoomAsHostAsync(created.RoomCode, created.HostToken, hostId, "conn-host-1");
+        await harness.Membership.JoinRoomAsHostAsync(created.RoomCode, created.HostToken, hostId, "conn-host-1");
         Assert.Equal(hostId, state.HostUserId);
 
         await harness.Flow.StartNextRoundAsync(created.RoomCode, hostId, created.HostToken);
@@ -59,8 +59,8 @@ public sealed class RoomLifecycleServiceTests
 
         // Also test RecoverHostToken path on a second cold room where player joined first
         CreateRoomResultDto created2 = await stores.RoomCreation.CreateRoomAsync(hostId, "Cold Host 2", 5, "node-old");
-        await harness.Lifecycle.JoinRoomAsPlayerAsync(created2.RoomCode, Guid.NewGuid().ToString("D"), null, "Early Player 2", "conn-p2");
-        (CreateRoomResultDto recovered2, _) = await harness.Lifecycle.RecoverHostTokenAsync(created2.RoomCode, hostId, "conn-host-2");
+        await harness.Membership.JoinRoomAsPlayerAsync(created2.RoomCode, Guid.NewGuid().ToString("D"), null, "Early Player 2", "conn-p2");
+        (CreateRoomResultDto recovered2, _) = await harness.Membership.RecoverHostTokenAsync(created2.RoomCode, hostId, "conn-host-2");
         Assert.True(harness.Registry.TryGetRoom(created2.RoomCode, out RoomRuntimeState? state2));
         Assert.Equal(hostId, state2!.HostUserId);
 
@@ -81,11 +81,11 @@ public sealed class RoomLifecycleServiceTests
             string sid1 = Guid.NewGuid().ToString("D").ToLowerInvariant();
             string sid2 = Guid.NewGuid().ToString("D").ToLowerInvariant();
 
-            await harness.Lifecycle.JoinRoomAsPlayerAsync(room.RoomCode, sid1, null, "SynthOtter", "conn-1");
-            await harness.Lifecycle.JoinRoomAsPlayerAsync(room.RoomCode, sid1, null, "SynthOtter", "conn-1b");
+            await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, sid1, null, "SynthOtter", "conn-1");
+            await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, sid1, null, "SynthOtter", "conn-1b");
 
             InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-                harness.Lifecycle.JoinRoomAsPlayerAsync(room.RoomCode, sid2, null, "synthotter", "conn-2"));
+                harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, sid2, null, "synthotter", "conn-2"));
             Assert.Contains("already taken", ex.Message, StringComparison.OrdinalIgnoreCase);
         }
     }
@@ -101,7 +101,7 @@ public sealed class RoomLifecycleServiceTests
 
             for (int i = 1; i <= 20; i++)
             {
-                await harness.Lifecycle.JoinRoomAsPlayerAsync(
+                await harness.Membership.JoinRoomAsPlayerAsync(
                     room.RoomCode,
                     Guid.NewGuid().ToString("D").ToLowerInvariant(),
                     null,
@@ -110,10 +110,10 @@ public sealed class RoomLifecycleServiceTests
             }
 
             await Assert.ThrowsAsync<InvalidOperationException>(() =>
-                harness.Lifecycle.GetRoomPlayersPageAsync(room.RoomCode, Guid.NewGuid(), page: 1, pageSize: 10));
+                harness.Membership.GetRoomPlayersPageAsync(room.RoomCode, Guid.NewGuid(), page: 1, pageSize: 10));
 
-            RoomPlayersPageDto p1 = await harness.Lifecycle.GetRoomPlayersPageAsync(room.RoomCode, hostId, page: 1, pageSize: 10);
-            RoomPlayersPageDto p2 = await harness.Lifecycle.GetRoomPlayersPageAsync(room.RoomCode, hostId, page: 2, pageSize: 10);
+            RoomPlayersPageDto p1 = await harness.Membership.GetRoomPlayersPageAsync(room.RoomCode, hostId, page: 1, pageSize: 10);
+            RoomPlayersPageDto p2 = await harness.Membership.GetRoomPlayersPageAsync(room.RoomCode, hostId, page: 2, pageSize: 10);
 
             Assert.Equal(20, p1.TotalCount);
             Assert.Equal(2, p1.TotalPages);
@@ -124,10 +124,10 @@ public sealed class RoomLifecycleServiceTests
             // Disconnect 11 players so connected roster shrinks from 20 -> 9 (2 pages -> 1 page) and page 2 clamps to 1
             for (int i = 10; i <= 20; i++)
             {
-                await harness.Lifecycle.HandleDisconnectAsync($"conn-p-{i}");
+                await harness.Presence.HandleDisconnectAsync($"conn-p-{i}");
             }
 
-            RoomPlayersPageDto afterDisconnect = await harness.Lifecycle.GetRoomPlayersPageAsync(room.RoomCode, hostId, page: 2, pageSize: 10);
+            RoomPlayersPageDto afterDisconnect = await harness.Membership.GetRoomPlayersPageAsync(room.RoomCode, hostId, page: 2, pageSize: 10);
             Assert.Equal(9, afterDisconnect.TotalCount);
             Assert.Equal(1, afterDisconnect.TotalPages);
             Assert.Equal(1, afterDisconnect.Page);
@@ -276,5 +276,69 @@ public sealed class RoomLifecycleServiceTests
         Assert.Equal(RoomStatus.Finished, state.Status);
         Assert.Equal(400, state.PlayersBySessionId["sid-1"].TotalScore);
         Assert.Single(dispatch.FinalLeaderboard);
+    }
+
+    [Fact]
+    public void LifecycleCollaborators_KeepRoleSegregatedConstructorBoundaries()
+    {
+        Type[] presenceDeps = typeof(ConnectionPresenceService)
+            .GetConstructors()
+            .Single()
+            .GetParameters()
+            .Select(p => p.ParameterType)
+            .ToArray();
+        Assert.Equal(
+            [typeof(RoomRegistry), typeof(RoomBroadcaster), typeof(IPlayerPresenceStore), typeof(TimeProvider)],
+            presenceDeps);
+
+        Type[] lifecycleDeps = typeof(RoomLifecycleService)
+            .GetConstructors()
+            .Single()
+            .GetParameters()
+            .Select(p => p.ParameterType)
+            .ToArray();
+        Assert.Contains(typeof(ConnectionPresenceService), lifecycleDeps);
+        Assert.Contains(typeof(IRoomCreationStore), lifecycleDeps);
+        Assert.Contains(typeof(IRoomLifecycleStore), lifecycleDeps);
+        Assert.DoesNotContain(typeof(IRoomMembershipStore), lifecycleDeps);
+        Assert.DoesNotContain(typeof(IRoomRosterReader), lifecycleDeps);
+        Assert.DoesNotContain(typeof(IPlayerPresenceStore), lifecycleDeps);
+
+        Type[] membershipDeps = typeof(RoomMembershipService)
+            .GetConstructors()
+            .Single()
+            .GetParameters()
+            .Select(p => p.ParameterType)
+            .ToArray();
+        Assert.Contains(typeof(ConnectionPresenceService), membershipDeps);
+        Assert.Contains(typeof(IRoomMembershipStore), membershipDeps);
+        Assert.Contains(typeof(IRoomRosterReader), membershipDeps);
+        Assert.DoesNotContain(typeof(IRoomCreationStore), membershipDeps);
+        Assert.DoesNotContain(typeof(IRoomLifecycleStore), membershipDeps);
+        Assert.DoesNotContain(typeof(IPlayerPresenceStore), membershipDeps);
+    }
+
+    [Fact]
+    public async Task ConnectionPresenceService_UnbindsPriorRoomWhenConnectionRejoinsAnotherRoom()
+    {
+        (EngineTestHarness harness, FakeHubContext hub, _, _, _) = EngineTestHarness.CreateStrictHarness();
+        using (harness)
+        {
+            CreateRoomResultDto roomA = await harness.Lifecycle.CreateRoomAsync(Guid.NewGuid(), "Host A", 2, "conn-host-a");
+            CreateRoomResultDto roomB = await harness.Lifecycle.CreateRoomAsync(Guid.NewGuid(), "Host B", 2, "conn-host-b");
+
+            string sid = Guid.NewGuid().ToString("D").ToLowerInvariant();
+            await harness.Membership.JoinRoomAsPlayerAsync(roomA.RoomCode, sid, null, "SwitchPlayer", "conn-shared");
+            await harness.Membership.JoinRoomAsPlayerAsync(roomB.RoomCode, sid, null, "SwitchPlayer", "conn-shared");
+
+            RoomRuntimeState stateA = harness.Registry.Rooms[roomA.RoomCode];
+            RoomRuntimeState stateB = harness.Registry.Rooms[roomB.RoomCode];
+            Assert.Equal(0, stateA.ActiveConnectedPlayerCount);
+            Assert.Equal(1, stateB.ActiveConnectedPlayerCount);
+            Assert.Equal(roomB.RoomCode, harness.Registry.Connections["conn-shared"].RoomCode);
+            Assert.Contains(
+                hub.GetByMethod("RoomRosterUpdated"),
+                b => b.Target.Contains(roomA.RoomCode, StringComparison.Ordinal) && Equals(b.Args[0], 0));
+        }
     }
 }

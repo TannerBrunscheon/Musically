@@ -24,6 +24,8 @@ namespace Musically.API.Hubs;
 /// </summary>
 public sealed partial class GameHub(
     RoomLifecycleService roomLifecycle,
+    RoomMembershipService roomMembership,
+    ConnectionPresenceService connectionPresence,
     StageDisplayService stageDisplay,
     RoomOptionsService roomOptions,
     RoomModerationService roomModeration,
@@ -101,7 +103,7 @@ public sealed partial class GameHub(
     public async Task JoinRoomAsHost(string roomCode, string hostToken)
     {
         Guid hostUserId = RequireUserId();
-        RoomSyncSnapshotDto snapshot = await roomLifecycle.JoinRoomAsHostAsync(
+        RoomSyncSnapshotDto snapshot = await roomMembership.JoinRoomAsHostAsync(
             roomCode,
             hostToken,
             hostUserId,
@@ -121,7 +123,7 @@ public sealed partial class GameHub(
     {
         Guid hostUserId = RequireUserId();
         (CreateRoomResultDto credentials, RoomSyncSnapshotDto snapshot) =
-            await roomLifecycle.RecoverHostTokenAsync(
+            await roomMembership.RecoverHostTokenAsync(
                 roomCode,
                 hostUserId,
                 Context.ConnectionId,
@@ -139,7 +141,7 @@ public sealed partial class GameHub(
     public async Task JoinRoomAsPlayer(string roomCode, string playerSessionId, string displayName)
     {
         Guid? userId = TryGetUserId();
-        PlayerJoinResult result = await roomLifecycle.JoinRoomAsPlayerAsync(
+        PlayerJoinResult result = await roomMembership.JoinRoomAsPlayerAsync(
             roomCode,
             playerSessionId,
             userId,
@@ -205,7 +207,7 @@ public sealed partial class GameHub(
 
     [Authorize]
     public Task<RoomPlayersPageDto> GetRoomPlayersPage(string roomCode, int page = 1, int pageSize = 10) =>
-        roomLifecycle.GetRoomPlayersPageAsync(
+        roomMembership.GetRoomPlayersPageAsync(
             roomCode,
             RequireUserId(),
             page,
@@ -248,7 +250,7 @@ public sealed partial class GameHub(
 
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
-        await roomLifecycle.HandleDisconnectAsync(Context.ConnectionId, CancellationToken.None);
+        await connectionPresence.HandleDisconnectAsync(Context.ConnectionId, CancellationToken.None);
         await base.OnDisconnectedAsync(exception);
     }
 

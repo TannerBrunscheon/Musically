@@ -19,7 +19,7 @@ public sealed class PlaybackCoordinatorTests
             Guid hostId = Guid.NewGuid();
             CreateRoomResultDto room = await harness.Lifecycle.CreateRoomAsync(hostId, "Host", 5, "conn-host-1");
             string sid = Guid.NewGuid().ToString("D");
-            await harness.Lifecycle.JoinRoomAsPlayerAsync(room.RoomCode, sid, null, "Player One", "conn-p1");
+            await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, sid, null, "Player One", "conn-p1");
 
             await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
             Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
@@ -35,18 +35,18 @@ public sealed class PlaybackCoordinatorTests
             Assert.True(revealedCountBeforePause > 0);
 
             // 1. Host disconnects -> reconnects within 2s (< 3s grace) -> stays Playing!
-            await harness.Lifecycle.HandleDisconnectAsync("conn-host-1");
+            await harness.Presence.HandleDisconnectAsync("conn-host-1");
             time.Advance(TimeSpan.FromSeconds(2));
             await harness.Tick.ProcessTickAsync();
             Assert.Equal(RoomStatus.Playing, state.Status);
             Assert.Empty(hub.GetByMethod("RoundPaused"));
 
-            RoomSyncSnapshotDto rejoinedSnap = await harness.Lifecycle.JoinRoomAsHostAsync(room.RoomCode, room.HostToken, hostId, "conn-host-2");
+            RoomSyncSnapshotDto rejoinedSnap = await harness.Membership.JoinRoomAsHostAsync(room.RoomCode, room.HostToken, hostId, "conn-host-2");
             Assert.Equal(RoomStatus.Playing, rejoinedSnap.Status);
             Assert.Null(state.HostDisconnectedAtUtc);
 
             // 2. Host disconnects again and stays gone >= 3s -> auto-pauses with RoundPaused!
-            await harness.Lifecycle.HandleDisconnectAsync("conn-host-2");
+            await harness.Presence.HandleDisconnectAsync("conn-host-2");
             time.Advance(TimeSpan.FromSeconds(3));
             await harness.Tick.ProcessTickAsync();
             Assert.Equal(RoomStatus.Paused, state.Status);
@@ -65,7 +65,7 @@ public sealed class PlaybackCoordinatorTests
 
             // 4. Advance wall clock 12s while paused -> ResumePlayback accumulates PausedDurationMs and preserves mask!
             time.Advance(TimeSpan.FromSeconds(12));
-            await harness.Lifecycle.JoinRoomAsHostAsync(room.RoomCode, room.HostToken, hostId, "conn-host-3");
+            await harness.Membership.JoinRoomAsHostAsync(room.RoomCode, room.HostToken, hostId, "conn-host-3");
             await harness.Playback.ResumePlaybackAsync(room.RoomCode, hostId, room.HostToken, roundId, pausedAtElapsedMs);
 
             Assert.Equal(RoomStatus.Playing, state.Status);

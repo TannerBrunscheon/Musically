@@ -58,12 +58,12 @@ public sealed class RoomEventReplayTests
         string charlieSid = Guid.NewGuid().ToString("D");
         Guid aliceUserId = Guid.NewGuid();
 
-        PlayerJoinResult aliceJoin = await harness.Lifecycle.JoinRoomAsPlayerAsync(created.RoomCode, aliceSid, null, "Alice", "conn-alice");
-        await harness.Lifecycle.JoinRoomAsPlayerAsync(created.RoomCode, bobSid, null, "Bob", "conn-bob");
-        PlayerJoinResult charlieJoin = await harness.Lifecycle.JoinRoomAsPlayerAsync(created.RoomCode, charlieSid, Guid.NewGuid(), "Charlie", "conn-charlie");
+        PlayerJoinResult aliceJoin = await harness.Membership.JoinRoomAsPlayerAsync(created.RoomCode, aliceSid, null, "Alice", "conn-alice");
+        await harness.Membership.JoinRoomAsPlayerAsync(created.RoomCode, bobSid, null, "Bob", "conn-bob");
+        PlayerJoinResult charlieJoin = await harness.Membership.JoinRoomAsPlayerAsync(created.RoomCode, charlieSid, Guid.NewGuid(), "Charlie", "conn-charlie");
 
         // Guest claim
-        await harness.Lifecycle.LinkClaimedPlayerSessionAsync(aliceSid, aliceUserId);
+        await harness.Membership.LinkClaimedPlayerSessionAsync(aliceSid, aliceUserId);
 
         // Update options in Lobby (toggle reveal interval & summary hold)
         await harness.RoomOptions.UpdateRoomOptionsAsync(
@@ -95,8 +95,8 @@ public sealed class RoomEventReplayTests
         await harness.Playback.SyncPlaybackTimeAsync(created.RoomCode, hostId, created.HostToken, round1Song1Id, audioCurrentTimeMs: 16_500);
 
         // Charlie disconnects before end of song; Stage display also reconnects; Alice & Bob solve Title + Artist
-        await harness.Lifecycle.HandleDisconnectAsync("conn-charlie");
-        await harness.Lifecycle.HandleDisconnectAsync("conn-stage-1");
+        await harness.Presence.HandleDisconnectAsync("conn-charlie");
+        await harness.Presence.HandleDisconnectAsync("conn-stage-1");
         time.Advance(TimeSpan.FromSeconds(2));
         await harness.Guessing.SubmitGuessAsync(created.RoomCode, aliceSid, round1Song1Id, liveState.CurrentRound.CleanTitle, connectionId: "conn-alice");
         await harness.Guessing.SubmitGuessAsync(created.RoomCode, aliceSid, round1Song1Id, liveState.CurrentRound.ArtistName, connectionId: "conn-alice");
@@ -111,11 +111,11 @@ public sealed class RoomEventReplayTests
         await harness.Flow.NotifyStageRevealCompletedAsync(created.RoomCode, rotatedDisplay.DisplayToken);
 
         // Host disconnects during summary -> Summary tick emits SummaryAutoAdvanceResetEvent, then host recovers token
-        await harness.Lifecycle.HandleDisconnectAsync("conn-host-1");
+        await harness.Presence.HandleDisconnectAsync("conn-host-1");
         time.Advance(TimeSpan.FromSeconds(5));
         await harness.Tick.ProcessTickAsync(); // Host absent -> defers and resets timer
 
-        (CreateRoomResultDto recovered, _) = await harness.Lifecycle.RecoverHostTokenAsync(created.RoomCode, hostId, "conn-host-2");
+        (CreateRoomResultDto recovered, _) = await harness.Membership.RecoverHostTokenAsync(created.RoomCode, hostId, "conn-host-2");
         time.Advance(TimeSpan.FromSeconds(10));
         await harness.Tick.ProcessTickAsync(); // Host present -> auto-advances to Round 1 Song 2 (emits SummaryAutoAdvanceStarted + RoundStarted)
         Assert.Equal(RoomStatus.Buffering, liveState.Status);
@@ -209,8 +209,8 @@ public sealed class RoomEventReplayTests
         // Players join (two players so 1 solve doesn't auto-end the song before host disconnect auto-pause)
         string p1Sid = Guid.NewGuid().ToString("D");
         string p2Sid = Guid.NewGuid().ToString("D");
-        await harness.Lifecycle.JoinRoomAsPlayerAsync(created.RoomCode, p1Sid, Guid.NewGuid(), "Winner", "conn-p1");
-        await harness.Lifecycle.JoinRoomAsPlayerAsync(created.RoomCode, p2Sid, null, "Second", "conn-p2");
+        await harness.Membership.JoinRoomAsPlayerAsync(created.RoomCode, p1Sid, Guid.NewGuid(), "Winner", "conn-p1");
+        await harness.Membership.JoinRoomAsPlayerAsync(created.RoomCode, p2Sid, null, "Second", "conn-p2");
 
         // Play Round 1 Song 1, host disconnects mid-song so 250ms tick auto-pauses (HostOrDisplayDisconnected + PlaybackPaused)
         await harness.Flow.StartNextRoundAsync(created.RoomCode, hostId, created.HostToken);
@@ -220,13 +220,13 @@ public sealed class RoomEventReplayTests
         time.Advance(TimeSpan.FromSeconds(10));
         await harness.Guessing.SubmitGuessAsync(created.RoomCode, p1Sid, round1Id, liveState.CurrentRound.CleanTitle, connectionId: "conn-p1");
         await harness.Guessing.SubmitGuessAsync(created.RoomCode, p1Sid, round1Id, liveState.CurrentRound.ArtistName, connectionId: "conn-p1");
-        await harness.Lifecycle.HandleDisconnectAsync("conn-host");
+        await harness.Presence.HandleDisconnectAsync("conn-host");
         time.Advance(TimeSpan.FromSeconds(4)); // > HostDisconnectGraceMs (3000ms) -> auto-pause
         await harness.Tick.ProcessTickAsync();
         Assert.Equal(RoomStatus.Paused, liveState.Status);
 
         // Host rejoins and completes song via skip -> SongSummary -> FinishGameAsync early
-        await harness.Lifecycle.JoinRoomAsHostAsync(created.RoomCode, created.HostToken, hostId, "conn-host-rejoin");
+        await harness.Membership.JoinRoomAsHostAsync(created.RoomCode, created.HostToken, hostId, "conn-host-rejoin");
         await harness.Playback.SkipCurrentSongAsync(created.RoomCode, hostId, created.HostToken, round1Id);
         Assert.Equal(RoomStatus.SongSummary, liveState.Status);
 

@@ -20,7 +20,7 @@ public sealed class GuessEvaluationServiceTests
             Guid hostId = Guid.NewGuid();
             CreateRoomResultDto room = await harness.Lifecycle.CreateRoomAsync(hostId, "Host", 5, "conn-host");
             string sid = Guid.NewGuid().ToString("D");
-            await harness.Lifecycle.JoinRoomAsPlayerAsync(room.RoomCode, sid, null, "Alice", "conn-p1");
+            await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, sid, null, "Alice", "conn-p1");
 
             await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
             RecordedBroadcast loadTrack = Assert.Single(hub.GetByMethod("LoadTrack"));
@@ -101,7 +101,7 @@ public sealed class GuessEvaluationServiceTests
             // 6. Duplicate guess after solving BOTH parts -> GuessRejected("AlreadySolved", 0)
             // Add a second player so round doesn't end on tick yet
             string sid2 = Guid.NewGuid().ToString("D");
-            await harness.Lifecycle.JoinRoomAsPlayerAsync(room.RoomCode, sid2, null, "Bob", "conn-p2");
+            await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, sid2, null, "Bob", "conn-p2");
             await harness.Guessing.SubmitGuessAsync(room.RoomCode, sid, roundId, "Midnight Skyline", connectionId: "conn-p1");
             Assert.Equal("AlreadySolved", hub.GetByMethod("GuessRejected")[^1].Args[1]);
         }
@@ -124,7 +124,7 @@ public sealed class GuessEvaluationServiceTests
                 string sid = Guid.NewGuid().ToString("D");
                 string connId = $"conn-{i}";
                 players.Add((sid, connId));
-                await harness.Lifecycle.JoinRoomAsPlayerAsync(room.RoomCode, sid, null, $"Player {i:D2}", connId);
+                await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, sid, null, $"Player {i:D2}", connId);
             }
 
             await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
@@ -188,7 +188,7 @@ public sealed class GuessEvaluationServiceTests
             {
                 string sid = Guid.NewGuid().ToString("D");
                 sessionIds.Add(sid);
-                await harness.Lifecycle.JoinRoomAsPlayerAsync(room.RoomCode, sid, Guid.NewGuid(), $"{maxNamePrefix}{i:D5}", $"conn-p-{i}");
+                await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, sid, Guid.NewGuid(), $"{maxNamePrefix}{i:D5}", $"conn-p-{i}");
             }
 
             await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);

@@ -5,11 +5,11 @@
 | Category | Status / Value |
 | :--- | :--- |
 | **Integrity Score** | 🟢 [Integrity: 100%] |
-| **Mission State** | [MISSION COMPLETE] — Issue `#75` (Slices 1–5 Delivered) |
-| **Active Persona** | Archivist |
-| **Active Mission** | `(none — run /lfe-whats-next to start the next card)` |
-| **Pipeline Phase** | Mission Complete — PR #75 Slice 5 Ready for Merge into `develop` |
-| **Coordination Files** | 01 ⬜  02 ⬜  03 ⬜  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
+| **Mission State** | [IN-FLIGHT: architect] — Issue `#83` (Slice 2) |
+| **Active Persona** | Architect |
+| **Active Mission** | `#83` — Miscellaneous Architecture Deepening (GameHubClient RPCs & RoomLifecycle Split) (Major) |
+| **Pipeline Phase** | Phase 1 — Architect (Slice 2: Grouped `GameHubClient` Domain Namespaces) |
+| **Coordination Files** | 01 ✅  02 ✅  03 ✅  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
 | **Session Count** | 11 |
 | **Last Architecture Sweep** | 10 (2026-12-13) |
 | **Authorized Scope** | `(none)` |

@@ -62,7 +62,7 @@ public sealed class RoomTickProcessorTests
         slowRoomCode = roomA.RoomCode;
 
         string playerSidA = Guid.NewGuid().ToString("D");
-        await harness.Lifecycle.JoinRoomAsPlayerAsync(roomA.RoomCode, playerSidA, null, "Solver A", "conn-pa");
+        await harness.Membership.JoinRoomAsPlayerAsync(roomA.RoomCode, playerSidA, null, "Solver A", "conn-pa");
 
         await harness.Flow.StartNextRoundAsync(roomA.RoomCode, hostId, roomA.HostToken);
         Guid roundIdA = (Guid)hub.GetByMethod("LoadTrack").Single(b => b.Target == GameGroupNames.HostGroup(roomA.RoomCode)).Args[0]!;
@@ -139,7 +139,7 @@ public sealed class RoomTickProcessorTests
         failingRoomCode = roomA.RoomCode;
 
         string playerA = Guid.NewGuid().ToString("D");
-        await harness.Lifecycle.JoinRoomAsPlayerAsync(roomA.RoomCode, playerA, null, "Player A", "conn-pa");
+        await harness.Membership.JoinRoomAsPlayerAsync(roomA.RoomCode, playerA, null, "Player A", "conn-pa");
 
         await harness.Flow.StartNextRoundAsync(roomA.RoomCode, hostId, roomA.HostToken);
         Guid roundIdA = (Guid)hub.GetByMethod("LoadTrack").Single(b => b.Target == GameGroupNames.HostGroup(roomA.RoomCode)).Args[0]!;
