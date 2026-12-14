@@ -7,6 +7,7 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
+| `#75` Slice 2 | 2026-12-13 | Deterministic Simulation Harness (`>= 1,000` Seeded Runs) & `#55`/`#56` Docs (`299/299` xUnit, `60/60` Vitest) | 12 |
 | `#75` Slice 1 | 2026-12-13 | Immutable `RoomEvent` Log & Pure `Apply` Left-Fold Engine (`296/296` xUnit) | 12 |
 | `#85` | 2026-12-13 | Reactive Host Summary Countdown & Closure Removal (`60/60` Vitest, `292/292` xUnit) | 12 |
 | `Scout` | 2026-12-13 | GitHub Issue Board Normalization (`33` open issues normalized, roadmap synced) | 11 |
@@ -28,6 +29,13 @@
 | `#22` | 2026-12-01 | Repository bootstrap, Docker Compose stack, Railway IaC, and health probes | 1 |
 
 ---
+
+## [#75] Slice 2 — Deterministic Simulation Harness (`>= 1,000` Seeded Runs) & `#55`/`#56` Docs — 2026-12-13
+### Changed
+- **Deterministic Simulation Harness (`Musically.Tests/Simulation/`):** Added `SimulationClock`, `SimulationActionExecutor` (`478`L), `SimulationControlActions` (`194`L), `RoomInvariantChecker` (`239`L), `RoomSimulationRunner` (`49`L), and `RoomDeterministicSimulationTests` (`90`L) plus Shelf Index `README.md`, exercising guesses/cooldowns, `250 ms` ticks, backward/forward drift spikes (`> 400 ms`), host disconnects (`> 3 s`), heartbeat timeouts (`> 6 s`), moderation, mid-game queue edits/shrinks, options, and mid-game `RoomEventStream.Replay` restarts with zero production changes to `Musically.API`.
+- **Extension Hooks Docs (`.docs/architecture/simulation-harness.md`):** Documented the simulation loop alongside concrete causal `RoomEvent` & invariant integration hooks for `#55` (Drink Raffles) and `#56` (Teams Mode), indexed in `.docs/architecture/README.md` and `.docs/README.md`.
+### Verified
+- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build --filter "FullyQualifiedName~Simulation"` (`3/3` passed in `863 ms` — `1,000` seeded scenarios + `250` drift/disconnect storms + `20` same-seed double-runs), `dotnet test Musically.sln --no-build` (`299/299` passed without `MUSICALLY_TEST_DB`), `oxlint` (`0` issues), `npm --prefix Musically.Web run build` (clean), and `60/60` Vitest.
 
 ## [#75] Slice 1 — Immutable `RoomEvent` Log & Pure `Apply` Left-Fold Engine — 2026-12-13
 ### Changed

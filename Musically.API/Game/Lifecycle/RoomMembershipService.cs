@@ -1,6 +1,5 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
-using Musically.API.Game.Grains;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.Shared;
 using Musically.API.Security;
@@ -8,9 +7,10 @@ using Musically.API.Security;
 namespace Musically.API.Game.Lifecycle;
 
 /// <summary>
-/// Pre-grain coordinator for host/player joins, host token recovery, connected lobby rosters,
+/// [Layer 1] Pre-grain coordinator for host/player joins, host token recovery, connected lobby rosters,
 /// and guest session claim linking across active <see cref="IRoomGrain"/> instances.
 /// </summary>
+[EngineLayer(EngineTier.Lifecycle)]
 public sealed class RoomMembershipService(
     RoomRegistry registry,
     ActiveRoomRegistry activeRooms,

@@ -9,6 +9,7 @@ using Musically.API.Contracts;
 using Musically.API.Game;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Flow;
+using Musically.API.Game.Grains;
 using Musically.API.Game.Guessing;
 using Musically.API.Game.Hosting;
 using Musically.API.Game.Lifecycle;
@@ -120,6 +121,9 @@ internal sealed record EngineTestHarness(
         hostBuilder.Services.AddSingleton(playerPresence);
         hostBuilder.Services.AddSingleton(roomRecovery);
         hostBuilder.Services.AddSingleton(solveEventSink);
+        hostBuilder.Services.AddSingleton<RoomGrainLifecycleHandler>();
+        hostBuilder.Services.AddSingleton<RoomGrainPlaybackHandler>();
+        hostBuilder.Services.AddSingleton<RoomGrainRoundHandler>();
         if (providerRegistry is not null)
         {
             hostBuilder.Services.AddSingleton(providerRegistry);
@@ -196,38 +200,24 @@ internal sealed record EngineTestHarness(
             providerRegistry);
 
         GameFlowService flow = new(
-            registry,
-            broadcaster,
+            grains,
             roundStore,
-            resolvedTime,
             providerRegistry);
 
-        PlaybackCoordinator playback = new(
-            registry,
-            broadcaster,
-            flow,
-            playbackState,
-            resolvedTime);
+        PlaybackCoordinator playback = new(grains);
 
-        GuessEvaluationService guessing = new(
-            registry,
-            broadcaster,
-            solveEventSink,
-            resolvedTime);
+        GuessEvaluationService guessing = new(grains);
 
         SummaryAutoAdvanceService autoAdvance = new(
             flow,
-            lifecycle,
-            resolvedTime,
+            grains,
             NullLogger<SummaryAutoAdvanceService>.Instance);
 
         RoomTickProcessor tick = new(
             registry,
-            broadcaster,
-            flow,
-            playback,
+            activeRooms,
+            grains,
             autoAdvance,
-            resolvedTime,
             NullLogger<RoomTickProcessor>.Instance);
 
         RoomRecoveryService recovery = new(

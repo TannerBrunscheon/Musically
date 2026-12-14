@@ -4,15 +4,15 @@ using Microsoft.AspNetCore.SignalR;
 using Musically.API.Auth;
 using Musically.API.Contracts;
 using Musically.API.Game;
+using Musically.API.Game.Engine;
 using Musically.API.Game.Flow;
-using Musically.API.Game.Guessing;
 using Musically.API.Game.Lifecycle;
 using Musically.API.Game.Moderation;
 using Musically.API.Game.Options;
-using Musically.API.Game.Playback;
 using Musically.API.Game.Queue;
 using Musically.API.Game.Stage;
 using Musically.API.Persistence.Rooms;
+using Musically.API.Persistence.Shared;
 
 namespace Musically.API.Hubs;
 
@@ -23,6 +23,7 @@ namespace Musically.API.Hubs;
 /// Domain validation errors are translated to <see cref="HubException"/> by <see cref="GameHubExceptionFilter"/>.
 /// </summary>
 public sealed partial class GameHub(
+    IGrainFactory grains,
     RoomLifecycleService roomLifecycle,
     RoomMembershipService roomMembership,
     ConnectionPresenceService connectionPresence,
@@ -30,9 +31,7 @@ public sealed partial class GameHub(
     RoomOptionsService roomOptions,
     RoomModerationService roomModeration,
     RoundQueueService roundQueue,
-    GameFlowService gameFlow,
-    PlaybackCoordinator playback,
-    GuessEvaluationService guessEvaluation) : Hub<IGameClient>
+    GameFlowService gameFlow) : Hub<IGameClient>
 {
     [Authorize]
     public Task<CreateRoomResultDto> CreateRoom(

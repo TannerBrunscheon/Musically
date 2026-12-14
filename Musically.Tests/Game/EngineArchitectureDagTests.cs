@@ -9,9 +9,10 @@ public sealed class EngineArchitectureDagTests
     private static readonly IReadOnlyDictionary<string, int> NamespaceLayers =
         new Dictionary<string, int>(StringComparer.Ordinal)
         {
-            ["Musically.API.Game"] = 0,          // RoomRuntimeState, RoomStateMachine, rules, RoundPersistenceHostedService
+            ["Musically.API.Game"] = 0,          // RoomRuntimeState, RoomStateMachine, RoundPersistenceHostedService
             ["Musically.API.Game.Events"] = 0,   // RoomEvent, RoomEventReducer, RoomEventStream
-            ["Musically.API.Game.Engine"] = 0,   // Shared kernel
+            ["Musically.API.Game.Rules"] = 0,    // GuessMatcher, RevealScheduleBuilder, ScoreCalculator, TitleSanitizer
+            ["Musically.API.Game.Engine"] = 0,   // Shared kernel & Layer 0 IRoomGrain contracts
             ["Musically.API.Game.Lifecycle"] = 1,
             ["Musically.API.Game.Flow"] = 2,
             ["Musically.API.Game.Stage"] = 3,
@@ -47,7 +48,7 @@ public sealed class EngineArchitectureDagTests
             HashSet<Type> edges = [];
             graph[sourceType] = edges;
 
-            foreach (Type depType in CollectInspectedDependencyTypes(sourceType))
+            foreach ((Type depType, bool isStructural) in CollectInspectedDependencyTypes(sourceType))
             {
                 Assert.False(
                     typeof(IServiceProvider).IsAssignableFrom(depType),
@@ -57,9 +58,6 @@ public sealed class EngineArchitectureDagTests
                 {
                     continue;
                 }
-
-                // Skip value/outcome data records within same or lower layers; validate service-to-service & collaborator directionality
-                edges.Add(depType);
 
                 int targetLayer = ResolveTypeLayer(depType);
                 Assert.True(
@@ -71,6 +69,12 @@ public sealed class EngineArchitectureDagTests
                 {
                     Assert.Fail(
                         $"Cross-collaborator Layer 3 violation: {sourceType.FullName} depends on sibling {depType.FullName}.");
+                }
+
+                // Enforce strict structural acyclicity across all layers and method-signature acyclicity outside intra-Layer-0 entity helpers.
+                if (isStructural || sourceLayer > 0 || targetLayer > 0)
+                {
+                    edges.Add(depType);
                 }
             }
         }
@@ -93,7 +97,7 @@ public sealed class EngineArchitectureDagTests
         return NamespaceLayers[type.Namespace!];
     }
 
-    private static IEnumerable<Type> CollectInspectedDependencyTypes(Type type)
+    private static IEnumerable<(Type DepType, bool IsStructural)> CollectInspectedDependencyTypes(Type type)
     {
         foreach (ConstructorInfo ctor in type.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
         {
@@ -101,7 +105,7 @@ public sealed class EngineArchitectureDagTests
             {
                 foreach (Type unwrapped in UnwrapGenericWrappers(param.ParameterType))
                 {
-                    yield return unwrapped;
+                    yield return (unwrapped, true);
                 }
             }
         }
@@ -118,7 +122,7 @@ public sealed class EngineArchitectureDagTests
 
             foreach (Type unwrapped in UnwrapGenericWrappers(field.FieldType))
             {
-                yield return unwrapped;
+                yield return (unwrapped, true);
             }
         }
 
@@ -134,7 +138,31 @@ public sealed class EngineArchitectureDagTests
 
             foreach (Type unwrapped in UnwrapGenericWrappers(prop.PropertyType))
             {
-                yield return unwrapped;
+                yield return (unwrapped, true);
+            }
+        }
+
+        foreach (MethodInfo method in type.GetMethods(nonPrivateMembers | BindingFlags.DeclaredOnly))
+        {
+            if (method.IsPrivate ||
+                method.IsSpecialName ||
+                method.DeclaringType?.Assembly != type.Assembly ||
+                method.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false))
+            {
+                continue;
+            }
+
+            foreach (Type unwrapped in UnwrapGenericWrappers(method.ReturnType))
+            {
+                yield return (unwrapped, false);
+            }
+
+            foreach (ParameterInfo param in method.GetParameters())
+            {
+                foreach (Type unwrapped in UnwrapGenericWrappers(param.ParameterType))
+                {
+                    yield return (unwrapped, false);
+                }
             }
         }
     }
@@ -149,6 +177,8 @@ public sealed class EngineArchitectureDagTests
 
         Type genericDef = type.GetGenericTypeDefinition();
         if (genericDef == typeof(Lazy<>) ||
+            genericDef == typeof(Task<>) ||
+            genericDef == typeof(ValueTask<>) ||
             genericDef.FullName?.StartsWith("System.Func`", StringComparison.Ordinal) == true)
         {
             foreach (Type arg in type.GetGenericArguments())

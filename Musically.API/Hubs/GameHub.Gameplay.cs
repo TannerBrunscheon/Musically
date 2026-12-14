@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Musically.API.Contracts;
+using Musically.API.Game.Engine;
+using Musically.API.Persistence.Shared;
 
 namespace Musically.API.Hubs;
 
@@ -23,75 +25,47 @@ public sealed partial class GameHub
 
     [Authorize]
     public Task CompleteScoreboardReveal(string roomCode, string hostToken) =>
-        gameFlow.CompleteScoreboardRevealAsync(
-            roomCode,
-            RequireUserId(),
-            hostToken,
-            Context.ConnectionAborted);
+        grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode))
+            .CompleteScoreboardRevealAsync(RequireUserId(), hostToken);
 
     public Task NotifyStageRevealCompleted(string roomCode, string displayToken) =>
-        gameFlow.NotifyStageRevealCompletedAsync(
-            roomCode,
-            displayToken,
-            Context.ConnectionAborted);
+        grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode))
+            .NotifyStageRevealCompletedAsync(displayToken);
 
     public Task<RoomScoreboardsDto> GetRoomScoreboards(string roomCode) =>
-        gameFlow.GetRoomScoreboardsAsync(roomCode, Context.ConnectionAborted);
+        grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode))
+            .GetRoomScoreboardsAsync();
 
     [Authorize]
     public Task ConfirmPlaybackStarted(string roomCode, string hostToken, Guid roundId) =>
-        playback.ConfirmPlaybackStartedAsync(
-            roomCode,
-            RequireUserId(),
-            hostToken,
-            roundId,
-            Context.ConnectionAborted);
+        grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode))
+            .ConfirmPlaybackStartedAsync(RequireUserId(), hostToken, roundId);
 
     [Authorize]
     public Task PausePlayback(string roomCode, string hostToken, Guid roundId) =>
-        playback.PausePlaybackAsync(
-            roomCode,
-            RequireUserId(),
-            hostToken,
-            roundId,
-            Context.ConnectionAborted);
+        grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode))
+            .PausePlaybackAsync(RequireUserId(), hostToken, roundId);
 
     [Authorize]
     public Task SkipCurrentSong(string roomCode, string hostToken, Guid roundId) =>
-        playback.SkipCurrentSongAsync(
-            roomCode,
-            RequireUserId(),
-            hostToken,
-            roundId,
-            Context.ConnectionAborted);
+        grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode))
+            .SkipCurrentSongAsync(RequireUserId(), hostToken, roundId);
 
     [Authorize]
     public Task ResumePlayback(string roomCode, string hostToken, Guid roundId, int audioCurrentTimeMs) =>
-        playback.ResumePlaybackAsync(
-            roomCode,
-            RequireUserId(),
-            hostToken,
-            roundId,
-            audioCurrentTimeMs,
-            Context.ConnectionAborted);
+        grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode))
+            .ResumePlaybackAsync(RequireUserId(), hostToken, roundId, audioCurrentTimeMs);
 
     [Authorize]
     public Task SyncPlaybackTime(string roomCode, string hostToken, Guid roundId, int audioCurrentTimeMs) =>
-        playback.SyncPlaybackTimeAsync(
-            roomCode,
-            RequireUserId(),
-            hostToken,
-            roundId,
-            audioCurrentTimeMs,
-            Context.ConnectionAborted);
+        grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode))
+            .SyncPlaybackTimeAsync(RequireUserId(), hostToken, roundId, audioCurrentTimeMs);
 
     public Task SubmitGuess(string roomCode, string playerSessionId, Guid roundId, string guessText) =>
-        guessEvaluation.SubmitGuessAsync(
-            roomCode,
-            playerSessionId,
-            roundId,
-            guessText,
-            caller: Clients.Caller,
-            connectionId: Context.ConnectionId,
-            cancellationToken: Context.ConnectionAborted);
+        grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode))
+            .SubmitGuessAsync(
+                RoomInputGuards.ValidatePlayerSessionIdOrThrow(playerSessionId),
+                roundId,
+                guessText,
+                Context.ConnectionId);
 }

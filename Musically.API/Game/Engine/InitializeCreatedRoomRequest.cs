@@ -2,8 +2,12 @@ using Musically.API.Contracts;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.RoomState;
 
-namespace Musically.API.Game.Grains;
+namespace Musically.API.Game.Engine;
 
+/// <summary>
+/// [Layer 0] Orleans-serializable creation payload passed into <see cref="IRoomGrain.InitializeCreatedRoomAsync"/>.
+/// </summary>
+[EngineLayer(EngineTier.Kernel)]
 [GenerateSerializer]
 public sealed record InitializeCreatedRoomRequest(
     [property: Id(0)] string RoomCode,

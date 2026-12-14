@@ -1,6 +1,5 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
-using Musically.API.Game.Grains;
 using Musically.API.Hubs;
 using Musically.API.Music;
 using Musically.API.Persistence.Rooms;
@@ -11,9 +10,10 @@ using Musically.API.Security;
 namespace Musically.API.Game.Lifecycle;
 
 /// <summary>
-/// Pre-grain coordinator for room creation (external track resolution + DB persistence)
+/// [Layer 1] Pre-grain coordinator for room creation (external track resolution + DB persistence)
 /// and explicit game finish dispatch through <see cref="IRoomGrain"/>.
 /// </summary>
+[EngineLayer(EngineTier.Lifecycle)]
 public sealed class RoomLifecycleService(
     RoomRegistry registry,
     ActiveRoomRegistry activeRooms,

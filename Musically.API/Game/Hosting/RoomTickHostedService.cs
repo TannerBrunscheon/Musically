@@ -19,6 +19,7 @@ public sealed class RoomTickHostedService : BackgroundService
     private readonly ILogger<RoomTickHostedService> _logger;
     private readonly TimeSpan _tickInterval;
     private readonly TimeSpan _heartbeatInterval;
+    private readonly bool _enableGlobalTickLoop;
 
     private int _tickInFlight;
     private int _heartbeatInFlight;
@@ -29,7 +30,14 @@ public sealed class RoomTickHostedService : BackgroundService
         RoomRecoveryService recoveryService,
         ILogger<RoomTickHostedService>? logger = null,
         TimeProvider? timeProvider = null)
-        : this(tickProcessor, recoveryService, logger, timeProvider, DefaultTickInterval, DefaultHeartbeatInterval)
+        : this(
+            tickProcessor,
+            recoveryService,
+            logger,
+            timeProvider,
+            DefaultTickInterval,
+            DefaultHeartbeatInterval,
+            enableGlobalTickLoop: false)
     {
     }
 
@@ -39,7 +47,8 @@ public sealed class RoomTickHostedService : BackgroundService
         ILogger<RoomTickHostedService>? logger,
         TimeProvider? timeProvider,
         TimeSpan tickInterval,
-        TimeSpan heartbeatInterval)
+        TimeSpan heartbeatInterval,
+        bool enableGlobalTickLoop = true)
     {
         if (tickInterval <= TimeSpan.Zero)
         {
@@ -57,12 +66,13 @@ public sealed class RoomTickHostedService : BackgroundService
         _logger = logger ?? NullLogger<RoomTickHostedService>.Instance;
         _tickInterval = tickInterval;
         _heartbeatInterval = heartbeatInterval;
+        _enableGlobalTickLoop = enableGlobalTickLoop;
     }
 
     protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
-        Task.WhenAll(
-            RunTickLoopAsync(stoppingToken),
-            RunHeartbeatLoopAsync(stoppingToken));
+        _enableGlobalTickLoop
+            ? Task.WhenAll(RunTickLoopAsync(stoppingToken), RunHeartbeatLoopAsync(stoppingToken))
+            : RunHeartbeatLoopAsync(stoppingToken);
 
     private async Task RunTickLoopAsync(CancellationToken stoppingToken)
     {

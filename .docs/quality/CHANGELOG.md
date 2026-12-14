@@ -2,6 +2,14 @@
 
 > **Retention policy:** 7 most recent milestones live in this hot file; older entries roll to [`archive/changelog-history.md`](../archive/changelog-history.md) — see [`RETENTION_RUNBOOK.md`](RETENTION_RUNBOOK.md). Maintained by the Archivist at mission close.
 
+## [#76] Slice 2 — Layer `0` Grain Contract Inversion, Gameplay Execution & Per-Grain `250 ms` `IGrainTimer` — 2026-12-14
+### Changed
+- **Layer `0` Contracts & Tier Metadata (`Musically.API/Game/Engine/`, `Persistence/RoomState/`):** Relocated `IRoomGrain` and `InitializeCreatedRoomRequest` to Layer `0` (`Engine`), added `EngineLayer` (`EngineTier` `0..4`) + `GrainGameplayContracts` (`StartRoundPreparation`, `GrainTickStepResult`), annotated `StartedRoundRecord` with Orleans serializer IDs, removed all `Grains` imports outside `Game/Grains/`, and updated `EngineArchitectureDagTests` to inspect method parameter and return types (`Task<>` / `ValueTask<>` unwrapped) with `Game.Rules` at Layer `0`.
+- **Lock-Free Gameplay & Per-Grain `250 ms` `IGrainTimer` (`Game/Grains/`, `Flow/`, `Playback/`, `Guessing/`, `Hosting/`, `Hubs/`):** Decomposed `RoomGrain` into a thin non-`partial` actor entrypoint plus `RoomGrainLifecycleHandler`, `RoomGrainRoundHandler`, and `RoomGrainPlaybackHandler` (`<= ~286`L per file) with off-turn external round start/playback resolution; converted `GameFlowService`, `PlaybackCoordinator`, `GuessEvaluationService`, `SummaryAutoAdvanceService`, `RoomTickProcessor`, and `GameHub.Gameplay` to route via `IRoomGrain` with zero per-room mutexes; disabled the legacy global `250 ms` loop in `RoomTickHostedService`'s production DI constructor in favor of per-grain timers armed only while playing or summary auto-advancing.
+- **Tests & Shelf Indexes:** Added per-grain timer, pause-disposal, concurrent guess+pause serialization, and auto-advance timer tests in `RoomTickProcessorTests` and `SummaryAutoAdvanceServiceTests`; updated `Engine/`, `Grains/`, `Guessing/`, `Hosting/`, and `Game/` Shelf Indexes.
+### Verified
+- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build` InMemory (**`317/317` passed**), `MUSICALLY_TEST_DB=... dotnet test Musically.sln --no-build` against PostgreSQL 17 + Flyway (**`317/317` passed**), and `Musically.Web` (`lint:oxlint` `0` errors across `96` files, `vue-tsc` + `vite build` clean, `vitest` **`13/13` files, `64/64` passed**).
+
 ## [#76] Slice 1 — Orleans Silo Host, `IRoomGrain` Foundation & Lifecycle/Membership Cutover — 2026-12-14
 ### Changed
 - **Orleans 10.4.2 Hosting & Serialization (`Directory.Packages.props`, `Program.cs`, `Contracts/`):** Pinned `Microsoft.Orleans.Server` & `Microsoft.Orleans.TestingHost` (`10.4.2`) cleanly on `net11.0`, configured single-silo `UseOrleans(UseLocalhostClustering)` with configurable localhost ports/cluster IDs for parallel test isolation, and annotated grain-boundary DTOs/records with `[GenerateSerializer]` + `[property: Id(...)]` while preserving all SignalR JSON wire payloads.
@@ -47,15 +55,8 @@
 - **Codec, Snapshots & Bounded Channel Writer (`Game/Events/`, `Game/Hosting/`):** Added `RoomEventSerializer` (redacting plaintext `DisplayToken` from persisted DB JSONB), `RoomSnapshotMapper` (`RoomRuntimeSnapshot` capture/restore), `RoomEventStream.RestoreSnapshotCursor`, and Layer `0` `IRoomEventSink` / `RoomEventPersistenceHostedService` (`25 ms` / `200` batching, excluding `CharRevealedEvent` ticks, capturing round-boundary snapshots).
 - **Crash Recovery & Hot-Path Proof (`Game/Recovery/`, `Musically.Tests/`):** Upgraded `RoomRecoveryService` + extracted `RoomRecoveryHydrationHelper` for concurrent `snapshot + tail` recovery with relational solve/player reconciliation and pre-`V11` fallback; added `PostgresRoomEventAndRecoveryTests` (`StrictHotPathStoreSet` zero sync DB proof & Postgres 17 `V11` tests).
 ### Verified
-- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `MUSICALLY_TEST_DB=... dotnet test Musically.sln --no-build` (**`303/303` passed against Postgres 17 + Flyway `V11`**), `./scripts/run-loadtest.sh compose standard` (**PASS** — `20x50`, `4000/4000` parity, `0.9 ms` p95 Guess, `882 ms` SIGKILL crash recovery), `oxlint`/`build` clean, `60/60` Vitest.
-
-## [#75] Slice 2 — Deterministic Simulation Harness (`>= 1,000` Seeded Runs) & `#55`/`#56` Docs — 2026-12-13
-### Changed
-- **Deterministic Simulation Harness (`Musically.Tests/Simulation/`):** Added `SimulationClock`, `SimulationActionExecutor` (`478`L), `SimulationControlActions` (`194`L), `RoomInvariantChecker` (`239`L), `RoomSimulationRunner` (`49`L), and `RoomDeterministicSimulationTests` (`90`L) plus Shelf Index `README.md`, exercising guesses/cooldowns, `250 ms` ticks, backward/forward drift spikes (`> 400 ms`), host disconnects (`> 3 s`), heartbeat timeouts (`> 6 s`), moderation, mid-game queue edits/shrinks, options, and mid-game `RoomEventStream.Replay` restarts with zero production changes to `Musically.API`.
-- **Extension Hooks Docs (`.docs/architecture/simulation-harness.md`):** Documented the simulation loop alongside concrete causal `RoomEvent` & invariant integration hooks for `#55` (Drink Raffles) and `#56` (Teams Mode), indexed in `.docs/architecture/README.md` and `.docs/README.md`.
-### Verified
-- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build --filter "FullyQualifiedName~Simulation"` (`3/3` passed in `863 ms` — `1,000` seeded scenarios + `250` drift/disconnect storms + `20` same-seed double-runs), `dotnet test Musically.sln --no-build` (`299/299` passed without `MUSICALLY_TEST_DB`), `oxlint` (`0` issues), `npm --prefix Musically.Web run build` (clean), and `60/60` Vitest.
+- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build` (`303/303` passed against Postgres 17 + Flyway `V11`), `./scripts/run-loadtest.sh compose standard` (**PASS** — `20x50`, `4000/4000` parity, `0.9 ms` p95 Guess, `882 ms` SIGKILL crash recovery), `oxlint`/`build` clean, `60/60` Vitest.
 
 ---
 
-**Archive:** Older entries are in [archive/changelog-history.md](../archive/changelog-history.md). Last archive sweep: session 11.
+**Archive:** Older entries are in [archive/changelog-history.md](../archive/changelog-history.md). Last archive sweep: session 12.
