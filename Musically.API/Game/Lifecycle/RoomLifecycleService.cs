@@ -123,7 +123,8 @@ public sealed class RoomLifecycleService(
             endSongEarlyEnabled,
             validatedRevealIntervalMs,
             built,
-            timeProvider.GetUtcNow());
+            timeProvider.GetUtcNow(),
+            registry.EventSink);
 
         registry.Rooms[result.RoomCode] = state;
         await BindHostConnectionAsync(state, connectionId, cancellationToken);

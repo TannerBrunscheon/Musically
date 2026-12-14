@@ -9,6 +9,7 @@ Background tick/heartbeat/solve-persistence hosted services (`RoomTickHostedServ
 |---|---|---|
 | `RoomTickHostedService.cs` | Background 250ms reveal/summary loop + 2s heartbeat/recovery sweep with `Interlocked` guards | Active |
 | `RoundPersistenceHostedService.cs` | Batched asynchronous `Channel<RoundSolveEvent>` PostgreSQL writer (`ISolveEventSink`) | Active |
+| `RoomEventPersistenceHostedService.cs` | Bounded `Channel` batch writer for causal `room_events` and round-boundary `room_snapshots` (`IRoomEventSink`) | Active |
 | `RoundSolveEvent.cs` | Immutable queued solve persistence event record (`Normalized()`) | Active |
 | `RoomTickOutcome.cs` | C# 15 `union RoomTickOutcome` (`NoTickAction`, `PauseRoundTickAction`, `RevealCharactersTickAction`, `EndRoundTickAction`) | Active |
 | `SummaryTickOutcome.cs` | C# 15 `union SummaryTickOutcome` (`DeferSummaryAction`, `AdvanceRoundSummaryAction`, `FinishGameSummaryAction`) | Active |

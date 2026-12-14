@@ -17,18 +17,20 @@ public sealed class RoomRegistry : IDisposable
     public ConcurrentDictionary<string, RoomRuntimeState> Rooms { get; } = new(StringComparer.Ordinal);
     public ConcurrentDictionary<string, ConnectionBinding> Connections { get; } = new(StringComparer.Ordinal);
     public string OwnerInstanceId { get; }
+    internal IRoomEventSink? EventSink { get; }
 
     [ActivatorUtilitiesConstructor]
-    public RoomRegistry()
-        : this(ownerInstanceId: null)
+    public RoomRegistry(IRoomEventSink? eventSink = null)
+        : this(ownerInstanceId: null, eventSink)
     {
     }
 
-    public RoomRegistry(string? ownerInstanceId)
+    public RoomRegistry(string? ownerInstanceId, IRoomEventSink? eventSink = null)
     {
         OwnerInstanceId = string.IsNullOrWhiteSpace(ownerInstanceId)
             ? ResolveOwnerInstanceId()
             : ownerInstanceId.Trim();
+        EventSink = eventSink;
     }
 
     public static string ResolveOwnerInstanceId() =>
@@ -82,6 +84,7 @@ public sealed class RoomRegistry : IDisposable
                 };
                 created.HydrateRecoveredStatus(snapshot.Status);
                 HydrateRoundPlansUnderLock(created, musicSource?.RoundPlans);
+                created.AttachEventSink(EventSink);
                 return created;
             });
 

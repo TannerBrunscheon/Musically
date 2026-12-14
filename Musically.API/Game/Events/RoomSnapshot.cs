@@ -1,0 +1,397 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Musically.API.Contracts;
+using Musically.API.Persistence.Rooms;
+using Musically.API.Persistence.RoomState;
+
+namespace Musically.API.Game.Events;
+
+public sealed record RoomRoundConfigSnapshot(
+    Guid RoundId,
+    int RoundNumber,
+    Guid TrackId,
+    string ProviderType,
+    string PlaybackUri,
+    string RawTitle,
+    string CleanTitle,
+    string ArtistName,
+    string? AlbumArtUrl,
+    int StartOffsetMs,
+    int DurationMs,
+    int RevealSeed,
+    int GameRoundNumber,
+    int SongNumber);
+
+public sealed record RoomPlayerSnapshot(
+    string PlayerSessionId,
+    Guid PublicPlayerId,
+    Guid? UserId,
+    string DisplayName,
+    int TotalScore,
+    int CurrentRoundScore,
+    int CurrentSongScore,
+    int? LastRoundPoints,
+    int? LastSongPoints,
+    bool IsConnected,
+    DateTimeOffset LastSeenUtc,
+    Dictionary<int, int> RoundScoresByRound);
+
+public sealed record RoomRoundPlanSnapshot(
+    RoomRoundPlanSpec Spec,
+    int PlayedSongsCount,
+    bool IsCompleted);
+
+public sealed record RoomRuntimeSnapshot(
+    string RoomCode,
+    Guid HostUserId,
+    string HostName,
+    string HostTokenHash,
+    string? DisplayTokenHash,
+    int TotalRounds,
+    int SongsPerRound,
+    ScoringMode ScoringMode,
+    string ProviderType,
+    string? ExternalPlaylistId,
+    IReadOnlyList<Guid>? PlaylistTrackIds,
+    DateTimeOffset CreatedAtUtc,
+    RoomStatus Status,
+    int CurrentRoundNumber,
+    int CurrentGameRoundNumber,
+    int CurrentSongNumber,
+    RoomRoundConfigSnapshot? CurrentRound,
+    SummaryDetailsDto? LastSummaryDetails,
+    DateTimeOffset? StartedAtUtc,
+    DateTimeOffset? PausedAtUtc,
+    long PausedDurationMs,
+    long DriftAdjustmentMs,
+    int LastKnownAudioOffsetMs,
+    DateTimeOffset? LastHostHeartbeatUtc,
+    DateTimeOffset? HostDisconnectedAtUtc,
+    DateTimeOffset LastHeartbeatPersistedUtc,
+    bool RoundEndDispatched,
+    bool AutoAdvanceEnabled,
+    int SummaryDurationMs,
+    bool EndSongEarlyEnabled,
+    int ScoreboardRevealIntervalMs,
+    DateTimeOffset? RoundSummaryEnteredAtUtc,
+    bool ScoreboardRevealCompleted,
+    DateTimeOffset? ScoreboardRevealCompletedAtUtc,
+    int[] RevealedTitleIndices,
+    int[] RevealedArtistIndices,
+    RoomPlayerSnapshot[] Players,
+    RoundSolveRecord[] SolvedTitlePlayers,
+    RoundSolveRecord[] SolvedArtistPlayers,
+    Dictionary<string, DateTimeOffset> WrongGuessLastAttemptUtc,
+    string[] KickedSessionIds,
+    Guid[] KickedUserIds,
+    RoomRoundPlanSnapshot[] RoundPlans,
+    SelectedTrack[] TrackMetadata)
+{
+    public const int CurrentSchemaVersion = 1;
+}
+
+public static class RoomSnapshotMapper
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    public static RoomRuntimeSnapshot Capture(RoomRuntimeState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+
+        RoomRoundConfigSnapshot? currentRound = state.CurrentRound is { } r
+            ? new RoomRoundConfigSnapshot(
+                r.RoundId,
+                r.RoundNumber,
+                r.TrackId,
+                r.ProviderType,
+                r.PlaybackUri,
+                r.RawTitle,
+                r.CleanTitle,
+                r.ArtistName,
+                r.AlbumArtUrl,
+                r.StartOffsetMs,
+                r.DurationMs,
+                r.RevealSeed,
+                r.GameRoundNumber,
+                r.SongNumber)
+            : null;
+
+        RoomPlayerSnapshot[] players = state.PlayersBySessionId.Values
+            .Select(p => new RoomPlayerSnapshot(
+                p.PlayerSessionId,
+                p.PublicPlayerId,
+                p.UserId,
+                p.DisplayName,
+                p.TotalScore,
+                p.CurrentRoundScore,
+                p.CurrentSongScore,
+                p.LastRoundPoints,
+                p.LastSongPoints,
+                p.IsConnected,
+                p.LastSeenUtc,
+                new Dictionary<int, int>(p.RoundScoresByRound)))
+            .ToArray();
+
+        RoomRoundPlanSnapshot[] plans = state.RoundPlans
+            .Select(p => new RoomRoundPlanSnapshot(p.ToSpec(), p.PlayedSongsCount, p.IsCompleted))
+            .ToArray();
+
+        return new RoomRuntimeSnapshot(
+            state.RoomCode,
+            state.HostUserId,
+            state.HostName,
+            state.HostTokenHash,
+            state.DisplayTokenHash,
+            state.TotalRounds,
+            state.SongsPerRound,
+            state.ScoringMode,
+            state.ProviderType,
+            state.ExternalPlaylistId,
+            state.PlaylistTrackIds is not null ? [.. state.PlaylistTrackIds] : null,
+            state.CreatedAtUtc,
+            state.Status,
+            state.CurrentRoundNumber,
+            state.CurrentGameRoundNumber,
+            state.CurrentSongNumber,
+            currentRound,
+            state.LastSummaryDetails,
+            state.StartedAtUtc,
+            state.PausedAtUtc,
+            state.PausedDurationMs,
+            state.DriftAdjustmentMs,
+            state.LastKnownAudioOffsetMs,
+            state.LastHostHeartbeatUtc,
+            state.HostDisconnectedAtUtc,
+            state.LastHeartbeatPersistedUtc,
+            state.RoundEndDispatched,
+            state.AutoAdvanceEnabled,
+            state.SummaryDurationMs,
+            state.EndSongEarlyEnabled,
+            state.ScoreboardRevealIntervalMs,
+            state.RoundSummaryEnteredAtUtc,
+            state.ScoreboardRevealCompleted,
+            state.ScoreboardRevealCompletedAtUtc,
+            [.. state.RevealedIndices],
+            [.. state.RevealedArtistIndices],
+            players,
+            [.. state.SolvedTitlePlayers.Values],
+            [.. state.SolvedArtistPlayers.Values],
+            new Dictionary<string, DateTimeOffset>(state.WrongGuessLastAttemptUtc, StringComparer.Ordinal),
+            [.. state.KickedSessionIds],
+            [.. state.KickedUserIds],
+            plans,
+            [.. state.TrackMetadataById.Values]);
+    }
+
+    public static string Serialize(RoomRuntimeSnapshot snapshot) =>
+        JsonSerializer.Serialize(snapshot, JsonOptions);
+
+    public static RoomRuntimeSnapshot Deserialize(string snapshotJson)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(snapshotJson);
+        return JsonSerializer.Deserialize<RoomRuntimeSnapshot>(snapshotJson, JsonOptions)
+            ?? throw new InvalidOperationException("Failed to deserialize room runtime snapshot.");
+    }
+
+    public static RoomRuntimeState Restore(
+        RoomRuntimeSnapshot snapshot,
+        long snapshotSeq,
+        IEnumerable<RoomEventEnvelope> tailEvents)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(tailEvents);
+
+        RoomRuntimeState state = new(
+            snapshot.RoomCode,
+            snapshot.HostUserId,
+            snapshot.HostName,
+            snapshot.HostTokenHash,
+            snapshot.TotalRounds,
+            snapshot.SongsPerRound,
+            snapshot.ScoringMode,
+            snapshot.CreatedAtUtc)
+        {
+            DisplayTokenHash = snapshot.DisplayTokenHash,
+            ProviderType = snapshot.ProviderType,
+            ExternalPlaylistId = snapshot.ExternalPlaylistId,
+            PlaylistTrackIds = snapshot.PlaylistTrackIds,
+            AutoAdvanceEnabled = snapshot.AutoAdvanceEnabled,
+            SummaryDurationMs = snapshot.SummaryDurationMs,
+            EndSongEarlyEnabled = snapshot.EndSongEarlyEnabled,
+            ScoreboardRevealIntervalMs = snapshot.ScoreboardRevealIntervalMs
+        };
+
+        foreach (RoomRoundPlanSnapshot planSnap in snapshot.RoundPlans.OrderBy(p => p.Spec.GameRoundNumber))
+        {
+            state.RoundPlans.Add(new RoomRoundPlanState
+            {
+                GameRoundNumber = planSnap.Spec.GameRoundNumber,
+                ProviderType = planSnap.Spec.ProviderType,
+                ExternalPlaylistId = planSnap.Spec.ExternalPlaylistId,
+                PlaylistName = planSnap.Spec.PlaylistName,
+                PlaylistTrackIds = planSnap.Spec.PlaylistTrackIds,
+                QueuedTrackIds = planSnap.Spec.QueuedTrackIds is { Count: > 0 } ? [.. planSnap.Spec.QueuedTrackIds] : [],
+                ConfiguredSongsCount = planSnap.Spec.ConfiguredSongsCount,
+                EffectiveSongsCount = planSnap.Spec.EffectiveSongsCount,
+                IsCappedToPlaylist = planSnap.Spec.IsCappedToPlaylist,
+                PlayedSongsCount = planSnap.PlayedSongsCount,
+                IsCompleted = planSnap.IsCompleted
+            });
+        }
+
+        foreach (SelectedTrack track in snapshot.TrackMetadata)
+        {
+            state.TrackMetadataById[track.TrackId] = track;
+        }
+
+        foreach (string kickedSid in snapshot.KickedSessionIds)
+        {
+            state.KickedSessionIds.Add(kickedSid);
+        }
+
+        foreach (Guid kickedUid in snapshot.KickedUserIds)
+        {
+            state.KickedUserIds.Add(kickedUid);
+        }
+
+        if (snapshot.CurrentRound is { } roundSnap)
+        {
+            string cleanTitle = string.IsNullOrWhiteSpace(roundSnap.CleanTitle)
+                ? TitleSanitizer.Sanitize(roundSnap.RawTitle)
+                : roundSnap.CleanTitle;
+
+            CombinedRevealSchedule schedule = RevealScheduleBuilder.BuildCombined(
+                cleanTitle,
+                roundSnap.ArtistName,
+                roundSnap.DurationMs,
+                new Random(roundSnap.RevealSeed));
+
+            RoomRoundConfig roundConfig = new(
+                roundSnap.RoundId,
+                roundSnap.RoundNumber,
+                roundSnap.TrackId,
+                roundSnap.ProviderType,
+                roundSnap.PlaybackUri,
+                roundSnap.RawTitle,
+                cleanTitle,
+                roundSnap.ArtistName,
+                roundSnap.AlbumArtUrl,
+                roundSnap.StartOffsetMs,
+                roundSnap.DurationMs,
+                roundSnap.RevealSeed,
+                schedule.InitialTitleMask,
+                schedule.InitialArtistMask,
+                schedule,
+                roundSnap.GameRoundNumber,
+                roundSnap.SongNumber);
+
+            state.HydrateRecoveredRound(roundConfig, snapshot.Status);
+            ApplyScheduleMaskIndices(state, schedule, snapshot.RevealedTitleIndices, snapshot.RevealedArtistIndices);
+        }
+        else
+        {
+            state.HydrateRecoveredStatus(snapshot.Status);
+            state.CurrentRoundNumber = snapshot.CurrentRoundNumber;
+            state.CurrentGameRoundNumber = snapshot.CurrentGameRoundNumber;
+            state.CurrentSongNumber = snapshot.CurrentSongNumber;
+        }
+
+        RestorePlayersAndTimings(state, snapshot);
+        state.EventStream.RestoreSnapshotCursor(snapshotSeq);
+
+        foreach (RoomEventEnvelope envelope in tailEvents)
+        {
+            if (envelope.Seq > snapshotSeq)
+            {
+                state.EventStream.ApplyReplayedEnvelope(state, envelope);
+            }
+        }
+
+        return state;
+    }
+
+    private static void RestorePlayersAndTimings(RoomRuntimeState state, RoomRuntimeSnapshot snapshot)
+    {
+        foreach (RoomPlayerSnapshot p in snapshot.Players)
+        {
+            RoomPlayerState restored = new()
+            {
+                PlayerSessionId = p.PlayerSessionId,
+                PublicPlayerId = p.PublicPlayerId,
+                UserId = p.UserId,
+                DisplayName = p.DisplayName,
+                TotalScore = p.TotalScore,
+                CurrentRoundScore = p.CurrentRoundScore,
+                CurrentSongScore = p.CurrentSongScore,
+                LastRoundPoints = p.LastRoundPoints,
+                LastSongPoints = p.LastSongPoints,
+                IsConnected = p.IsConnected,
+                LastSeenUtc = p.LastSeenUtc
+            };
+            foreach ((int rNum, int rScore) in p.RoundScoresByRound)
+            {
+                restored.RoundScoresByRound[rNum] = rScore;
+            }
+
+            state.PlayersBySessionId[p.PlayerSessionId] = restored;
+        }
+
+        foreach (RoundSolveRecord solve in snapshot.SolvedTitlePlayers)
+        {
+            state.SolvedTitlePlayers[solve.PlayerSessionId] = solve;
+        }
+
+        foreach (RoundSolveRecord solve in snapshot.SolvedArtistPlayers)
+        {
+            state.SolvedArtistPlayers[solve.PlayerSessionId] = solve;
+        }
+
+        foreach ((string sid, DateTimeOffset ts) in snapshot.WrongGuessLastAttemptUtc)
+        {
+            state.WrongGuessLastAttemptUtc[sid] = ts;
+        }
+
+        state.LastSummaryDetails = snapshot.LastSummaryDetails;
+        state.StartedAtUtc = snapshot.StartedAtUtc;
+        state.PausedAtUtc = snapshot.PausedAtUtc;
+        state.PausedDurationMs = snapshot.PausedDurationMs;
+        state.DriftAdjustmentMs = snapshot.DriftAdjustmentMs;
+        state.LastKnownAudioOffsetMs = snapshot.LastKnownAudioOffsetMs;
+        state.LastHostHeartbeatUtc = snapshot.LastHostHeartbeatUtc;
+        state.HostDisconnectedAtUtc = snapshot.HostDisconnectedAtUtc;
+        state.LastHeartbeatPersistedUtc = snapshot.LastHeartbeatPersistedUtc;
+        state.RoundEndDispatched = snapshot.RoundEndDispatched;
+        state.RoundSummaryEnteredAtUtc = snapshot.RoundSummaryEnteredAtUtc;
+        state.ScoreboardRevealCompleted = snapshot.ScoreboardRevealCompleted;
+        state.ScoreboardRevealCompletedAtUtc = snapshot.ScoreboardRevealCompletedAtUtc;
+    }
+
+    private static void ApplyScheduleMaskIndices(
+        RoomRuntimeState state,
+        CombinedRevealSchedule schedule,
+        int[] revealedTitleIndices,
+        int[] revealedArtistIndices)
+    {
+        if (revealedTitleIndices.Length == 0 && revealedArtistIndices.Length == 0)
+        {
+            return;
+        }
+
+        HashSet<int> titleSet = [.. revealedTitleIndices];
+        HashSet<int> artistSet = [.. revealedArtistIndices];
+        foreach (RevealStep step in schedule.Steps)
+        {
+            if (step.Target == RevealTarget.Title && titleSet.Contains(step.Index))
+            {
+                state.TryApplyReveal(RevealTarget.Title, step.Index, step.Char);
+            }
+            else if (step.Target == RevealTarget.Artist && artistSet.Contains(step.Index))
+            {
+                state.TryApplyReveal(RevealTarget.Artist, step.Index, step.Char);
+            }
+        }
+    }
+}

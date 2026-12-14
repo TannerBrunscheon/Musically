@@ -33,6 +33,13 @@ public sealed class RoomEventStream
         return envelope;
     }
 
+    internal void RestoreSnapshotCursor(long snapshotSeq)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(snapshotSeq);
+        _envelopes.Clear();
+        LastSeq = snapshotSeq;
+    }
+
     internal void ApplyReplayedEnvelope(RoomRuntimeState state, RoomEventEnvelope envelope)
     {
         ArgumentNullException.ThrowIfNull(state);

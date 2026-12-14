@@ -49,10 +49,12 @@ internal sealed record EngineTestHarness(
         IHubContext<GameHub, IGameClient> hubContext,
         TimeProvider? timeProvider = null,
         string ownerInstanceId = "node-test-1",
-        IMusicProviderRegistry? providerRegistry = null)
+        IMusicProviderRegistry? providerRegistry = null,
+        IRoomEventStore? roomEventStore = null,
+        IRoomEventSink? roomEventSink = null)
     {
         TimeProvider resolvedTime = timeProvider ?? TimeProvider.System;
-        RoomRegistry registry = new(ownerInstanceId);
+        RoomRegistry registry = new(ownerInstanceId, roomEventSink);
         RoomBroadcaster broadcaster = new(hubContext);
 
         RoomLifecycleService lifecycle = new(
@@ -135,7 +137,8 @@ internal sealed record EngineTestHarness(
             roomLifecycle,
             roomRecovery,
             resolvedTime,
-            NullLogger<RoomRecoveryService>.Instance);
+            NullLogger<RoomRecoveryService>.Instance,
+            roomEventStore);
 
         return new EngineTestHarness(
             registry,

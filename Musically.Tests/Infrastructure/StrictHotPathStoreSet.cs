@@ -28,6 +28,8 @@ internal sealed class StrictHotPathStoreSet
         Moderation = new GuardedModerationStore(new InMemoryModerationStore(Database), _guard);
         PlayerPresence = new GuardedPlayerPresenceStore(new InMemoryPlayerPresenceStore(Database), _guard);
         RoomRecovery = new GuardedRecoveryStore(new InMemoryRoomRecoveryStore(), _guard);
+        RoomEvents = new GuardedRoomEventStore(new InMemoryRoomEventStore(Database), _guard);
+        RoomEventSink = new RoomEventPersistenceHostedService(RoomEvents);
     }
 
     public InMemoryRoomDatabase Database { get; }
@@ -40,6 +42,8 @@ internal sealed class StrictHotPathStoreSet
     public IModerationStore Moderation { get; }
     public IPlayerPresenceStore PlayerPresence { get; }
     public IRoomRecoveryStore RoomRecovery { get; }
+    public IRoomEventStore RoomEvents { get; }
+    public IRoomEventSink RoomEventSink { get; }
 
     public bool FailOnAnyCall
     {
@@ -69,7 +73,9 @@ internal sealed class StrictHotPathStoreSet
             hubContext,
             timeProvider,
             ownerInstanceId,
-            providerRegistry);
+            providerRegistry,
+            RoomEvents,
+            RoomEventSink);
 
     private sealed class GuardedRoundStore(IRoundStore inner, HotPathCallGuard guard) : IRoundStore
     {
@@ -206,6 +212,33 @@ internal sealed class StrictHotPathStoreSet
         {
             guard.Record(nameof(ClaimAbandonedActiveRoomsAsync));
             return inner.ClaimAbandonedActiveRoomsAsync(ownerInstanceId, staleAfter, includeOwnedOnStartup, cancellationToken);
+        }
+    }
+
+    private sealed class GuardedRoomEventStore(IRoomEventStore inner, HotPathCallGuard guard) : IRoomEventStore
+    {
+        public Task AppendEventsAsync(IReadOnlyList<PersistedRoomEventRecord> events, CancellationToken cancellationToken = default)
+        {
+            guard.Record(nameof(AppendEventsAsync));
+            return inner.AppendEventsAsync(events, cancellationToken);
+        }
+
+        public Task UpsertSnapshotAsync(PersistedRoomSnapshotRecord snapshot, CancellationToken cancellationToken = default)
+        {
+            guard.Record(nameof(UpsertSnapshotAsync));
+            return inner.UpsertSnapshotAsync(snapshot, cancellationToken);
+        }
+
+        public Task<RoomEventTailResult> LoadSnapshotAndTailAsync(string roomCode, CancellationToken cancellationToken = default)
+        {
+            guard.Record(nameof(LoadSnapshotAndTailAsync));
+            return inner.LoadSnapshotAndTailAsync(roomCode, cancellationToken);
+        }
+
+        public Task<IReadOnlyList<PersistedRoomEventRecord>> LoadAllEventsAsync(string roomCode, CancellationToken cancellationToken = default)
+        {
+            guard.Record(nameof(LoadAllEventsAsync));
+            return inner.LoadAllEventsAsync(roomCode, cancellationToken);
         }
     }
 }

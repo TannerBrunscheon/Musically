@@ -15,6 +15,8 @@ namespace Musically.API.Persistence.Shared;
 public sealed class InMemoryRoomDatabase
 {
     internal ConcurrentDictionary<string, InMemoryRoomEntry> Rooms { get; } = new(StringComparer.Ordinal);
+    internal ConcurrentDictionary<string, List<PersistedRoomEventRecord>> RoomEvents { get; } = new(StringComparer.Ordinal);
+    internal ConcurrentDictionary<string, PersistedRoomSnapshotRecord> RoomSnapshots { get; } = new(StringComparer.Ordinal);
     private readonly Lock _tracksLock = new();
     private readonly List<CatalogTrackRecord> _tracks;
 

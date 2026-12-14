@@ -5,10 +5,10 @@
 | Category | Status / Value |
 | :--- | :--- |
 | **Integrity Score** | 🟢 [Integrity: 100%] |
-| **Mission State** | [IN-FLIGHT: architect] — Issue `#75` (Slice 3) |
+| **Mission State** | [IN-FLIGHT: architect] — Issue `#75` (Slice 4) |
 | **Active Persona** | Architect |
 | **Active Mission** | `#75` — Event-Sourced Room Timeline, Deterministic Simulation Harness & Game Tape Replay (Major) |
-| **Pipeline Phase** | Phase 1 — Architect (Slice 3: `V11` `room_events` & `room_snapshots`, Async Batch Persistence & Recovery + LoadTest Gate) |
+| **Pipeline Phase** | Phase 1 — Architect (Slice 4: Deterministic Game Tape Replay Builder & `GET /api/rooms/{roomCode}/replay`) |
 | **Coordination Files** | 01 ✅  02 ✅  03 ✅  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
 | **Session Count** | 11 |
 | **Last Architecture Sweep** | 10 (2026-12-13) |

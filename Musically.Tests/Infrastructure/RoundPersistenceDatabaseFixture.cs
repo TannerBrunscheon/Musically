@@ -64,7 +64,8 @@ public sealed class RoundPersistenceDatabaseFixture : IAsyncLifetime
             "V7__stage_display_token.sql",
             "V8__round_queued_tracks.sql",
             "V9__room_moderation_and_blocklist.sql",
-            "V10__room_options_and_reveal_speed.sql");
+            "V10__room_options_and_reveal_speed.sql",
+            "V11__room_events_and_snapshots.sql");
     }
 
     public async Task DisposeAsync()

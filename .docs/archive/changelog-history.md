@@ -7,6 +7,7 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
+| `#70` Slice 5 | 2026-12-13 | Contracts, Music, Auth, Core Rules/State & DI Extensions (`292/292` xUnit) | 11 |
 | `#70` Slice 4 | 2026-12-13 | Hot-Path Collaborators, Explicit FSM, Engine Deletion & Thin `GameHub` (`288/288` xUnit) | 11 |
 | `#70` Slice 3 | 2026-12-13 | Engine Kernel & Edge Feature Collaborators (`RoomRegistry`, 5 collaborators, `229/229` xUnit) | 11 |
 | `#70` Slice 2 | 2026-12-13 | Persistence Role Segregation & Store Split (9 role interfaces, `221/221` xUnit) | 11 |
@@ -22,6 +23,17 @@
 | `#22` | 2026-12-01 | Repository bootstrap, Docker Compose stack, Railway IaC, and health probes | 1 |
 
 ---
+
+## [#70] Slice 5 — Contracts, Music, Auth, Core Rules/State & DI Extensions — 2026-12-13
+### Changed
+- **Wire Contracts Split (`Musically.API/Contracts/`):** Split `GameContracts.cs` (`335` lines) into `IGameClient.cs` plus `{Room,Scoring,Options,Stage,Queue,Moderation}/` subfolders while keeping `namespace Musically.API.Contracts;` invariant (`WireContractSnapshotTests` passed byte-for-byte).
+- **Core Game Rules, State & Hosting (`Musically.API/Game/{Rules,State,Hosting}/`):** Moved pure rules into `Rules/`, hosted tick/persistence services into `Hosting/`, `RoomStateMachine` into `State/`, and decomposed `RoomRuntimeState.cs` (`1,013` -> `495` lines) into 1-type-per-file state models plus extracted `RoomStateProjections` extension helpers (keeping `namespace Musically.API.Game;` intact so frozen oracle files compile unchanged).
+- **Music & Persistence (`Musically.API/Music/` & `Persistence/Music/`):** Kept provider-agnostic contracts/registry (`IMusicProvider`, `IMusicProviderRegistry`, `MusicProviderRegistry`, `ResolvedMusicModels`, `ResolvePlaylistOutcome`, `ResolvePlaybackOutcome`) at `Music/` root, separated concrete providers into `Music/Local/` (`Musically.API.Music.Local`, including extracted `LocalDemoTrackSeeder`) and `Music/Spotify/` (`Musically.API.Music.Spotify`, decomposing `SpotifyMusicProvider.cs` `804` -> `191` lines into `SpotifyApiModels`, `SpotifyOAuthClient`, `SpotifyPlaylistApiClient`, `SpotifyPlaylistSummary`, and single-union outcome files).
+- **Persistence Role & Backend Subfolders (`Musically.API/Persistence/`):** Split `Persistence/Music/` into distinct `Connections/` (`IMusicConnectionStore`) and `Catalog/` (`ITrackCatalogService`, outcomes, `TrackCatalogHelpers`) domains, and organized concrete storage backends consistently into `Postgres/` and `InMemory/` subfolders and CLR namespaces across `Persistence/{Rooms,RoomState,Music/Connections,Music/Catalog}/`. Documented the **Folder & Namespace Extensibility Standard** (isolate enumerated implementations/backends; practical depth allowed, no single-child pass-through folders) in `.docs/architecture/engineering-standards.md`.
+- **Auth & DI Extensions (`Auth/`, `DependencyInjection/`, `Program.cs`):** Extracted `UserSyncContracts.cs`, `IUserSyncService.cs`, and `OidcClaimsMapper.cs` (slimming `UserSyncService.cs` `547` -> `413` lines); extracted `AddMusicallyPersistence`, `AddMusicallyMusicProviders`, and `AddMusicallyGameEngine` into `DependencyInjection/`, slimming `Program.cs` (`235` -> `144` lines) while preserving one shared `NpgsqlDataSource`.
+- **Tests (`Musically.Tests/`):** Extracted `MusicProvidersDatabaseFixture` & `MusicProviderTestDoubles`, split `MusicProvidersAndControllersTests.cs` (`1,514` lines) into `SpotifyMusicProviderTests`, `MediaAndCatalogControllersTests`, and `MusicProviderHubAndPostgresTests`, plus added `MusicCatalogAndDependencyInjectionTests` & `OidcClaimsMapper` coverage. Every non-frozen C# file across `Musically.API/` and `Musically.Tests/` is now `<= 495` lines.
+### Verified
+- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `292/292` xUnit against live Postgres 17 (`musically_db_local`, up from `288`), `53/53` Vitest (`Musically.Web`), `0` oxlint issues, `0` frozen-oracle diffs.
 
 ## [#70] Slice 4 — Hot-Path Collaborators, Explicit FSM, Engine Deletion & Thin `GameHub` — 2026-12-13
 ### Changed
