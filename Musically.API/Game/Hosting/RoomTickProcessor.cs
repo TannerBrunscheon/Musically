@@ -1,78 +1,66 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Musically.API.Game.Engine;
-using Musically.API.Game.Flow;
-using Musically.API.Game.Playback;
 
 namespace Musically.API.Game.Hosting;
 
 /// <summary>
-/// Executes one 250ms tick across all active rooms concurrently with zero synchronous DB I/O on the reveal path.
+/// [Layer 4] Deterministic test-callable tick coordinator forwarding active room ticks onto <see cref="IRoomGrain"/>.
+/// Production `250ms` ticks are self-scheduled by per-grain <c>IGrainTimer</c> instances.
 /// </summary>
+[EngineLayer(EngineTier.Hosting)]
 public sealed class RoomTickProcessor(
     RoomRegistry registry,
-    RoomBroadcaster broadcaster,
-    GameFlowService flowService,
-    PlaybackCoordinator playbackCoordinator,
+    ActiveRoomRegistry activeRooms,
+    IGrainFactory grains,
     SummaryAutoAdvanceService summaryAutoAdvance,
-    TimeProvider timeProvider,
     ILogger<RoomTickProcessor>? logger = null)
 {
     private readonly ILogger<RoomTickProcessor> _logger = logger ?? NullLogger<RoomTickProcessor>.Instance;
 
     public async Task ProcessTickAsync(CancellationToken cancellationToken = default)
     {
-        RoomRuntimeState? singleRoom = null;
-        bool singleIsSummary = false;
-        List<Task>? tickTasks = null;
+        HashSet<string> candidateCodes = [];
+        foreach (string activeCode in activeRooms.GetActiveRoomCodes())
+        {
+            candidateCodes.Add(activeCode);
+        }
 
         foreach (RoomRuntimeState state in registry.Rooms.Values)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            bool isPlaying = state.IsPlaying;
-            bool isAutoSummary = !isPlaying && state.IsSummaryPhase && state.AutoAdvanceEnabled;
-            if (!isPlaying && !isAutoSummary)
+            if (state.IsPlaying || (state.IsSummaryPhase && state.AutoAdvanceEnabled))
             {
-                continue;
-            }
-
-            if (singleRoom is null)
-            {
-                singleRoom = state;
-                singleIsSummary = isAutoSummary;
-            }
-            else
-            {
-                tickTasks ??=
-                [
-                    singleIsSummary
-                        ? summaryAutoAdvance.ProcessSummaryTickSafeAsync(singleRoom, cancellationToken)
-                        : ProcessRoomTickSafeAsync(singleRoom, cancellationToken)
-                ];
-                tickTasks.Add(
-                    isAutoSummary
-                        ? summaryAutoAdvance.ProcessSummaryTickSafeAsync(state, cancellationToken)
-                        : ProcessRoomTickSafeAsync(state, cancellationToken));
+                candidateCodes.Add(state.RoomCode);
             }
         }
 
-        if (tickTasks is not null)
+        if (candidateCodes.Count == 0)
         {
-            await Task.WhenAll(tickTasks);
+            return;
         }
-        else if (singleRoom is not null)
+
+        if (candidateCodes.Count == 1)
         {
-            await (singleIsSummary
-                ? summaryAutoAdvance.ProcessSummaryTickSafeAsync(singleRoom, cancellationToken)
-                : ProcessRoomTickSafeAsync(singleRoom, cancellationToken));
+            await ProcessRoomTickSafeAsync(candidateCodes.First(), cancellationToken);
+            return;
         }
+
+        await Task.WhenAll(candidateCodes.Select(code => ProcessRoomTickSafeAsync(code, cancellationToken)));
     }
 
-    private async Task ProcessRoomTickSafeAsync(RoomRuntimeState state, CancellationToken cancellationToken)
+    private async Task ProcessRoomTickSafeAsync(string roomCode, CancellationToken cancellationToken)
     {
         try
         {
-            await ProcessRoomTickAsync(state, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            GrainTickStepResult step = await grains.GetGrain<IRoomGrain>(roomCode).RunTickStepAsync();
+            if (step is { RequiresAutoAdvanceStart: true, AutoAdvancePrep: { } prep })
+            {
+                await summaryAutoAdvance.ExecutePreparedAutoAdvanceAsync(
+                    roomCode,
+                    step.AutoAdvanceHostUserId,
+                    prep,
+                    cancellationToken);
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -80,40 +68,7 @@ public sealed class RoomTickProcessor(
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Unhandled exception while ticking room {RoomCode}.", state.RoomCode);
+            _logger.LogError(ex, "Unhandled exception while ticking room {RoomCode}.", roomCode);
         }
-    }
-
-    private async Task ProcessRoomTickAsync(RoomRuntimeState state, CancellationToken cancellationToken)
-    {
-        DateTimeOffset now = timeProvider.GetUtcNow();
-        RoomTickOutcome outcome;
-
-        await using (RoomLockHandle roomLock = await state.AcquireLockAsync(cancellationToken))
-        {
-            outcome = RoomTickDecisions.EvaluateRoomTick(state, now);
-            roomLock.Release(); // Hot-path invariant: release per-room lock before reveal chunk broadcasts or DB persistence.
-        }
-
-        await (outcome switch
-        {
-            NoTickAction => Task.CompletedTask,
-            PauseRoundTickAction pause => playbackCoordinator.DispatchPauseTickAsync(
-                state.RoomCode,
-                pause.RoundId,
-                pause.LastKnownOffsetMs,
-                pause.ElapsedMs,
-                now,
-                cancellationToken),
-            RevealCharactersTickAction reveal => broadcaster.BroadcastRevealChunksAsync(
-                state.RoomCode,
-                reveal.RoundId,
-                reveal.Reveals),
-            EndRoundTickAction end => flowService.DispatchEndRoundTickAsync(
-                state.RoomCode,
-                now,
-                end,
-                cancellationToken)
-        });
     }
 }

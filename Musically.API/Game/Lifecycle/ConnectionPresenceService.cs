@@ -1,11 +1,11 @@
 using Musically.API.Game.Engine;
-using Musically.API.Game.Grains;
 
 namespace Musically.API.Game.Lifecycle;
 
 /// <summary>
-/// Tracks SignalR edge transport bindings and routes disconnect/room-switch unbinds to the owning <see cref="IRoomGrain"/>.
+/// [Layer 1] Tracks SignalR edge transport bindings and routes disconnect/room-switch unbinds to the owning <see cref="IRoomGrain"/>.
 /// </summary>
+[EngineLayer(EngineTier.Lifecycle)]
 public sealed class ConnectionPresenceService(
     ConnectionBindingRegistry connectionBindings,
     IGrainFactory grains)

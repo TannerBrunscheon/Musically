@@ -1,22 +1,19 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
-using Musically.API.Game.Events;
-using Musically.API.Hubs;
 using Musically.API.Music;
 using Musically.API.Persistence.RoomState;
 using Musically.API.Persistence.Shared;
-using Musically.API.Security;
 
 namespace Musically.API.Game.Flow;
 
 /// <summary>
-/// Owns round/song progression, scoreboard reveal coordination, and song-to-summary transitions.
+/// [Layer 2] Pre-grain coordinator for round/song progression (persisted round start + music provider resolution)
+/// and forwarding scoreboard/reveal transitions onto <see cref="IRoomGrain"/>.
 /// </summary>
+[EngineLayer(EngineTier.Flow)]
 public sealed class GameFlowService(
-    RoomRegistry registry,
-    RoomBroadcaster broadcaster,
+    IGrainFactory grains,
     IRoundStore roundStore,
-    TimeProvider timeProvider,
     IMusicProviderRegistry? providerRegistry = null)
 {
     public Task StartNextRoundAsync(
@@ -46,99 +43,48 @@ public sealed class GameFlowService(
         CancellationToken cancellationToken = default) =>
         StartNextRoundCoreAsync(roomCode, hostUserId, hostToken: null, allowAutoAdvance: true, cancellationToken);
 
-    public async Task CompleteScoreboardRevealAsync(
+    public Task CompleteScoreboardRevealAsync(
         string roomCode,
         Guid hostUserId,
         string hostToken,
         CancellationToken cancellationToken = default)
     {
-        RoomRuntimeState state = registry.RequireRoom(roomCode);
-        DateTimeOffset now = timeProvider.GetUtcNow();
-        await using (RoomLockHandle roomLock = await state.AcquireLockAsync(cancellationToken))
-        {
-            HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
-            GameFlowDecisions.DecideCompleteScoreboardReveal(state, hostUserId, hostToken, now);
-            roomLock.Release(); // Hot-path invariant: release per-room lock before broadcasting reveal completion.
-        }
-
-        await broadcaster.Room(state.RoomCode).ScoreboardRevealCompleted();
+        _ = cancellationToken;
+        return grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode))
+            .CompleteScoreboardRevealAsync(hostUserId, hostToken);
     }
 
-    public async Task NotifyStageRevealCompletedAsync(
+    public Task NotifyStageRevealCompletedAsync(
         string roomCode,
         string displayToken,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(displayToken))
-        {
-            throw new InvalidOperationException("Invalid or revoked stage display link.");
-        }
-
-        RoomRuntimeState state = registry.RequireRoom(roomCode);
-        DateTimeOffset now = timeProvider.GetUtcNow();
-        bool shouldBroadcast;
-        await using (RoomLockHandle roomLock = await state.AcquireLockAsync(cancellationToken))
-        {
-            shouldBroadcast = GameFlowDecisions.DecideNotifyStageRevealCompleted(state, displayToken, now);
-            roomLock.Release(); // Hot-path invariant: release per-room lock before SignalR broadcast.
-        }
-
-        if (shouldBroadcast)
-        {
-            await broadcaster.Room(state.RoomCode).ScoreboardRevealCompleted();
-        }
+        _ = cancellationToken;
+        return grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode))
+            .NotifyStageRevealCompletedAsync(displayToken);
     }
 
-    public async Task<RoomScoreboardsDto> GetRoomScoreboardsAsync(
+    public Task<RoomScoreboardsDto> GetRoomScoreboardsAsync(
         string roomCode,
         CancellationToken cancellationToken = default)
     {
-        RoomRuntimeState state = registry.RequireRoom(roomCode);
-        await using RoomLockHandle roomLock = await state.AcquireLockAsync(cancellationToken);
-        return GameFlowDecisions.BuildRoomScoreboards(state);
+        _ = cancellationToken;
+        return grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode))
+            .GetRoomScoreboardsAsync();
     }
 
-    internal async Task DispatchEndRoundTickAsync(
+    internal async Task ExecutePreparedAutoAdvanceAsync(
         string roomCode,
-        DateTimeOffset nowUtc,
-        EndRoundTickAction end,
-        CancellationToken cancellationToken)
+        Guid hostUserId,
+        StartRoundPreparation prep,
+        CancellationToken cancellationToken = default)
     {
-        CompleteRoundPersistenceOptions persistenceOptions = new(
-            end.Summary.Status,
-            end.Summary.GameRoundNumber,
-            end.Summary.SongNumber,
-            PersistRoundSummaryScores: end.Summary.SummaryKind is SummaryKind.Round or SummaryKind.Game,
-            PlayerScores: end.PlayerSnapshots);
+        string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
+        IRoomGrain grain = grains.GetGrain<IRoomGrain>(normalizedCode);
+        (StartedRoundRecord started, SelectedTrack resolvedTrack) =
+            await StartAndResolveOutsideGrainAsync(grain, normalizedCode, hostUserId, hostToken: null, allowAutoAdvance: true, prep, cancellationToken);
 
-        await roundStore.CompleteRoundAsync(roomCode, end.RoundId, nowUtc, persistenceOptions, cancellationToken);
-
-        IGameClient clients = broadcaster.Room(roomCode);
-        IReadOnlyList<PlayerSummaryDto> broadcastTop15 = end.RoundLeaderboardTop15 ?? end.Summary.PrimaryTop;
-        await clients.RoundEnded(end.RoundId, end.CleanTitle, end.ArtistName, end.AlbumArtUrl, broadcastTop15);
-        await clients.StageSummaryUpdated(end.Summary);
-        if (end.IsGameFinished)
-        {
-            await clients.GameEnded(end.TotalRounds, broadcastTop15);
-        }
-
-        if (registry.Rooms.TryGetValue(roomCode, out RoomRuntimeState? state))
-        {
-            RoomQueueDto? updatedQueue = null;
-            await using (RoomLockHandle roomLock = await state.AcquireLockAsync(cancellationToken))
-            {
-                if (state.RoundPlans.Count > 0)
-                {
-                    updatedQueue = state.BuildRoomQueue();
-                }
-                roomLock.Release(); // Hot-path invariant: release per-room lock before broadcasting updated host queue.
-            }
-
-            if (updatedQueue is not null)
-            {
-                await broadcaster.Host(roomCode).RoomQueueUpdated(updatedQueue);
-            }
-        }
+        await grain.CommitStartedRoundAsync(hostUserId, hostToken: null, started, resolvedTrack, prep);
     }
 
     private async Task StartNextRoundCoreAsync(
@@ -149,109 +95,40 @@ public sealed class GameFlowService(
         CancellationToken cancellationToken)
     {
         string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
+        IRoomGrain grain = grains.GetGrain<IRoomGrain>(normalizedCode);
 
-        registry.Rooms.TryGetValue(normalizedCode, out RoomRuntimeState? state);
-        StartRoundPreparation prep = new(
-            NextRoundNumber: 1,
-            NextGameRoundNumber: 1,
-            NextSongNumber: 1,
-            ProviderType: "local",
-            AllowedTrackIds: null,
-            PreferredTrackId: null);
+        StartRoundPreparation prep = await grain.PrepareStartNextRoundAsync(hostUserId, hostToken, allowAutoAdvance);
+        (StartedRoundRecord started, SelectedTrack resolvedTrack) =
+            await StartAndResolveOutsideGrainAsync(grain, normalizedCode, hostUserId, hostToken, allowAutoAdvance, prep, cancellationToken);
 
-        if (state is not null)
-        {
-            await using RoomLockHandle roomLock = await state.AcquireLockAsync(cancellationToken);
-            prep = GameFlowDecisions.PrepareStartNextRound(state, hostUserId, hostToken, allowAutoAdvance);
-            roomLock.Release(); // Hot-path invariant: release per-room lock before DB round start & provider playback resolution.
-        }
+        await grain.CommitStartedRoundAsync(hostUserId, hostToken, started, resolvedTrack, prep);
+    }
 
-        StartedRoundRecord started;
-        SelectedTrack resolvedTrack;
+    private async Task<(StartedRoundRecord Started, SelectedTrack ResolvedTrack)> StartAndResolveOutsideGrainAsync(
+        IRoomGrain grain,
+        string normalizedCode,
+        Guid hostUserId,
+        string? hostToken,
+        bool allowAutoAdvance,
+        StartRoundPreparation prep,
+        CancellationToken cancellationToken)
+    {
         try
         {
-            started = await StartPersistedRoundAsync(
+            StartedRoundRecord started = await StartPersistedRoundAsync(
                 normalizedCode,
                 hostUserId,
                 hostToken,
                 allowAutoAdvance,
                 prep,
                 cancellationToken);
-            resolvedTrack = await ResolvePlaybackTrackAsync(started.Track);
+            SelectedTrack resolvedTrack = await ResolvePlaybackTrackAsync(started.Track);
+            return (started, resolvedTrack);
         }
         catch
         {
-            if (state is not null)
-            {
-                await using RoomLockHandle resetLock = await state.AcquireLockAsync(CancellationToken.None);
-                state.IsStartingRound = false;
-            }
-
+            await grain.CancelStartingRoundAsync();
             throw;
-        }
-
-        RoomRoundConfig roundConfig = BuildRoundConfig(started, resolvedTrack, prep);
-
-        state ??= registry.Rooms.GetOrAdd(
-            normalizedCode,
-            code =>
-            {
-                RoomRuntimeState created = new(
-                    code,
-                    hostUserId,
-                    "Host",
-                    string.IsNullOrWhiteSpace(hostToken) ? string.Empty : SecurityGuards.HashHostToken(hostToken),
-                    started.TotalRounds);
-                created.AttachEventSink(registry.EventSink);
-                return created;
-            });
-
-        HostActiveSongDto? hostActiveSong;
-        RoomQueueDto? updatedQueue = null;
-        await using (RoomLockHandle commitLock = await state.AcquireLockAsync(CancellationToken.None))
-        {
-            if (state.HostUserId == Guid.Empty)
-            {
-                state.HostUserId = hostUserId;
-                if (!string.IsNullOrWhiteSpace(hostToken))
-                {
-                    state.HostTokenHash = SecurityGuards.HashHostToken(hostToken);
-                }
-            }
-
-            state.RecordAndApplyEvent(
-                new RoundStartedEvent(
-                    roundConfig.RoundId,
-                    roundConfig.RoundNumber,
-                    roundConfig.GameRoundNumber,
-                    roundConfig.SongNumber,
-                    resolvedTrack,
-                    roundConfig.RevealSeed),
-                timeProvider.GetUtcNow());
-
-            hostActiveSong = state.BuildHostActiveSong();
-            if (state.RoundPlans.Count > 0)
-            {
-                updatedQueue = state.BuildRoomQueue();
-            }
-
-            commitLock.Release(); // Hot-path invariant: release per-room lock before LoadTrack / host broadcasts.
-        }
-
-        IGameClient hostClient = broadcaster.Host(normalizedCode);
-        await hostClient.LoadTrack(
-            roundConfig.RoundId,
-            roundConfig.ProviderType,
-            roundConfig.PlaybackUri,
-            roundConfig.StartOffsetMs,
-            roundConfig.DurationMs);
-        if (hostActiveSong is not null)
-        {
-            await hostClient.HostSongMetadataUpdated(hostActiveSong);
-        }
-        if (updatedQueue is not null)
-        {
-            await hostClient.RoomQueueUpdated(updatedQueue);
         }
     }
 
@@ -310,43 +187,5 @@ public sealed class GameFlowService(
         }
 
         return track;
-    }
-
-    private static RoomRoundConfig BuildRoundConfig(
-        StartedRoundRecord started,
-        SelectedTrack resolvedTrack,
-        StartRoundPreparation prep)
-    {
-        string cleanTitle = string.IsNullOrWhiteSpace(resolvedTrack.CleanTitle)
-            ? TitleSanitizer.Sanitize(resolvedTrack.RawTitle)
-            : resolvedTrack.CleanTitle;
-
-        CombinedRevealSchedule schedule = RevealScheduleBuilder.BuildCombined(
-            cleanTitle,
-            resolvedTrack.ArtistName,
-            resolvedTrack.DurationMs,
-            new Random(started.RevealSeed));
-
-        int effectiveGameRound = started.GameRoundNumber > 0 ? started.GameRoundNumber : prep.NextGameRoundNumber;
-        int effectiveSongNum = started.SongNumber > 0 ? started.SongNumber : prep.NextSongNumber;
-
-        return new RoomRoundConfig(
-            started.RoundId,
-            started.RoundNumber,
-            resolvedTrack.TrackId,
-            resolvedTrack.ProviderType,
-            resolvedTrack.PlaybackUri,
-            resolvedTrack.RawTitle,
-            cleanTitle,
-            resolvedTrack.ArtistName,
-            resolvedTrack.AlbumArtUrl,
-            resolvedTrack.StartOffsetMs,
-            resolvedTrack.DurationMs,
-            started.RevealSeed,
-            schedule.InitialTitleMask,
-            schedule.InitialArtistMask,
-            schedule,
-            effectiveGameRound,
-            effectiveSongNum);
     }
 }

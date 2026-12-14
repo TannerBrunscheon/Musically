@@ -416,4 +416,39 @@ public sealed class SummaryAutoAdvanceServiceTests
         Assert.False(state.IsAutoAdvancing);
         Assert.Equal(recovery, state.RoundSummaryEnteredAtUtc);
     }
+
+    [Fact]
+    public async Task AutoAdvance_PerGrainTimer_AdvancesRoundSummaryWithoutGlobalTickLoop()
+    {
+        (EngineTestHarness harness, FakeHubContext hub, _, _, ManualTimeProvider time) =
+            EngineTestHarness.CreateStrictHarness();
+        using (harness)
+        {
+            Guid hostId = Guid.NewGuid();
+            CreateRoomResultDto room = await harness.Lifecycle.CreateRoomAsync(hostId, "Host", 5, "conn-host");
+            await harness.RoomOptions.SetAutoAdvanceAsync(room.RoomCode, hostId, room.HostToken, true, 5000);
+
+            string sid = Guid.NewGuid().ToString("D");
+            await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, sid, null, "Player", "conn-p1");
+
+            await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+            Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
+            await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
+            await harness.Guessing.SubmitGuessAsync(room.RoomCode, sid, roundId, "Midnight Skyline", connectionId: "conn-p1");
+            await harness.Guessing.SubmitGuessAsync(room.RoomCode, sid, roundId, "Sample Quartet", connectionId: "conn-p1");
+
+            // Per-grain timer or skip moves round to summary; force summary cleanly then let IGrainTimer advance to Round 2.
+            await EngineTestUtilities.WaitUntilAsync(
+                () => harness.Registry.TryGetRoom(room.RoomCode, out RoomRuntimeState? s) && s!.Status == RoomStatus.RoundSummary,
+                TimeSpan.FromSeconds(5));
+
+            await harness.Flow.CompleteScoreboardRevealAsync(room.RoomCode, hostId, room.HostToken);
+            time.Advance(TimeSpan.FromSeconds(6));
+
+            await EngineTestUtilities.WaitUntilAsync(() => hub.GetByMethod("LoadTrack").Count >= 2, TimeSpan.FromSeconds(5));
+            Assert.True(harness.Registry.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
+            Assert.Equal(2, state!.CurrentRoundNumber);
+            Assert.Equal(RoomStatus.Buffering, state.Status);
+        }
+    }
 }

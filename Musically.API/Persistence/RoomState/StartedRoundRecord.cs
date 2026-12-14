@@ -1,13 +1,14 @@
 namespace Musically.API.Persistence.RoomState;
 
+[GenerateSerializer]
 public sealed record StartedRoundRecord(
-    Guid RoundId,
-    string RoomCode,
-    int RoundNumber,
-    int TotalRounds,
-    int RevealSeed,
-    string MaskedInitial,
-    SelectedTrack Track,
-    int GameRoundNumber = 0,
-    int SongNumber = 0,
-    int EffectiveSongsInRound = 1);
+    [property: Id(0)] Guid RoundId,
+    [property: Id(1)] string RoomCode,
+    [property: Id(2)] int RoundNumber,
+    [property: Id(3)] int TotalRounds,
+    [property: Id(4)] int RevealSeed,
+    [property: Id(5)] string MaskedInitial,
+    [property: Id(6)] SelectedTrack Track,
+    [property: Id(7)] int GameRoundNumber = 0,
+    [property: Id(8)] int SongNumber = 0,
+    [property: Id(9)] int EffectiveSongsInRound = 1);

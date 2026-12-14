@@ -7,7 +7,7 @@ Background tick/heartbeat/solve-persistence hosted services (`RoomTickHostedServ
 
 | File | Purpose | Status |
 |---|---|---|
-| `RoomTickHostedService.cs` | Background 250ms reveal/summary loop + 2s heartbeat/recovery sweep with `Interlocked` guards | Active |
+| `RoomTickHostedService.cs` | Background recovery/heartbeat loop (production global `250 ms` tick loop disabled in favor of per-grain `IGrainTimer`s) | Active |
 | `RoundPersistenceHostedService.cs` | Batched asynchronous `Channel<RoundSolveEvent>` PostgreSQL writer (`ISolveEventSink`) | Active |
 | `RoomEventPersistenceHostedService.cs` | Bounded `Channel` batch writer for causal `room_events` and round-boundary `room_snapshots` (`IRoomEventSink`) | Active |
 | `RoundSolveEvent.cs` | Immutable queued solve persistence event record (`Normalized()`) | Active |

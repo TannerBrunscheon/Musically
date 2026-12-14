@@ -1,21 +1,16 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
-using Musically.API.Hubs;
-using Musically.API.Persistence.RoomState;
 using Musically.API.Persistence.Shared;
 
 namespace Musically.API.Game.Guessing;
 
 /// <summary>
-/// Hot-path guess evaluation. Never performs synchronous or blocking database I/O.
+/// [Layer 3] Lock-free hot-path guess submission gateway routing player guesses onto <see cref="IRoomGrain"/>.
 /// </summary>
-public sealed class GuessEvaluationService(
-    RoomRegistry registry,
-    RoomBroadcaster broadcaster,
-    ISolveEventSink solveEventSink,
-    TimeProvider timeProvider)
+[EngineLayer(EngineTier.Feature)]
+public sealed class GuessEvaluationService(IGrainFactory grains)
 {
-    public async Task SubmitGuessAsync(
+    public Task SubmitGuessAsync(
         string roomCode,
         string playerSessionId,
         Guid roundId,
@@ -24,62 +19,15 @@ public sealed class GuessEvaluationService(
         string? connectionId = null,
         CancellationToken cancellationToken = default)
     {
-        RoomRuntimeState state = registry.RequireRoom(roomCode);
+        _ = caller;
+        _ = cancellationToken;
+
+        string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
         string normalizedSid = RoomInputGuards.ValidatePlayerSessionIdOrThrow(playerSessionId);
-        IGameClient targetCaller = caller
-            ?? (connectionId is not null
-                ? broadcaster.Client(connectionId)
-                : throw new ArgumentException("Either caller or connectionId must be provided."));
+        string targetConnectionId = connectionId
+            ?? throw new ArgumentException("connectionId must be provided.", nameof(connectionId));
 
-        GuessDecisionResult result;
-        await using (RoomLockHandle roomLock = await state.AcquireLockAsync(cancellationToken))
-        {
-            result = GuessEvaluationDecisions.EvaluateGuess(
-                state,
-                normalizedSid,
-                roundId,
-                guessText,
-                timeProvider.GetUtcNow());
-            roomLock.Release(); // Hot-path invariant: release per-room lock before async enqueue and SignalR dispatch.
-        }
-
-        if (result.SolveEvent is not null)
-        {
-            _ = solveEventSink.TryEnqueue(result.SolveEvent);
-        }
-
-        await (result.Outcome switch
-        {
-            GuessRejectedOutcome rejected => targetCaller.GuessRejected(
-                roundId,
-                rejected.Reason,
-                rejected.CooldownRemainingMs),
-            GuessAcceptedOutcome accepted => DispatchAcceptedGuessAsync(state.RoomCode, roundId, targetCaller, accepted)
-        });
-    }
-
-    private async Task DispatchAcceptedGuessAsync(
-        string roomCode,
-        Guid roundId,
-        IGameClient targetCaller,
-        GuessAcceptedOutcome accepted)
-    {
-        string targetWire = accepted.Target.ToWire();
-        await targetCaller.GuessAccepted(
-            roundId,
-            targetWire,
-            accepted.PointsAwarded,
-            accepted.TotalScore,
-            accepted.RankInRound,
-            accepted.FullySolved);
-        await broadcaster.Host(roomCode)
-            .PlayerSolvedNotification(
-                accepted.PublicPlayerId,
-                accepted.DisplayName,
-                targetWire,
-                accepted.PointsAwarded,
-                accepted.TotalScore,
-                accepted.SolveTimeMs,
-                accepted.FullySolved);
+        return grains.GetGrain<IRoomGrain>(normalizedCode)
+            .SubmitGuessAsync(normalizedSid, roundId, guessText, targetConnectionId);
     }
 }

@@ -1,29 +1,43 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
+using Musically.API.Game.Flow;
+using Musically.API.Game.Guessing;
+using Musically.API.Game.Hosting;
 using Musically.API.Game.Lifecycle;
+using Musically.API.Game.Playback;
 using Musically.API.Hubs;
+using Musically.API.Music;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game.Grains;
 
 /// <summary>
-/// Single-threaded Orleans room virtual actor keyed by uppercase <c>roomCode</c>.
+/// [Layer 4] Single-threaded Orleans room virtual actor keyed by uppercase <c>roomCode</c>.
 /// Executes room state transitions in FIFO grain turns without manual per-room mutexes,
 /// persisting causal events asynchronously through <see cref="IRoomEventSink"/>.
 /// </summary>
-public sealed class RoomGrain(
+[EngineLayer(EngineTier.Hosting)]
+public sealed partial class RoomGrain(
     RoomRegistry registry,
     ActiveRoomRegistry activeRooms,
     ConnectionBindingRegistry connectionBindings,
     RoomBroadcaster broadcaster,
     IRoomLifecycleStore roomLifecycle,
     IPlayerPresenceStore playerPresence,
+    IRoundStore roundStore,
+    IPlaybackStateStore playbackState,
+    ISolveEventSink solveEventSink,
     TimeProvider timeProvider,
-    IRoomEventStore? roomEventStore = null) : Grain, IRoomGrain
+    IMusicProviderRegistry? providerRegistry = null,
+    IRoomEventStore? roomEventStore = null,
+    ILogger<RoomGrain>? logger = null) : Grain, IRoomGrain
 {
+    private readonly ILogger<RoomGrain> _logger = logger ?? NullLogger<RoomGrain>.Instance;
     private RoomRuntimeState? _state;
+    private IGrainTimer? _tickTimer;
 
     public override async Task OnActivateAsync(CancellationToken cancellationToken)
     {
@@ -65,10 +79,12 @@ public sealed class RoomGrain(
         }
 
         await base.OnActivateAsync(cancellationToken);
+        SyncTickTimer();
     }
 
     public override Task OnDeactivateAsync(DeactivationReason reason, CancellationToken cancellationToken)
     {
+        DisposeTickTimer();
         activeRooms.UnregisterDeactivated(this.GetPrimaryKeyString());
         return base.OnDeactivateAsync(reason, cancellationToken);
     }
@@ -214,6 +230,7 @@ public sealed class RoomGrain(
         IGameClient clients = broadcaster.Room(dispatch.RoomCode);
         await clients.StageSummaryUpdated(dispatch.SummaryDetails);
         await clients.GameEnded(dispatch.TotalRounds, dispatch.FinalLeaderboard);
+        SyncTickTimer();
     }
 
     public async Task HandleDisconnectAsync(ConnectionBinding binding, string connectionId)
@@ -262,5 +279,58 @@ public sealed class RoomGrain(
     {
         _state = state;
         registry.Rooms[state.RoomCode] = state;
+        SyncTickTimer();
+    }
+
+    private void SyncTickTimer()
+    {
+        bool shouldTick = _state is not null &&
+                          (_state.IsPlaying || (_state.IsSummaryPhase && _state.AutoAdvanceEnabled));
+        if (shouldTick && _tickTimer is null)
+        {
+            _tickTimer = this.RegisterGrainTimer(
+                OnGrainTickTimerAsync,
+                new GrainTimerCreationOptions
+                {
+                    DueTime = TimeSpan.FromMilliseconds(250),
+                    Period = TimeSpan.FromMilliseconds(250),
+                    KeepAlive = true
+                });
+        }
+        else if (!shouldTick && _tickTimer is not null)
+        {
+            DisposeTickTimer();
+        }
+    }
+
+    private void DisposeTickTimer()
+    {
+        _tickTimer?.Dispose();
+        _tickTimer = null;
+    }
+
+    private async Task OnGrainTickTimerAsync(CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
+        GrainTickStepResult step = await RunTickStepAsync();
+        if (step is { RequiresAutoAdvanceStart: true, AutoAdvancePrep: { } prep })
+        {
+            string roomCode = this.GetPrimaryKeyString();
+            Guid hostUserId = step.AutoAdvanceHostUserId;
+            IRoomGrain grainRef = GrainFactory.GetGrain<IRoomGrain>(roomCode);
+            // Yield outside the grain turn so round DB start and external provider resolution never re-enter or stall this turn.
+            _ = Task.Run(() => ExecuteExternalAutoAdvanceAsync(
+                grainRef,
+                roundStore,
+                providerRegistry,
+                roomCode,
+                hostUserId,
+                prep,
+                _logger));
+        }
     }
 }

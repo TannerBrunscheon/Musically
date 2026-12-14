@@ -1,4 +1,5 @@
 using Musically.API.Contracts;
+using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
 using Musically.API.Hubs;
 using Musically.API.Persistence.RoomState;
@@ -6,14 +7,7 @@ using Musically.API.Security;
 
 namespace Musically.API.Game.Flow;
 
-internal sealed record StartRoundPreparation(
-    int NextRoundNumber,
-    int NextGameRoundNumber,
-    int NextSongNumber,
-    string ProviderType,
-    IReadOnlyCollection<Guid>? AllowedTrackIds,
-    Guid? PreferredTrackId);
-
+[EngineLayer(EngineTier.Flow)]
 internal static class GameFlowDecisions
 {
     public static void DecideCompleteScoreboardReveal(
@@ -179,5 +173,43 @@ internal static class GameFlowDecisions
             state.TotalRounds,
             snapshots,
             legacyTop15);
+    }
+
+    public static RoomRoundConfig BuildRoundConfig(
+        StartedRoundRecord started,
+        SelectedTrack resolvedTrack,
+        StartRoundPreparation prep)
+    {
+        string cleanTitle = string.IsNullOrWhiteSpace(resolvedTrack.CleanTitle)
+            ? TitleSanitizer.Sanitize(resolvedTrack.RawTitle)
+            : resolvedTrack.CleanTitle;
+
+        CombinedRevealSchedule schedule = RevealScheduleBuilder.BuildCombined(
+            cleanTitle,
+            resolvedTrack.ArtistName,
+            resolvedTrack.DurationMs,
+            new Random(started.RevealSeed));
+
+        int effectiveGameRound = started.GameRoundNumber > 0 ? started.GameRoundNumber : prep.NextGameRoundNumber;
+        int effectiveSongNum = started.SongNumber > 0 ? started.SongNumber : prep.NextSongNumber;
+
+        return new RoomRoundConfig(
+            started.RoundId,
+            started.RoundNumber,
+            resolvedTrack.TrackId,
+            resolvedTrack.ProviderType,
+            resolvedTrack.PlaybackUri,
+            resolvedTrack.RawTitle,
+            cleanTitle,
+            resolvedTrack.ArtistName,
+            resolvedTrack.AlbumArtUrl,
+            resolvedTrack.StartOffsetMs,
+            resolvedTrack.DurationMs,
+            started.RevealSeed,
+            schedule.InitialTitleMask,
+            schedule.InitialArtistMask,
+            schedule,
+            effectiveGameRound,
+            effectiveSongNum);
     }
 }

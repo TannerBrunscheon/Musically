@@ -12,12 +12,12 @@ Hosts the in-memory room state container, explicit FSM transition table, pure ga
 | [`State/`](State/) | 0 | `RoomStateMachine`, slim `RoomRuntimeState`, `RoomStateProjections`, and 1-type-per-file room/player/plan models | Active |
 | [`Events/`](Events/) | 0 | Immutable `RoomEvent` log, `RoomEventEnvelope`, `RoomEventReducer` / `Apply`, `RoomEventStream.Replay`, and `GameTapeReplayBuilder` | Active |
 | [`Rules/`](Rules/) | 0 | Pure `GuessMatcher`, `RevealScheduleBuilder`, `ScoreCalculator`, and `TitleSanitizer` | Active |
-| [`Engine/`](Engine/) | 0 | Shared Kernel (`RoomRegistry`, `ConnectionBindingRegistry`, `ActiveRoomRegistry`, `RoomLockHandle`, `RoomBroadcaster`, `HostAuthorization`) | Active |
+| [`Engine/`](Engine/) | 0 | Shared Kernel (`EngineLayer`, `IRoomGrain`, `InitializeCreatedRoomRequest`, `GrainGameplayContracts`, `RoomRegistry`, `ConnectionBindingRegistry`, `ActiveRoomRegistry`, `RoomBroadcaster`, `HostAuthorization`) | Active |
 | [`Lifecycle/`](Lifecycle/) | 1 | `RoomLifecycleService` (create, finish game), `RoomMembershipService` (join, recover token, roster, session claim), `ConnectionPresenceService` (disconnect, unbind) | Active |
 | [`Flow/`](Flow/) | 2 | `GameFlowService` & `GameFlowDecisions` (round/song progression & reveal completion) | Active |
 | `Stage/`, `Options/`, `Moderation/`, `Queue/`, `Playback/`, `Guessing/`, `Recovery/`, `Replay/` | 3 | Mutual-isolation feature, playback, guessing, crash-recovery, and post-game replay collaborators | Active |
-| [`Hosting/`](Hosting/) | 0 / 3 / 4 | `RoundSolveEvent` & `RoundPersistenceHostedService` (0), `SummaryAutoAdvanceService` (3), `RoomTickProcessor` & `RoomTickHostedService` (4) | Active |
-| [`Grains/`](Grains/) | 4 | `IRoomGrain`, `RoomGrain`, `InitializeCreatedRoomRequest` (Orleans virtual actors, ADR 10) | Active |
+| [`Hosting/`](Hosting/) | 0 / 3 / 4 | `RoundSolveEvent`, `RoomEventPersistenceHostedService` & `RoundPersistenceHostedService` (0), `SummaryAutoAdvanceService` (3), `RoomTickProcessor` & `RoomTickHostedService` (4) | Active |
+| [`Grains/`](Grains/) | 4 | `RoomGrain` & `RoomGrain.Gameplay` (Orleans virtual actors implementing Layer `0` `IRoomGrain`, ADR 10) | Active |
 
 ---
 

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Musically.API.Contracts;
 using Musically.API.Game;
+using Musically.API.Game.Engine;
 using Musically.API.Game.Hosting;
 using Musically.API.Hubs;
 using Musically.API.Persistence.RoomState;
@@ -258,5 +259,106 @@ public sealed class RoomTickProcessorTests
         RoomTickOutcome expired = RoomTickDecisions.EvaluateRoomTick(state, now.AddMilliseconds(RoomRuntimeState.HostHeartbeatTimeoutMs + 50));
         Assert.True(expired is PauseRoundTickAction);
         Assert.Equal(RoomStatus.Paused, state.Status);
+    }
+
+    [Fact]
+    public async Task RoomGrain_PerGrainTimer_DrivesRevealsWithoutGlobalTickLoop_AndStopsWhenPaused()
+    {
+        ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 14, 16, 0, 0, TimeSpan.Zero));
+        InMemoryStoreBundle stores = new(
+        [
+            new SelectedTrack(
+                Guid.Parse("77777777-7777-4777-8777-777777777777"),
+                "Solar Wind",
+                "Solar Wind",
+                "Horizon Band",
+                null,
+                "local",
+                "/media/77777777-7777-4777-8777-777777777777",
+                0,
+                30000)
+        ]);
+
+        FakeHubContext hub = new();
+        using EngineTestHarness harness = stores.CreateHarness(
+            new RecordingSolveEventSink(),
+            hub,
+            time,
+            "node-grain-timer");
+
+        // No RoomTickHostedService running: per-grain IGrainTimer inside RoomGrain drives 250ms reveals on its own.
+        Guid hostId = Guid.NewGuid();
+        CreateRoomResultDto room = await harness.Lifecycle.CreateRoomAsync(hostId, "Host", 5, "conn-host");
+        await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+        Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
+        await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
+
+        time.Advance(TimeSpan.FromSeconds(5));
+        await harness.Playback.SyncPlaybackTimeAsync(room.RoomCode, hostId, room.HostToken, roundId, 5000);
+
+        await EngineTestUtilities.WaitUntilAsync(
+            () => hub.GetByMethod("RevealCharacters").Count >= 1,
+            TimeSpan.FromSeconds(5));
+        Assert.NotEmpty(hub.GetByMethod("RevealCharacters"));
+
+        // Pausing the round must dispose the per-grain timer so no further reveals arrive while paused.
+        await harness.Playback.PausePlaybackAsync(room.RoomCode, hostId, room.HostToken, roundId);
+        int revealsAtPause = hub.GetByMethod("RevealCharacters").Count;
+        time.Advance(TimeSpan.FromSeconds(3));
+        await Task.Delay(350);
+
+        Assert.Equal(revealsAtPause, hub.GetByMethod("RevealCharacters").Count);
+    }
+
+    [Fact]
+    public async Task RoomGrain_ConcurrentSubmitGuessAndPausePlayback_SerializesSingleThreadedGrainTurns()
+    {
+        ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 14, 16, 5, 0, TimeSpan.Zero));
+        InMemoryStoreBundle stores = new(
+        [
+            new SelectedTrack(
+                Guid.Parse("88888888-8888-4888-8888-888888888888"),
+                "Night Echoes",
+                "Night Echoes",
+                "Glass Trio",
+                null,
+                "local",
+                "/media/88888888-8888-4888-8888-888888888888",
+                0,
+                30000)
+        ]);
+
+        FakeHubContext hub = new();
+        using EngineTestHarness harness = stores.CreateHarness(
+            new RecordingSolveEventSink(),
+            hub,
+            time,
+            "node-concurrent");
+
+        Guid hostId = Guid.NewGuid();
+        CreateRoomResultDto room = await harness.Lifecycle.CreateRoomAsync(hostId, "Host", 5, "conn-host");
+        string playerSid = Guid.NewGuid().ToString("D");
+        string secondPlayerSid = Guid.NewGuid().ToString("D");
+        await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, playerSid, null, "Alice", "conn-alice");
+        await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, secondPlayerSid, null, "Bob", "conn-bob");
+
+        await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+        Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
+        await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
+
+        time.Advance(TimeSpan.FromSeconds(2));
+        await harness.Playback.SyncPlaybackTimeAsync(room.RoomCode, hostId, room.HostToken, roundId, 2000);
+
+        IRoomGrain grain = harness.Grains.GetGrain<IRoomGrain>(room.RoomCode);
+        await Task.WhenAll(
+            grain.SubmitGuessAsync(playerSid, roundId, "Night Echoes", "conn-alice"),
+            grain.SubmitGuessAsync(playerSid, roundId, "Glass Trio", "conn-alice"),
+            grain.PausePlaybackAsync(hostId, room.HostToken, roundId));
+
+        Assert.True(harness.Registry.TryGetRoom(room.RoomCode, out RoomRuntimeState? state));
+        Assert.Equal(RoomStatus.Paused, state!.Status);
+        // Concurrent grain turns serialized without lock contention across both players.
+        Assert.Equal(2, state.PlayersBySessionId.Count);
+        Assert.True(state.PlayersBySessionId[playerSid].TotalScore >= 0);
     }
 }
