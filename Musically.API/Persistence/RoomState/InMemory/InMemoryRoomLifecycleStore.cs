@@ -8,6 +8,23 @@ namespace Musically.API.Persistence.RoomState.InMemory;
 
 public sealed class InMemoryRoomLifecycleStore(InMemoryRoomDatabase database) : IRoomLifecycleStore
 {
+    public Task<RoomStatus?> GetRoomStatusAsync(
+        string roomCode,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
+        if (!database.Rooms.TryGetValue(normalizedCode, out InMemoryRoomEntry? room))
+        {
+            return Task.FromResult<RoomStatus?>(null);
+        }
+
+        lock (room)
+        {
+            return Task.FromResult<RoomStatus?>(room.Status);
+        }
+    }
+
     public Task FinishRoomAsync(
         string roomCode,
         CancellationToken cancellationToken = default)

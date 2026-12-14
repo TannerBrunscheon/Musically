@@ -2,6 +2,15 @@
 
 > **Retention policy:** 7 most recent milestones live in this hot file; older entries roll to [`archive/changelog-history.md`](../archive/changelog-history.md) — see [`RETENTION_RUNBOOK.md`](RETENTION_RUNBOOK.md). Maintained by the Archivist at mission close.
 
+## [#75] Slice 4 — Deterministic Game Tape Replay Builder & `GET /api/rooms/{roomCode}/replay` — 2026-12-14
+### Changed
+- **Public Replay Contracts (`Musically.API/Contracts/Replay/ReplayContracts.cs`):** Added `GameTapeEventKind`, `GameTapeEventDto`, `GameTapeRoundDto`, and `GameTapeReplayDto` under `Musically.API.Contracts.Replay` (preserving frozen SignalR wire types in `Musically.API.Contracts`; omitting `playerSessionId`, `email`, `userId`, tokens, and `playbackUri`).
+- **Pure Layer `0` Tape Builder (`Game/Events/`):** Extracted `RoomEventStream.CreateInitialState` and added `GameTapeReplayBuilder` (`375`L) + `GameTapeAccumulator` (`128`L) to left-fold `RoomEventEnvelope` streams through `RoomEventReducer.Apply`, ignore raw `CharRevealedEvent` entries, deterministically derive character reveals from `RoundStartedEvent.RevealSeed` + `ComputeEffectiveElapsedMs` across pauses and forward/backward drift, and snapshot cumulative `PlayerSummaryDto` leaderboards.
+- **Layer `3` Service, Status Store & Endpoint (`Game/Replay/`, `Persistence/RoomState/`, `Controllers/`):** Added `GetRoomStatusAsync` to `IRoomLifecycleStore` (`Postgres`, `InMemory`, `Guarded`), implemented `RoomReplayOutcomes` (`union RoomReplayLookupOutcome`) + `RoomReplayService` (Layer `3`, registered in DI & `EngineArchitectureDagTests`), and exposed `[AllowAnonymous] GET /api/rooms/{roomCode}/replay` (`RoomsReplayController`: `200`, `409` active, `404` missing or unavailable).
+- **Tests (`Musically.Tests/`):** Added `GameTapeReplayBuilderTests` (`5` tests covering live-vs-persisted parity, backward/forward drift, crash-recovered tail+prefix merge, pre-`V11` unavailable fallback, and redaction) and `RoomReplayIntegrationTests` (`2` `WebApplicationFactory` tests covering InMemory status gating & cold post-restart Postgres 17 `room_events` reload).
+### Verified
+- `MUSICALLY_TEST_DB=... dotnet test Musically.sln --no-restore` (**`310/310` passed against Postgres 17 + Flyway `V11`**, `0` failed, `0` skipped), `npm --prefix Musically.Web run lint:oxlint` (`0` warnings/errors on `89` files), `npm --prefix Musically.Web run build` (clean), and `npm --prefix Musically.Web test -- --run` (`60/60` passed across `12` files).
+
 ## [#75] Slice 3 — `V11` `room_events` & `room_snapshots`, Async Batch Persistence & Recovery — 2026-12-13
 ### Changed
 - **Flyway `V11` & Stores (`Musically.Database/`, `Persistence/RoomState/`):** Added `V11__room_events_and_snapshots.sql` (`room_events`, `room_snapshots`), updated all 5 Postgres test fixtures + `Musically.Database/README.md`, and implemented `IRoomEventStore` (`PostgresRoomEventStore` with batch `UNNEST` idempotent inserts & monotonic snapshot upserts; `InMemoryRoomEventStore`).
@@ -45,15 +54,6 @@
 - **Whole-Repo Size Audit:** Confirmed zero files exceed `500` lines across `Musically.API`, `Musically.Tests`, and `Musically.Web/src` (max: `RoomRuntimeState.cs` `495`L, `HostAdminMonitorPanel.vue` `477`L, `RoundQueueServiceTests.cs` `420`L).
 ### Verified
 - `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `292/292` xUnit (`0` failed/skipped, both without DB and with Postgres 17; `12/12` Characterization, `10/10` Integration), `oxlint` (`0` warnings/errors across `89` files), `vue-tsc --build` + `vite build`, `59/59` Vitest (`12` test files), `npm run typecheck`, and `./scripts/run-loadtest.sh compose standard` (`20x50` = `1,020` WS, 2 rounds, API SIGKILL crash recovery -> **PASS**, `0.00%` error rate, `SubmitGuess:RoundTrip` `1.0 ms` p95, `RevealCharacters` `166 B` max, `RoundEnded/Roster` `2,254 B` max, DB parity `4000/4000`, crash recovery `985 ms`, recorded in `.docs/quality/validation-baselines.md`).
-
-## [#70] Slice 6 — Frontend Decomposition & Spec Split — 2026-12-13
-### Changed
-- **Audio Driver Split (`Musically.Web/src/audio/`):** Decomposed `HostAudioPlayer.ts` (`967` -> `25`-line barrel) into provider-agnostic root files (`types.ts` with shared `AudioFadeController`, `audioDevices.ts`, `createHostAudioPlayer.ts`) plus isolated provider subfolders `local/` (`Html5AudioPlayer.ts`) and `spotify/` (`SpotifyWebPlaybackPlayer.ts`, `spotifyApi.ts`, `spotifyTypes.ts`) per `.docs/architecture/engineering-standards.md`, preserving public imports.
-- **SignalR Hub Client Split (`Musically.Web/src/services/`):** Decomposed `gameHubClient.ts` (`759` -> `316`-line `GameHubClient` transport facade) delegating to `services/hub/{hubContracts.ts, hostHubRpc.ts, queueHubRpc.ts, moderationHubRpc.ts, optionsHubRpc.ts, playerAndStageHubRpc.ts}`.
-- **Shared Live State, Scoped Host Context & Capability Composables (`Musically.Web/src/composables/`):** Extracted `useRoomLiveState.ts` (`shallowRef` + `computed` + snapshot/delta folding) shared by `useHostGame.ts` (`1,044` -> `382`L), `usePlayerGame.ts` (`508` -> `409`L), and `useStageDisplay.ts` (`474` -> `375`L); introduced typed `provideHostSession()` / `useHostSession()` in `composables/host/hostSessionContext.ts` with panel-owned composables (`useStageLink`, `useHostRoomOptions`, `useHostSummary`, `useHostTransport`, `useHostSettingsDraft`, `useQueueSpotifyPlaylists`, `useQueueDragDrop`, `useHostRoomLifecycle`, `registerHostHubListeners`, plus `shallowRef` in `useHostQueue` & `useHostModeration`).
-- **Vue Panels, Styles & Spec Split (`Musically.Web/src/`):** Refactored `HostView.vue` (`472` -> `334`L) and extracted `HostQueueRoundCard.vue`, `HostQueueTrackPickerModal.vue`, and `HostRevealPreviewCard.vue`; extracted `styles/host.css` (`180`L); replaced monolithic `core.spec.ts` (`1,220`L) & `views.spec.ts` (`1,744`L) with `src/__tests__/helpers/` + 12 focused spec files. Every non-frozen file in `Musically.Web/src/` is `<= 477` lines.
-### Verified
-- `oxlint` (`0` warnings, `0` errors across `89` files), `npm --prefix Musically.Web run build` (`vue-tsc` + `vite build`), `59/59` Vitest (`12` test files, up from `53`), `292/292` xUnit against live Postgres 17 (`musically_db_local`), `0` frozen-oracle diffs, and human Visual Floor sign-off (`VISUAL-OK 2026-12-13T12:12:00-06:00`).
 
 ---
 

@@ -10,6 +10,28 @@ namespace Musically.API.Persistence.RoomState.Postgres;
 
 public sealed class PostgresRoomLifecycleStore(NpgsqlDataSource dataSource) : IRoomLifecycleStore
 {
+    public async Task<RoomStatus?> GetRoomStatusAsync(
+        string roomCode,
+        CancellationToken cancellationToken = default)
+    {
+        string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
+
+        const string sql = """
+            SELECT status
+            FROM rooms
+            WHERE room_code = @RoomCode
+            LIMIT 1;
+            """;
+
+        await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        string? rawStatus = await connection.QuerySingleOrDefaultAsync<string?>(
+            new CommandDefinition(sql, new { RoomCode = normalizedCode }, cancellationToken: cancellationToken));
+
+        return string.IsNullOrWhiteSpace(rawStatus)
+            ? null
+            : PostgresPersistenceHelpers.ParseRoomStatus(rawStatus);
+    }
+
     public async Task FinishRoomAsync(
         string roomCode,
         CancellationToken cancellationToken = default)
