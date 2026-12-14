@@ -4,6 +4,7 @@ import HostRevealPreviewCard from '@/components/host/HostRevealPreviewCard.vue';
 import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
 import { useOptionalHostSession } from '@/composables/host/hostSessionContext';
 import { useHostTransport } from '@/composables/host/useHostTransport';
+import { useReplayNavigation } from '@/composables/useReplayNavigation';
 import {
   type HostActiveSongDto,
   type HostAudioStatus,
@@ -20,6 +21,7 @@ import {
 } from '@/utils/maskUtils';
 
 const props = defineProps<{
+  roomCode?: string;
   status?: RoomStatus;
   gameRoundNumber?: number;
   roundNumber?: number;
@@ -190,6 +192,10 @@ const displayArtist = computed(
 const displayAlbumArtUrl = computed(
   () =>
     resolvedHostActiveSong.value?.albumArtUrl ?? resolvedRoundSummary.value?.albumArtUrl ?? null,
+);
+
+const { replayHref, openReplay } = useReplayNavigation(() =>
+  session ? session.roomCode.value : props.roomCode,
 );
 
 function dispatchAction(
@@ -389,6 +395,14 @@ function dispatchAction(
               <i class="bi bi-eye-fill me-1"></i
               >{{ resolvedScoreboardRevealed ? 'Board Revealed' : 'Reveal All' }}
             </button>
+            <a
+              v-if="replayHref"
+              :href="replayHref"
+              class="btn ms-btn-ghost fw-semibold"
+              @click.prevent="openReplay"
+            >
+              <i class="bi bi-film me-1"></i>Watch Replay
+            </a>
             <button
               type="button"
               class="btn btn-warning fw-bold text-dark px-4"

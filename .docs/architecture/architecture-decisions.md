@@ -72,7 +72,7 @@
 
 ## ADR 9: Event-Sourced Room Timeline with Async Causal Persistence & Relational Projections
 
-**Status:** Proposed (`#75`) · **Date:** 2026-12-13
+**Status:** Accepted (`#75`) · **Date:** 2026-12-13 (Accepted 2026-12-14 at Mission close)
 
 - **Context:** **ADR 8** deferred an event-sourced round log for v1 to avoid schema changes and hot-path DB writes. Issue `#75` introduces deterministic simulation testing, event-log replay recovery, and post-game Game Tape Replay ahead of `#76` (Orleans `JournaledGrain`), while preserving `< 100 ms` guess latency (`1.0 ms` p95 baseline), `Musically.Tests/Characterization/**`, and relational Profile/LoadTest queries.
 - **Decision:** Keep all `RoomRuntimeState` transitions driven by pure `Decide*` -> immutable `RoomEvent` records -> pure left-fold `Apply(state, event)` in memory under the per-room `SemaphoreSlim(1, 1)`. Persist causal domain events (and round-boundary `room_snapshots`) asynchronously via bounded `Channel` batching to `V11` PostgreSQL tables (`room_events`, `room_snapshots`) rather than writing synchronously on the hot path or persisting per-tick `CharRevealed` rows (character reveals are derived deterministically during replay from `RoundStarted` `revealSeed` + clock/pause/drift events). Existing relational tables (`rooms`, `rounds`, `room_players`, `round_results`) remain updated as read projections, while crash recovery replays `snapshot + tail room_events` (falling back to relational recovery only for legacy pre-`V11` rooms).

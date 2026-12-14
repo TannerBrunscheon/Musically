@@ -5,11 +5,11 @@
 | Category | Status / Value |
 | :--- | :--- |
 | **Integrity Score** | 🟢 [Integrity: 100%] |
-| **Mission State** | [IN-FLIGHT: architect] — Issue `#75` (Slice 5) |
-| **Active Persona** | Architect |
-| **Active Mission** | `#75` — Event-Sourced Room Timeline, Deterministic Simulation Harness & Game Tape Replay (Major) |
-| **Pipeline Phase** | Phase 1 — Architect (Slice 5: Post-Game Replay Viewer (`ReplayView.vue`) & Finished "Watch Replay" Button) |
-| **Coordination Files** | 01 ✅  02 ✅  03 ✅  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
+| **Mission State** | [MISSION COMPLETE] — Issue `#75` (Slices 1–5 Delivered) |
+| **Active Persona** | Archivist |
+| **Active Mission** | `(none — run /lfe-whats-next to start the next card)` |
+| **Pipeline Phase** | Mission Complete — PR #75 Slice 5 Ready for Merge into `develop` |
+| **Coordination Files** | 01 ⬜  02 ⬜  03 ⬜  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
 | **Session Count** | 11 |
 | **Last Architecture Sweep** | 10 (2026-12-13) |
 | **Authorized Scope** | `(none)` |
@@ -27,9 +27,9 @@
 5. **Skill Authority:** Brain types `/lfe-boot`, `/lfe-whats-next`, `/lfe-scout`, `/lfe-extract-domain`, or `LFE-FORCE`.
 
 ## 📜 Recent Missions (max 3 — full history: [.docs/quality/CHANGELOG.md](.docs/quality/CHANGELOG.md) → [.docs/archive/changelog-history.md](.docs/archive/changelog-history.md))
+- `#75` — Event-Sourced Room Timeline, Deterministic Simulation Harness & Game Tape Replay (Slices 1–5 complete; `310/310` xUnit, `64/64` Vitest, Visual Sign-off) → `.docs/quality/CHANGELOG.md` (`#75` 2026-12-14)
 - `#85` — Eliminate late-bound summary-timer closures in Host composables (`60/60` Vitest, `292/292` xUnit) → `.docs/quality/CHANGELOG.md` (`#85` 2026-12-13)
 - `Scout` — GitHub Issue Board Normalization (`33` open issues normalized, primary labels added, roadmap synced) → `.docs/quality/CHANGELOG.md` (`Scout` 2026-12-13)
-- `#70` — Refactor Oversized Files (Slice 7: Integration Test Split, Engineering Standards & LoadTest SLA Gate, 292/292 xUnit, 59/59 Vitest) → `.docs/quality/CHANGELOG.md` (`#70` Slice 7)
 
 ---
 
