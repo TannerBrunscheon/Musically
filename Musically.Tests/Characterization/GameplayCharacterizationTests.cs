@@ -155,7 +155,9 @@ public sealed class GameplayCharacterizationTests
         await RecordingHubClient.WaitUntilAsync(() => hostEvents.ScoreboardRevealsCompleted.Count >= 1);
 
         time.Advance(TimeSpan.FromMilliseconds(3500));
-        await RecordingHubClient.WaitUntilAsync(() => hostEvents.LoadTracks.Count == 3);
+        await RecordingHubClient.WaitUntilAsync(() =>
+            hostEvents.LoadTracks.Count == 3 &&
+            hostEvents.HostSongMetadataUpdates.Count == 3);
         Assert.Equal(3, hostEvents.HostSongMetadataUpdates.Count);
 
         // Finish: the auto-advanced round is Buffering -> confirm, skip to summary, then finish the game.
