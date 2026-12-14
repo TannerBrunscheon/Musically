@@ -3,6 +3,7 @@ using Musically.API.Game;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Flow;
 using Musically.API.Game.Shared;
+using Musically.API.Gateways;
 using Musically.API.Persistence.RoomState;
 using Musically.API.Security;
 using Musically.Tests.Infrastructure;

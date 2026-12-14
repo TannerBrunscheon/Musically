@@ -6,7 +6,7 @@ using Musically.API.Game.Shared;
 namespace Musically.API.Game.Playback;
 
 /// <summary>
-/// [Layer 3] Dispatch payload emitted when confirming playback start inside a grain turn.
+/// [Layer 2] Dispatch payload emitted when confirming playback start inside a grain turn.
 /// </summary>
 [EngineLayer(EngineTier.Feature)]
 internal sealed record ConfirmPlaybackDispatch(
@@ -18,13 +18,13 @@ internal sealed record ConfirmPlaybackDispatch(
     SongContextDto SongContext);
 
 /// <summary>
-/// [Layer 3] Dispatch payload emitted when pausing playback inside a grain turn.
+/// [Layer 2] Dispatch payload emitted when pausing playback inside a grain turn.
 /// </summary>
 [EngineLayer(EngineTier.Feature)]
 internal sealed record PausePlaybackDispatch(int ElapsedMs, int LastKnownOffsetMs);
 
 /// <summary>
-/// [Layer 3] Dispatch payload emitted when syncing playback drift inside a grain turn.
+/// [Layer 2] Dispatch payload emitted when syncing playback drift inside a grain turn.
 /// </summary>
 [EngineLayer(EngineTier.Feature)]
 internal sealed record SyncPlaybackDispatch(
@@ -33,7 +33,7 @@ internal sealed record SyncPlaybackDispatch(
     int LastKnownAudioOffsetMs);
 
 /// <summary>
-/// [Layer 3] Dispatch payload emitted when resuming playback inside a grain turn.
+/// [Layer 2] Dispatch payload emitted when resuming playback inside a grain turn.
 /// </summary>
 [EngineLayer(EngineTier.Feature)]
 internal sealed record ResumePlaybackDispatch(
@@ -44,7 +44,7 @@ internal sealed record ResumePlaybackDispatch(
     int LastKnownAudioOffsetMs);
 
 /// <summary>
-/// [Layer 3] Pure state-transition decisions for confirming, pausing, syncing, and resuming playback.
+/// [Layer 2] Pure state-transition decisions for confirming, pausing, syncing, and resuming playback.
 /// </summary>
 [EngineLayer(EngineTier.Feature, "Pure playback state transition decisions")]
 internal static class PlaybackDecisions

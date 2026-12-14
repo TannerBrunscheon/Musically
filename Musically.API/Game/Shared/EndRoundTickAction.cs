@@ -6,7 +6,7 @@ namespace Musically.API.Game.Shared;
 /// <summary>
 /// [Layer 1] Shared outcome payload emitted when a song round completes into summary or finished state.
 /// </summary>
-[EngineLayer(EngineTier.Lifecycle)]
+[EngineLayer(EngineTier.Shared)]
 public sealed record EndRoundTickAction(
     Guid RoundId,
     string CleanTitle,

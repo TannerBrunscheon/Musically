@@ -2,17 +2,17 @@ using Musically.API.Contracts;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Flow;
 using Musically.API.Game.Queue;
-using Musically.API.Persistence.Rooms;
-using Musically.API.Persistence.RoomState;
+using Musically.API.Game.Shared;
+using Musically.API.Game.Tick;
 
 namespace Musically.API.Game.Grains;
 
 /// <summary>
-/// [Layer 4] Single-threaded Orleans room virtual actor keyed by uppercase <c>roomCode</c>.
+/// [Layer 3] Single-threaded Orleans room virtual actor keyed by uppercase <c>roomCode</c>.
 /// Owns per-room state activation, the <c>250 ms</c> tick timer, and the <c>2 s</c> active-heartbeat timer
-/// while delegating turn logic to cohesive internal Layer 4 handlers without manual per-room mutexes.
+/// while delegating turn logic to cohesive internal Layer 3 handlers without manual per-room mutexes.
 /// </summary>
-[EngineLayer(EngineTier.Hosting, "Orleans RoomGrain actor entrypoint, 250ms tick & 2s heartbeat timers")]
+[EngineLayer(EngineTier.Host, "Orleans RoomGrain actor entrypoint, 250ms tick & 2s heartbeat timers")]
 internal sealed class RoomGrain(
     ActiveRoomRegistry activeRooms,
     RoomGrainLifecycleHandler lifecycle,

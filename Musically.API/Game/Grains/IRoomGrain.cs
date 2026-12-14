@@ -1,12 +1,14 @@
 using Musically.API.Contracts;
+using Musically.API.Game.Engine;
+using Musically.API.Game.Shared;
 
-namespace Musically.API.Game.Engine;
+namespace Musically.API.Game.Grains;
 
 /// <summary>
-/// [Layer 0] Grain RPC contract for a single trivia room keyed by uppercase <c>roomCode</c>.
-/// Layer 1–3 coordinators depend downward on this interface; the Layer 4 <c>RoomGrain</c> actor implements it.
+/// [Layer 3] Grain RPC contract for a single trivia room keyed by uppercase <c>roomCode</c>.
+/// Edge <c>Gateways/</c> invoke this contract while <see cref="RoomGrain"/> implements it.
 /// </summary>
-[EngineLayer(EngineTier.Kernel)]
+[EngineLayer(EngineTier.Host)]
 public interface IRoomGrain : IGrainWithStringKey
 {
     Task InitializeCreatedRoomAsync(InitializeCreatedRoomRequest request);

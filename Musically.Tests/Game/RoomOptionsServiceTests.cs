@@ -2,6 +2,7 @@ using Dapper;
 using Musically.API.Contracts;
 using Musically.API.Game;
 using Musically.API.Game.Options;
+using Musically.API.Gateways;
 using Musically.API.Security;
 using Musically.Tests.Infrastructure;
 using Npgsql;

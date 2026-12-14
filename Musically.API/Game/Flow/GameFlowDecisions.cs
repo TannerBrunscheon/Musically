@@ -9,7 +9,7 @@ namespace Musically.API.Game.Flow;
 /// <summary>
 /// [Layer 2] Pure round/song flow transition evaluators (reveal completion, scoreboards, round start prep, and summary transitions).
 /// </summary>
-[EngineLayer(EngineTier.Flow, "Pure round and song flow state decisions")]
+[EngineLayer(EngineTier.Feature, "Pure round and song flow state decisions")]
 internal static class GameFlowDecisions
 {
     public static void DecideCompleteScoreboardReveal(

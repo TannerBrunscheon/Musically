@@ -2,6 +2,7 @@ using Dapper;
 using Musically.API.Contracts;
 using Musically.API.Game;
 using Musically.API.Game.Queue;
+using Musically.API.Gateways;
 using Musically.API.Hubs;
 using Musically.API.Music;
 using Musically.API.Music.Local;

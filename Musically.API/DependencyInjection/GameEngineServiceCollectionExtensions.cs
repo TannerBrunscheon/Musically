@@ -1,22 +1,12 @@
-using Musically.API.Game;
 using Musically.API.Game.Engine;
-using Musically.API.Game.Flow;
 using Musically.API.Game.Grains;
-using Musically.API.Game.Guessing;
-using Musically.API.Game.Lifecycle;
-using Musically.API.Game.Moderation;
-using Musically.API.Game.Options;
-using Musically.API.Game.Playback;
-using Musically.API.Game.Queue;
-using Musically.API.Game.Recovery;
-using Musically.API.Game.Replay;
-using Musically.API.Game.Stage;
+using Musically.API.Gateways;
 using Musically.API.Hubs;
 
 namespace Musically.API.DependencyInjection;
 
 /// <summary>
-/// Registers the Layer 0..4 acyclic engine kernel, grain handlers, coordinators, and exception filter.
+/// Registers the Layer 0..3 acyclic engine kernel, grain handlers, edge gateways, and exception filter.
 /// </summary>
 public static class GameEngineServiceCollectionExtensions
 {
@@ -27,6 +17,10 @@ public static class GameEngineServiceCollectionExtensions
         services.AddSingleton<ConnectionBindingRegistry>();
         services.AddSingleton<ActiveRoomRegistry>();
         services.AddSingleton<RoomBroadcaster>();
+        services.AddSingleton<IRoundTrackPreparationGateway, RoundTrackPreparationGateway>();
+        services.AddSingleton<RoomGrainStorageGateway>();
+        services.AddSingleton<IRoomHeartbeatGateway>(sp => sp.GetRequiredService<RoomGrainStorageGateway>());
+        services.AddSingleton<IRoomEventReaderGateway>(sp => sp.GetRequiredService<RoomGrainStorageGateway>());
         services.AddSingleton<ConnectionPresenceService>();
         services.AddSingleton<RoomLifecycleService>();
         services.AddSingleton<RoomMembershipService>();
@@ -38,6 +32,7 @@ public static class GameEngineServiceCollectionExtensions
         services.AddSingleton<PlaybackCoordinator>();
         services.AddSingleton<GuessEvaluationService>();
         services.AddSingleton<RoomRecoveryService>();
+        services.AddSingleton<IRoomRecoveryTrigger>(sp => sp.GetRequiredService<RoomRecoveryService>());
         services.AddSingleton<RoomReplayService>();
         services.AddSingleton<RoomGrainLifecycleHandler>();
         services.AddSingleton<RoomGrainPlaybackHandler>();

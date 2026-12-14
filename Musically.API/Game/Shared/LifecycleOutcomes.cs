@@ -7,7 +7,7 @@ namespace Musically.API.Game.Shared;
 /// <summary>
 /// [Layer 1] Outcome payload emitted when a guest player session is claimed by an authenticated user.
 /// </summary>
-[EngineLayer(EngineTier.Lifecycle)]
+[EngineLayer(EngineTier.Shared)]
 public sealed record ClaimedPlayerUpdated(
     string RoomCode,
     int ActivePlayerCount,
@@ -16,19 +16,19 @@ public sealed record ClaimedPlayerUpdated(
 /// <summary>
 /// [Layer 1] Outcome payload when linking a guest session requires no state change.
 /// </summary>
-[EngineLayer(EngineTier.Lifecycle)]
+[EngineLayer(EngineTier.Shared)]
 public sealed record ClaimedPlayerNoOp;
 
 /// <summary>
 /// [Layer 1] Discriminated union for linking a claimed guest player session.
 /// </summary>
-[EngineLayer(EngineTier.Lifecycle)]
+[EngineLayer(EngineTier.Shared)]
 public union LinkClaimedPlayerOutcome(ClaimedPlayerUpdated, ClaimedPlayerNoOp);
 
 /// <summary>
 /// [Layer 1] Dispatch payload emitted when a host ends the game cleanly.
 /// </summary>
-[EngineLayer(EngineTier.Lifecycle)]
+[EngineLayer(EngineTier.Shared)]
 public sealed record FinishGameDispatch(
     string RoomCode,
     int TotalRounds,
@@ -38,13 +38,13 @@ public sealed record FinishGameDispatch(
 /// <summary>
 /// [Layer 1] Disconnect outcome indicating a host or Stage display connection disconnected.
 /// </summary>
-[EngineLayer(EngineTier.Lifecycle)]
+[EngineLayer(EngineTier.Shared)]
 public sealed record DisconnectedHostOrDisplay;
 
 /// <summary>
 /// [Layer 1] Disconnect outcome indicating a player disconnected and updating presence counts.
 /// </summary>
-[EngineLayer(EngineTier.Lifecycle)]
+[EngineLayer(EngineTier.Shared)]
 public sealed record DisconnectedPlayerPresence(
     string RoomCode,
     string PlayerSessionId,
@@ -54,13 +54,13 @@ public sealed record DisconnectedPlayerPresence(
 /// <summary>
 /// [Layer 1] Discriminated union representing connection disconnect side effects.
 /// </summary>
-[EngineLayer(EngineTier.Lifecycle)]
+[EngineLayer(EngineTier.Shared)]
 public union DisconnectOutcome(DisconnectedHostOrDisplay, DisconnectedPlayerPresence);
 
 /// <summary>
 /// [Layer 1] Shared pure decision evaluators for claiming guest sessions, finishing games, and handling disconnects.
 /// </summary>
-[EngineLayer(EngineTier.Lifecycle, "Shared lifecycle membership & disconnect decisions")]
+[EngineLayer(EngineTier.Shared, "Shared lifecycle membership & disconnect decisions")]
 internal static class LifecycleDecisions
 {
     public static LinkClaimedPlayerOutcome DecideLinkClaimedPlayer(

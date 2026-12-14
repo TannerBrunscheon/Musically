@@ -21,6 +21,19 @@ public sealed class RoomRoundPlanState
     public int PlayedSongsCount { get; set; }
     public bool IsCompleted { get; set; }
 
+    public static RoomRoundPlanState FromSpec(RoomRoundPlanSpec spec) => new()
+    {
+        GameRoundNumber = spec.GameRoundNumber,
+        ProviderType = spec.ProviderType,
+        ExternalPlaylistId = spec.ExternalPlaylistId,
+        PlaylistName = spec.PlaylistName,
+        ConfiguredSongsCount = spec.ConfiguredSongsCount,
+        EffectiveSongsCount = spec.EffectiveSongsCount,
+        IsCappedToPlaylist = spec.IsCappedToPlaylist,
+        PlaylistTrackIds = spec.PlaylistTrackIds is not null ? [.. spec.PlaylistTrackIds] : null,
+        QueuedTrackIds = spec.QueuedTrackIds is not null ? [.. spec.QueuedTrackIds] : []
+    };
+
     public RoomRoundPlanSpec ToSpec() => new(
         GameRoundNumber,
         ProviderType,

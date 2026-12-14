@@ -2,6 +2,14 @@
 
 > **Retention policy:** 7 most recent milestones live in this hot file; older entries roll to [`archive/changelog-history.md`](../archive/changelog-history.md) — see [`RETENTION_RUNBOOK.md`](RETENTION_RUNBOOK.md). Maintained by the Archivist at mission close.
 
+## [#103] Slice 3 — Pure `L2` Feature Rules, Edge `Gateways/` & `L3` `RoomGrain` Actor Cutover (`0..3`) — 2026-12-14
+### Changed
+- **`EngineTier` `0..3` & Pure `Layer 2` Feature/Tick Separation (`Musically.API/Game/`):** Compressed `EngineTier` to `0..3` (`Kernel = 0, Shared = 1, Feature = 2, Host = 3`), moved `RoomTickDecisions`, `SummaryTickDecisions`, `RoomTickOutcome`, and `SummaryTickOutcome` into pure `Layer 2` (`Game/Tick/`), moved `StartRoundPreparation` to `Layer 1` (`Game/Shared/`), stripped `Persistence.*` and `Music.*` dependencies out of `Queue/`/`Options/`/`Moderation/`/`Guessing/`/`Recovery/`, and updated `[EngineLayer(...)]` + `[Layer N]` XML docs across `Game/**`.
+- **Edge `Gateways/` & `Layer 3` `Grains/` Port Inversion (`Musically.API/Gateways/`, `Game/Grains/`):** Relocated `16` pre-grain I/O coordinators and planners (`RoomLifecycleService`, `RoomMembershipService`, `ConnectionPresenceService`, `GameFlowService`, `RoundQueueService`, `StageDisplayService`, `RoomOptionsService`, `RoomModerationService`, `PlaybackCoordinator`, `GuessEvaluationService`, `RoomRecoveryService`, `RoomReplayService`, `RoomCreationPlanner`, `QueueTrackResolver`, `RoundTrackPreparationGateway`, `RoomGrainStorageGateway`) into outer `Musically.API/Gateways/`, retired `Game/Lifecycle/`, moved `IRoomGrain`, `ActiveRoomRegistry`, `Grain*Contracts`, `InitializeCreatedRoomRequest`, and `OrleansStartupRecoveryTask` into `Game/Grains/` (`Layer 3`), and decoupled grain auto-advance, heartbeats, cold tail reads, and startup crash recovery via `GrainGatewayPorts` so `Layers 0–3` import zero persistence/music assemblies.
+- **DI, Tests & Shelf Indexes (`Musically.API/`, `Musically.Tests/`):** Wired new `Layer 3` gateway ports in `GameEngineServiceCollectionExtensions` and `EngineTestHarness`, migrated `EngineArchitectureDagTests` to `0..3` tiers, added `Gateways/README.md` & `Game/Tick/README.md`, and updated `Game/`, `Engine/`, `Shared/`, `Flow/`, `Queue/`, `Guessing/`, and `Grains/` Shelf Indexes.
+### Verified
+- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build` InMemory (**`338/338` passed**), `MUSICALLY_TEST_DB=... dotnet test Musically.sln --no-build` against PostgreSQL 17 + Flyway (**`338/338` passed**), and `Musically.Web` (`lint:oxlint` `0` errors across `96` files, `vue-tsc` + `vite build` clean, `vitest` **`13/13` files, `64/64` passed**).
+
 ## [#103] Slice 2 — Pure `L0` Kernel & `L1` Shared Room Rules (`Zero SignalR / Hubs / Persistence`) — 2026-12-14
 ### Changed
 - **Pure `Layer 0` Rules, Projections & Contracts (`Game/Rules/`, `Game/State/`, `Game/Engine/`, `Hubs/`):** Extracted `RoomDomainRules` (`Musically.API.Game`) from `GameGroupNames`, relocated `PlayerJoinResult` and `ConnectionRole` into `Game/State/`, moved sorted roster pagination into `RoomStateProjections`, stripped `Hubs` & `Persistence` imports out of `Game/State/`, `Game/Rules/`, `Game/Events/`, `IRoomGrain`, `InitializeCreatedRoomRequest`, and `GameFlowDecisions`, and moved `RoomBroadcaster`, `ConnectionBinding`, and `ConnectionBindingRegistry` to Edge `Musically.API/Hubs/`.
@@ -50,14 +58,6 @@
 ### Verified
 - `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build` InMemory (**`317/317` passed**), `MUSICALLY_TEST_DB=... dotnet test Musically.sln --no-build` against PostgreSQL 17 + Flyway (**`317/317` passed**), and `Musically.Web` (`lint:oxlint` `0` errors across `96` files, `vue-tsc` + `vite build` clean, `vitest` **`13/13` files, `64/64` passed**).
 
-## [#76] Slice 1 — Orleans Silo Host, `IRoomGrain` Foundation & Lifecycle/Membership Cutover — 2026-12-14
-### Changed
-- **Orleans 10.4.2 Hosting & Serialization (`Directory.Packages.props`, `Program.cs`, `Contracts/`):** Pinned `Microsoft.Orleans.Server` & `Microsoft.Orleans.TestingHost` (`10.4.2`) cleanly on `net11.0`, configured single-silo `UseOrleans(UseLocalhostClustering)` with configurable localhost ports/cluster IDs for parallel test isolation, and annotated grain-boundary DTOs/records with `[GenerateSerializer]` + `[property: Id(...)]` while preserving all SignalR JSON wire payloads.
-- **`IRoomGrain`, `ConnectionBindingRegistry` & Pre-Grain Coordinators (`Game/Grains/`, `Game/Engine/`, `Game/Lifecycle/`):** Implemented `IRoomGrain` / `RoomGrain` (`OnActivateAsync` `#75` snapshot+tail hydration, lock-free FIFO turn execution, transitional `RoomRegistry.Rooms` bridge for Slices 2–3), extracted `ConnectionBindingRegistry` & `ActiveRoomRegistry`, and migrated `RoomLifecycleService`, `RoomMembershipService`, and `ConnectionPresenceService` cleanly (`ADR 10` proposed).
-- **Orleans Test Harness & DAG (`Musically.Tests/`):** Upgraded `EngineTestHarness`, `CharacterizationHubFixture`, `ApiIntegrationTestBase`, and `MusicCatalogAndDependencyInjectionTests` with isolated ephemeral localhost Orleans silos; registered `Musically.API.Game.Grains` at Layer `4` in `EngineArchitectureDagTests`; added cold-silo hydration and concurrent player-join grain tests in `RoomLifecycleServiceTests`.
-### Verified
-- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build` InMemory (**`314/314` passed**), `MUSICALLY_TEST_DB=... dotnet test Musically.sln --no-build` against PostgreSQL 17 + Flyway (**`314/314` passed**), and `Musically.Web` (`lint:oxlint` `0` errors, `build` clean, `vitest` **`13/13` files, `64/64` passed**).
-
 ---
 
-**Archive:** Older entries are in [archive/changelog-history.md](../archive/changelog-history.md). Last archive sweep: session 15.
+**Archive:** Older entries are in [archive/changelog-history.md](../archive/changelog-history.md). Last archive sweep: session 16.

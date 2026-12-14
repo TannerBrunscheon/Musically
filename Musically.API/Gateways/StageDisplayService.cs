@@ -1,17 +1,15 @@
 using Musically.API.Contracts;
-using Musically.API.Game.Engine;
-using Musically.API.Game.Lifecycle;
+using Musically.API.Game;
+using Musically.API.Game.Grains;
 using Musically.API.Persistence.Rooms;
-using Musically.API.Persistence.RoomState;
 using Musically.API.Persistence.Shared;
 
-namespace Musically.API.Game.Stage;
+namespace Musically.API.Gateways;
 
 /// <summary>
-/// [Layer 3] Manages read-only Stage Display token retrieval/rotation, display joins, and paginated Stage rosters
+/// Edge coordinator managing Stage Display token retrieval/rotation, display joins, and paginated Stage rosters
 /// while delegating room state turns lock-free to <see cref="IRoomGrain"/>.
 /// </summary>
-[EngineLayer(EngineTier.Feature, "Stage Display pre-grain & grain coordinator")]
 public sealed class StageDisplayService(
     IGrainFactory grains,
     IRoomMembershipStore roomMembership,

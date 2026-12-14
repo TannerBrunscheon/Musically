@@ -1,12 +1,11 @@
-using Musically.API.Game.Engine;
+using Musically.API.Game.Grains;
 using Musically.API.Persistence.Shared;
 
-namespace Musically.API.Game.Playback;
+namespace Musically.API.Gateways;
 
 /// <summary>
-/// [Layer 3] Lock-free playback control gateway routing host playback actions onto <see cref="IRoomGrain"/>.
+/// Edge lock-free playback control gateway routing host playback actions onto <see cref="IRoomGrain"/>.
 /// </summary>
-[EngineLayer(EngineTier.Feature)]
 public sealed class PlaybackCoordinator(IGrainFactory grains)
 {
     public Task ConfirmPlaybackStartedAsync(

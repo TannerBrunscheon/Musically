@@ -2,21 +2,19 @@ using Musically.API.Contracts;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
 using Musically.API.Game.Shared;
-using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game.Options;
 
 /// <summary>
-/// [Layer 3] Dispatch payload produced after updating live room options inside a grain turn.
+/// [Layer 2] Dispatch payload produced after updating live room options inside a grain turn.
 /// </summary>
 [EngineLayer(EngineTier.Feature)]
 public sealed record UpdatedRoomOptionsDispatch(
     string RoomCode,
-    RoomOptionsDto UpdatedOptions,
-    RoomOptionsPersistenceRequest PersistenceRequest);
+    RoomOptionsDto UpdatedOptions);
 
 /// <summary>
-/// [Layer 3] Pure decision evaluator for host live room options mutations.
+/// [Layer 2] Pure decision evaluator for host live room options mutations.
 /// </summary>
 [EngineLayer(EngineTier.Feature, "Pure room options update decisions")]
 internal static class RoomOptionsDecisions
@@ -64,14 +62,6 @@ internal static class RoomOptionsDecisions
             nowUtc);
 
         RoomOptionsDto updatedOptions = state.BuildRoomOptionsDto();
-        RoomOptionsPersistenceRequest persistenceReq = new(
-            state.RoomCode,
-            updatedOptions.ScoringMode,
-            updatedOptions.EndSongEarlyEnabled,
-            updatedOptions.AutoAdvanceEnabled,
-            updatedOptions.SummaryDurationMs,
-            updatedOptions.ScoreboardRevealIntervalMs);
-
-        return new UpdatedRoomOptionsDispatch(state.RoomCode, updatedOptions, persistenceReq);
+        return new UpdatedRoomOptionsDispatch(state.RoomCode, updatedOptions);
     }
 }

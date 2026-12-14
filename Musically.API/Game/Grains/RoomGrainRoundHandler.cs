@@ -5,24 +5,22 @@ using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
 using Musically.API.Game.Flow;
 using Musically.API.Game.Shared;
+using Musically.API.Game.Tick;
 using Musically.API.Hubs;
-using Musically.API.Music;
-using Musically.API.Persistence.RoomState;
 using Musically.API.Security;
 
 namespace Musically.API.Game.Grains;
 
 /// <summary>
-/// [Layer 4] Grain-internal round progression, scoreboard reveal, tick evaluation, and off-turn auto-advance handler for <see cref="RoomGrain"/>.
+/// [Layer 3] Grain-internal round progression, scoreboard reveal, tick evaluation, and off-turn auto-advance handler for <see cref="RoomGrain"/>.
 /// </summary>
-[EngineLayer(EngineTier.Hosting, "Orleans RoomGrain round flow & tick handler")]
+[EngineLayer(EngineTier.Host, "Orleans RoomGrain round flow & tick handler")]
 internal sealed class RoomGrainRoundHandler(
     RoomBroadcaster broadcaster,
-    IRoundStore roundStore,
     RoomGrainPlaybackHandler playback,
     RoomGrainLifecycleHandler lifecycle,
     GameTimeProvider timeProvider,
-    IMusicProviderRegistry? providerRegistry = null,
+    IRoundTrackPreparationGateway? trackPrepGateway = null,
     ILogger<RoomGrainRoundHandler>? logger = null)
 {
     private readonly ILogger<RoomGrainRoundHandler> _logger = logger ?? NullLogger<RoomGrainRoundHandler>.Instance;
@@ -188,8 +186,7 @@ internal sealed class RoomGrainRoundHandler(
         // Yield outside the grain turn so round DB start and external provider resolution never re-enter or stall this turn.
         _ = Task.Run(() => ExecuteExternalAutoAdvanceAsync(
             grainRef,
-            roundStore,
-            providerRegistry,
+            trackPrepGateway,
             roomCode,
             hostUserId,
             prep,
@@ -198,8 +195,7 @@ internal sealed class RoomGrainRoundHandler(
 
     internal static async Task ExecuteExternalAutoAdvanceAsync(
         IRoomGrain grain,
-        IRoundStore roundStore,
-        IMusicProviderRegistry? providerRegistry,
+        IRoundTrackPreparationGateway? trackPrepGateway,
         string roomCode,
         Guid hostUserId,
         StartRoundPreparation prep,
@@ -207,11 +203,14 @@ internal sealed class RoomGrainRoundHandler(
     {
         try
         {
-            SelectedTrack selected = await roundStore.SelectNextTrackAsync(
+            if (trackPrepGateway is null)
+            {
+                throw new InvalidOperationException("IRoundTrackPreparationGateway is not registered for auto-advance.");
+            }
+
+            (SelectedTrack selected, SelectedTrack resolvedTrack) = await trackPrepGateway.PrepareNextTrackAsync(
                 roomCode,
-                prep.ProviderType,
-                prep.AllowedTrackIds,
-                prep.PreferredTrackId,
+                prep,
                 CancellationToken.None);
 
             StartedRoundRecord started = new(
@@ -224,24 +223,6 @@ internal sealed class RoomGrainRoundHandler(
                 selected,
                 prep.NextGameRoundNumber,
                 prep.NextSongNumber);
-
-            SelectedTrack resolvedTrack = selected;
-            if (providerRegistry is not null &&
-                providerRegistry.TryGetProvider(resolvedTrack.ProviderType, out IMusicProvider? activeProvider))
-            {
-                ResolvePlaybackOutcome outcome = await activeProvider.ResolvePlaybackAsync(resolvedTrack, CancellationToken.None);
-                resolvedTrack = outcome switch
-                {
-                    PlaybackResolutionSuccess success => resolvedTrack with
-                    {
-                        ProviderType = success.Playback.ProviderType,
-                        PlaybackUri = success.Playback.PlaybackUri,
-                        StartOffsetMs = success.Playback.StartOffsetMs,
-                        DurationMs = success.Playback.DurationMs
-                    },
-                    PlaybackUnavailable unavailable => throw new InvalidOperationException(unavailable.Reason)
-                };
-            }
 
             await grain.CommitStartedRoundAsync(hostUserId, hostToken: null, started, resolvedTrack, prep);
         }

@@ -1,56 +1,12 @@
-using Musically.API.Contracts;
-using Musically.API.Game.Engine;
 using Musically.API.Music;
-using Musically.API.Persistence.RoomState;
 
-namespace Musically.API.Game.Queue;
+namespace Musically.API.Gateways;
 
 /// <summary>
-/// [Layer 3] Stateless track/playlist search and external music provider resolver used before entering grain turns.
+/// Edge stateless playlist resolver fetching external music provider tracks outside grain turns.
 /// </summary>
-[EngineLayer(EngineTier.Feature, "Queue track search & provider resolver")]
 internal sealed class QueueTrackResolver(IMusicProviderRegistry? providerRegistry)
 {
-    public static IReadOnlyList<PlaylistTrackOptionDto> SearchPoolMatches(
-        RoomRuntimeState state,
-        RoomRoundPlanState plan,
-        List<Guid> poolIds,
-        string trimmedQuery,
-        int clampedLimit)
-    {
-        HashSet<Guid> queuedSet = [.. plan.QueuedTrackIds];
-        List<PlaylistTrackOptionDto> matches = [];
-
-        foreach (Guid trackId in poolIds)
-        {
-            if (queuedSet.Contains(trackId) || !state.TrackMetadataById.TryGetValue(trackId, out SelectedTrack? track))
-            {
-                continue;
-            }
-
-            if (!string.IsNullOrEmpty(trimmedQuery) &&
-                !track.CleanTitle.Contains(trimmedQuery, StringComparison.OrdinalIgnoreCase) &&
-                !track.RawTitle.Contains(trimmedQuery, StringComparison.OrdinalIgnoreCase) &&
-                !track.ArtistName.Contains(trimmedQuery, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            matches.Add(new PlaylistTrackOptionDto(
-                track.TrackId,
-                track.CleanTitle,
-                track.ArtistName,
-                track.AlbumArtUrl,
-                AlreadyQueuedInRound: false));
-        }
-
-        return matches
-            .OrderBy(t => t.CleanTitle, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(t => t.ArtistName, StringComparer.OrdinalIgnoreCase)
-            .Take(clampedLimit)
-            .ToArray();
-    }
-
     public async Task<(IReadOnlyList<ResolvedMusicTrack> Tracks, Guid[] DistinctIds)> ResolvePlaylistAsync(
         Guid hostUserId,
         int gameRoundNumber,

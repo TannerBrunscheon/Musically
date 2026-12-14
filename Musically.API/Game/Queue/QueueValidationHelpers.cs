@@ -1,11 +1,10 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
-using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game.Queue;
 
 /// <summary>
-/// [Layer 3] Pure validation and indexing helpers for upcoming queue mutations and track search filters.
+/// [Layer 2] Pure validation and indexing helpers for upcoming queue mutations and track search filters.
 /// </summary>
 [EngineLayer(EngineTier.Feature)]
 internal static class QueueValidationHelpers
@@ -142,5 +141,45 @@ internal static class QueueValidationHelpers
                 }
             }
         }
+    }
+
+    public static IReadOnlyList<PlaylistTrackOptionDto> SearchPoolMatches(
+        RoomRuntimeState state,
+        RoomRoundPlanState plan,
+        List<Guid> poolIds,
+        string trimmedQuery,
+        int clampedLimit)
+    {
+        HashSet<Guid> queuedSet = [.. plan.QueuedTrackIds];
+        List<PlaylistTrackOptionDto> matches = [];
+
+        foreach (Guid trackId in poolIds)
+        {
+            if (queuedSet.Contains(trackId) || !state.TrackMetadataById.TryGetValue(trackId, out SelectedTrack? track))
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrEmpty(trimmedQuery) &&
+                !track.CleanTitle.Contains(trimmedQuery, StringComparison.OrdinalIgnoreCase) &&
+                !track.RawTitle.Contains(trimmedQuery, StringComparison.OrdinalIgnoreCase) &&
+                !track.ArtistName.Contains(trimmedQuery, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            matches.Add(new PlaylistTrackOptionDto(
+                track.TrackId,
+                track.CleanTitle,
+                track.ArtistName,
+                track.AlbumArtUrl,
+                AlreadyQueuedInRound: false));
+        }
+
+        return matches
+            .OrderBy(t => t.CleanTitle, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(t => t.ArtistName, StringComparer.OrdinalIgnoreCase)
+            .Take(clampedLimit)
+            .ToArray();
     }
 }

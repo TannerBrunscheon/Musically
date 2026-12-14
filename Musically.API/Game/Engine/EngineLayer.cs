@@ -1,16 +1,15 @@
 namespace Musically.API.Game.Engine;
 
 /// <summary>
-/// [Layer 0] Architectural layer tiers for <c>Musically.API.Game.*</c> enforced by <c>EngineArchitectureDagTests</c>.
+/// [Layer 0] Architectural layer tiers (<c>0..3</c>) for <c>Musically.API.Game.*</c> enforced by <c>EngineArchitectureDagTests</c>.
 /// </summary>
 [EngineLayer(EngineTier.Kernel, "Architectural layer tier enum")]
 public enum EngineTier
 {
     Kernel = 0,
-    Lifecycle = 1,
-    Flow = 2,
-    Feature = 3,
-    Hosting = 4
+    Shared = 1,
+    Feature = 2,
+    Host = 3
 }
 
 /// <summary>

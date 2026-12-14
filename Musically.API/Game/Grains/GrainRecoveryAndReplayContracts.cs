@@ -1,11 +1,12 @@
 using Musically.API.Contracts;
+using Musically.API.Game.Engine;
 
-namespace Musically.API.Game.Engine;
+namespace Musically.API.Game.Grains;
 
 /// <summary>
-/// [Layer 0] Serialized event envelope DTO returned by <see cref="IRoomGrain.GetLiveReplaySnapshotAsync"/> for zero-lock replay assembly.
+/// [Layer 3] Serialized event envelope DTO returned by <see cref="IRoomGrain.GetLiveReplaySnapshotAsync"/> for zero-lock replay assembly.
 /// </summary>
-[EngineLayer(EngineTier.Kernel)]
+[EngineLayer(EngineTier.Host)]
 [GenerateSerializer]
 public sealed record GrainReplayEnvelopeDto(
     [property: Id(0)] long Seq,
@@ -16,9 +17,9 @@ public sealed record GrainReplayEnvelopeDto(
     [property: Id(5)] string PayloadJson);
 
 /// <summary>
-/// [Layer 0] Snapshot of live room status and buffered <c>RoomEvent</c> stream inside an active grain.
+/// [Layer 3] Snapshot of live room status and buffered <c>RoomEvent</c> stream inside an active grain.
 /// </summary>
-[EngineLayer(EngineTier.Kernel)]
+[EngineLayer(EngineTier.Host)]
 [GenerateSerializer]
 public sealed record GrainLiveReplayOutcome(
     [property: Id(0)] bool HasState,
@@ -26,10 +27,10 @@ public sealed record GrainLiveReplayOutcome(
     [property: Id(2)] GrainReplayEnvelopeDto[] Envelopes);
 
 /// <summary>
-/// [Layer 0] Optional test-only hook notified when a grain attaches or detaches its <see cref="RoomRuntimeState"/>.
+/// [Layer 3] Optional test-only hook notified when a grain attaches or detaches its <see cref="RoomRuntimeState"/>.
 /// Never registered in production DI.
 /// </summary>
-[EngineLayer(EngineTier.Kernel)]
+[EngineLayer(EngineTier.Host)]
 public interface IRoomRuntimeObserver
 {
     void OnRoomStateAttached(RoomRuntimeState state);

@@ -2,6 +2,7 @@ using Dapper;
 using Musically.API.Contracts;
 using Musically.API.Game;
 using Musically.API.Game.Moderation;
+using Musically.API.Gateways;
 using Musically.API.Hubs;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.Shared;

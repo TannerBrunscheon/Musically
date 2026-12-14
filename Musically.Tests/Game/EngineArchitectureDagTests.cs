@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using Musically.API.Game;
 using Musically.API.Game.Engine;
+using Musically.API.Game.Grains;
 
 namespace Musically.Tests.Game;
 
@@ -13,19 +14,19 @@ public sealed class EngineArchitectureDagTests
             ["Musically.API.Game"] = 0,          // RoomRuntimeState, RoomStateMachine, SelectedTrack, IRoomEventSink
             ["Musically.API.Game.Events"] = 0,   // RoomEvent, RoomEventReducer, RoomEventStream
             ["Musically.API.Game.Rules"] = 0,    // GuessMatcher, RevealScheduleBuilder, ScoreCalculator, TitleSanitizer, RoomDomainRules
-            ["Musically.API.Game.Engine"] = 0,   // Shared kernel & Layer 0 IRoomGrain contracts
+            ["Musically.API.Game.Engine"] = 0,   // Shared kernel metadata, EngineLayer, GameTimeProvider, RoomStateHydration
             ["Musically.API.Game.Shared"] = 1,   // Shared Layer 1 HostAuthorization, RoundEndTransition, LifecycleDecisions, RoomCreationRuntimePlanner
-            ["Musically.API.Game.Lifecycle"] = 1,
-            ["Musically.API.Game.Flow"] = 2,
-            ["Musically.API.Game.Stage"] = 3,
-            ["Musically.API.Game.Options"] = 3,
-            ["Musically.API.Game.Moderation"] = 3,
-            ["Musically.API.Game.Queue"] = 3,
-            ["Musically.API.Game.Playback"] = 3,
-            ["Musically.API.Game.Guessing"] = 3,
-            ["Musically.API.Game.Recovery"] = 3,
-            ["Musically.API.Game.Replay"] = 3,
-            ["Musically.API.Game.Grains"] = 4,   // Orleans RoomGrain actor host sits at Layer 4 above engine collaborators & kernel
+            ["Musically.API.Game.Flow"] = 2,     // Pure Layer 2 round & song progression decisions
+            ["Musically.API.Game.Tick"] = 2,     // Pure Layer 2 250ms & summary tick evaluators
+            ["Musically.API.Game.Stage"] = 2,
+            ["Musically.API.Game.Options"] = 2,
+            ["Musically.API.Game.Moderation"] = 2,
+            ["Musically.API.Game.Queue"] = 2,
+            ["Musically.API.Game.Playback"] = 2,
+            ["Musically.API.Game.Guessing"] = 2,
+            ["Musically.API.Game.Recovery"] = 2,
+            ["Musically.API.Game.Replay"] = 2,
+            ["Musically.API.Game.Grains"] = 3,   // Orleans RoomGrain actor host sits at Layer 3 above pure feature rules & kernel
         };
 
     [Fact]
@@ -80,7 +81,7 @@ public sealed class EngineArchitectureDagTests
 
                 Assert.True(
                     IsAllowedLayerEdge(sourceLayer, sourceType.Namespace!, targetLayer, depType.Namespace!),
-                    $"Layer boundary violation: {sourceType.FullName} ({sourceType.Namespace}, Layer {sourceLayer}) depends on {depType.FullName} ({depType.Namespace}, Layer {targetLayer}). Layers 1-4 may only depend downward (targetLayer < sourceLayer) or within the same namespace.");
+                    $"Layer boundary violation: {sourceType.FullName} ({sourceType.Namespace}, Layer {sourceLayer}) depends on {depType.FullName} ({depType.Namespace}, Layer {targetLayer}). Layers 1-3 may only depend downward (targetLayer < sourceLayer) or within the same namespace.");
 
                 // Enforce strict structural acyclicity across all layers and method-signature acyclicity outside intra-Layer-0 entity helpers.
                 if (isStructural || sourceLayer > 0 || targetLayer > 0)
@@ -100,20 +101,20 @@ public sealed class EngineArchitectureDagTests
 
     [Theory]
     [InlineData(0, "Musically.API.Game.Events", 0, "Musically.API.Game", true)]
-    [InlineData(0, "Musically.API.Game.Engine", 1, "Musically.API.Game.Lifecycle", false)]
-    [InlineData(1, "Musically.API.Game.Lifecycle", 0, "Musically.API.Game.Engine", true)]
-    [InlineData(1, "Musically.API.Game.Lifecycle", 1, "Musically.API.Game.Lifecycle", true)]
-    [InlineData(1, "Musically.API.Game.Lifecycle", 1, "Musically.API.Game.OtherLifecycle", false)]
-    [InlineData(2, "Musically.API.Game.Flow", 1, "Musically.API.Game.Lifecycle", true)]
+    [InlineData(0, "Musically.API.Game.Engine", 1, "Musically.API.Game.Shared", false)]
+    [InlineData(1, "Musically.API.Game.Shared", 0, "Musically.API.Game.Engine", true)]
+    [InlineData(1, "Musically.API.Game.Shared", 1, "Musically.API.Game.Shared", true)]
+    [InlineData(1, "Musically.API.Game.Shared", 1, "Musically.API.Game.OtherShared", false)]
+    [InlineData(2, "Musically.API.Game.Flow", 1, "Musically.API.Game.Shared", true)]
     [InlineData(2, "Musically.API.Game.Flow", 2, "Musically.API.Game.Flow", true)]
-    [InlineData(2, "Musically.API.Game.Flow", 2, "Musically.API.Game.OtherFlow", false)]
-    [InlineData(3, "Musically.API.Game.Stage", 1, "Musically.API.Game.Lifecycle", true)]
-    [InlineData(3, "Musically.API.Game.Stage", 3, "Musically.API.Game.Stage", true)]
-    [InlineData(3, "Musically.API.Game.Stage", 3, "Musically.API.Game.Queue", false)]
-    [InlineData(3, "Musically.API.Game.Stage", 4, "Musically.API.Game.Grains", false)]
-    [InlineData(4, "Musically.API.Game.Grains", 3, "Musically.API.Game.Stage", true)]
-    [InlineData(4, "Musically.API.Game.Grains", 4, "Musically.API.Game.Grains", true)]
-    [InlineData(4, "Musically.API.Game.Grains", 4, "Musically.API.Game.OtherHost", false)]
+    [InlineData(2, "Musically.API.Game.Flow", 2, "Musically.API.Game.Tick", false)]
+    [InlineData(2, "Musically.API.Game.Stage", 1, "Musically.API.Game.Shared", true)]
+    [InlineData(2, "Musically.API.Game.Stage", 2, "Musically.API.Game.Stage", true)]
+    [InlineData(2, "Musically.API.Game.Stage", 2, "Musically.API.Game.Queue", false)]
+    [InlineData(2, "Musically.API.Game.Stage", 3, "Musically.API.Game.Grains", false)]
+    [InlineData(3, "Musically.API.Game.Grains", 2, "Musically.API.Game.Stage", true)]
+    [InlineData(3, "Musically.API.Game.Grains", 3, "Musically.API.Game.Grains", true)]
+    [InlineData(3, "Musically.API.Game.Grains", 3, "Musically.API.Game.OtherHost", false)]
     public void IsAllowedLayerEdge_EnforcesUniformLayerRuleAcrossAllLayers(
         int sourceLayer,
         string sourceNamespace,

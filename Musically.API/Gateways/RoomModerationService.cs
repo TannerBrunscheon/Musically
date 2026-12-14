@@ -1,14 +1,12 @@
 using Musically.API.Contracts;
-using Musically.API.Game.Engine;
+using Musically.API.Game.Grains;
 using Musically.API.Persistence.Shared;
 
-namespace Musically.API.Game.Moderation;
+namespace Musically.API.Gateways;
 
 /// <summary>
-/// [Layer 3] Manages host-only player moderation (searchable roster, per-round public-ID score adjustments, and kicks)
-/// via lock-free <see cref="IRoomGrain"/> turns.
+/// Edge coordinator managing host-only player moderation via lock-free <see cref="IRoomGrain"/> turns.
 /// </summary>
-[EngineLayer(EngineTier.Feature, "Host moderation coordinator")]
 public sealed class RoomModerationService(IGrainFactory grains)
 {
     public Task<ModerationRosterPageDto> GetModerationRosterAsync(

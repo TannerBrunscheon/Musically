@@ -2,14 +2,11 @@ using Musically.API.Contracts;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
 using Musically.API.Game.Shared;
-using Musically.API.Music;
-using Musically.API.Persistence.Rooms;
-using Musically.API.Persistence.RoomState;
 
 namespace Musically.API.Game.Queue;
 
 /// <summary>
-/// [Layer 3] Pure queue mutation decision helper handling reorder, playlist swap, song replacement, and song count resize.
+/// [Layer 2] Pure queue mutation decision helper handling reorder, playlist swap, song replacement, and song count resize.
 /// </summary>
 [EngineLayer(EngineTier.Feature, "Pure round queue mutation decisions")]
 internal static class QueuePlanMutationHelper
@@ -402,18 +399,12 @@ internal static class QueuePlanMutationHelper
         string normalizedProvider,
         string? normalizedPlaylistId,
         string? normalizedPlaylistName,
-        IReadOnlyList<ResolvedMusicTrack> resolvedList,
+        IReadOnlyList<SelectedTrack> resolvedTracks,
         Guid[] distinctIds,
         DateTimeOffset? nowUtc = null)
     {
         HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
         RoomRoundPlanState plan = QueueValidationHelpers.EnsureRoundUnstartedUnderLock(state, gameRoundNumber);
-
-        SelectedTrack[] resolvedTracks = new SelectedTrack[resolvedList.Count];
-        for (int i = 0; i < resolvedList.Count; i++)
-        {
-            resolvedTracks[i] = resolvedList[i].ToSelectedTrack();
-        }
 
         HashSet<Guid> usedInOtherRounds = QueueValidationHelpers.CollectUsedTrackIdsInOtherRounds(state, gameRoundNumber);
         int configuredSongs = Math.Clamp(plan.ConfiguredSongsCount, 1, RoomDomainRules.MaxSongsPerRound);

@@ -1,6 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Musically.API.Contracts;
-using Musically.API.Game.Engine;
+using Musically.API.Game.Grains;
 using Musically.API.Persistence.Shared;
 
 namespace Musically.API.Hubs;

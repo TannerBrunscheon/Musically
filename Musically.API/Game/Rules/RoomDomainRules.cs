@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
+using Musically.API.Security;
 
 namespace Musically.API.Game;
 
@@ -42,6 +43,17 @@ public static class RoomDomainRules
         }
 
         return true;
+    }
+
+    public static string ValidatePlayerSessionIdOrThrow(string? playerSessionId)
+    {
+        string trimmed = playerSessionId?.Trim() ?? string.Empty;
+        if (!SecurityGuards.IsValidUuidV4(trimmed))
+        {
+            throw new ArgumentException("playerSessionId must be a valid UUIDv4.", nameof(playerSessionId));
+        }
+
+        return trimmed.ToLowerInvariant();
     }
 
     public static int ClampTotalRounds(int totalRounds) => Math.Clamp(totalRounds, 1, 20);
