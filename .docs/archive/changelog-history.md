@@ -7,6 +7,7 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
+| `#76` Slice 4 | 2026-12-14 | Orleans Boot Recovery, Legacy Lock/Scanner Deletion, Docs & `Musically.LoadTest` (`323/323` xUnit, `64/64` Vitest, `20x50` LoadTest) | 16 |
 | `#76` Slice 3 | 2026-12-14 | Edge Collaborators (`Stage`, `Options`, `Moderation`, `Queue`) & Pre-Grain Spotify Coordinators (`320/320` xUnit, `64/64` Vitest) | 16 |
 | `#76` Slice 2 | 2026-12-14 | Layer `0` Grain Contract Inversion, Gameplay Execution & Per-Grain `250 ms` `IGrainTimer` (`317/317` xUnit, `64/64` Vitest) | 16 |
 | `#76` Slice 1 | 2026-12-14 | Orleans Silo Host, `IRoomGrain` Foundation & Lifecycle/Membership Cutover (`314/314` xUnit, `64/64` Vitest) | 16 |
@@ -37,6 +38,14 @@
 | `#22` | 2026-12-01 | Repository bootstrap, Docker Compose stack, Railway IaC, and health probes | 1 |
 
 ---
+
+## [#76] Slice 4 — Orleans Boot Recovery, Legacy Lock/Scanner Deletion, Docs & `Musically.LoadTest` — 2026-12-14
+### Changed
+- **Boot Recovery, Per-Grain Heartbeats & Idle Deactivation (`Program.cs`, `Game/Grains/`, `Persistence/RoomState/`):** Registered `OrleansStartupRecoveryTask` (`IStartupTask`) and `GrainCollectionOptions.CollectionAge = TimeSpan.FromMinutes(2)` in `Program.cs`, added Layer `0` `GameTimeProvider`, `RoomStateHydration`, and `GrainRecoveryAndReplayContracts`, annotated `Recovered*` persistence records with Orleans serializer IDs, wired active `2 s` heartbeat timers (`IGrainTimer`) and finished-room idle deactivation into `RoomGrain` / handlers, and migrated `RoomLifecycleService`, `RoomMembershipService`, `RoomRecoveryService`, `RoomRecoveryHydrationHelper`, and `RoomReplayService` onto `IRoomGrain`.
+- **Legacy Mutex & Global Tick Scanner Removal (`Game/`, `Game/State/`, `DependencyInjection/`):** Deleted the legacy in-memory room dictionary, per-room lock handle, global tick scanner, standalone summary auto-advance service, and background tick hosted service; removed the per-room mutual-exclusion lock and `IDisposable` contract from `RoomRuntimeState`; expanded `EngineArchitectureDagTests` to guard against reintroducing per-room locking or deleted legacy types outside Layer `0` batch sinks.
+- **Architecture Docs & Test Harness (`Musically.API/`, `Musically.Tests/`, `.docs/`):** Marked **ADR 10** `Accepted`, updated `.docs/architecture/runtime-topology.md`, `engineering-standards.md`, `Musically.API/AGENTS.md`, and Shelf Indexes, and upgraded `EngineTestHarness` + `CharacterizationHubFixture` + grain recovery/replay integration tests.
+### Verified
+- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build` InMemory (**`323/323` passed**), `MUSICALLY_TEST_DB=... dotnet test Musically.sln --no-build` against PostgreSQL 17 + Flyway (**`323/323` passed** prior to a 1-line integration-test comment edit verified by InMemory `323/323`), `Musically.Web` (`lint:oxlint` `0` errors across `96` files, `vue-tsc` + `vite build` clean, `vitest` **`13/13` files, `64/64` passed**), and `./scripts/run-loadtest.sh compose standard` (**PASS** — `20` hosts + `1000` players, `SubmitGuess:RoundTrip` `4000/4000` Ok, p50 `1.0 ms`, p95 `1.6 ms`, max `16.5 ms`, `0` payload budget violations, `4000/4000` DB parity, `SIGKILL` crash recovery `1526 ms`).
 
 ## [#76] Slice 3 — Edge Collaborators (`Stage`, `Options`, `Moderation`, `Queue`) & Pre-Grain Spotify Coordinators — 2026-12-14
 ### Changed

@@ -2,6 +2,13 @@
 
 > **Retention policy:** 7 most recent milestones live in this hot file; older entries roll to [`archive/changelog-history.md`](../archive/changelog-history.md) — see [`RETENTION_RUNBOOK.md`](RETENTION_RUNBOOK.md). Maintained by the Archivist at mission close.
 
+## [#43] Slice 1 — Layer 3 → Layer 1/2 Mutation Boundary & IL Guard — 2026-12-14
+### Changed
+- **Layer `1`/`2` Mutation Boundary (`GameFlowDecisions`, `RoomCreationRuntimePlanner`, `LifecycleOutcomes`, `Grains/`):** Moved `RoundStartedEvent` emission + host credential backfill (`CommitStartedRoundAsync`) out of `RoomGrainRoundHandler` into pure Layer `2` `GameFlowDecisions.DecideCommitStartedRound(...)` (`CommitStartedRoundDispatch`); moved `HostJoinedEvent` emission into Layer `1` `RoomCreationRuntimePlanner.CreateRuntimeState(...)`; extracted `BindJoinedPlayer` duplicate-name validation (preserving returning disconnected player reclaim on matching `playerSessionId`), `PlayerJoinedEvent`, and sync snapshot build into Layer `1` `LifecycleDecisions.DecideJoinPlayer(...)`.
+- **Automated IL Guard & Unit Tests (`EngineArchitectureDagTests.cs`, `IlMutationCallScanner.cs`, `GrainMutationBoundaryTests.cs`):** Added pure BCL CIL opcode/method-token scanning across declared and compiler-generated nested async/closure methods under `Musically.API.Game.Grains` banning direct calls to `RoomRuntimeState.RecordAndApplyEvent` / `RecordAndApplyEvents`, plus positive sync/async detection self-test and pure Layer `1`/`2` mutation boundary tests; documented `#43` room lifecycle specs in `.docs/domain/room-lifecycle.md` and `.docs/architecture/engine-layers.md`.
+### Verified
+- `dotnet test Musically.sln --no-restore` (**`344/344` passed**, `0` failed, `0` skipped — InMemory & unit suites including `23/23` DAG + `GrainMutationBoundaryTests`; `MUSICALLY_TEST_DB` unset on zero-SQL slice), `npm --prefix Musically.Web run lint:oxlint` (`0` warnings, `0` errors across `96` files), `vue-tsc --build` + `vite build` (`188` modules clean), and `vitest run --run` (**`13/13` files, `64/64` passed**).
+
 ## [2026-12-14] — Production Rollup (`origin/develop` -> `origin/main`)
 ### Included Issues
 - **#22:** Repository Bootstrap, Architecture Docs & Walking Skeleton
@@ -67,14 +74,6 @@
 - **Generalized Uniform DAG Enforcement & Docs (`EngineArchitectureDagTests.cs`, `.docs/`):** Mapped `Musically.API.Game.Hosting` to Layer `0`, enforced `NamespaceLayers` registration and `[EngineLayer]` parity on every compiled `Musically.API.Game*` type, replaced the Layer `3`-only sibling check with the uniform Layers `1–4` downward/intra-namespace rule (`IsAllowedLayerEdge` + `15` `[InlineData]` cases), and updated `engineering-standards.md`, `architecture-decisions.md`, `Game/README.md`, `Hosting/README.md`, `Grains/README.md`, and `Musically.Tests/Game/README.md`.
 ### Verified
 - `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build` InMemory (**`338/338` passed** including `17/17` in `EngineArchitectureDagTests`), `MUSICALLY_TEST_DB=... dotnet test Musically.sln --no-build` against PostgreSQL 17 + Flyway (**`338/338` passed**), and `Musically.Web` (`lint:oxlint` `0` errors across `96` files, `vue-tsc` + `vite build` clean, `vitest` **`13/13` files, `64/64` passed**).
-
-## [#76] Slice 4 — Orleans Boot Recovery, Legacy Lock/Scanner Deletion, Docs & `Musically.LoadTest` — 2026-12-14
-### Changed
-- **Boot Recovery, Per-Grain Heartbeats & Idle Deactivation (`Program.cs`, `Game/Grains/`, `Persistence/RoomState/`):** Registered `OrleansStartupRecoveryTask` (`IStartupTask`) and `GrainCollectionOptions.CollectionAge = TimeSpan.FromMinutes(2)` in `Program.cs`, added Layer `0` `GameTimeProvider`, `RoomStateHydration`, and `GrainRecoveryAndReplayContracts`, annotated `Recovered*` persistence records with Orleans serializer IDs, wired active `2 s` heartbeat timers (`IGrainTimer`) and finished-room idle deactivation into `RoomGrain` / handlers, and migrated `RoomLifecycleService`, `RoomMembershipService`, `RoomRecoveryService`, `RoomRecoveryHydrationHelper`, and `RoomReplayService` onto `IRoomGrain`.
-- **Legacy Mutex & Global Tick Scanner Removal (`Game/`, `Game/State/`, `DependencyInjection/`):** Deleted the legacy in-memory room dictionary, per-room lock handle, global tick scanner, standalone summary auto-advance service, and background tick hosted service; removed the per-room mutual-exclusion lock and `IDisposable` contract from `RoomRuntimeState`; expanded `EngineArchitectureDagTests` to guard against reintroducing per-room locking or deleted legacy types outside Layer `0` batch sinks.
-- **Architecture Docs & Test Harness (`Musically.API/`, `Musically.Tests/`, `.docs/`):** Marked **ADR 10** `Accepted`, updated `.docs/architecture/runtime-topology.md`, `engineering-standards.md`, `Musically.API/AGENTS.md`, and Shelf Indexes, and upgraded `EngineTestHarness` + `CharacterizationHubFixture` + grain recovery/replay integration tests.
-### Verified
-- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build` InMemory (**`323/323` passed**), `MUSICALLY_TEST_DB=... dotnet test Musically.sln --no-build` against PostgreSQL 17 + Flyway (**`323/323` passed** prior to a 1-line integration-test comment edit verified by InMemory `323/323`), `Musically.Web` (`lint:oxlint` `0` errors across `96` files, `vue-tsc` + `vite build` clean, `vitest` **`13/13` files, `64/64` passed**), and `./scripts/run-loadtest.sh compose standard` (**PASS** — `20` hosts + `1000` players, `SubmitGuess:RoundTrip` `4000/4000` Ok, p50 `1.0 ms`, p95 `1.6 ms`, max `16.5 ms`, `0` payload budget violations, `4000/4000` DB parity, `SIGKILL` crash recovery `1526 ms`).
 
 ---
 

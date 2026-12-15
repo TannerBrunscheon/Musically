@@ -64,6 +64,7 @@ internal static class RoomCreationRuntimePlanner
             allResolvedSelectedTracks);
 
         state.RecordAndApplyEvent(createdEvent, createdAtUtc);
+        state.RecordAndApplyEvent(new HostJoinedEvent(hostUserId, hostTokenHash), createdAtUtc);
         return state;
     }
 }

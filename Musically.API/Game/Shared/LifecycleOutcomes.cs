@@ -63,6 +63,48 @@ public union DisconnectOutcome(DisconnectedHostOrDisplay, DisconnectedPlayerPres
 [EngineLayer(EngineTier.Shared, "Shared lifecycle membership & disconnect decisions")]
 internal static class LifecycleDecisions
 {
+    public static PlayerJoinResult DecideJoinPlayer(
+        RoomRuntimeState state,
+        PlayerJoinResult directoryResult,
+        string normalizedPlayerSessionId,
+        Guid? userId,
+        string sanitizedName,
+        string connectionId,
+        DateTimeOffset nowUtc)
+    {
+        bool duplicateInMemory = state.PlayersBySessionId.Values.Any(p =>
+            !string.Equals(p.PlayerSessionId, normalizedPlayerSessionId, StringComparison.Ordinal) &&
+            string.Equals(p.DisplayName, sanitizedName, StringComparison.OrdinalIgnoreCase));
+        if (duplicateInMemory)
+        {
+            throw new InvalidOperationException($"Username '{sanitizedName}' is already taken in this room.");
+        }
+
+        state.RecordAndApplyEvent(
+            new PlayerJoinedEvent(
+                normalizedPlayerSessionId,
+                directoryResult.CallerPublicPlayerId,
+                userId,
+                sanitizedName,
+                directoryResult.Snapshot.CallerTotalScore),
+            nowUtc);
+
+        RoomPlayerState player = state.PlayersBySessionId[normalizedPlayerSessionId];
+        player.ConnectionIds.Add(connectionId);
+
+        RoomSyncSnapshotDto liveSnapshot = state.BuildSyncSnapshot(
+            callerPlayerSessionId: normalizedPlayerSessionId,
+            includeHostPlayback: false,
+            nowUtc: nowUtc);
+
+        int activeCount = Math.Max(state.ActiveConnectedPlayerCount, directoryResult.ActivePlayerCount);
+        return new PlayerJoinResult(
+            liveSnapshot,
+            activeCount,
+            liveSnapshot.TopPlayers,
+            player.PublicPlayerId);
+    }
+
     public static LinkClaimedPlayerOutcome DecideLinkClaimedPlayer(
         RoomRuntimeState state,
         string normalizedSid,

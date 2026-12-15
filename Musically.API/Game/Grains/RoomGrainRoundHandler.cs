@@ -2,12 +2,10 @@ using System.Security.Cryptography;
 using Microsoft.Extensions.Logging.Abstractions;
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
-using Musically.API.Game.Events;
 using Musically.API.Game.Flow;
 using Musically.API.Game.Shared;
 using Musically.API.Game.Tick;
 using Musically.API.Hubs;
-using Musically.API.Security;
 
 namespace Musically.API.Game.Grains;
 
@@ -58,29 +56,16 @@ internal sealed class RoomGrainRoundHandler(
         StartRoundPreparation prep,
         Action syncTickTimer)
     {
-        RoomRoundConfig roundConfig = GameFlowDecisions.BuildRoundConfig(started, resolvedTrack, prep);
-
-        if (state.HostUserId == Guid.Empty)
-        {
-            state.HostUserId = hostUserId;
-            if (!string.IsNullOrWhiteSpace(hostToken))
-            {
-                state.HostTokenHash = SecurityGuards.HashHostToken(hostToken);
-            }
-        }
-
-        state.RecordAndApplyEvent(
-            new RoundStartedEvent(
-                roundConfig.RoundId,
-                roundConfig.RoundNumber,
-                roundConfig.GameRoundNumber,
-                roundConfig.SongNumber,
-                resolvedTrack,
-                roundConfig.RevealSeed),
+        CommitStartedRoundDispatch dispatch = GameFlowDecisions.DecideCommitStartedRound(
+            state,
+            hostUserId,
+            hostToken,
+            started,
+            resolvedTrack,
+            prep,
             timeProvider.GetUtcNow());
 
-        HostActiveSongDto? hostActiveSong = state.BuildHostActiveSong();
-        RoomQueueDto? updatedQueue = state.RoundPlans.Count > 0 ? state.BuildRoomQueue() : null;
+        RoomRoundConfig roundConfig = dispatch.RoundConfig;
         syncTickTimer();
 
         IGameClient hostClient = broadcaster.Host(state.RoomCode);
@@ -90,13 +75,13 @@ internal sealed class RoomGrainRoundHandler(
             roundConfig.PlaybackUri,
             roundConfig.StartOffsetMs,
             roundConfig.DurationMs);
-        if (hostActiveSong is not null)
+        if (dispatch.HostActiveSong is not null)
         {
-            await hostClient.HostSongMetadataUpdated(hostActiveSong);
+            await hostClient.HostSongMetadataUpdated(dispatch.HostActiveSong);
         }
-        if (updatedQueue is not null)
+        if (dispatch.UpdatedQueue is not null)
         {
-            await hostClient.RoomQueueUpdated(updatedQueue);
+            await hostClient.RoomQueueUpdated(dispatch.UpdatedQueue);
         }
     }
 

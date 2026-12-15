@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using Musically.API.Game;
 using Musically.API.Game.Engine;
+using Musically.API.Game.Events;
 using Musically.API.Game.Grains;
 
 namespace Musically.Tests.Game;
@@ -331,6 +332,41 @@ public sealed class EngineArchitectureDagTests
         }
 
         yield return type;
+    }
+
+    [Fact]
+    public void Layer3Grains_DoNotInvokeRecordAndApplyEventDirectly()
+    {
+        Type[] layer3Roots = typeof(ActiveRoomRegistry).Assembly
+            .GetTypes()
+            .Where(t => string.Equals(t.Namespace, "Musically.API.Game.Grains", StringComparison.Ordinal))
+            .ToArray();
+
+        Assert.NotEmpty(layer3Roots);
+        IReadOnlyList<string> violations = IlMutationCallScanner.FindDirectRecordAndApplyCalls(layer3Roots);
+        Assert.True(
+            violations.Count == 0,
+            $"Layer 3 Grains must mutate state through Layer 1/2 decisions instead of calling RecordAndApplyEvent directly: {string.Join(", ", violations)}");
+    }
+
+    [Fact]
+    public void RecordAndApplyEventIlScanner_DetectsSyncAndAsyncStateMachineCalls()
+    {
+        IReadOnlyList<string> detected = IlMutationCallScanner.FindDirectRecordAndApplyCalls([typeof(SyntheticLayer3MutationProbe)]);
+        Assert.Contains(detected, call => call.Contains(nameof(SyntheticLayer3MutationProbe.SyncCall), StringComparison.Ordinal));
+        Assert.Contains(detected, call => call.Contains(nameof(SyntheticLayer3MutationProbe.AsyncCall), StringComparison.Ordinal));
+    }
+
+    private sealed class SyntheticLayer3MutationProbe
+    {
+        public static void SyncCall(RoomRuntimeState state) =>
+            state.RecordAndApplyEvent(new ScoreboardRevealCompletedEvent(), DateTimeOffset.UtcNow);
+
+        public static async Task AsyncCall(RoomRuntimeState state)
+        {
+            await Task.Yield();
+            state.RecordAndApplyEvent(new ScoreboardRevealCompletedEvent(), DateTimeOffset.UtcNow);
+        }
     }
 
     private static void AssertAcyclicDfs(
