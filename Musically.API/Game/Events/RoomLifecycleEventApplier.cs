@@ -143,13 +143,14 @@ internal static class RoomLifecycleEventApplier
     public static void ApplyGameFinished(RoomRuntimeState state, GameFinishedEvent evt)
     {
         _ = evt;
-        if (state.CurrentGameRoundNumber > 0)
+        if (state.SongsPlayed > 0 && state.CurrentGameRoundNumber > 0)
         {
             state.FinalizeRoundScores(state.CurrentGameRoundNumber, markCompleted: true);
         }
 
-        state.FinishFromSummary();
-        (SummaryDetailsDto summaryDetails, _) = state.BuildDualScoreboards(SummaryKind.Game, RoomStatus.Finished, state.CurrentRound);
+        state.FinishGame();
+        RoomRoundConfig? summarySong = state.SongsPlayed > 0 ? state.CurrentRound : null;
+        (SummaryDetailsDto summaryDetails, _) = state.BuildDualScoreboards(SummaryKind.Game, RoomStatus.Finished, summarySong);
         state.LastSummaryDetails = summaryDetails;
     }
 }

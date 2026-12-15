@@ -47,10 +47,14 @@ public sealed class RoomStateMachineTests
         Assert.True(state.CanStartNextRound);
         Assert.False(state.RequiresHeartbeatPersistence);
 
-        // Cannot pause or start playback directly from Lobby
+        // Cannot pause or start playback directly from Lobby; closing from Lobby transitions to Finished.
         Assert.Throws<InvalidOperationException>(() => state.StartPlaying(now));
         Assert.Throws<InvalidOperationException>(() => state.PausePlayback(0, now));
-        Assert.Throws<InvalidOperationException>(() => state.FinishFromSummary());
+
+        RoomRuntimeState lobbyRoom = new("LOB1", Guid.NewGuid(), "Host", SecurityGuards.HashHostToken("tok"), 1);
+        lobbyRoom.FinishGame();
+        Assert.True(lobbyRoom.IsFinished);
+        Assert.Throws<InvalidOperationException>(() => lobbyRoom.FinishGame());
 
         CombinedRevealSchedule schedule = RevealScheduleBuilder.BuildCombined("Title", "Artist", 30000, new Random(1));
         RoomRoundConfig round = new(
@@ -80,7 +84,7 @@ public sealed class RoomStateMachineTests
         Assert.True(state.IsSummaryPhase);
         Assert.True(state.RoundEndDispatched);
 
-        state.FinishFromSummary();
+        state.FinishGame();
         Assert.True(state.IsFinished);
         Assert.False(state.RequiresHeartbeatPersistence);
         Assert.Throws<InvalidOperationException>(() => state.BeginBufferingRound(round));

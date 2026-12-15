@@ -10,7 +10,7 @@ Pure, dependency-free Layer `1` (`EngineTier.Shared`) shared room rules consumed
 | `HostAuthorization.cs` | Constant-time host credential validation (`hostUserId` + `hostToken`) | Active |
 | `EndRoundTickAction.cs` | Shared outcome payload emitted when an active song transitions to summary or finished | Active |
 | `RoundEndTransition.cs` | Pure `TransitionToRoundSummary` transition helper updating round summary state and dual scoreboards | Active |
-| `LifecycleOutcomes.cs` | Outcome unions (`LinkClaimedPlayerOutcome`, `DisconnectOutcome`), `FinishGameDispatch`, and pure `LifecycleDecisions` (`DecideJoinPlayer`, `DecideLinkClaimedPlayer`, `DecideFinishGame`, `DecideDisconnect`) | Active |
+| `LifecycleOutcomes.cs` | Outcome unions (`LinkClaimedPlayerOutcome`, `DisconnectOutcome`), `FinishGameDispatch`, `RoomLifecycleTimeoutOptions`, and pure `LifecycleDecisions` (`DecideJoinPlayer`, `DecideLinkClaimedPlayer`, `DecideFinishGame`, `EvaluateInactivityTimeout`, `DecideDisconnect`) | Active |
 | `RoomCreationRuntimePlanner.cs` | Pure in-memory room creation planner constructing `RoomRuntimeState` and recording `RoomCreatedEvent` + `HostJoinedEvent` | Active |
 | `StartRoundPreparation.cs` | Shared next-round/song constraint payload handed between `GameFlowDecisions`, `IRoomGrain`, and `IRoundTrackPreparationGateway` | Active |
 

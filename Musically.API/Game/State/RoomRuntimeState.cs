@@ -44,6 +44,7 @@ public sealed class RoomRuntimeState
         SongsPerRound = Math.Max(1, songsPerRound);
         ScoringMode = scoringMode;
         CreatedAtUtc = createdAtUtc ?? DateTimeOffset.UtcNow;
+        LastActivityUtc = CreatedAtUtc;
         LastHeartbeatPersistedUtc = CreatedAtUtc;
     }
 
@@ -106,8 +107,11 @@ public sealed class RoomRuntimeState
     public bool IsSummaryPhase => Status is RoomStatus.SongSummary or RoomStatus.RoundSummary;
     public bool IsSummaryOrFinishedPhase => Status is RoomStatus.SongSummary or RoomStatus.RoundSummary or RoomStatus.Finished;
     public bool RequiresHeartbeatPersistence =>
-        Status is RoomStatus.Buffering or RoomStatus.Playing or RoomStatus.Paused or RoomStatus.SongSummary or RoomStatus.RoundSummary;
+        Status is RoomStatus.Buffering or RoomStatus.Playing or RoomStatus.SongSummary or RoomStatus.RoundSummary ||
+        (Status == RoomStatus.Paused && HostConnectionIds.Count > 0);
     public bool IsFinished => Status == RoomStatus.Finished;
+    public DateTimeOffset LastActivityUtc { get; internal set; }
+    public int SongsPlayed { get; internal set; }
     public int CurrentRoundNumber { get; internal set; }
     public int CurrentGameRoundNumber { get; internal set; }
     public int CurrentSongNumber { get; internal set; }
@@ -194,7 +198,14 @@ public sealed class RoomRuntimeState
     public int GetEffectiveSongsInRound(int gameRoundNumber) =>
         GetRoundPlan(gameRoundNumber)?.EffectiveSongsCount ?? SongsPerRound;
 
-    public void HydrateRecoveredStatus(RoomStatus recoveredStatus) => Status = recoveredStatus;
+    public void HydrateRecoveredStatus(RoomStatus recoveredStatus)
+    {
+        Status = recoveredStatus;
+        if (recoveredStatus is RoomStatus.Playing or RoomStatus.Paused or RoomStatus.SongSummary or RoomStatus.RoundSummary)
+        {
+            SongsPlayed = Math.Max(SongsPlayed, Math.Max(1, CurrentRoundNumber));
+        }
+    }
 
     public void BeginBufferingRound(RoomRoundConfig roundConfig)
     {
@@ -211,6 +222,7 @@ public sealed class RoomRuntimeState
     public void StartPlaying(DateTimeOffset nowUtc)
     {
         TransitionTo(RoomStatus.Playing, "start playback");
+        SongsPlayed++;
         StartedAtUtc = nowUtc;
         PausedAtUtc = null;
         PausedDurationMs = 0;
@@ -261,9 +273,12 @@ public sealed class RoomRuntimeState
         ScoreboardRevealCompletedAtUtc = null;
     }
 
-    public void FinishFromSummary()
+    public void FinishGame()
     {
         TransitionTo(RoomStatus.Finished, "finish game");
+        PausedAtUtc = null;
+        RoundEndDispatched = false;
+        IsStartingRound = false;
         RoundSummaryEnteredAtUtc = null;
         ScoreboardRevealCompleted = false;
         ScoreboardRevealCompletedAtUtc = null;

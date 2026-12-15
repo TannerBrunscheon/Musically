@@ -175,5 +175,7 @@ public interface IRoomGrain : IGrainWithStringKey
 
     Task PublishHeartbeatIfActiveAsync();
 
+    Task<bool> RunInactivityCheckAsync();
+
     Task<GrainLiveReplayOutcome> GetLiveReplaySnapshotAsync();
 }

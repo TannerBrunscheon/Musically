@@ -135,6 +135,17 @@ public sealed class PostgresUserSyncTests(PostgresDatabaseFixture fixture) : IAs
         Assert.Equal(3, stats.RoundsSolved);
         Assert.Equal(2400L, stats.TotalPoints);
         Assert.Equal(2200, stats.AverageSolveTimeMs);
+
+        // Zero-song abandoned Lobby or unstarted Buffering room must not increment career GamesPlayed.
+        CreateRoomResultDto zeroSongRoom = await creation.CreateRoomAsync(host.UserId, "Stats Host", 3, "replica-stats", cancellationToken: CancellationToken.None);
+        string zeroSongSid = Guid.NewGuid().ToString("D").ToLowerInvariant();
+        await membership.JoinRoomAsPlayerAsync(zeroSongRoom.RoomCode, zeroSongSid, player.UserId, "Stats Player", CancellationToken.None);
+        await conn.ExecuteAsync(
+            "INSERT INTO rounds (room_code, round_number, track_id, reveal_seed) VALUES (@RoomCode, 1, @TrackId, 44);",
+            new { zeroSongRoom.RoomCode, TrackId = trackId });
+
+        PlayerStatsRecord afterZeroSong = await userSync.GetPlayerStatsAsync(player.UserId, CancellationToken.None);
+        Assert.Equal(2, afterZeroSong.GamesPlayed);
     }
 
     [Fact]

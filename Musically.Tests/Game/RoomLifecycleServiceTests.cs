@@ -253,15 +253,17 @@ public sealed class RoomLifecycleServiceTests
     }
 
     [Fact]
-    public void LifecycleDecisions_DecideFinishGame_RejectsLobbyAndTransitionsSummaryToFinished()
+    public void LifecycleDecisions_DecideFinishGame_TransitionsLobbyAndSummaryToFinished_AndRejectsAlreadyFinished()
     {
         Guid hostId = Guid.NewGuid();
         string hostToken = SecurityGuards.GenerateHostToken();
-        RoomRuntimeState state = new("FIN1", hostId, "Host", SecurityGuards.HashHostToken(hostToken), 2);
-
+        RoomRuntimeState lobby = new("LOB0", hostId, "Host", SecurityGuards.HashHostToken(hostToken), 2);
+        LifecycleDecisions.DecideFinishGame(lobby, hostId, hostToken, allowAutoAdvance: false);
+        Assert.Equal(RoomStatus.Finished, lobby.Status);
         Assert.Throws<InvalidOperationException>(() =>
-            LifecycleDecisions.DecideFinishGame(state, hostId, hostToken, allowAutoAdvance: false));
+            LifecycleDecisions.DecideFinishGame(lobby, hostId, hostToken, allowAutoAdvance: false));
 
+        RoomRuntimeState state = new("FIN1", hostId, "Host", SecurityGuards.HashHostToken(hostToken), 2);
         state.HydrateRecoveredStatus(RoomStatus.RoundSummary);
         state.CurrentGameRoundNumber = 1;
         state.PlayersBySessionId["sid-1"] = new RoomPlayerState
