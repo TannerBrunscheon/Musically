@@ -25,6 +25,7 @@ internal sealed class RoomGrain(
     private RoomRuntimeState? _state;
     private IGrainTimer? _tickTimer;
     private IGrainTimer? _heartbeatTimer;
+    private IGrainTimer? _inactivityTimer;
 
     public override async Task OnActivateAsync(CancellationToken cancellationToken)
     {
@@ -125,11 +126,7 @@ internal sealed class RoomGrain(
 
     public Task CancelStartingRoundAsync()
     {
-        if (_state is not null)
-        {
-            _state.IsStartingRound = false;
-        }
-
+        if (_state is not null) { _state.IsStartingRound = false; }
         return Task.CompletedTask;
     }
 
@@ -401,6 +398,13 @@ internal sealed class RoomGrain(
         SyncTimers();
     }
 
+    public async Task<bool> RunInactivityCheckAsync()
+    {
+        if (!await lifecycle.RunInactivityCheckAsync(_state)) { return false; }
+        SyncTimers();
+        return true;
+    }
+
     public Task<GrainLiveReplayOutcome> GetLiveReplaySnapshotAsync() =>
         Task.FromResult(RoomGrainLifecycleHandler.BuildLiveReplaySnapshot(_state));
 
@@ -414,11 +418,7 @@ internal sealed class RoomGrain(
         RoomMusicSourceMetadata? musicSource)
     {
         RoomRuntimeState state = lifecycle.EnsureStateFromSnapshot(_state, snapshot, hostUserId, hostTokenHash, musicSource);
-        if (_state is null)
-        {
-            AttachRuntimeState(state);
-        }
-
+        if (_state is null) { AttachRuntimeState(state); }
         return state;
     }
 
@@ -431,12 +431,10 @@ internal sealed class RoomGrain(
 
     private void SyncTimers()
     {
-        bool shouldTick = _state is not null &&
-                          (_state.IsPlaying || (_state.IsSummaryPhase && _state.AutoAdvanceEnabled));
+        bool shouldTick = _state is not null && (_state.IsPlaying || (_state.IsSummaryPhase && _state.AutoAdvanceEnabled));
         SyncTimer(ref _tickTimer, shouldTick, TimeSpan.FromMilliseconds(250), OnGrainTickTimerAsync);
-
-        bool shouldHeartbeat = _state is not null && _state.RequiresHeartbeatPersistence;
-        SyncTimer(ref _heartbeatTimer, shouldHeartbeat, TimeSpan.FromSeconds(2), OnGrainHeartbeatTimerAsync);
+        SyncTimer(ref _heartbeatTimer, _state is { RequiresHeartbeatPersistence: true }, TimeSpan.FromSeconds(2), OnGrainHeartbeatTimerAsync);
+        SyncTimer(ref _inactivityTimer, _state is { IsFinished: false }, lifecycle.TimeoutOptions.CheckInterval, OnGrainInactivityTimerAsync);
 
         if (_state is { Status: RoomStatus.Finished } finished &&
             finished.HostConnectionIds.Count == 0 &&
@@ -452,9 +450,7 @@ internal sealed class RoomGrain(
     {
         if (shouldRun && timer is null)
         {
-            timer = this.RegisterGrainTimer(
-                callback,
-                new GrainTimerCreationOptions { DueTime = interval, Period = interval, KeepAlive = true });
+            timer = this.RegisterGrainTimer(callback, new GrainTimerCreationOptions { DueTime = interval, Period = interval, KeepAlive = true });
         }
         else if (!shouldRun && timer is not null)
         {
@@ -465,33 +461,28 @@ internal sealed class RoomGrain(
 
     private void DisposeTimers()
     {
-        _tickTimer?.Dispose();
-        _tickTimer = null;
-        _heartbeatTimer?.Dispose();
-        _heartbeatTimer = null;
+        DisposeTimer(ref _tickTimer);
+        DisposeTimer(ref _heartbeatTimer);
+        DisposeTimer(ref _inactivityTimer);
     }
 
-    private Task OnGrainHeartbeatTimerAsync(CancellationToken cancellationToken) =>
-        cancellationToken.IsCancellationRequested
-            ? Task.CompletedTask
-            : PublishHeartbeatIfActiveAsync();
+    private static void DisposeTimer(ref IGrainTimer? timer) { timer?.Dispose(); timer = null; }
+
+    private Task OnGrainHeartbeatTimerAsync(CancellationToken ct) =>
+        ct.IsCancellationRequested ? Task.CompletedTask : PublishHeartbeatIfActiveAsync();
+
+    private Task OnGrainInactivityTimerAsync(CancellationToken ct) =>
+        ct.IsCancellationRequested ? Task.CompletedTask : RunInactivityCheckAsync();
 
     private async Task OnGrainTickTimerAsync(CancellationToken cancellationToken)
     {
-        if (cancellationToken.IsCancellationRequested)
-        {
-            return;
-        }
+        if (cancellationToken.IsCancellationRequested) { return; }
 
         GrainTickStepResult step = await RunTickStepAsync();
         if (step is { RequiresAutoAdvanceStart: true, AutoAdvancePrep: { } prep })
         {
             string roomCode = this.GetPrimaryKeyString();
-            rounds.QueueExternalAutoAdvance(
-                GrainFactory.GetGrain<IRoomGrain>(roomCode),
-                roomCode,
-                step.AutoAdvanceHostUserId,
-                prep);
+            rounds.QueueExternalAutoAdvance(GrainFactory.GetGrain<IRoomGrain>(roomCode), roomCode, step.AutoAdvanceHostUserId, prep);
         }
     }
 }

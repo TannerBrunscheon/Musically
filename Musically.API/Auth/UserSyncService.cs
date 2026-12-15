@@ -237,7 +237,22 @@ public sealed class UserSyncService(
         // Aggregate room_players and round_results in independent subqueries so there is zero Cartesian join cross-product.
         const string sql = """
             SELECT
-                (SELECT COUNT(*)::int FROM room_players WHERE user_id = @UserId) AS GamesPlayed,
+                (SELECT COUNT(*)::int
+                 FROM room_players rp
+                 WHERE rp.user_id = @UserId
+                   AND (
+                       EXISTS (
+                           SELECT 1
+                           FROM rounds r
+                           WHERE r.room_code = rp.room_code
+                             AND (r.started_at_utc IS NOT NULL OR r.ended_at_utc IS NOT NULL)
+                       )
+                       OR EXISTS (
+                           SELECT 1
+                           FROM round_results rr
+                           WHERE rr.room_code = rp.room_code
+                       )
+                   )) AS GamesPlayed,
                 rr.RoundsSolved,
                 rr.TotalPoints,
                 rr.AverageSolveTimeMs

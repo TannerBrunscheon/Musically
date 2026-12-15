@@ -103,5 +103,31 @@ public static class RoomEventReducer
             default:
                 throw new InvalidOperationException($"Unsupported room event payload: {envelope.Payload.GetType().Name}.");
         }
+
+        if (IsActivityEvent(envelope.Payload))
+        {
+            state.LastActivityUtc = envelope.OccurredAtUtc;
+        }
     }
+
+    private static bool IsActivityEvent(RoomEvent payload) =>
+        payload.Value is RoomCreatedEvent
+            or HostJoinedEvent
+            or HostTokenRecoveredEvent
+            or DisplayJoinedEvent
+            or PlayerJoinedEvent
+            or PlayerClaimedEvent
+            or RoundStartedEvent
+            or PlaybackStartedEvent
+            or PlaybackResumedEvent
+            or PlaybackDriftAdjustedEvent
+            or PartSolvedEvent
+            or RoundCompletedEvent
+            or ScoreboardRevealCompletedEvent
+            or RoomOptionsUpdatedEvent
+            or ScoreAdjustedEvent
+            or PlayerKickedEvent
+            or RoundQueueUpdatedEvent
+            or RoundPlaylistUpdatedEvent
+            or QueueShrunkSummaryCompletedEvent;
 }

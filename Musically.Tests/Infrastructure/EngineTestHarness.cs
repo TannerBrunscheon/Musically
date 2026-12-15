@@ -179,6 +179,7 @@ internal sealed record EngineTestHarness(
         RoomGrainStorageGateway grainStorageGateway = new(roomLifecycle, roomEventStore);
         hostBuilder.Services.AddSingleton<IRoomHeartbeatGateway>(grainStorageGateway);
         hostBuilder.Services.AddSingleton<IRoomEventReaderGateway>(grainStorageGateway);
+        hostBuilder.Services.AddSingleton(RoomLifecycleTimeoutOptions.Default);
         hostBuilder.Services.AddSingleton<RoomGrainLifecycleHandler>();
         hostBuilder.Services.AddSingleton<RoomGrainPlaybackHandler>();
         hostBuilder.Services.AddSingleton<RoomGrainRoundHandler>();

@@ -89,12 +89,12 @@ Full `L0`–`L3` + Edge Shell rules, sequence diagrams (`SubmitGuess`, `UpdateRo
 
 | From \ To | `Lobby` | `Buffering` | `Playing` | `Paused` | `SongSummary` | `RoundSummary` | `Finished` |
 |---|---|---|---|---|---|---|---|
-| **`Lobby`** | — | `BeginBufferingRound` | — | — | — | — | — |
-| **`Buffering`** | — | — | `StartPlaying` | — | `CompleteActiveSong` | `CompleteActiveSong` | `CompleteActiveSong` |
-| **`Playing`** | — | — | — | `PausePlayback` | `CompleteActiveSong` | `CompleteActiveSong` | `CompleteActiveSong` |
-| **`Paused`** | — | — | `ResumePlayback` | — | `CompleteActiveSong` | `CompleteActiveSong` | `CompleteActiveSong` |
-| **`SongSummary`** | — | `BeginBufferingRound` | — | — | — | `CompleteSummaryOnShrink` | `CompleteSummaryOnShrink` |
-| **`RoundSummary`** | — | `BeginBufferingRound` | — | — | — | — | `FinishFromSummary` |
+| **`Lobby`** | — | `BeginBufferingRound` | — | — | — | — | `FinishGame` |
+| **`Buffering`** | — | — | `StartPlaying` | — | `CompleteActiveSong` | `CompleteActiveSong` | `CompleteActiveSong` / `FinishGame` |
+| **`Playing`** | — | — | — | `PausePlayback` | `CompleteActiveSong` | `CompleteActiveSong` | `CompleteActiveSong` / `FinishGame` |
+| **`Paused`** | — | — | `ResumePlayback` | — | `CompleteActiveSong` | `CompleteActiveSong` | `CompleteActiveSong` / `FinishGame` |
+| **`SongSummary`** | — | `BeginBufferingRound` | — | — | — | `CompleteSummaryOnShrink` | `CompleteSummaryOnShrink` / `FinishGame` |
+| **`RoundSummary`** | — | `BeginBufferingRound` | — | — | — | — | `FinishGame` |
 | **`Finished`** | — | — | — | — | — | — | — |
 
 > **Note to AI**: This is a local index — the project holds more files than these, though these are the only files in this specific directory. For a file not listed here, consult the Master Floor Map at [`.docs/README.md`](../../.docs/README.md).

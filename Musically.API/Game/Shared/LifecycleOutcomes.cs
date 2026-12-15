@@ -58,6 +58,23 @@ public sealed record DisconnectedPlayerPresence(
 public union DisconnectOutcome(DisconnectedHostOrDisplay, DisconnectedPlayerPresence);
 
 /// <summary>
+/// [Layer 1] Configurable stage inactivity timeout windows evaluated by <see cref="LifecycleDecisions.EvaluateInactivityTimeout"/>.
+/// </summary>
+[EngineLayer(EngineTier.Shared, "Stage-aware room inactivity timeout settings")]
+public sealed record RoomLifecycleTimeoutOptions(
+    TimeSpan BufferingTimeout,
+    TimeSpan PausedTimeout,
+    TimeSpan IdleLobbyOrSummaryTimeout,
+    TimeSpan CheckInterval)
+{
+    public static RoomLifecycleTimeoutOptions Default { get; } = new(
+        BufferingTimeout: TimeSpan.FromMinutes(5),
+        PausedTimeout: TimeSpan.FromMinutes(15),
+        IdleLobbyOrSummaryTimeout: TimeSpan.FromMinutes(60),
+        CheckInterval: TimeSpan.FromSeconds(15));
+}
+
+/// <summary>
 /// [Layer 1] Shared pure decision evaluators for claiming guest sessions, finishing games, and handling disconnects.
 /// </summary>
 [EngineLayer(EngineTier.Shared, "Shared lifecycle membership & disconnect decisions")]
@@ -143,7 +160,7 @@ internal static class LifecycleDecisions
             }
         }
 
-        if (!state.IsSummaryPhase)
+        if (state.IsFinished)
         {
             throw new InvalidOperationException($"Cannot finish game while room status is {state.Status}.");
         }
@@ -154,6 +171,42 @@ internal static class LifecycleDecisions
         IReadOnlyList<PlayerSummaryDto> finalLeaderboard = state.BuildTopLeaderboard(RoomDomainRules.MaxLeaderboardEntries);
 
         return new FinishGameDispatch(state.RoomCode, state.TotalRounds, summaryDetails, finalLeaderboard);
+    }
+
+    public static FinishGameDispatch? EvaluateInactivityTimeout(
+        RoomRuntimeState state,
+        DateTimeOffset nowUtc,
+        RoomLifecycleTimeoutOptions? options = null)
+    {
+        RoomLifecycleTimeoutOptions effective = options ?? RoomLifecycleTimeoutOptions.Default;
+        if (state.IsFinished || state.IsPlaying)
+        {
+            return null;
+        }
+
+        TimeSpan? threshold = state.Status switch
+        {
+            RoomStatus.Buffering => effective.BufferingTimeout,
+            RoomStatus.Paused => effective.PausedTimeout,
+            RoomStatus.Lobby or RoomStatus.SongSummary or RoomStatus.RoundSummary => effective.IdleLobbyOrSummaryTimeout,
+            _ => null
+        };
+
+        if (threshold is null)
+        {
+            return null;
+        }
+
+        DateTimeOffset baseline = state.Status == RoomStatus.Paused
+            ? state.PausedAtUtc ?? state.HostDisconnectedAtUtc ?? state.LastActivityUtc
+            : state.LastActivityUtc;
+
+        if (nowUtc - baseline < threshold.Value)
+        {
+            return null;
+        }
+
+        return DecideFinishGame(state, state.HostUserId, hostToken: null, allowAutoAdvance: true, nowUtc);
     }
 
     public static DisconnectOutcome DecideDisconnect(

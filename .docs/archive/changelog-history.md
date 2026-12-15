@@ -7,6 +7,7 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
+| `#76` Slice 5 | 2026-12-14 | Explicit `[EngineLayer]` Prominence, `Hosting/` Layer `0` Sinks & Generalized DAG Rule (`338/338` xUnit, `64/64` Vitest) | 16 |
 | `#76` Slice 4 | 2026-12-14 | Orleans Boot Recovery, Legacy Lock/Scanner Deletion, Docs & `Musically.LoadTest` (`323/323` xUnit, `64/64` Vitest, `20x50` LoadTest) | 16 |
 | `#76` Slice 3 | 2026-12-14 | Edge Collaborators (`Stage`, `Options`, `Moderation`, `Queue`) & Pre-Grain Spotify Coordinators (`320/320` xUnit, `64/64` Vitest) | 16 |
 | `#76` Slice 2 | 2026-12-14 | Layer `0` Grain Contract Inversion, Gameplay Execution & Per-Grain `250 ms` `IGrainTimer` (`317/317` xUnit, `64/64` Vitest) | 16 |
@@ -38,6 +39,14 @@
 | `#22` | 2026-12-01 | Repository bootstrap, Docker Compose stack, Railway IaC, and health probes | 1 |
 
 ---
+
+## [#76] Slice 5 — Explicit `[EngineLayer]` Prominence, `Hosting/` Layer `0` Sinks & Generalized DAG Rule — 2026-12-14
+### Changed
+- **Layer `0` `Hosting/` Sink Separation & `Grains/` Relocation (`Musically.API/Game/`):** Relocated `RoomTickDecisions`, `RoomTickOutcome`, `SummaryTickDecisions`, and `SummaryTickOutcome` from `Musically.API.Game.Hosting` into `Musically.API.Game.Grains`, leaving `Musically.API/Game/Hosting/` holding strictly Layer `0` async batched DB sinks (`RoundPersistenceHostedService`, `RoomEventPersistenceHostedService`, `RoundSolveEvent`), and extracted `RoomGrain.SyncTimer` to eliminate timer registration/disposal duplication (`RoomGrain.cs` `497`L).
+- **Explicit `[EngineLayer]` & `[Layer N]` Docs (`Musically.API/Game/**`):** Extended `[EngineLayer]` `AttributeUsage` with `AttributeTargets.Enum | AttributeTargets.Delegate` and annotated every non-private-nested type across `State`, `Events`, `Rules`, `Engine`, `Hosting` (Layer `0`), `Lifecycle` (Layer `1`), `Flow` (Layer `2`), Layer `3` feature folders (`Stage`, `Options`, `Moderation`, `Queue`, `Playback`, `Guessing`, `Recovery`, `Replay`), and `Grains` (Layer `4`) with explicit `[EngineLayer(...)]` attributes and `[Layer N]` XML docs.
+- **Generalized Uniform DAG Enforcement & Docs (`EngineArchitectureDagTests.cs`, `.docs/`):** Mapped `Musically.API.Game.Hosting` to Layer `0`, enforced `NamespaceLayers` registration and `[EngineLayer]` parity on every compiled `Musically.API.Game*` type, replaced the Layer `3`-only sibling check with the uniform Layers `1–4` downward/intra-namespace rule (`IsAllowedLayerEdge` + `15` `[InlineData]` cases), and updated `engineering-standards.md`, `architecture-decisions.md`, `Game/README.md`, `Hosting/README.md`, `Grains/README.md`, and `Musically.Tests/Game/README.md`.
+### Verified
+- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build` InMemory (**`338/338` passed** including `17/17` in `EngineArchitectureDagTests`), `MUSICALLY_TEST_DB=... dotnet test Musically.sln --no-build` against PostgreSQL 17 + Flyway (**`338/338` passed**), and `Musically.Web` (`lint:oxlint` `0` errors across `96` files, `vue-tsc` + `vite build` clean, `vitest` **`13/13` files, `64/64` passed**).
 
 ## [#76] Slice 4 — Orleans Boot Recovery, Legacy Lock/Scanner Deletion, Docs & `Musically.LoadTest` — 2026-12-14
 ### Changed

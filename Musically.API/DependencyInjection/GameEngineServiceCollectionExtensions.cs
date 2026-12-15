@@ -1,5 +1,6 @@
 using Musically.API.Game.Engine;
 using Musically.API.Game.Grains;
+using Musically.API.Game.Shared;
 using Musically.API.Gateways;
 using Musically.API.Hubs;
 
@@ -14,6 +15,7 @@ public static class GameEngineServiceCollectionExtensions
     {
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<GameTimeProvider>();
+        services.AddSingleton(RoomLifecycleTimeoutOptions.Default);
         services.AddSingleton<ConnectionBindingRegistry>();
         services.AddSingleton<ActiveRoomRegistry>();
         services.AddSingleton<RoomBroadcaster>();

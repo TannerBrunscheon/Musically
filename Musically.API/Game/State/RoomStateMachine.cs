@@ -12,7 +12,7 @@ public static class RoomStateMachine
     public static readonly IReadOnlyDictionary<RoomStatus, IReadOnlyList<RoomStatus>> AllowedTransitions =
         new Dictionary<RoomStatus, IReadOnlyList<RoomStatus>>
         {
-            [RoomStatus.Lobby] = [RoomStatus.Buffering],
+            [RoomStatus.Lobby] = [RoomStatus.Buffering, RoomStatus.Finished],
             [RoomStatus.Buffering] = [RoomStatus.Playing, RoomStatus.SongSummary, RoomStatus.RoundSummary, RoomStatus.Finished],
             [RoomStatus.Playing] = [RoomStatus.Paused, RoomStatus.SongSummary, RoomStatus.RoundSummary, RoomStatus.Finished],
             [RoomStatus.Paused] = [RoomStatus.Playing, RoomStatus.SongSummary, RoomStatus.RoundSummary, RoomStatus.Finished],

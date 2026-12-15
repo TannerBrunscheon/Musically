@@ -23,6 +23,7 @@ provideHostSession(host.sessionContext);
 
 const activeConsoleTab = shallowRef<'console' | 'queue' | 'players' | 'settings'>('console');
 const upcomingSongCount = shallowRef(0);
+const confirmingEndGame = shallowRef(false);
 
 function countUpcomingSongs(queue: RoomQueueDto): number {
   let count = 0;
@@ -41,14 +42,30 @@ const unsubscribeQueueBadge = gameHubClient.on('RoomQueueUpdated', (nextQueue) =
 });
 
 watch(
-  () => host.roomCode.value,
-  (code) => {
+  () => [host.roomCode.value, host.status.value] as const,
+  ([code, status]) => {
     if (!code) {
       activeConsoleTab.value = 'console';
       upcomingSongCount.value = 0;
     }
+    if (!code || status === RoomStatus.Lobby || status === RoomStatus.Finished) {
+      confirmingEndGame.value = false;
+    }
   },
 );
+
+function handleHeaderEndClick(): void {
+  if (host.status.value === RoomStatus.Lobby) {
+    void host.handleFinishGame();
+    return;
+  }
+  confirmingEndGame.value = true;
+}
+
+async function confirmEndGameNow(): Promise<void> {
+  confirmingEndGame.value = false;
+  await host.handleFinishGame();
+}
 
 watch(
   () => route.params.roomCode,
@@ -95,6 +112,9 @@ defineExpose({
   summaryDelaySeconds: host.summaryDelaySeconds,
   scoreboardRevealIntervalMs: host.scoreboardRevealIntervalMs,
   activeConsoleTab,
+  confirmingEndGame,
+  handleHeaderEndClick,
+  confirmEndGameNow,
 });
 </script>
 
@@ -206,15 +226,47 @@ defineExpose({
               {{ host.copiedJoinLink.value ? 'Copied Join Link' : 'Copy Join Link' }}
             </button>
             <button
-              v-if="
-                host.status.value !== RoomStatus.Lobby && host.status.value !== RoomStatus.Finished
-              "
+              v-if="host.status.value !== RoomStatus.Finished"
               type="button"
               class="btn btn-sm btn-outline-danger"
               :disabled="host.busyAction.value"
-              @click="host.handleFinishGame"
+              @click="handleHeaderEndClick"
             >
-              End Game
+              {{ host.status.value === RoomStatus.Lobby ? 'Close Room' : 'End Game' }}
+            </button>
+          </div>
+        </div>
+
+        <div
+          v-if="confirmingEndGame && host.status.value !== RoomStatus.Finished"
+          role="alertdialog"
+          aria-labelledby="host-end-game-confirm-title"
+          class="ms-subcard border border-danger-subtle p-3 mt-3 d-flex flex-wrap align-items-center justify-content-between gap-2"
+        >
+          <div>
+            <strong id="host-end-game-confirm-title" class="text-danger-emphasis">
+              End this game early?
+            </strong>
+            <div class="small text-secondary">
+              Connected players and Stage will move to Final Standings immediately.
+            </div>
+          </div>
+          <div class="d-flex gap-2">
+            <button
+              type="button"
+              class="btn btn-sm ms-btn-ghost"
+              :disabled="host.busyAction.value"
+              @click="confirmingEndGame = false"
+            >
+              Keep Playing
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm btn-danger fw-semibold"
+              :disabled="host.busyAction.value"
+              @click="confirmEndGameNow"
+            >
+              Confirm End Game
             </button>
           </div>
         </div>

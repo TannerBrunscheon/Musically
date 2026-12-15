@@ -40,6 +40,10 @@ public static class GameTapeReplayBuilder
         }
 
         acc.CloseOpenRoundIfNeeded(state);
+        if (state.SongsPlayed == 0)
+        {
+            return null;
+        }
 
         IReadOnlyList<PlayerSummaryDto> finalLeaderboard = BuildLeaderboardSnapshot(state);
         return new GameTapeReplayDto(

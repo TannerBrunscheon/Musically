@@ -20,9 +20,12 @@ internal sealed class RoomGrainLifecycleHandler(
     IRoomHeartbeatGateway heartbeatGateway,
     GameTimeProvider timeProvider,
     IRoomEventReaderGateway? eventReaderGateway = null,
-    ILogger<RoomGrainLifecycleHandler>? logger = null)
+    ILogger<RoomGrainLifecycleHandler>? logger = null,
+    RoomLifecycleTimeoutOptions? timeoutOptions = null)
 {
     private readonly ILogger<RoomGrainLifecycleHandler> _logger = logger ?? NullLogger<RoomGrainLifecycleHandler>.Instance;
+
+    public RoomLifecycleTimeoutOptions TimeoutOptions { get; } = timeoutOptions ?? RoomLifecycleTimeoutOptions.Default;
 
     public async Task<RoomRuntimeState?> TryHydrateRecoveredAsync(string roomCode, CancellationToken cancellationToken)
     {
@@ -353,6 +356,31 @@ internal sealed class RoomGrainLifecycleHandler(
             allowAutoAdvance,
             timeProvider.GetUtcNow());
 
+        await BroadcastAndDrainFinishAsync(dispatch);
+    }
+
+    public async Task<bool> RunInactivityCheckAsync(RoomRuntimeState? state)
+    {
+        if (state is null)
+        {
+            return false;
+        }
+
+        FinishGameDispatch? dispatch = LifecycleDecisions.EvaluateInactivityTimeout(
+            state,
+            timeProvider.GetUtcNow(),
+            TimeoutOptions);
+        if (dispatch is null)
+        {
+            return false;
+        }
+
+        await BroadcastAndDrainFinishAsync(dispatch);
+        return true;
+    }
+
+    private async Task BroadcastAndDrainFinishAsync(FinishGameDispatch dispatch)
+    {
         IGameClient clients = broadcaster.Room(dispatch.RoomCode);
         await clients.StageSummaryUpdated(dispatch.SummaryDetails);
         await clients.GameEnded(dispatch.TotalRounds, dispatch.FinalLeaderboard);

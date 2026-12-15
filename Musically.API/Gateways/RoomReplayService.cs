@@ -62,10 +62,7 @@ public sealed class RoomReplayService(
             cancellationToken);
 
         IReadOnlyList<RoomEventEnvelope> envelopes = DeserializePersistedRecords(persistedRecords);
-        GameTapeReplayDto? replay = GameTapeReplayBuilder.Build(envelopes);
-        return replay is null
-            ? new ReplayDataUnavailable()
-            : replay;
+        return ToReplayOutcome(GameTapeReplayBuilder.Build(envelopes));
     }
 
     private async Task<RoomReplayLookupOutcome> BuildFromGrainSnapshotAsync(
@@ -82,10 +79,7 @@ public sealed class RoomReplayService(
 
         if (liveEnvelopes.Count > 0 && liveEnvelopes[0].Seq == 1)
         {
-            GameTapeReplayDto? inMemoryReplay = GameTapeReplayBuilder.Build(liveEnvelopes);
-            return inMemoryReplay is null
-                ? new ReplayDataUnavailable()
-                : inMemoryReplay;
+            return ToReplayOutcome(GameTapeReplayBuilder.Build(liveEnvelopes));
         }
 
         if (eventSink is not null)
@@ -102,10 +96,13 @@ public sealed class RoomReplayService(
             liveEnvelopes);
 
         GameTapeReplayDto? replay = GameTapeReplayBuilder.Build(merged);
-        return replay is null
+        return ToReplayOutcome(replay);
+    }
+
+    private static RoomReplayLookupOutcome ToReplayOutcome(GameTapeReplayDto? replay) =>
+        replay is null || replay.PlayedSongsCount == 0
             ? new ReplayDataUnavailable()
             : replay;
-    }
 
     private static IReadOnlyList<RoomEventEnvelope> DeserializeGrainEnvelopes(IReadOnlyList<GrainReplayEnvelopeDto> records) =>
         DeserializeEnvelopes(records, r => (r.Seq, r.RoomCode, r.OccurredAtUtc, r.SchemaVersion, r.EventType, r.PayloadJson));

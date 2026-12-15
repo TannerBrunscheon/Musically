@@ -44,10 +44,6 @@ public sealed class GameFlowServiceTests
             await harness.ProcessTickAsync();
             Assert.Equal(RoomStatus.Playing, state.Status);
 
-            // Cannot FinishGame while Playing
-            await Assert.ThrowsAsync<InvalidOperationException>(() =>
-                harness.Lifecycle.FinishGameAsync(room.RoomCode, hostId, room.HostToken));
-
             // 2nd active player disconnects -> remaining active player solved -> tick ends round early!
             await harness.Presence.HandleDisconnectAsync("conn-2");
             await harness.ProcessTickAsync();
@@ -59,9 +55,11 @@ public sealed class GameFlowServiceTests
             Assert.Equal("Sample Quartet", ended.Args[2]);
             Assert.Equal("https://cdn.musically.test/art/midnight.jpg", ended.Args[3]);
 
-            // FinishGame transitions RoundSummary -> Finished and emits GameEnded
+            // FinishGame transitions RoundSummary -> Finished, emits GameEnded, and rejects duplicate FinishGame calls
             await harness.Lifecycle.FinishGameAsync(room.RoomCode, hostId, room.HostToken);
             Assert.Equal(RoomStatus.Finished, state.Status);
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                harness.Lifecycle.FinishGameAsync(room.RoomCode, hostId, room.HostToken));
             RecordedBroadcast gameEnded = Assert.Single(hub.GetByMethod("GameEnded"));
             Assert.Equal(5, gameEnded.Args[0]);
             IReadOnlyList<PlayerSummaryDto> finalBoard = Assert.IsAssignableFrom<IReadOnlyList<PlayerSummaryDto>>(gameEnded.Args[1]);

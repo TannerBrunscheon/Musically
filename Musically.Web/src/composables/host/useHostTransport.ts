@@ -118,9 +118,6 @@ export function useHostTransport(deps: HostTransportDeps) {
     deps.stopSummaryTimer();
     await runBusyTransport('Failed to finish game.', async () => {
       await deps.fadeOutForNextStep();
-      if (!deps.isSummaryStage.value) {
-        return;
-      }
       await deps.hub.host.finishGame(code, deps.requireHostToken());
     });
   }

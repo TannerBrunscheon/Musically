@@ -8,7 +8,7 @@
 | **Mission State** | [IN-FLIGHT: architect] |
 | **Active Persona** | Architect |
 | **Active Mission** | `#43` Stuck & Abandoned Room Cleanup, Host End/Abandon, TTL Eviction & Layer 3 Mutation Guard |
-| **Pipeline Phase** | Phase 1 — Architect (Slice 2/3 Plan) |
+| **Pipeline Phase** | Phase 1 — Architect (Slice 3/3 Plan) |
 | **Coordination Files** | 01 ✅  02 ✅  03 ✅  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
 | **Session Count** | 16 |
 | **Last Architecture Sweep** | 16 (2026-12-14) |
