@@ -25,6 +25,36 @@ public sealed class InMemoryRoomLifecycleStore(InMemoryRoomDatabase database) : 
         }
     }
 
+    public Task<IReadOnlyList<string>> GetOpenRoomCodesByHostAsync(
+        Guid hostUserId,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (hostUserId == Guid.Empty)
+        {
+            return Task.FromResult<IReadOnlyList<string>>([]);
+        }
+
+        List<(string Code, DateTimeOffset Heartbeat)> matches = [];
+        foreach (InMemoryRoomEntry room in database.Rooms.Values)
+        {
+            lock (room)
+            {
+                if (room.HostUserId == hostUserId && room.Status != RoomStatus.Finished)
+                {
+                    matches.Add((room.RoomCode, room.HeartbeatUtc));
+                }
+            }
+        }
+
+        IReadOnlyList<string> ordered = matches
+            .OrderByDescending(m => m.Heartbeat)
+            .ThenBy(m => m.Code, StringComparer.Ordinal)
+            .Select(m => m.Code)
+            .ToArray();
+        return Task.FromResult(ordered);
+    }
+
     public Task FinishRoomAsync(
         string roomCode,
         CancellationToken cancellationToken = default)

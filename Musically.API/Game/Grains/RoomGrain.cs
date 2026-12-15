@@ -408,6 +408,9 @@ internal sealed class RoomGrain(
     public Task<GrainLiveReplayOutcome> GetLiveReplaySnapshotAsync() =>
         Task.FromResult(RoomGrainLifecycleHandler.BuildLiveReplaySnapshot(_state));
 
+    public Task<bool> HasActiveHostConnectionAsync() =>
+        Task.FromResult(_state is { IsFinished: false } s && s.HostConnectionIds.Count > 0);
+
     private RoomRuntimeState RequireState() =>
         _state ?? throw new InvalidOperationException($"Room '{this.GetPrimaryKeyString()}' was not found.");
 

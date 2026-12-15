@@ -8,6 +8,10 @@ public interface IRoomLifecycleStore
         string roomCode,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<string>> GetOpenRoomCodesByHostAsync(
+        Guid hostUserId,
+        CancellationToken cancellationToken = default);
+
     Task FinishRoomAsync(
         string roomCode,
         CancellationToken cancellationToken = default);

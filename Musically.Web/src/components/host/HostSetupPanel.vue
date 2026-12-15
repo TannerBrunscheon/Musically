@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, onServerPrefetch, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
+import HostActiveRoomConflictBanner from '@/components/host/HostActiveRoomConflictBanner.vue';
 import HostPerRoundPlaylists from '@/components/host/HostPerRoundPlaylists.vue';
 import HostSpotifySection from '@/components/host/HostSpotifySection.vue';
-import type { CreateGameRoomPayload } from '@/composables/useHostGame';
+import type { ActiveHostConflict, CreateGameRoomPayload } from '@/composables/useHostGame';
 import { useSpotifySetup } from '@/composables/useSpotifySetup';
 import { useAuthStore } from '@/stores/useAuthStore';
 import {
@@ -34,12 +35,16 @@ import {
 const props = defineProps<{
   authDisplayName: string | null;
   errorMessage: string | null;
+  activeHostConflict?: ActiveHostConflict | null;
   busyAction: boolean;
 }>();
 
 const emit = defineEmits<{
   (e: 'create-room', payload: CreateGameRoomPayload): void;
   (e: 'rejoin-room', code: string): void;
+  (e: 'open-conflict-room'): void;
+  (e: 'replace-conflict-room'): void;
+  (e: 'clear-conflict'): void;
   (e: 'clear-error'): void;
 }>();
 
@@ -193,35 +198,24 @@ defineExpose({
           <span class="small text-secondary">{{ authDisplayName || 'Host' }}</span>
         </div>
 
-        <div
-          v-if="spotify.spotifyBannerSuccess.value"
-          class="alert alert-success py-2 small d-flex justify-content-between align-items-center gap-2"
-        >
-          <span>
-            <i class="bi bi-check-circle-fill me-2"></i>{{ spotify.spotifyBannerSuccess.value }}
-          </span>
-          <button
-            type="button"
-            class="btn-close btn-close-white btn-sm"
-            aria-label="Dismiss Spotify notification"
-            @click="spotify.spotifyBannerSuccess.value = null"
-          ></button>
+        <div v-if="spotify.spotifyBannerSuccess.value" class="alert alert-success py-2 small d-flex justify-content-between align-items-center gap-2">
+          <span><i class="bi bi-check-circle-fill me-2"></i>{{ spotify.spotifyBannerSuccess.value }}</span>
+          <button type="button" class="btn-close btn-close-white btn-sm" aria-label="Dismiss Spotify notification" @click="spotify.spotifyBannerSuccess.value = null"></button>
         </div>
 
-        <div
-          v-if="spotify.spotifyBannerError.value"
-          class="alert alert-warning py-2 small d-flex justify-content-between align-items-center gap-2"
-        >
-          <span>
-            <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ spotify.spotifyBannerError.value }}
-          </span>
-          <button
-            type="button"
-            class="btn-close btn-close-white btn-sm"
-            aria-label="Dismiss Spotify error"
-            @click="spotify.spotifyBannerError.value = null"
-          ></button>
+        <div v-if="spotify.spotifyBannerError.value" class="alert alert-warning py-2 small d-flex justify-content-between align-items-center gap-2">
+          <span><i class="bi bi-exclamation-triangle-fill me-2"></i>{{ spotify.spotifyBannerError.value }}</span>
+          <button type="button" class="btn-close btn-close-white btn-sm" aria-label="Dismiss Spotify error" @click="spotify.spotifyBannerError.value = null"></button>
         </div>
+
+        <HostActiveRoomConflictBanner
+          v-if="activeHostConflict"
+          :conflict="activeHostConflict"
+          :busy-action="busyAction"
+          @open-room="emit('open-conflict-room')"
+          @replace-room="emit('replace-conflict-room')"
+          @dismiss="emit('clear-conflict')"
+        />
 
         <div v-if="displayedError" class="alert alert-danger py-2 small">
           <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ displayedError }}

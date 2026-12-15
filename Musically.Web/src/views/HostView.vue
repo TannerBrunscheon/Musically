@@ -107,6 +107,7 @@ defineExpose({
   lobbyTotalPages: host.lobbyTotalPages,
   loadLobbyPlayersPage: host.loadLobbyPlayersPage,
   scoringMode: host.scoringMode,
+  activeHostConflict: host.activeHostConflict,
   endSongEarlyEnabled: host.endSongEarlyEnabled,
   autoAdvanceEnabled: host.autoAdvanceEnabled,
   summaryDelaySeconds: host.summaryDelaySeconds,
@@ -157,9 +158,13 @@ defineExpose({
       v-else-if="!host.roomCode.value"
       :auth-display-name="authStore.displayName"
       :error-message="host.errorMessage.value"
+      :active-host-conflict="host.activeHostConflict.value"
       :busy-action="host.busyAction.value"
       @create-room="host.createGameRoom"
       @rejoin-room="host.rejoinOrRecoverRoom"
+      @open-conflict-room="host.openConflictRoom"
+      @replace-conflict-room="host.replaceConflictRoomAndCreate"
+      @clear-conflict="host.clearActiveHostConflict"
       @clear-error="host.errorMessage.value = null"
     />
 

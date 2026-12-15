@@ -182,6 +182,12 @@ internal sealed class StrictHotPathStoreSet
             return inner.GetRoomStatusAsync(roomCode, cancellationToken);
         }
 
+        public Task<IReadOnlyList<string>> GetOpenRoomCodesByHostAsync(Guid hostUserId, CancellationToken cancellationToken = default)
+        {
+            guard.Record(nameof(GetOpenRoomCodesByHostAsync));
+            return inner.GetOpenRoomCodesByHostAsync(hostUserId, cancellationToken);
+        }
+
         public Task FinishRoomAsync(string roomCode, CancellationToken cancellationToken = default)
         {
             guard.Record(nameof(FinishRoomAsync));
@@ -239,10 +245,10 @@ internal sealed class StrictHotPathStoreSet
 
     private sealed class GuardedRecoveryStore(IRoomRecoveryStore inner, HotPathCallGuard guard) : IRoomRecoveryStore
     {
-        public Task<IReadOnlyList<RecoveredRoomRecord>> ClaimAbandonedActiveRoomsAsync(string ownerInstanceId, TimeSpan staleAfter, bool includeOwnedOnStartup = false, CancellationToken cancellationToken = default)
+        public Task<IReadOnlyList<RecoveredRoomRecord>> ClaimAbandonedActiveRoomsAsync(string ownerInstanceId, TimeSpan staleAfter, bool includeOwnedOnStartup = false, CancellationToken cancellationToken = default, TimeSpan? maxActiveAbandonment = null, TimeSpan? maxLobbyAbandonment = null)
         {
             guard.Record(nameof(ClaimAbandonedActiveRoomsAsync));
-            return inner.ClaimAbandonedActiveRoomsAsync(ownerInstanceId, staleAfter, includeOwnedOnStartup, cancellationToken);
+            return inner.ClaimAbandonedActiveRoomsAsync(ownerInstanceId, staleAfter, includeOwnedOnStartup, cancellationToken, maxActiveAbandonment, maxLobbyAbandonment);
         }
     }
 

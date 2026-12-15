@@ -1,4 +1,4 @@
-import { type Ref } from 'vue';
+import { shallowRef, type Ref } from 'vue';
 import type { RouteLocationNormalizedLoaded, Router } from 'vue-router';
 import type { GameHubClient } from '@/services/gameHubClient';
 import type { useAuthStore } from '@/stores/useAuthStore';
@@ -40,6 +40,13 @@ export interface CreateGameRoomPayload {
   summaryDurationMs: number;
   endSongEarlyEnabled?: boolean;
   scoreboardRevealIntervalMs?: number;
+  replaceExistingRoom?: boolean;
+}
+
+export interface ActiveHostConflict {
+  roomCode: string;
+  message: string;
+  payload: CreateGameRoomPayload;
 }
 
 export interface HostRoomLifecycleDeps {
@@ -133,6 +140,33 @@ export interface HostRoomLifecycleDeps {
  */
 export function useHostRoomLifecycle(deps: HostRoomLifecycleDeps) {
   let autoJoinAttemptedForParam: string | null = null;
+  const activeHostConflict = shallowRef<ActiveHostConflict | null>(null);
+
+  function clearActiveHostConflict(): void {
+    activeHostConflict.value = null;
+  }
+
+  function parseActiveHostConflict(
+    err: unknown,
+    payload: CreateGameRoomPayload,
+  ): ActiveHostConflict | null {
+    const raw = err instanceof Error ? err.message : String(err);
+    const match = /ACTIVE_HOST_ROOM:([A-Za-z0-9]+):([\s\S]+)/.exec(raw);
+    if (!match) {
+      return null;
+    }
+
+    const roomCode = normalizeRoomCode(match[1] ?? '');
+    if (!roomCode) {
+      return null;
+    }
+
+    return {
+      roomCode,
+      message: (match[2] ?? '').trim() || `You already have an active room (${roomCode}).`,
+      payload,
+    };
+  }
 
   function applySnapshot(snapshot: RoomSyncSnapshotDto): void {
     if (deps.live.roomCode.value !== snapshot.roomCode) {
@@ -233,6 +267,7 @@ export function useHostRoomLifecycle(deps: HostRoomLifecycleDeps) {
 
     deps.busyAction.value = true;
     deps.errorMessage.value = null;
+    activeHostConflict.value = null;
 
     try {
       const clampedRounds = clampGameRounds(payload.totalRounds);
@@ -247,15 +282,26 @@ export function useHostRoomLifecycle(deps: HostRoomLifecycleDeps) {
         nextRevealIntervalMs,
       );
 
-      const created = await deps.hub.host.createGameRoom(
-        payload.hostName,
-        clampedRounds,
-        clampedSongs,
-        payload.providerType,
-        payload.externalPlaylistId,
-        payload.roundConfigs,
-        payload.scoringMode,
-      );
+      const created = payload.replaceExistingRoom
+        ? await deps.hub.host.createGameRoom(
+            payload.hostName,
+            clampedRounds,
+            clampedSongs,
+            payload.providerType,
+            payload.externalPlaylistId,
+            payload.roundConfigs,
+            payload.scoringMode,
+            true,
+          )
+        : await deps.hub.host.createGameRoom(
+            payload.hostName,
+            clampedRounds,
+            clampedSongs,
+            payload.providerType,
+            payload.externalPlaylistId,
+            payload.roundConfigs,
+            payload.scoringMode,
+          );
 
       setHostToken(created.roomCode, created.hostToken);
       deps.live.resetLiveState();
@@ -290,10 +336,37 @@ export function useHostRoomLifecycle(deps: HostRoomLifecycleDeps) {
 
       await deps.router.replace({ name: 'host', params: { roomCode: created.roomCode } });
     } catch (err) {
-      deps.errorMessage.value = err instanceof Error ? err.message : 'Unable to create room.';
+      const conflict = parseActiveHostConflict(err, payload);
+      if (conflict) {
+        activeHostConflict.value = conflict;
+      } else {
+        deps.errorMessage.value = err instanceof Error ? err.message : 'Unable to create room.';
+      }
     } finally {
       deps.busyAction.value = false;
     }
+  }
+
+  async function replaceConflictRoomAndCreate(): Promise<void> {
+    const conflict = activeHostConflict.value;
+    if (!conflict) {
+      return;
+    }
+
+    await createGameRoom({
+      ...conflict.payload,
+      replaceExistingRoom: true,
+    });
+  }
+
+  async function openConflictRoom(): Promise<void> {
+    const conflict = activeHostConflict.value;
+    if (!conflict) {
+      return;
+    }
+
+    activeHostConflict.value = null;
+    await rejoinOrRecoverRoom(conflict.roomCode);
   }
 
   function handlePlayAgain(): void {
@@ -313,6 +386,7 @@ export function useHostRoomLifecycle(deps: HostRoomLifecycleDeps) {
     deps.lobby.resetLobbyRoster();
     deps.scoreboards.clearScoreboards();
     deps.errorMessage.value = null;
+    activeHostConflict.value = null;
     autoJoinAttemptedForParam = null;
 
     void deps.router.replace({ name: 'host' });
@@ -336,7 +410,11 @@ export function useHostRoomLifecycle(deps: HostRoomLifecycleDeps) {
   }
 
   return {
+    activeHostConflict,
     applySnapshot,
+    clearActiveHostConflict,
+    openConflictRoom,
+    replaceConflictRoomAndCreate,
     rejoinOrRecoverRoom,
     createGameRoom,
     handlePlayAgain,

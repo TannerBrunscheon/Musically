@@ -48,6 +48,7 @@ public sealed class WireContractSnapshotTests
             "RegenerateDisplayToken(String roomCode, String hostToken) -> Task<DisplayTokenResultDto> [Authorize=True]",
             "RemoveQueuedTrack(String roomCode, String hostToken, Int32 gameRoundNumber, Int32 songNumber) -> Task<RoomQueueDto> [Authorize=True]",
             "ReorderRoundQueue(String roomCode, String hostToken, Int32 gameRoundNumber, IReadOnlyList<Guid> orderedUpcomingTrackIds) -> Task<RoomQueueDto> [Authorize=True]",
+            "ReplaceAndCreateGameRoom(String hostName, Int32 totalRounds, Int32 songsPerRound, String providerType, String? externalPlaylistId, IReadOnlyList<RoundConfigInputDto>? roundConfigs, ScoringMode scoringMode) -> Task<CreateRoomResultDto> [Authorize=True]",
             "ReplaceQueuedTrack(String roomCode, String hostToken, Int32 gameRoundNumber, Int32 songNumber, Guid replacementTrackId) -> Task<RoomQueueDto> [Authorize=True]",
             "ResumePlayback(String roomCode, String hostToken, Guid roundId, Int32 audioCurrentTimeMs) -> Task [Authorize=True]",
             "SearchRoundPlaylistTracks(String roomCode, String hostToken, Int32 gameRoundNumber, String? query, Int32 limit) -> Task<IReadOnlyList<PlaylistTrackOptionDto>> [Authorize=True]",

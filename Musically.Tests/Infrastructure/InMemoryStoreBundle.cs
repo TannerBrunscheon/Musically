@@ -27,7 +27,7 @@ internal sealed class InMemoryStoreBundle
         RoomLifecycle = new InMemoryRoomLifecycleStore(Database);
         Moderation = new InMemoryModerationStore(Database);
         PlayerPresence = new InMemoryPlayerPresenceStore(Database);
-        RoomRecovery = new InMemoryRoomRecoveryStore();
+        RoomRecovery = new InMemoryRoomRecoveryStore(Database);
         RoomEvents = new InMemoryRoomEventStore(Database);
         Projector = new RoomEventRelationalProjector(
             new InMemoryRoomEventProjectorBackend(Database),
@@ -87,7 +87,7 @@ internal sealed class InMemoryStoreBundle
             RoomLifecycle,
             Moderation,
             PlayerPresence,
-            recoveryStoreOverride ?? RoomRecovery,
+            recoveryStoreOverride ?? (timeProvider is null ? RoomRecovery : new InMemoryRoomRecoveryStore(Database, timeProvider)),
             hubContext,
             timeProvider,
             ownerInstanceId,

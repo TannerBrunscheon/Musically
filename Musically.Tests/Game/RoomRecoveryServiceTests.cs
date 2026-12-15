@@ -435,5 +435,8 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
 
         public Task<RoomStatus?> GetRoomStatusAsync(string roomCode, CancellationToken cancellationToken = default) =>
             inner.GetRoomStatusAsync(roomCode, cancellationToken);
+
+        public Task<IReadOnlyList<string>> GetOpenRoomCodesByHostAsync(Guid hostUserId, CancellationToken cancellationToken = default) =>
+            inner.GetOpenRoomCodesByHostAsync(hostUserId, cancellationToken);
     }
 }

@@ -115,6 +115,7 @@ public sealed class MusicProviderHubAndPostgresTests(MusicProvidersDatabaseFixtu
             spotifyLoadTcs.TrySetResult((provider, uri, startOffsetMs, durationMs));
         });
         await spotifyHostConn.StartAsync();
+        await hostConn.InvokeAsync("FinishGame", r2Room.RoomCode, r2Room.HostToken);
 
         CreateRoomResultDto spRoom = await spotifyHostConn.InvokeAsync<CreateRoomResultDto>(
             "CreateRoom",

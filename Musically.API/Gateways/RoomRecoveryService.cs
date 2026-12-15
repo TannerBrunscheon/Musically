@@ -16,6 +16,8 @@ public sealed class RoomRecoveryService(
     ILogger<RoomRecoveryService>? logger = null) : IRoomRecoveryTrigger
 {
     private static readonly TimeSpan AbandonedRoomThreshold = TimeSpan.FromSeconds(5);
+    internal static readonly TimeSpan MaxActiveAbandonmentThreshold = TimeSpan.FromMinutes(30);
+    internal static readonly TimeSpan MaxLobbyAbandonmentThreshold = TimeSpan.FromMinutes(60);
 
     private readonly ILogger<RoomRecoveryService> _logger = logger ?? NullLogger<RoomRecoveryService>.Instance;
     private int _hasCompletedStartupRecovery;
@@ -28,7 +30,9 @@ public sealed class RoomRecoveryService(
             activeRooms.OwnerInstanceId,
             AbandonedRoomThreshold,
             includeOwnedOnStartup,
-            cancellationToken);
+            cancellationToken,
+            MaxActiveAbandonmentThreshold,
+            MaxLobbyAbandonmentThreshold);
 
         if (claimed.Count > 0)
         {
