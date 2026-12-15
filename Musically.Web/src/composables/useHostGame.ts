@@ -4,6 +4,7 @@ import type { HostSessionContext } from '@/composables/host/hostSessionContext';
 import { attachHostHubListeners } from '@/composables/host/registerHostHubListeners';
 import { useHostRoomOptions } from '@/composables/host/useHostRoomOptions';
 import {
+  type ActiveHostConflict,
   type CreateGameRoomPayload,
   useHostRoomLifecycle,
 } from '@/composables/host/useHostRoomLifecycle';
@@ -20,7 +21,7 @@ import type { useAuthStore } from '@/stores/useAuthStore';
 import { type RoomRoundPlanDto, RoomStatus } from '@/types/game';
 import { getHostToken } from '@/utils/sessionStorage';
 
-export type { CreateGameRoomPayload };
+export type { ActiveHostConflict, CreateGameRoomPayload };
 
 type AuthStore = ReturnType<typeof useAuthStore>;
 
@@ -357,6 +358,10 @@ export function useHostGame(
     ...scoreboards,
     ...transport,
     registerHubListeners,
+    activeHostConflict: lifecycle.activeHostConflict,
+    clearActiveHostConflict: lifecycle.clearActiveHostConflict,
+    openConflictRoom: lifecycle.openConflictRoom,
+    replaceConflictRoomAndCreate: lifecycle.replaceConflictRoomAndCreate,
     createGameRoom: lifecycle.createGameRoom,
     rejoinOrRecoverRoom: lifecycle.rejoinOrRecoverRoom,
     handleAutoAdvanceChange: roomOptions.handleAutoAdvanceChange,

@@ -7,5 +7,7 @@ public interface IRoomRecoveryStore
         string ownerInstanceId,
         TimeSpan staleAfter,
         bool includeOwnedOnStartup = false,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        TimeSpan? maxActiveAbandonment = null,
+        TimeSpan? maxLobbyAbandonment = null);
 }

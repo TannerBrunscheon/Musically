@@ -11,6 +11,7 @@ Focused unit and integration suites for all extracted game engine collaborators,
 | `IlMutationCallScanner.cs` | Pure BCL IL instruction walker scanning declared and compiler-generated nested methods for direct `RoomRuntimeState.RecordAndApplyEvent` invocations | Active |
 | `GrainMutationBoundaryTests.cs` | Pure Layer `1`/`2` unit tests for `GameFlowDecisions.DecideCommitStartedRound`, `RoomCreationRuntimePlanner` `HostJoinedEvent`, and `LifecycleDecisions.DecideJoinPlayer` (including disconnected seat reclaim) | Active |
 | `RoomInactivityAndFinishTests.cs` | Uniform `* -> Finished` termination, `SongsPlayed == 0` spoiler/replay exclusion, disconnected `Paused` heartbeat freeze, `LastActivityUtc`, and `5m`/`15m`/`60m` inactivity timeouts | Active |
+| `RoomPriorCleanupAndEvictionTests.cs` | Prior open-room auto-finish, `ACTIVE_HOST_ROOM` conflict + `ReplaceAndCreateGameRoom`, bounded `30m`/`60m` expiration parity, and post-`Finished` grain eviction with Replay/guest-claim continuity | Active |
 | `RoomStateMachineTests.cs` | Full `7x7` `AllowedTransitions` matrix `[Theory]` and atomic `RoomRuntimeState` transition tests | Active |
 | `GameHubExceptionFilterTests.cs` | Unit tests for `InvokeMethodAsync` verbatim translation, `HubException` passthrough, and `OnDisconnectedAsync` logging | Active |
 | `GameHubSlice4Tests.cs` | End-to-end SignalR WebSocket round lifecycle test through thin `GameHub` | Active |

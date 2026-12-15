@@ -50,26 +50,27 @@ public sealed class RoomTickProcessorTests
             time,
             "node-fanout");
 
-        Guid hostId = Guid.NewGuid();
-        CreateRoomResultDto roomA = await harness.Lifecycle.CreateRoomAsync(hostId, "Host A", 5, "conn-host-a");
-        CreateRoomResultDto roomB = await harness.Lifecycle.CreateRoomAsync(hostId, "Host B", 5, "conn-host-b");
+        Guid hostIdA = Guid.NewGuid();
+        Guid hostIdB = Guid.NewGuid();
+        CreateRoomResultDto roomA = await harness.Lifecycle.CreateRoomAsync(hostIdA, "Host A", 5, "conn-host-a");
+        CreateRoomResultDto roomB = await harness.Lifecycle.CreateRoomAsync(hostIdB, "Host B", 5, "conn-host-b");
         slowRoomCode = roomA.RoomCode;
 
         string playerSidA = Guid.NewGuid().ToString("D");
         await harness.Membership.JoinRoomAsPlayerAsync(roomA.RoomCode, playerSidA, null, "Solver A", "conn-pa");
 
-        await harness.Flow.StartNextRoundAsync(roomA.RoomCode, hostId, roomA.HostToken);
+        await harness.Flow.StartNextRoundAsync(roomA.RoomCode, hostIdA, roomA.HostToken);
         Guid roundIdA = (Guid)hub.GetByMethod("LoadTrack").Single(b => b.Target == GameGroupNames.HostGroup(roomA.RoomCode)).Args[0]!;
-        await harness.Playback.ConfirmPlaybackStartedAsync(roomA.RoomCode, hostId, roomA.HostToken, roundIdA);
+        await harness.Playback.ConfirmPlaybackStartedAsync(roomA.RoomCode, hostIdA, roomA.HostToken, roundIdA);
 
-        await harness.Flow.StartNextRoundAsync(roomB.RoomCode, hostId, roomB.HostToken);
+        await harness.Flow.StartNextRoundAsync(roomB.RoomCode, hostIdB, roomB.HostToken);
         Guid roundIdB = (Guid)hub.GetByMethod("LoadTrack").Single(b => b.Target == GameGroupNames.HostGroup(roomB.RoomCode)).Args[0]!;
-        await harness.Playback.ConfirmPlaybackStartedAsync(roomB.RoomCode, hostId, roomB.HostToken, roundIdB);
+        await harness.Playback.ConfirmPlaybackStartedAsync(roomB.RoomCode, hostIdB, roomB.HostToken, roundIdB);
 
         // Advance to 5000ms (with heartbeats) and solve Room A so its tick hits slow CompleteRoundAsync
         time.Advance(TimeSpan.FromSeconds(5));
-        await harness.Playback.SyncPlaybackTimeAsync(roomA.RoomCode, hostId, roomA.HostToken, roundIdA, 5000);
-        await harness.Playback.SyncPlaybackTimeAsync(roomB.RoomCode, hostId, roomB.HostToken, roundIdB, 5000);
+        await harness.Playback.SyncPlaybackTimeAsync(roomA.RoomCode, hostIdA, roomA.HostToken, roundIdA, 5000);
+        await harness.Playback.SyncPlaybackTimeAsync(roomB.RoomCode, hostIdB, roomB.HostToken, roundIdB, 5000);
         await harness.Guessing.SubmitGuessAsync(roomA.RoomCode, playerSidA, roundIdA, "Midnight Skyline", connectionId: "conn-pa");
         await harness.Guessing.SubmitGuessAsync(roomA.RoomCode, playerSidA, roundIdA, "Sample Quartet", connectionId: "conn-pa");
 
@@ -124,25 +125,26 @@ public sealed class RoomTickProcessorTests
             time,
             "node-iso");
 
-        Guid hostId = Guid.NewGuid();
-        CreateRoomResultDto roomA = await harness.Lifecycle.CreateRoomAsync(hostId, "Host A", 5, "conn-a");
-        CreateRoomResultDto roomB = await harness.Lifecycle.CreateRoomAsync(hostId, "Host B", 5, "conn-b");
+        Guid hostIdA = Guid.NewGuid();
+        Guid hostIdB = Guid.NewGuid();
+        CreateRoomResultDto roomA = await harness.Lifecycle.CreateRoomAsync(hostIdA, "Host A", 5, "conn-a");
+        CreateRoomResultDto roomB = await harness.Lifecycle.CreateRoomAsync(hostIdB, "Host B", 5, "conn-b");
         failingRoomCode = roomA.RoomCode;
 
         string playerA = Guid.NewGuid().ToString("D");
         await harness.Membership.JoinRoomAsPlayerAsync(roomA.RoomCode, playerA, null, "Player A", "conn-pa");
 
-        await harness.Flow.StartNextRoundAsync(roomA.RoomCode, hostId, roomA.HostToken);
+        await harness.Flow.StartNextRoundAsync(roomA.RoomCode, hostIdA, roomA.HostToken);
         Guid roundIdA = (Guid)hub.GetByMethod("LoadTrack").Single(b => b.Target == GameGroupNames.HostGroup(roomA.RoomCode)).Args[0]!;
-        await harness.Playback.ConfirmPlaybackStartedAsync(roomA.RoomCode, hostId, roomA.HostToken, roundIdA);
+        await harness.Playback.ConfirmPlaybackStartedAsync(roomA.RoomCode, hostIdA, roomA.HostToken, roundIdA);
 
-        await harness.Flow.StartNextRoundAsync(roomB.RoomCode, hostId, roomB.HostToken);
+        await harness.Flow.StartNextRoundAsync(roomB.RoomCode, hostIdB, roomB.HostToken);
         Guid roundIdB = (Guid)hub.GetByMethod("LoadTrack").Single(b => b.Target == GameGroupNames.HostGroup(roomB.RoomCode)).Args[0]!;
-        await harness.Playback.ConfirmPlaybackStartedAsync(roomB.RoomCode, hostId, roomB.HostToken, roundIdB);
+        await harness.Playback.ConfirmPlaybackStartedAsync(roomB.RoomCode, hostIdB, roomB.HostToken, roundIdB);
 
         time.Advance(TimeSpan.FromSeconds(5));
-        await harness.Playback.SyncPlaybackTimeAsync(roomA.RoomCode, hostId, roomA.HostToken, roundIdA, 5000);
-        await harness.Playback.SyncPlaybackTimeAsync(roomB.RoomCode, hostId, roomB.HostToken, roundIdB, 5000);
+        await harness.Playback.SyncPlaybackTimeAsync(roomA.RoomCode, hostIdA, roomA.HostToken, roundIdA, 5000);
+        await harness.Playback.SyncPlaybackTimeAsync(roomB.RoomCode, hostIdB, roomB.HostToken, roundIdB, 5000);
         await harness.Guessing.SubmitGuessAsync(roomA.RoomCode, playerA, roundIdA, "Midnight Skyline", connectionId: "conn-pa");
         await harness.Guessing.SubmitGuessAsync(roomA.RoomCode, playerA, roundIdA, "Sample Quartet", connectionId: "conn-pa");
 

@@ -41,7 +41,8 @@ public sealed partial class GameHub(
             providerType,
             externalPlaylistId,
             roundConfigs: null,
-            scoringMode: ScoringMode.Absolute);
+            scoringMode: ScoringMode.Absolute,
+            replaceExistingRoom: false);
 
     [Authorize]
     public Task<CreateRoomResultDto> CreateGameRoom(
@@ -59,7 +60,27 @@ public sealed partial class GameHub(
             providerType,
             externalPlaylistId,
             roundConfigs,
-            scoringMode);
+            scoringMode,
+            replaceExistingRoom: false);
+
+    [Authorize]
+    public Task<CreateRoomResultDto> ReplaceAndCreateGameRoom(
+        string hostName,
+        int totalRounds = 10,
+        int songsPerRound = 5,
+        string providerType = "local",
+        string? externalPlaylistId = null,
+        IReadOnlyList<RoundConfigInputDto>? roundConfigs = null,
+        ScoringMode scoringMode = ScoringMode.Absolute) =>
+        CreateRoomCoreAsync(
+            hostName,
+            totalRounds,
+            songsPerRound,
+            providerType,
+            externalPlaylistId,
+            roundConfigs,
+            scoringMode,
+            replaceExistingRoom: true);
 
     private async Task<CreateRoomResultDto> CreateRoomCoreAsync(
         string hostName,
@@ -68,7 +89,8 @@ public sealed partial class GameHub(
         string providerType,
         string? externalPlaylistId,
         IReadOnlyList<RoundConfigInputDto>? roundConfigs,
-        ScoringMode scoringMode)
+        ScoringMode scoringMode,
+        bool replaceExistingRoom)
     {
         Guid hostUserId = RequireUserId();
         CreateRoomResultDto result = await roomLifecycle.CreateRoomAsync(
@@ -83,7 +105,8 @@ public sealed partial class GameHub(
             songsPerRound: songsPerRound,
             roundConfigs: roundConfigs,
             scoringMode: scoringMode,
-            cancellationToken: Context.ConnectionAborted);
+            cancellationToken: Context.ConnectionAborted,
+            replaceExistingRoom: replaceExistingRoom);
 
         await Groups.AddToGroupAsync(
             Context.ConnectionId,

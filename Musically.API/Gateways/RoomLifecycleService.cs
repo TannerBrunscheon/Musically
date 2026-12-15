@@ -61,8 +61,14 @@ public sealed class RoomLifecycleService(
         ScoringMode scoringMode = ScoringMode.Absolute,
         CancellationToken cancellationToken = default,
         bool endSongEarlyEnabled = true,
-        int scoreboardRevealIntervalMs = ScoreCalculator.DefaultRevealStepIntervalMs)
+        int scoreboardRevealIntervalMs = ScoreCalculator.DefaultRevealStepIntervalMs,
+        bool replaceExistingRoom = false)
     {
+        IReadOnlyList<string> priorOpenCodes = await ProbePriorHostRoomsAsync(
+            hostUserId,
+            replaceExistingRoom,
+            cancellationToken);
+
         int clampedRounds = RoomDomainRules.ClampTotalRounds(totalRounds);
         int clampedSongsPerRound = RoomDomainRules.ClampSongsPerRound(songsPerRound);
         int clampedSummaryDurationMs = RoomRuntimeState.ClampSummaryDurationMs(summaryDurationMs);
@@ -82,6 +88,8 @@ public sealed class RoomLifecycleService(
             roundConfigs,
             scoringMode,
             cancellationToken);
+
+        await FinishPriorHostRoomsAsync(hostUserId, priorOpenCodes, cancellationToken);
 
         CreateRoomResultDto result = await roomCreation.CreateRoomAsync(
             hostUserId,
@@ -161,5 +169,69 @@ public sealed class RoomLifecycleService(
         }
 
         await grains.GetGrain<IRoomGrain>(normalizedCode).FinishGameAsync(hostUserId, hostToken, allowAutoAdvance);
+    }
+
+    private async Task<IReadOnlyList<string>> ProbePriorHostRoomsAsync(
+        Guid hostUserId,
+        bool replaceExistingRoom,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<string> openCodes = await roomLifecycle.GetOpenRoomCodesByHostAsync(hostUserId, cancellationToken);
+        if (openCodes.Count == 0)
+        {
+            return openCodes;
+        }
+
+        List<string> unattachedCodes = [];
+        List<string> activeHostCodes = [];
+
+        foreach (string priorCode in openCodes)
+        {
+            bool hasActiveHost = await grains.GetGrain<IRoomGrain>(priorCode).HasActiveHostConnectionAsync();
+            if (hasActiveHost)
+            {
+                activeHostCodes.Add(priorCode);
+            }
+            else
+            {
+                unattachedCodes.Add(priorCode);
+            }
+        }
+
+        // Always close dehydrated/unattached prior rooms before checking active-room conflicts so stale rooms never leak.
+        if (unattachedCodes.Count > 0)
+        {
+            await FinishPriorHostRoomsAsync(hostUserId, unattachedCodes, cancellationToken);
+        }
+
+        if (!replaceExistingRoom && activeHostCodes.Count > 0)
+        {
+            string conflictCode = activeHostCodes[0];
+            throw new InvalidOperationException(
+                $"ACTIVE_HOST_ROOM:{conflictCode}:You already have an active room ({conflictCode}). Close it or return to it before creating a new one.");
+        }
+
+        return activeHostCodes;
+    }
+
+    private async Task FinishPriorHostRoomsAsync(
+        Guid hostUserId,
+        IReadOnlyList<string> priorOpenCodes,
+        CancellationToken cancellationToken)
+    {
+        foreach (string priorCode in priorOpenCodes)
+        {
+            try
+            {
+                await grains.GetGrain<IRoomGrain>(priorCode).FinishGameAsync(hostUserId, hostToken: null, allowAutoAdvance: true);
+            }
+            catch (InvalidOperationException)
+            {
+                if (await roomLifecycle.GetRoomStatusAsync(priorCode, cancellationToken) != RoomStatus.Finished)
+                {
+                    await roomLifecycle.FinishRoomAsync(priorCode, cancellationToken);
+                }
+            }
+        }
     }
 }

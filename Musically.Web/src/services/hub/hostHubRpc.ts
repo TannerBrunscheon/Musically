@@ -36,9 +36,10 @@ export function createHostHubRpc(invoke: HubInvokeFn) {
       externalPlaylistId: string | null = null,
       roundConfigs: RoundConfigInputDto[] | null = null,
       scoringMode: ScoringMode = 0,
+      replaceExistingRoom = false,
     ): Promise<CreateRoomResultDto> =>
       invoke<CreateRoomResultDto>(
-        'CreateGameRoom',
+        replaceExistingRoom ? 'ReplaceAndCreateGameRoom' : 'CreateGameRoom',
         hostName,
         totalRounds,
         songsPerRound,

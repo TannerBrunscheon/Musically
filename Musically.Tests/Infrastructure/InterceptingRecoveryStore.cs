@@ -12,8 +12,16 @@ internal sealed class InterceptingRecoveryStore(
         string ownerInstanceId,
         TimeSpan staleAfter,
         bool includeOwnedOnStartup = false,
-        CancellationToken cancellationToken = default) =>
+        CancellationToken cancellationToken = default,
+        TimeSpan? maxActiveAbandonment = null,
+        TimeSpan? maxLobbyAbandonment = null) =>
         onClaimAbandoned is not null
             ? onClaimAbandoned(ownerInstanceId, staleAfter, includeOwnedOnStartup, cancellationToken)
-            : inner.ClaimAbandonedActiveRoomsAsync(ownerInstanceId, staleAfter, includeOwnedOnStartup, cancellationToken);
+            : inner.ClaimAbandonedActiveRoomsAsync(
+                ownerInstanceId,
+                staleAfter,
+                includeOwnedOnStartup,
+                cancellationToken,
+                maxActiveAbandonment,
+                maxLobbyAbandonment);
 }
