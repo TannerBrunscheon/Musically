@@ -29,6 +29,14 @@ public sealed partial class GameHub(
     GameFlowService gameFlow) : Hub<IGameClient>
 {
     [Authorize]
+    public Task<ActiveHostRoomDto?> GetActiveHostRoom() =>
+        roomLifecycle.GetActiveHostRoomAsync(RequireUserId(), Context.ConnectionAborted);
+
+    [Authorize]
+    public Task CloseOpenHostRoom(string roomCode) =>
+        roomLifecycle.CloseOpenHostRoomAsync(RequireUserId(), roomCode, Context.ConnectionAborted);
+
+    [Authorize]
     public Task<CreateRoomResultDto> CreateRoom(
         string hostName,
         int totalRounds = 10,

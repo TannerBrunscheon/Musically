@@ -400,7 +400,7 @@ internal sealed class RoomGrain(
 
     public async Task<bool> RunInactivityCheckAsync()
     {
-        if (!await lifecycle.RunInactivityCheckAsync(_state)) { return false; }
+        if (!await lifecycle.RunInactivityCheckAsync(_state, playback.DispatchEndRoundAsync)) { return false; }
         SyncTimers();
         return true;
     }
@@ -408,8 +408,8 @@ internal sealed class RoomGrain(
     public Task<GrainLiveReplayOutcome> GetLiveReplaySnapshotAsync() =>
         Task.FromResult(RoomGrainLifecycleHandler.BuildLiveReplaySnapshot(_state));
 
-    public Task<bool> HasActiveHostConnectionAsync() =>
-        Task.FromResult(_state is { IsFinished: false } s && s.HostConnectionIds.Count > 0);
+    public Task<HostRoomActivityOutcome?> GetHostRoomActivityAsync() =>
+        Task.FromResult(lifecycle.GetHostRoomActivity(_state));
 
     private RoomRuntimeState RequireState() =>
         _state ?? throw new InvalidOperationException($"Room '{this.GetPrimaryKeyString()}' was not found.");

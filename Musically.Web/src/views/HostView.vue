@@ -68,7 +68,7 @@ async function confirmEndGameNow(): Promise<void> {
 }
 
 watch(
-  () => route.params.roomCode,
+  () => [route.params.roomCode, authStore.initialized, authStore.isAuthenticated],
   () => {
     void host.maybeRecoverRouteRoom();
   },

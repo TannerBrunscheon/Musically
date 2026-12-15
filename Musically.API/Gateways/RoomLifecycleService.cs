@@ -171,47 +171,91 @@ public sealed class RoomLifecycleService(
         await grains.GetGrain<IRoomGrain>(normalizedCode).FinishGameAsync(hostUserId, hostToken, allowAutoAdvance);
     }
 
+    public async Task<ActiveHostRoomDto?> GetActiveHostRoomAsync(
+        Guid hostUserId,
+        CancellationToken cancellationToken = default)
+    {
+        if (hostUserId == Guid.Empty)
+        {
+            return null;
+        }
+
+        IReadOnlyList<ActiveHostRoomDto> protectedRooms =
+            await CollectProtectedHostRoomsAsync(hostUserId, cancellationToken);
+        return protectedRooms.Count > 0 ? protectedRooms[0] : null;
+    }
+
+    public async Task CloseOpenHostRoomAsync(
+        Guid hostUserId,
+        string roomCode,
+        CancellationToken cancellationToken = default)
+    {
+        string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
+        IReadOnlyList<string> openCodes = await roomLifecycle.GetOpenRoomCodesByHostAsync(hostUserId, cancellationToken);
+        if (!openCodes.Contains(normalizedCode, StringComparer.Ordinal))
+        {
+            if (await roomLifecycle.GetRoomStatusAsync(normalizedCode, cancellationToken) == RoomStatus.Finished)
+            {
+                return;
+            }
+
+            throw new InvalidOperationException($"Open room '{normalizedCode}' was not found.");
+        }
+
+        await FinishPriorHostRoomsAsync(hostUserId, [normalizedCode], cancellationToken);
+    }
+
     private async Task<IReadOnlyList<string>> ProbePriorHostRoomsAsync(
         Guid hostUserId,
         bool replaceExistingRoom,
         CancellationToken cancellationToken)
     {
+        IReadOnlyList<ActiveHostRoomDto> protectedRooms =
+            await CollectProtectedHostRoomsAsync(hostUserId, cancellationToken);
+
+        if (!replaceExistingRoom && protectedRooms.Count > 0)
+        {
+            ActiveHostRoomDto conflict = protectedRooms[0];
+            throw new InvalidOperationException(
+                $"ACTIVE_HOST_ROOM:{conflict.RoomCode}:You already have an active room ({conflict.RoomCode}). Close it or return to it before creating a new one.");
+        }
+
+        return protectedRooms.Select(r => r.RoomCode).ToArray();
+    }
+
+    private async Task<IReadOnlyList<ActiveHostRoomDto>> CollectProtectedHostRoomsAsync(
+        Guid hostUserId,
+        CancellationToken cancellationToken)
+    {
         IReadOnlyList<string> openCodes = await roomLifecycle.GetOpenRoomCodesByHostAsync(hostUserId, cancellationToken);
         if (openCodes.Count == 0)
         {
-            return openCodes;
+            return [];
         }
 
-        List<string> unattachedCodes = [];
-        List<string> activeHostCodes = [];
+        List<string> expiredOrDehydratedCodes = [];
+        List<ActiveHostRoomDto> protectedRooms = [];
 
         foreach (string priorCode in openCodes)
         {
-            bool hasActiveHost = await grains.GetGrain<IRoomGrain>(priorCode).HasActiveHostConnectionAsync();
-            if (hasActiveHost)
+            HostRoomActivityOutcome? activity = await grains.GetGrain<IRoomGrain>(priorCode).GetHostRoomActivityAsync();
+            if (activity is { IsRecoverable: true })
             {
-                activeHostCodes.Add(priorCode);
+                protectedRooms.Add(new ActiveHostRoomDto(priorCode, activity.Status, activity.HasLiveConnection));
             }
             else
             {
-                unattachedCodes.Add(priorCode);
+                expiredOrDehydratedCodes.Add(priorCode);
             }
         }
 
-        // Always close dehydrated/unattached prior rooms before checking active-room conflicts so stale rooms never leak.
-        if (unattachedCodes.Count > 0)
+        // Silently close expired (> 3h Lobby / > 1h Active disconnected) prior rooms first so stale rows never leak.
+        if (expiredOrDehydratedCodes.Count > 0)
         {
-            await FinishPriorHostRoomsAsync(hostUserId, unattachedCodes, cancellationToken);
+            await FinishPriorHostRoomsAsync(hostUserId, expiredOrDehydratedCodes, cancellationToken);
         }
 
-        if (!replaceExistingRoom && activeHostCodes.Count > 0)
-        {
-            string conflictCode = activeHostCodes[0];
-            throw new InvalidOperationException(
-                $"ACTIVE_HOST_ROOM:{conflictCode}:You already have an active room ({conflictCode}). Close it or return to it before creating a new one.");
-        }
-
-        return activeHostCodes;
+        return protectedRooms;
     }
 
     private async Task FinishPriorHostRoomsAsync(

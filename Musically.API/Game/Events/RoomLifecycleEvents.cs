@@ -88,7 +88,8 @@ public sealed record PlayerDisconnectedEvent(
 [EngineLayer(EngineTier.Kernel)]
 public sealed record HostOrDisplayDisconnectedEvent(
     bool IsHost,
-    bool EnteredPlayingGrace);
+    bool EnteredPlayingGrace,
+    bool LostLastHostConnection = false);
 
 /// <summary>
 /// [Layer 0] Causal event recorded when the host ends the game.

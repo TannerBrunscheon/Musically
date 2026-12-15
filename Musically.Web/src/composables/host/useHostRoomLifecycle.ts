@@ -45,8 +45,10 @@ export interface CreateGameRoomPayload {
 
 export interface ActiveHostConflict {
   roomCode: string;
+  status?: RoomStatus;
+  hasLiveConnection?: boolean;
   message: string;
-  payload: CreateGameRoomPayload;
+  payload: CreateGameRoomPayload | null;
 }
 
 export interface HostRoomLifecycleDeps {
@@ -140,6 +142,7 @@ export interface HostRoomLifecycleDeps {
  */
 export function useHostRoomLifecycle(deps: HostRoomLifecycleDeps) {
   let autoJoinAttemptedForParam: string | null = null;
+  let checkingActiveRoom = false;
   const activeHostConflict = shallowRef<ActiveHostConflict | null>(null);
 
   function clearActiveHostConflict(): void {
@@ -347,16 +350,70 @@ export function useHostRoomLifecycle(deps: HostRoomLifecycleDeps) {
     }
   }
 
+  async function checkActiveHostRoom(): Promise<void> {
+    if (
+      !deps.authStore.initialized ||
+      !deps.authStore.isAuthenticated ||
+      deps.live.roomCode.value ||
+      checkingActiveRoom
+    ) {
+      return;
+    }
+
+    const rawParam =
+      typeof deps.route.params.roomCode === 'string' ? deps.route.params.roomCode : '';
+    if (normalizeRoomCode(rawParam)) {
+      return;
+    }
+
+    checkingActiveRoom = true;
+    try {
+      const active = await deps.hub.host.getActiveHostRoom();
+      if (active && !deps.live.roomCode.value) {
+        activeHostConflict.value = {
+          roomCode: active.roomCode,
+          status: active.status,
+          hasLiveConnection: active.hasLiveConnection,
+          message: active.hasLiveConnection
+            ? `Room ${active.roomCode} is currently open in another tab or window.`
+            : `You have an open room (${active.roomCode}) ready to rejoin.`,
+          payload: null,
+        };
+      }
+    } catch {
+      // Non-blocking background check on /host load; CreateRoom still enforces server guard.
+    } finally {
+      checkingActiveRoom = false;
+    }
+  }
+
   async function replaceConflictRoomAndCreate(): Promise<void> {
     const conflict = activeHostConflict.value;
     if (!conflict) {
       return;
     }
 
-    await createGameRoom({
-      ...conflict.payload,
-      replaceExistingRoom: true,
-    });
+    if (conflict.payload) {
+      await createGameRoom({
+        ...conflict.payload,
+        replaceExistingRoom: true,
+      });
+      return;
+    }
+
+    deps.busyAction.value = true;
+    deps.errorMessage.value = null;
+    try {
+      await deps.hub.host.closeOpenHostRoom(conflict.roomCode);
+      clearHostToken(conflict.roomCode);
+      clearDisplayToken(conflict.roomCode);
+      activeHostConflict.value = null;
+    } catch (err) {
+      deps.errorMessage.value =
+        err instanceof Error ? err.message : `Unable to close room ${conflict.roomCode}.`;
+    } finally {
+      deps.busyAction.value = false;
+    }
   }
 
   async function openConflictRoom(): Promise<void> {
@@ -406,12 +463,18 @@ export function useHostRoomLifecycle(deps: HostRoomLifecycleDeps) {
     ) {
       autoJoinAttemptedForParam = paramCode;
       await rejoinOrRecoverRoom(paramCode);
+      return;
+    }
+
+    if (!paramCode && !deps.live.roomCode.value && !activeHostConflict.value) {
+      await checkActiveHostRoom();
     }
   }
 
   return {
     activeHostConflict,
     applySnapshot,
+    checkActiveHostRoom,
     clearActiveHostConflict,
     openConflictRoom,
     replaceConflictRoomAndCreate,

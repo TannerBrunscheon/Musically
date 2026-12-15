@@ -34,3 +34,13 @@ public sealed record CommitUpdatedPlaylistRequest(
     [property: Id(5)] string? PlaylistName,
     [property: Id(6)] IReadOnlyList<SelectedTrack> ResolvedTracks,
     [property: Id(7)] Guid[] DistinctIds);
+
+/// <summary>
+/// [Layer 3] Host-protection snapshot returned by <see cref="IRoomGrain.GetHostRoomActivityAsync"/>.
+/// </summary>
+[EngineLayer(EngineTier.Host)]
+[GenerateSerializer]
+public sealed record HostRoomActivityOutcome(
+    [property: Id(0)] bool IsRecoverable,
+    [property: Id(1)] RoomStatus Status,
+    [property: Id(2)] bool HasLiveConnection);

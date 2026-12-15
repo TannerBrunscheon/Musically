@@ -90,7 +90,8 @@ public sealed record RoundCompletedEvent(
     Guid RoundId,
     int GameRoundNumber,
     int SongNumber,
-    RoomStatus NextStatus);
+    RoomStatus NextStatus,
+    bool CountAsPlayedSong = true);
 
 /// <summary>
 /// [Layer 0] Causal event recorded when the scoreboard reveal animation finishes.

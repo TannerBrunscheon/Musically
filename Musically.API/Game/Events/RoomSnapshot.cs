@@ -102,7 +102,8 @@ public sealed record RoomRuntimeSnapshot(
     RoomRoundPlanSnapshot[] RoundPlans,
     SelectedTrack[] TrackMetadata,
     DateTimeOffset? LastActivityUtc = null,
-    int SongsPlayed = 0)
+    int SongsPlayed = 0,
+    DateTimeOffset? LastHostConnectionLostUtc = null)
 {
     public const int CurrentSchemaVersion = 1;
 }
@@ -206,7 +207,8 @@ public static class RoomSnapshotMapper
             plans,
             [.. state.TrackMetadataById.Values],
             state.LastActivityUtc,
-            state.SongsPlayed);
+            state.SongsPlayed,
+            state.LastHostConnectionLostUtc);
     }
 
     public static string Serialize(RoomRuntimeSnapshot snapshot) =>
@@ -392,6 +394,7 @@ public static class RoomSnapshotMapper
         state.ScoreboardRevealCompletedAtUtc = snapshot.ScoreboardRevealCompletedAtUtc;
         state.LastActivityUtc = snapshot.LastActivityUtc ?? snapshot.LastHeartbeatPersistedUtc;
         state.SongsPlayed = snapshot.SongsPlayed;
+        state.LastHostConnectionLostUtc = snapshot.LastHostConnectionLostUtc;
     }
 
     private static void ApplyScheduleMaskIndices(

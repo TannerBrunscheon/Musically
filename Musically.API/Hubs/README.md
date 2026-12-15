@@ -7,7 +7,7 @@ Thin SignalR boundary (`GameHub` partials), exception translation filter (`GameH
 
 | File | Purpose | Status |
 |---|---|---|
-| `GameHub.cs` | Core `GameHub` partial covering room creation/replacement (`CreateGameRoom` / `ReplaceAndCreateGameRoom`), join, display tokens, room options, finish, disconnect, and identity helpers | Active |
+| `GameHub.cs` | Core `GameHub` partial covering open-room lookup/close (`GetActiveHostRoom` / `CloseOpenHostRoom`), room creation/replacement (`CreateGameRoom` / `ReplaceAndCreateGameRoom`), join, display tokens, room options, finish, disconnect, and identity helpers | Active |
 | `GameHub.Gameplay.cs` | `GameHub` partial delegating round/song progression, Stage reveal signals, playback transport, and guess RPCs | Active |
 | `GameHub.QueueAndModeration.cs` | `GameHub` partial delegating within-round queue editor and public-ID player moderation RPCs | Active |
 | `GameHubExceptionFilter.cs` | `IHubFilter` translating `ArgumentException`/`InvalidOperationException` verbatim into `HubException` and guarding teardown | Active |

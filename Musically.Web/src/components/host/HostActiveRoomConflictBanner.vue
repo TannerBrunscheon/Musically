@@ -54,7 +54,7 @@ const emit = defineEmits<{
         @click="emit('replace-room')"
       >
         <span v-if="busyAction" class="spinner-border spinner-border-sm me-1"></span>
-        End Existing Room &amp; Create New
+        {{ conflict.payload ? 'End Existing Room & Create New' : `Close Room ${conflict.roomCode}` }}
       </button>
     </div>
   </div>

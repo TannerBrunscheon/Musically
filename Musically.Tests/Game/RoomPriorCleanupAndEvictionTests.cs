@@ -28,7 +28,7 @@ public sealed class RoomPriorCleanupAndEvictionTests
             60_000);
 
     [Fact]
-    public async Task CreateRoom_AutoFinishesUnattachedPriorRoom_WhenHostHasNoLiveConnection()
+    public async Task CreateRoom_ProtectsDisconnectedLobbyWithin3Hours_AndSilentlyFinishesOnceExpired()
     {
         ManualTimeProvider time = new(BaseUtc);
         InMemoryStoreBundle stores = new([CreateDemoTrack()]);
@@ -42,9 +42,24 @@ public sealed class RoomPriorCleanupAndEvictionTests
             totalRounds: 2,
             connectionId: "conn-host-1");
 
-        // Host navigates away / socket disconnects before starting any song.
+        // Host navigates away (< 3h Lobby grace): room stays protected & proactive lookup returns it cleanly.
         await harness.Grains.GetGrain<IRoomGrain>(first.RoomCode)
             .HandleDisconnectAsync(ConnectionRole.Host, null, "conn-host-1");
+
+        time.Advance(TimeSpan.FromMinutes(20));
+        ActiveHostRoomDto? activeWithinGrace = await harness.Lifecycle.GetActiveHostRoomAsync(hostId);
+        Assert.NotNull(activeWithinGrace);
+        Assert.Equal(first.RoomCode, activeWithinGrace.RoomCode);
+        Assert.False(activeWithinGrace.HasLiveConnection);
+
+        InvalidOperationException conflict = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            harness.Lifecycle.CreateRoomAsync(hostId, "DJ Alpha", totalRounds: 2, connectionId: "conn-host-2"));
+        Assert.StartsWith($"ACTIVE_HOST_ROOM:{first.RoomCode}:", conflict.Message, StringComparison.Ordinal);
+
+        // Advance past 3h Lobby grace: lookup and CreateRoom silently close the expired Lobby and create the new one.
+        time.Advance(TimeSpan.FromHours(3));
+        Assert.Null(await harness.Lifecycle.GetActiveHostRoomAsync(hostId));
+        Assert.Equal(RoomStatus.Finished, await stores.RoomLifecycle.GetRoomStatusAsync(first.RoomCode));
 
         CreateRoomResultDto second = await harness.Lifecycle.CreateRoomAsync(
             hostId,
@@ -53,11 +68,28 @@ public sealed class RoomPriorCleanupAndEvictionTests
             connectionId: "conn-host-2");
 
         Assert.NotEqual(first.RoomCode, second.RoomCode);
+        Assert.Equal(RoomStatus.Lobby, await stores.RoomLifecycle.GetRoomStatusAsync(second.RoomCode));
+    }
 
-        RoomStatus? firstStatus = await stores.RoomLifecycle.GetRoomStatusAsync(first.RoomCode);
-        RoomStatus? secondStatus = await stores.RoomLifecycle.GetRoomStatusAsync(second.RoomCode);
-        Assert.Equal(RoomStatus.Finished, firstStatus);
-        Assert.Equal(RoomStatus.Lobby, secondStatus);
+    [Fact]
+    public async Task CloseOpenHostRoom_FinishesOwnedRoomForHost_AndRejectsNonOwner()
+    {
+        ManualTimeProvider time = new(BaseUtc);
+        InMemoryStoreBundle stores = new([CreateDemoTrack()]);
+        FakeHubContext hub = new();
+        using EngineTestHarness harness = stores.CreateHarness(hub, time);
+
+        Guid ownerId = Guid.NewGuid();
+        Guid intruderId = Guid.NewGuid();
+        CreateRoomResultDto created = await harness.Lifecycle.CreateRoomAsync(ownerId, "DJ Owner", totalRounds: 2, "conn-1");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            harness.Lifecycle.CloseOpenHostRoomAsync(intruderId, created.RoomCode));
+        Assert.Equal(RoomStatus.Lobby, await stores.RoomLifecycle.GetRoomStatusAsync(created.RoomCode));
+
+        await harness.Lifecycle.CloseOpenHostRoomAsync(ownerId, created.RoomCode);
+        Assert.Equal(RoomStatus.Finished, await stores.RoomLifecycle.GetRoomStatusAsync(created.RoomCode));
+        Assert.Null(await harness.Lifecycle.GetActiveHostRoomAsync(ownerId));
     }
 
     [Fact]
@@ -123,14 +155,14 @@ public sealed class RoomPriorCleanupAndEvictionTests
     }
 
     [Fact]
-    public async Task Recovery_ExpiresStaleActiveOver30MinAndLobbyOver60Min_WhilePreservingRecentRooms()
+    public async Task Recovery_ExpiresStaleActiveOver65MinAndLobbyOver3Hours_WhilePreservingRecentRooms()
     {
         ManualTimeProvider time = new(BaseUtc);
         InMemoryStoreBundle stores = new([CreateDemoTrack()]);
         FakeHubContext hub = new();
         using EngineTestHarness harness = stores.CreateHarness(hub, time);
 
-        // Seed 4 unrecovered rows covering each abandonment threshold.
+        // Seed 4 unrecovered rows covering 3h Lobby / 65m Active abandonment thresholds.
         stores.Database.RegisterRoom("OLDACT", Guid.NewGuid(), SecurityGuards.HashHostToken("t1"), 2, "dead-node");
         stores.Database.RegisterRoom("OLDLOB", Guid.NewGuid(), SecurityGuards.HashHostToken("t2"), 2, "dead-node");
         stores.Database.RegisterRoom("FRSHLB", Guid.NewGuid(), SecurityGuards.HashHostToken("t3"), 2, "dead-node");
@@ -138,26 +170,26 @@ public sealed class RoomPriorCleanupAndEvictionTests
 
         lock (stores.Database.Rooms["OLDACT"])
         {
-            stores.Database.Rooms["OLDACT"].Status = RoomStatus.Playing;
-            stores.Database.Rooms["OLDACT"].HeartbeatUtc = BaseUtc - TimeSpan.FromMinutes(31);
+            stores.Database.Rooms["OLDACT"].Status = RoomStatus.Paused;
+            stores.Database.Rooms["OLDACT"].HeartbeatUtc = BaseUtc - TimeSpan.FromMinutes(66);
         }
 
         lock (stores.Database.Rooms["OLDLOB"])
         {
             stores.Database.Rooms["OLDLOB"].Status = RoomStatus.Lobby;
-            stores.Database.Rooms["OLDLOB"].HeartbeatUtc = BaseUtc - TimeSpan.FromMinutes(61);
+            stores.Database.Rooms["OLDLOB"].HeartbeatUtc = BaseUtc - TimeSpan.FromMinutes(181);
         }
 
         lock (stores.Database.Rooms["FRSHLB"])
         {
             stores.Database.Rooms["FRSHLB"].Status = RoomStatus.Lobby;
-            stores.Database.Rooms["FRSHLB"].HeartbeatUtc = BaseUtc - TimeSpan.FromMinutes(15);
+            stores.Database.Rooms["FRSHLB"].HeartbeatUtc = BaseUtc - TimeSpan.FromMinutes(170);
         }
 
         lock (stores.Database.Rooms["RECACT"])
         {
-            stores.Database.Rooms["RECACT"].Status = RoomStatus.Playing;
-            stores.Database.Rooms["RECACT"].HeartbeatUtc = BaseUtc - TimeSpan.FromMinutes(10);
+            stores.Database.Rooms["RECACT"].Status = RoomStatus.Paused;
+            stores.Database.Rooms["RECACT"].HeartbeatUtc = BaseUtc - TimeSpan.FromMinutes(64);
         }
 
         await harness.Recovery.RecoverAbandonedRoomsAsync(includeOwnedOnStartup: true);
@@ -165,7 +197,7 @@ public sealed class RoomPriorCleanupAndEvictionTests
         Assert.Equal(RoomStatus.Finished, await stores.RoomLifecycle.GetRoomStatusAsync("OLDACT"));
         Assert.Equal(RoomStatus.Finished, await stores.RoomLifecycle.GetRoomStatusAsync("OLDLOB"));
         Assert.Equal(RoomStatus.Lobby, await stores.RoomLifecycle.GetRoomStatusAsync("FRSHLB"));
-        Assert.Equal(RoomStatus.Playing, await stores.RoomLifecycle.GetRoomStatusAsync("RECACT"));
+        Assert.Equal(RoomStatus.Paused, await stores.RoomLifecycle.GetRoomStatusAsync("RECACT"));
     }
 
     [Fact]

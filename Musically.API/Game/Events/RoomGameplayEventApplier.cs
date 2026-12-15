@@ -161,7 +161,10 @@ internal static class RoomGameplayEventApplier
             state.FinalizeRoundScores(activeRound, markCompleted: true);
         }
 
-        state.CompleteActiveSong(evt.NextStatus, evt.NextStatus == RoomStatus.Finished ? null : env.OccurredAtUtc);
+        state.CompleteActiveSong(
+            evt.NextStatus,
+            evt.NextStatus == RoomStatus.Finished ? null : env.OccurredAtUtc,
+            evt.CountAsPlayedSong);
         (SummaryDetailsDto summary, _) = state.BuildDualScoreboards(summaryKind, evt.NextStatus, state.CurrentRound);
         state.LastSummaryDetails = summary;
     }

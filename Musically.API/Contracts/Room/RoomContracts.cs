@@ -18,6 +18,15 @@ public sealed record CreateRoomResultDto(
     [property: Id(2)] string? DisplayToken = null);
 
 /// <summary>
+/// Summary of a Host's open recoverable room surfaced on `/host` load.
+/// </summary>
+[GenerateSerializer]
+public sealed record ActiveHostRoomDto(
+    [property: Id(0)] string RoomCode,
+    [property: Id(1)] RoomStatus Status,
+    [property: Id(2)] bool HasLiveConnection);
+
+/// <summary>
 /// Private active-song metadata delivered exclusively to the Host Admin Console (never Players or Stage).
 /// </summary>
 [GenerateSerializer]

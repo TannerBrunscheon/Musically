@@ -13,7 +13,8 @@ internal static class RoundEndTransition
     public static EndRoundTickAction TransitionToRoundSummary(
         RoomRuntimeState state,
         RoomRoundConfig round,
-        DateTimeOffset nowUtc)
+        DateTimeOffset nowUtc,
+        bool countAsPlayedSong = true)
     {
         int activeRound = Math.Max(1, round.GameRoundNumber);
         int effectiveSongsInRound = state.GetEffectiveSongsInRound(activeRound);
@@ -26,7 +27,7 @@ internal static class RoundEndTransition
             : (isGameFinished ? RoomStatus.Finished : RoomStatus.RoundSummary);
 
         state.RecordAndApplyEvent(
-            new RoundCompletedEvent(round.RoundId, activeRound, round.SongNumber, nextStatus),
+            new RoundCompletedEvent(round.RoundId, activeRound, round.SongNumber, nextStatus, countAsPlayedSong),
             nowUtc);
 
         IReadOnlyList<PlayerScoreSnapshotRecord> snapshots = state.BuildPlayerScoreSnapshots(activeRound);

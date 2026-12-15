@@ -58,6 +58,7 @@ internal static class RoomLifecycleEventApplier
         state.HostUserId = evt.HostUserId;
         state.HostTokenHash = evt.HostTokenHash;
         state.HostDisconnectedAtUtc = null;
+        state.LastHostConnectionLostUtc = null;
         if (state.IsPlaying)
         {
             state.LastHostHeartbeatUtc = env.OccurredAtUtc;
@@ -69,6 +70,7 @@ internal static class RoomLifecycleEventApplier
         state.HostUserId = evt.HostUserId;
         state.HostTokenHash = evt.NewHostTokenHash;
         state.HostDisconnectedAtUtc = null;
+        state.LastHostConnectionLostUtc = null;
         if (state.IsPlaying)
         {
             state.LastHostHeartbeatUtc = env.OccurredAtUtc;
@@ -134,6 +136,11 @@ internal static class RoomLifecycleEventApplier
         RoomEventEnvelope env,
         HostOrDisplayDisconnectedEvent evt)
     {
+        if (evt.IsHost && evt.LostLastHostConnection)
+        {
+            state.LastHostConnectionLostUtc ??= env.OccurredAtUtc;
+        }
+
         if (evt.IsHost && evt.EnteredPlayingGrace && state.IsPlaying)
         {
             state.HostDisconnectedAtUtc ??= env.OccurredAtUtc;

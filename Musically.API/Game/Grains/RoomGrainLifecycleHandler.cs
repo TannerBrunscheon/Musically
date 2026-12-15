@@ -359,24 +359,52 @@ internal sealed class RoomGrainLifecycleHandler(
         await BroadcastAndDrainFinishAsync(dispatch);
     }
 
-    public async Task<bool> RunInactivityCheckAsync(RoomRuntimeState? state)
+    public HostRoomActivityOutcome? GetHostRoomActivity(RoomRuntimeState? state)
+    {
+        if (state is null)
+        {
+            return null;
+        }
+
+        bool recoverable = LifecycleDecisions.IsWithinHostProtectionWindow(
+            state,
+            timeProvider.GetUtcNow(),
+            TimeoutOptions);
+
+        return new HostRoomActivityOutcome(
+            recoverable,
+            state.Status,
+            state.HostConnectionIds.Count > 0);
+    }
+
+    public async Task<bool> RunInactivityCheckAsync(
+        RoomRuntimeState? state,
+        Func<RoomRuntimeState, DateTimeOffset, EndRoundTickAction, Task> dispatchEndRoundAsync)
     {
         if (state is null)
         {
             return false;
         }
 
-        FinishGameDispatch? dispatch = LifecycleDecisions.EvaluateInactivityTimeout(
+        DateTimeOffset nowUtc = timeProvider.GetUtcNow();
+        InactivityTimeoutOutcome outcome = LifecycleDecisions.EvaluateInactivityTimeout(
             state,
-            timeProvider.GetUtcNow(),
+            nowUtc,
             TimeoutOptions);
-        if (dispatch is null)
-        {
-            return false;
-        }
 
-        await BroadcastAndDrainFinishAsync(dispatch);
-        return true;
+        switch (outcome.Value)
+        {
+            case InactivityFinishGame finish:
+                await BroadcastAndDrainFinishAsync(finish.Dispatch);
+                return true;
+
+            case InactivitySkipBuffering skip:
+                await dispatchEndRoundAsync(state, nowUtc, skip.SkipAction);
+                return true;
+
+            default:
+                return false;
+        }
     }
 
     private async Task BroadcastAndDrainFinishAsync(FinishGameDispatch dispatch)

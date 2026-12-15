@@ -14,7 +14,7 @@ import {
 } from '@/composables/host/useHostRoomLifecycle';
 import { useRoomLiveState } from '@/composables/useRoomLiveState';
 import { gameHubClient } from '@/services/gameHubClient';
-import { ScoringMode } from '@/types/game';
+import { RoomStatus, ScoringMode } from '@/types/game';
 import HostView from '@/views/HostView.vue';
 
 function createRoomLifecycleForTest() {
@@ -153,7 +153,52 @@ describe('Host active room conflict prompt', () => {
     expect(replace).toHaveBeenCalledWith({ name: 'host', params: { roomCode: 'WXYZ' } });
   });
 
-  it('renders HostActiveRoomConflictBanner with Open Room and End Existing Room buttons in HostView', async () => {
+  it('proactively checks active open room on /host load and closes it via closeOpenHostRoom', async () => {
+    const { lifecycle } = createRoomLifecycleForTest();
+    const getSpy = vi.spyOn(gameHubClient.host, 'getActiveHostRoom').mockResolvedValueOnce({
+      roomCode: 'EFGH',
+      status: RoomStatus.Paused,
+      hasLiveConnection: false,
+    });
+    const closeSpy = vi.spyOn(gameHubClient.host, 'closeOpenHostRoom').mockResolvedValueOnce(undefined);
+
+    await lifecycle.maybeRecoverRouteRoom();
+
+    expect(getSpy).toHaveBeenCalledTimes(1);
+    expect(lifecycle.activeHostConflict.value).toMatchObject({
+      roomCode: 'EFGH',
+      status: RoomStatus.Paused,
+      hasLiveConnection: false,
+      payload: null,
+    });
+
+    await lifecycle.replaceConflictRoomAndCreate();
+
+    expect(closeSpy).toHaveBeenCalledWith('EFGH');
+    expect(lifecycle.activeHostConflict.value).toBeNull();
+  });
+
+  it('renders HostActiveRoomConflictBanner with Close Room on proactive check vs End Existing Room on create conflict', async () => {
+    const proactive = await renderViewWithExposed<{
+      roomCode: { value: string | null };
+      activeHostConflict: { value: ActiveHostConflict | null };
+    }>(
+      HostView,
+      '/host',
+      (inst) => {
+        inst.roomCode.value = null;
+        inst.activeHostConflict.value = {
+          roomCode: 'EFGH',
+          message: 'You have an open room (EFGH) ready to rejoin.',
+          payload: null,
+        };
+      },
+      { authenticateHost: true },
+    );
+
+    expect(proactive.html).toContain('Active Room EFGH Found');
+    expect(proactive.html).toContain('Open Room EFGH');
+    expect(proactive.html).toContain('Close Room EFGH');
     const view = await renderViewWithExposed<{
       roomCode: { value: string | null };
       activeHostConflict: { value: ActiveHostConflict | null };

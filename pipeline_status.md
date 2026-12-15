@@ -10,7 +10,7 @@
 | **Active Mission** | `(none)` |
 | **Pipeline Phase** | Idle — Mission `#43` Complete |
 | **Coordination Files** | 01 ⬜  02 ⬜  03 ⬜  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
-| **Session Count** | 17 |
+| **Session Count** | 18 |
 | **Last Architecture Sweep** | 16 (2026-12-14) |
 | **Authorized Scope** | `(none)` |
 
@@ -27,7 +27,7 @@
 5. **Skill Authority:** Brain types `/lfe-boot`, `/lfe-whats-next`, `/lfe-scout`, `/lfe-extract-domain`, or `LFE-FORCE`.
 
 ## 📜 Recent Missions (max 3 — full history: [.docs/quality/CHANGELOG.md](.docs/quality/CHANGELOG.md) → [.docs/archive/changelog-history.md](.docs/archive/changelog-history.md))
-- `#43` — Stuck & Abandoned Room Cleanup, Host End/Abandon, TTL Eviction & Layer 3 Mutation Guard (Slices 1–3 complete; Layer `1`/`2` `RecordAndApplyEvent` IL guard, uniform `* -> Finished`, `5m`/`15m`/`60m` timeouts, prior-room cleanup + `ReplaceAndCreateGameRoom`, bounded `30m`/`60m` expiration; `351/351` xUnit, `68/68` Vitest, Visual Sign-off `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#43` 2026-12-14)
+- `#43` — Stuck & Abandoned Room Cleanup, Host End/Abandon, TTL Eviction & Layer 3 Mutation Guard (Slices 1–4 complete; Layer `1`/`2` `RecordAndApplyEvent` IL guard, uniform `* -> Finished`, `5m` Buffering skip / `1h` Paused & Summary / `3h` Lobby, proactive `/host` banner + `CloseOpenHostRoom` / `ReplaceAndCreateGameRoom`, `65m`/`3h` recovery; `352/352` xUnit, `69/69` Vitest, Visual Sign-off `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#43` 2026-12-14)
 - `#103` — 4-Layer Pure N-Level Kernel (`0..3`) & Storage/Flow Separation (`ADR 11` Accepted, Reactive `RoomEvent` Projector, Edge `Gateways/`, Slices 1–4 complete; `339/339` xUnit InMemory & Postgres 17, `64/64` Vitest, `20x50` LoadTest + `SIGKILL` recovery PASS) → `.docs/quality/CHANGELOG.md` (`#103` 2026-12-14)
 - `#76` — Microsoft Orleans Virtual Actors (`IRoomGrain` / Zero-Lock Room Grains, Slices 1–5 complete; `338/338` xUnit InMemory & Postgres 17, `64/64` Vitest, `20x50` LoadTest + `SIGKILL` recovery PASS) → `.docs/quality/CHANGELOG.md` (`#76` 2026-12-14)
 
