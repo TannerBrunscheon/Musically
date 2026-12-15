@@ -359,6 +359,7 @@ export function useHostGame(
     ...transport,
     registerHubListeners,
     activeHostConflict: lifecycle.activeHostConflict,
+    checkActiveHostRoom: lifecycle.checkActiveHostRoom,
     clearActiveHostConflict: lifecycle.clearActiveHostConflict,
     openConflictRoom: lifecycle.openConflictRoom,
     replaceConflictRoomAndCreate: lifecycle.replaceConflictRoomAndCreate,

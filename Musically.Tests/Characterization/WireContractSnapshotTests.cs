@@ -27,11 +27,13 @@ public sealed class WireContractSnapshotTests
         [
             "AddTrackToRoundQueue(String roomCode, String hostToken, Int32 gameRoundNumber, Guid trackId) -> Task<RoomQueueDto> [Authorize=True]",
             "AdjustPlayerScore(String roomCode, String hostToken, Guid playerId, Int32 gameRoundNumber, Int32 deltaPoints, String? reason) -> Task<ModerationPlayerDto> [Authorize=True]",
+            "CloseOpenHostRoom(String roomCode) -> Task [Authorize=True]",
             "CompleteScoreboardReveal(String roomCode, String hostToken) -> Task [Authorize=True]",
             "ConfirmPlaybackStarted(String roomCode, String hostToken, Guid roundId) -> Task [Authorize=True]",
             "CreateGameRoom(String hostName, Int32 totalRounds, Int32 songsPerRound, String providerType, String? externalPlaylistId, IReadOnlyList<RoundConfigInputDto>? roundConfigs, ScoringMode scoringMode) -> Task<CreateRoomResultDto> [Authorize=True]",
             "CreateRoom(String hostName, Int32 totalRounds, String providerType, String? externalPlaylistId) -> Task<CreateRoomResultDto> [Authorize=True]",
             "FinishGame(String roomCode, String hostToken) -> Task [Authorize=True]",
+            "GetActiveHostRoom() -> Task<ActiveHostRoomDto> [Authorize=True]",
             "GetDisplayPlayersPage(String roomCode, String displayToken, Int32 page, Int32 pageSize) -> Task<RoomPlayersPageDto> [Authorize=False]",
             "GetDisplayToken(String roomCode, String hostToken) -> Task<DisplayTokenResultDto> [Authorize=True]",
             "GetModerationRoster(String roomCode, String hostToken, String? search, Int32 page, Int32 pageSize) -> Task<ModerationRosterPageDto> [Authorize=True]",
@@ -116,6 +118,7 @@ public sealed class WireContractSnapshotTests
 
         string[] expectedPublicTypes =
         [
+            nameof(ActiveHostRoomDto),
             nameof(CharRevealDto),
             nameof(CreateRoomResultDto),
             nameof(DisplayTokenResultDto),
@@ -185,6 +188,9 @@ public sealed class WireContractSnapshotTests
             false,
             new Dictionary<int, int> { [1] = 250 });
 
+        Assert.Equal(
+            """{"roomCode":"ABCD","status":0,"hasLiveConnection":true}""",
+            Serialize(new ActiveHostRoomDto("ABCD", RoomStatus.Lobby, true)));
         Assert.Equal(
             """{"index":3,"char":"A","target":1}""",
             Serialize(new CharRevealDto(3, 'A', RevealTarget.Artist)));

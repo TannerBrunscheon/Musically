@@ -1,5 +1,6 @@
 import type { HubInvokeFn } from '@/services/hub/hubContracts';
 import type {
+  ActiveHostRoomDto,
   CreateRoomResultDto,
   DisplayTokenResultDto,
   MusicProviderType,
@@ -14,6 +15,12 @@ import {
 
 export function createHostHubRpc(invoke: HubInvokeFn) {
   return {
+    getActiveHostRoom: (): Promise<ActiveHostRoomDto | null> =>
+      invoke<ActiveHostRoomDto | null>('GetActiveHostRoom'),
+
+    closeOpenHostRoom: (roomCode: string): Promise<void> =>
+      invoke<void>('CloseOpenHostRoom', roomCode),
+
     createRoom: (
       hostName: string,
       totalRounds = DEFAULT_TOTAL_ROUNDS,

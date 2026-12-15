@@ -120,15 +120,34 @@ public sealed class RoomInactivityAndFinishTests
     }
 
     [Fact]
-    public void EvaluateInactivityTimeout_EnforcesBufferingPausedAndIdleWindows_AndFreezesDisconnectedPausedHeartbeat()
+    public void EvaluateInactivityTimeout_EnforcesBufferingSkipAndPausedSummaryLobbyWindows()
     {
+        // Buffering (>5m) skips the stuck song via RoundEndTransition without inflating SongsPlayed, refreshing LastActivityUtc.
         (RoomRuntimeState buffering, Guid hostId, string token, SelectedTrack track) = CreateLobbyRoom();
         StartBufferingRound(buffering, hostId, token, track, BaseUtc.AddSeconds(10));
-        Assert.Null(LifecycleDecisions.EvaluateInactivityTimeout(buffering, BaseUtc.AddMinutes(4.9)));
-        FinishGameDispatch? timedOutBuffering = LifecycleDecisions.EvaluateInactivityTimeout(buffering, BaseUtc.AddMinutes(5).AddSeconds(10));
-        Assert.NotNull(timedOutBuffering);
-        Assert.Equal(RoomStatus.Finished, buffering.Status);
+        Assert.IsType<InactivityNoOp>(
+            LifecycleDecisions.EvaluateInactivityTimeout(buffering, BaseUtc.AddMinutes(4.9)).Value);
 
+        InactivityTimeoutOutcome timedOutBuffering =
+            LifecycleDecisions.EvaluateInactivityTimeout(buffering, BaseUtc.AddMinutes(5).AddSeconds(10));
+        InactivitySkipBuffering skip = Assert.IsType<InactivitySkipBuffering>(timedOutBuffering.Value);
+        Assert.False(skip.SkipAction.IsGameFinished);
+        Assert.Equal(RoomStatus.SongSummary, buffering.Status);
+        Assert.Equal(0, buffering.SongsPlayed);
+        Assert.Equal(BaseUtc.AddMinutes(5).AddSeconds(10), buffering.LastActivityUtc);
+        Assert.IsType<InactivityNoOp>(
+            LifecycleDecisions.EvaluateInactivityTimeout(buffering, BaseUtc.AddMinutes(5).AddSeconds(25)).Value);
+
+        // Summary stays alive for 1h connected, then finishes cleanly.
+        Assert.IsType<InactivityNoOp>(
+            LifecycleDecisions.EvaluateInactivityTimeout(buffering, BaseUtc.AddMinutes(65)).Value);
+        InactivityTimeoutOutcome summaryTimedOut =
+            LifecycleDecisions.EvaluateInactivityTimeout(buffering, BaseUtc.AddMinutes(65).AddSeconds(10));
+        Assert.IsType<InactivityFinishGame>(summaryTimedOut.Value);
+        Assert.Equal(RoomStatus.Finished, buffering.Status);
+        Assert.Equal(0, buffering.SongsPlayed);
+
+        // Disconnected Paused freezes heartbeat_utc and honors a 1h window from LastHostConnectionLostUtc; Summary uses 1h.
         (RoomRuntimeState paused, Guid pHost, string pToken, SelectedTrack pTrack) = CreateLobbyRoom();
         paused.HostConnectionIds.Add("host-conn");
         StartBufferingRound(paused, pHost, pToken, pTrack, BaseUtc.AddSeconds(1));
@@ -138,12 +157,16 @@ public sealed class RoomInactivityAndFinishTests
 
         LifecycleDecisions.DecideDisconnect(paused, ConnectionRole.Host, null, "host-conn", BaseUtc.AddMinutes(2));
         Assert.False(paused.RequiresHeartbeatPersistence);
-        Assert.Null(LifecycleDecisions.EvaluateInactivityTimeout(paused, BaseUtc.AddMinutes(15)));
-        FinishGameDispatch? timedOutPaused = LifecycleDecisions.EvaluateInactivityTimeout(paused, BaseUtc.AddMinutes(15).AddSeconds(6));
-        Assert.NotNull(timedOutPaused);
+        Assert.IsType<InactivityNoOp>(
+            LifecycleDecisions.EvaluateInactivityTimeout(paused, BaseUtc.AddMinutes(61)).Value);
+        InactivityTimeoutOutcome timedOutPaused =
+            LifecycleDecisions.EvaluateInactivityTimeout(paused, BaseUtc.AddMinutes(62).AddSeconds(5));
+        Assert.IsType<InactivityFinishGame>(timedOutPaused.Value);
         Assert.Equal(RoomStatus.Finished, paused.Status);
 
+        // Lobby stays active across 3h idle (both connected and disconnected from LastHostConnectionLostUtc).
         (RoomRuntimeState lobby, _, _, _) = CreateLobbyRoom();
+        lobby.HostConnectionIds.Add("host-lobby");
         string pSid = Guid.NewGuid().ToString("D");
         LifecycleDecisions.DecideJoinPlayer(
             lobby,
@@ -157,14 +180,19 @@ public sealed class RoomInactivityAndFinishTests
 
         LifecycleDecisions.DecideDisconnect(lobby, ConnectionRole.Player, pSid, "conn-bob", BaseUtc.AddMinutes(55));
         Assert.Equal(BaseUtc.AddMinutes(30), lobby.LastActivityUtc);
-        Assert.Null(LifecycleDecisions.EvaluateInactivityTimeout(lobby, BaseUtc.AddMinutes(89)));
+        Assert.IsType<InactivityNoOp>(
+            LifecycleDecisions.EvaluateInactivityTimeout(lobby, BaseUtc.AddHours(3).AddMinutes(29)).Value);
 
+        LifecycleDecisions.DecideDisconnect(lobby, ConnectionRole.Host, null, "host-lobby", BaseUtc.AddMinutes(60));
         RoomRuntimeSnapshot snap = RoomSnapshotMapper.Capture(lobby);
         RoomRuntimeState restored = RoomSnapshotMapper.Restore(snap, lobby.EventStream.LastSeq, []);
-        Assert.Equal(BaseUtc.AddMinutes(30), restored.LastActivityUtc);
+        Assert.Equal(BaseUtc.AddMinutes(60), restored.LastHostConnectionLostUtc);
+        Assert.IsType<InactivityNoOp>(
+            LifecycleDecisions.EvaluateInactivityTimeout(restored, BaseUtc.AddHours(3).AddMinutes(59)).Value);
 
-        FinishGameDispatch? timedOutLobby = LifecycleDecisions.EvaluateInactivityTimeout(restored, BaseUtc.AddMinutes(90));
-        Assert.NotNull(timedOutLobby);
+        InactivityTimeoutOutcome timedOutLobby =
+            LifecycleDecisions.EvaluateInactivityTimeout(restored, BaseUtc.AddHours(4));
+        Assert.IsType<InactivityFinishGame>(timedOutLobby.Value);
         Assert.Equal(RoomStatus.Finished, restored.Status);
     }
 
@@ -178,11 +206,11 @@ public sealed class RoomInactivityAndFinishTests
         CreateRoomResultDto created = await ownedHarness.Lifecycle.CreateRoomAsync(Guid.NewGuid(), "Host", 1, "host-c1");
         IRoomGrain grain = ownedHarness.Grains.GetGrain<IRoomGrain>(created.RoomCode);
 
-        // Before 60m, Lobby remains active.
-        time.Advance(TimeSpan.FromMinutes(59));
+        // Before 3h, Lobby remains active.
+        time.Advance(TimeSpan.FromMinutes(179));
         Assert.False(await grain.RunInactivityCheckAsync());
 
-        // At 60m, inactivity timeout finishes the empty Lobby, emits GameEnded, and excludes zero-song room from Replay.
+        // At 3h, inactivity timeout finishes the empty Lobby, emits GameEnded, and excludes zero-song room from Replay.
         time.Advance(TimeSpan.FromMinutes(2));
         Assert.True(await grain.RunInactivityCheckAsync());
 

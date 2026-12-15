@@ -126,6 +126,7 @@ public sealed class RoomRuntimeState
     public int LastKnownAudioOffsetMs { get; internal set; }
     public DateTimeOffset? LastHostHeartbeatUtc { get; internal set; }
     public DateTimeOffset? HostDisconnectedAtUtc { get; internal set; }
+    public DateTimeOffset? LastHostConnectionLostUtc { get; internal set; }
     public DateTimeOffset LastHeartbeatPersistedUtc { get; internal set; }
     public bool RoundEndDispatched { get; internal set; }
     public bool IsStartingRound { get; internal set; }
@@ -248,7 +249,7 @@ public sealed class RoomRuntimeState
         LastHostHeartbeatUtc = nowUtc;
     }
 
-    public void CompleteActiveSong(RoomStatus targetStatus, DateTimeOffset? summaryEnteredAtUtc)
+    public void CompleteActiveSong(RoomStatus targetStatus, DateTimeOffset? summaryEnteredAtUtc, bool countAsPlayedSong = true)
     {
         if (targetStatus is not (RoomStatus.SongSummary or RoomStatus.RoundSummary or RoomStatus.Finished))
         {
@@ -256,7 +257,7 @@ public sealed class RoomRuntimeState
         }
 
         TransitionTo(targetStatus, "complete active song");
-        if (SongsPlayed < Math.Max(1, CurrentRoundNumber))
+        if (countAsPlayedSong && SongsPlayed < Math.Max(1, CurrentRoundNumber))
         {
             SongsPlayed = Math.Max(SongsPlayed + 1, CurrentRoundNumber);
         }

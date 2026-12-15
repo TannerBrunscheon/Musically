@@ -44,6 +44,12 @@ export interface CreateRoomResultDto {
   displayToken?: string | null;
 }
 
+export interface ActiveHostRoomDto {
+  roomCode: string;
+  status: RoomStatus;
+  hasLiveConnection: boolean;
+}
+
 export interface DisplayTokenResultDto {
   roomCode: string;
   displayToken: string;

@@ -16,23 +16,23 @@ Authoritative specification for explicit room termination, stage-aware inactivit
 
 ---
 
-## 2. Stage-Aware Inactivity Timeouts & `LastActivityUtc`
+## 2. Stage-Aware Inactivity Timeouts, Buffering Skip & `LastHostConnectionLostUtc`
 
-| Stage | Idle / Abandonment Window | Trigger Condition | Effect |
+| Stage | Idle / Grace Window | Anchor Clock | Effect When Triggered |
 |---|---|---|---|
-| **`Buffering`** | **5 minutes** | Elapsed since entering `Buffering` without `ConfirmPlaybackStarted` | Auto-transition to `Finished` via `GameFinishedEvent` + broadcast `GameEnded`. |
-| **`Paused`** | **15 minutes** | Elapsed since `Host` disconnected or entered `Paused` without resume | Auto-transition to `Finished` via `GameFinishedEvent`; while host is disconnected in `Paused`, `heartbeat_utc` stops extending. |
-| **`Lobby` / manual `Summary`** | **60 minutes** | Elapsed since `LastActivityUtc` with no active gameplay/resume/join/options change | Auto-transition to `Finished` via `GameFinishedEvent`. |
+| **`Playing` (`0` Host)** | **`3 s` auto-pause, then `1 hr` Paused** | `HostDisconnectedAtUtc` -> `PausedAtUtc` | Auto-pauses playback after `3 s`, freezes `heartbeat_utc` while paused without host, and finishes `1 hr` after pausing if host does not return. |
+| **`Buffering` (`> 0` or `0` Host)** | **5 minutes** | `LastActivityUtc` (entry to `Buffering`) | Advances/skips to the next song (`SongSummary` / `RoundSummary` / `Finished`) without incrementing `SongsPlayed` (preserving `SongsPlayed == 0` when no song played). |
+| **`Paused` (`> 0` or `0` Host)** | **1 hour** | Connected: `PausedAtUtc ?? LastActivityUtc` · Disconnected: `LastHostConnectionLostUtc ?? PausedAtUtc ?? LastActivityUtc` | Auto-transitions to `Finished` via `GameFinishedEvent`, rolling up completed songs and persisting Replay/stats if `SongsPlayed > 0`. |
+| **`Lobby` (`> 0` or `0` Host)** | **3 hours** | Connected: `LastActivityUtc` · Disconnected: `LastHostConnectionLostUtc ?? LastActivityUtc` | Auto-transitions unstarted room (`SongsPlayed == 0`) to `Finished` via `GameFinishedEvent` (excluded from career stats/Replay). |
+| **`SongSummary` / `RoundSummary`** | **1 hour** (manual advance) | Connected: `LastActivityUtc` · Disconnected: `LastHostConnectionLostUtc ?? LastActivityUtc` | Auto-transitions to `Finished` via `GameFinishedEvent` + rolls up round & persists Replay/stats. |
 
-- **Execution Mechanism (`RoomGrain`):** While `Status != RoomStatus.Finished`, `RoomGrain` arms a lightweight `10–15 s` inactivity timer with `KeepAlive = true` (preventing `CollectionAge = 2m` from silently stranding open `Lobby` or `Paused` grains before timeout) that evaluates `LifecycleDecisions.EvaluateInactivityTimeout(state, nowUtc)`.
-- **`LastActivityUtc` Refresh Rules:** Initialized to `CreatedAtUtc`, persisted in `RoomSnapshot`, and refreshed on genuine activity (`HostJoined`, `HostTokenRecovered`, `PlayerJoined`, `PlaybackStarted`, `PlaybackResumed`, `RoundStarted`, `RoundCompleted`, `PartSolved`, queue/options changes)—never bumped by background disconnect/timeout/timer-poll ticks.
+- **Execution Mechanism (`RoomGrain`):** While `Status != RoomStatus.Finished`, `RoomGrain` arms a lightweight `15 s` inactivity timer with `KeepAlive = true` evaluating `LifecycleDecisions.EvaluateInactivityTimeout(state, nowUtc)`.
+- **Activity & Disconnect Anchors:** `LastActivityUtc` refreshes on genuine activity (`RoomCreated`, `HostJoined`, `HostTokenRecovered`, `PlayerJoined`, `RoundStarted`, `PlaybackStarted`, `PlaybackResumed`, `PartSolved`, `RoundCompleted`, queue/options edits); `LastHostConnectionLostUtc` records when `HostConnectionIds.Count == 0` and clears back to `null` when a host reconnects.
 
 ---
 
-## 3. Prior Open Room Cleanup & Bounded Recovery
+## 3. Proactive `/host` Banner, State-Matched Protection & Bounded Recovery
 
-- **Host `CreateRoom` Replacement:** Creating a new room inspects open prior rooms (`Status != Finished`) owned by `hostUserId`:
-  - Any unattached prior room (`HostConnectionIds.Count == 0`, active or dehydrated) finishes automatically.
-  - If an open prior room still has an active host connection (`HostConnectionIds.Count > 0`), `CreateRoom` rejects by default with an actionable prompt offering **"End Existing Room & Create New"** (`replaceExistingRoom: true`), ensuring stale reconnect sockets never block a host who refreshed and retried.
-- **Bounded Startup Recovery (`ClaimAbandonedActiveRoomsAsync`):** On startup/sweep, expire stale `Lobby` rows (`> 60 minutes` since `heartbeat_utc`) and dead active rows (`Buffering`/`Playing`/`Paused`/`SongSummary`/`RoundSummary`, `> 30 minutes` since `heartbeat_utc`) directly to `Finished` in PostgreSQL instead of rehydrating dead rooms into `RoomGrain`s.
-- **Post-`Finished` Grain Eviction:** Once `Status == Finished` and connected clients hit `0`, `RoomGrain` drains `IRoomEventSink`, disposes timers, and calls `this.DeactivateOnIdle()` (with Orleans `CollectionAge = 2m` backstop). Post-game Replay and guest-claim lookups read PostgreSQL cleanly without waking finished grains.
+- **Proactive `/host` Load Check & `CreateRoom` Protection:** Opening `/host` (authenticated with no active `roomCode`) queries `GetActiveHostRoom()`, silently finishing any unattached rooms already past their state-matched window (`>= 3 hr` `Lobby`, `>= 1 hr` active). If a single most-recent open room remains inside its grace window (connected OR disconnected), `/host` renders `HostActiveRoomConflictBanner` immediately offering **Open Room {code}** (1-click `RecoverHostToken` + rejoin) and **Close Room {code}** (`CloseOpenHostRoom`, switching to **End Existing Room & Create New** on a `CreateGameRoom` conflict).
+- **Bounded Startup Recovery (`ClaimAbandonedActiveRoomsAsync`):** Expires stale rows older than **`3 hours` (`Lobby`)** or **`65 minutes` (`Active`)** (`heartbeat_utc` in PostgreSQL & InMemory) straight to `Finished` instead of rehydrating dead grains.
+- **Post-`Finished` Grain Eviction:** Once `Status == Finished` and connected clients hit `0`, `RoomGrain` drains `IRoomEventSink`, disposes timers, and calls `this.DeactivateOnIdle()` (with Orleans `CollectionAge = 2m` backstop); Replay and guest-claim reads hit PostgreSQL cleanly without waking finished grains.

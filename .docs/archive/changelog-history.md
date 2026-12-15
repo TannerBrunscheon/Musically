@@ -7,6 +7,7 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
+| `#103` Slice 2 | 2026-12-14 | Pure `Layer 0` Kernel Rules/Projections & `Layer 1` Shared Consolidation (`338/338` xUnit, `64/64` Vitest) | 18 |
 | `#103` Slice 1 | 2026-12-14 | Domain Value Inversion (`Game/State/`, `IRoomEventSink`) & Reactive `RoomEventRelationalProjector` (`338/338` xUnit InMemory & Postgres 17, `64/64` Vitest, `20x50` LoadTest) | 17 |
 | `#76` Slice 5 | 2026-12-14 | Explicit `[EngineLayer]` Prominence, `Hosting/` Layer `0` Sinks & Generalized DAG Rule (`338/338` xUnit, `64/64` Vitest) | 16 |
 | `#76` Slice 4 | 2026-12-14 | Orleans Boot Recovery, Legacy Lock/Scanner Deletion, Docs & `Musically.LoadTest` (`323/323` xUnit, `64/64` Vitest, `20x50` LoadTest) | 16 |

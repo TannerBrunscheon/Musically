@@ -175,7 +175,7 @@ public interface IRoomGrain : IGrainWithStringKey
 
     Task PublishHeartbeatIfActiveAsync();
 
-    Task<bool> HasActiveHostConnectionAsync();
+    Task<HostRoomActivityOutcome?> GetHostRoomActivityAsync();
 
     Task<bool> RunInactivityCheckAsync();
 
