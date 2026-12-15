@@ -256,6 +256,10 @@ public sealed class RoomRuntimeState
         }
 
         TransitionTo(targetStatus, "complete active song");
+        if (SongsPlayed < Math.Max(1, CurrentRoundNumber))
+        {
+            SongsPlayed = Math.Max(SongsPlayed + 1, CurrentRoundNumber);
+        }
         RoundEndDispatched = true;
         RoundSummaryEnteredAtUtc = summaryEnteredAtUtc;
     }

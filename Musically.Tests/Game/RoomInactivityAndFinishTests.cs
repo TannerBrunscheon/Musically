@@ -109,6 +109,14 @@ public sealed class RoomInactivityAndFinishTests
         Assert.NotEmpty(playFinish.FinalLeaderboard);
         Assert.True(playFinish.FinalLeaderboard[0].TotalScore > 0);
         Assert.NotNull(GameTapeReplayBuilder.Build(playing.EventStream.Envelopes));
+
+        // Skipping directly from Buffering -> RoundSummary counts as entering summary (Replay remains available).
+        (RoomRuntimeState skipped, Guid sHost, string sToken, SelectedTrack sTrack) = CreateLobbyRoom();
+        StartBufferingRound(skipped, sHost, sToken, sTrack, BaseUtc.AddSeconds(1));
+        PlaybackDecisions.DecideSkipCurrentSong(skipped, sHost, sToken, skipped.CurrentRound!.RoundId, BaseUtc.AddSeconds(2));
+        LifecycleDecisions.DecideFinishGame(skipped, sHost, sToken, allowAutoAdvance: false, BaseUtc.AddSeconds(3));
+        Assert.True(skipped.SongsPlayed >= 1);
+        Assert.NotNull(GameTapeReplayBuilder.Build(skipped.EventStream.Envelopes));
     }
 
     [Fact]

@@ -245,7 +245,7 @@ public sealed class UserSyncService(
                            SELECT 1
                            FROM rounds r
                            WHERE r.room_code = rp.room_code
-                             AND r.started_at_utc IS NOT NULL
+                             AND (r.started_at_utc IS NOT NULL OR r.ended_at_utc IS NOT NULL)
                        )
                        OR EXISTS (
                            SELECT 1
