@@ -212,7 +212,6 @@ internal sealed class RoomGrainLifecycleHandler(
             request.AllResolvedSelectedTracks,
             request.CreatedAtUtc,
             activeRooms.EventSink);
-        state.RecordAndApplyEvent(new HostJoinedEvent(state.HostUserId, state.HostTokenHash), request.CreatedAtUtc);
         state.HostConnectionIds.Add(request.HostConnectionId);
         connectionBindings.Set(
             request.HostConnectionId,
@@ -283,41 +282,20 @@ internal sealed class RoomGrainLifecycleHandler(
     {
         RoomStateHydration.ApplyMusicSourceIfMissing(state, directoryResult.MusicSource);
 
-        bool duplicateInMemory = state.PlayersBySessionId.Values.Any(p =>
-            !string.Equals(p.PlayerSessionId, normalizedPlayerSessionId, StringComparison.Ordinal) &&
-            string.Equals(p.DisplayName, sanitizedName, StringComparison.OrdinalIgnoreCase));
-        if (duplicateInMemory)
-        {
-            throw new InvalidOperationException($"Username '{sanitizedName}' is already taken in this room.");
-        }
+        PlayerJoinResult result = LifecycleDecisions.DecideJoinPlayer(
+            state,
+            directoryResult,
+            normalizedPlayerSessionId,
+            userId,
+            sanitizedName,
+            connectionId,
+            timeProvider.GetUtcNow());
 
-        DateTimeOffset now = timeProvider.GetUtcNow();
-        state.RecordAndApplyEvent(
-            new PlayerJoinedEvent(
-                normalizedPlayerSessionId,
-                directoryResult.CallerPublicPlayerId,
-                userId,
-                sanitizedName,
-                directoryResult.Snapshot.CallerTotalScore),
-            now);
-
-        RoomPlayerState player = state.PlayersBySessionId[normalizedPlayerSessionId];
-        player.ConnectionIds.Add(connectionId);
         connectionBindings.Set(
             connectionId,
             new ConnectionBinding(state.RoomCode, ConnectionRole.Player, normalizedPlayerSessionId));
 
-        RoomSyncSnapshotDto liveSnapshot = state.BuildSyncSnapshot(
-            callerPlayerSessionId: normalizedPlayerSessionId,
-            includeHostPlayback: false,
-            nowUtc: now);
-
-        int activeCount = Math.Max(state.ActiveConnectedPlayerCount, directoryResult.ActivePlayerCount);
-        return new PlayerJoinResult(
-            liveSnapshot,
-            activeCount,
-            liveSnapshot.TopPlayers,
-            player.PublicPlayerId);
+        return result;
     }
 
     public static RoomPlayersPageDto? GetRoomPlayersPage(

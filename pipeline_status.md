@@ -5,11 +5,11 @@
 | Category | Status / Value |
 | :--- | :--- |
 | **Integrity Score** | 🟢 [Integrity: 100%] |
-| **Mission State** | [MISSION COMPLETE] |
-| **Active Persona** | Archivist |
-| **Active Mission** | None — ready for `/lfe-whats-next` |
-| **Pipeline Phase** | Standby |
-| **Coordination Files** | 01 ⬜  02 ⬜  03 ⬜  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
+| **Mission State** | [IN-FLIGHT: architect] |
+| **Active Persona** | Architect |
+| **Active Mission** | `#43` Stuck & Abandoned Room Cleanup, Host End/Abandon, TTL Eviction & Layer 3 Mutation Guard |
+| **Pipeline Phase** | Phase 1 — Architect (Slice 2/3 Plan) |
+| **Coordination Files** | 01 ✅  02 ✅  03 ✅  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
 | **Session Count** | 16 |
 | **Last Architecture Sweep** | 16 (2026-12-14) |
 | **Authorized Scope** | `(none)` |

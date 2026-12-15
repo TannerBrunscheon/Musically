@@ -12,6 +12,41 @@ namespace Musically.API.Game.Flow;
 [EngineLayer(EngineTier.Feature, "Pure round and song flow state decisions")]
 internal static class GameFlowDecisions
 {
+    public static CommitStartedRoundDispatch DecideCommitStartedRound(
+        RoomRuntimeState state,
+        Guid hostUserId,
+        string? hostToken,
+        StartedRoundRecord started,
+        SelectedTrack resolvedTrack,
+        StartRoundPreparation prep,
+        DateTimeOffset nowUtc)
+    {
+        RoomRoundConfig roundConfig = BuildRoundConfig(started, resolvedTrack, prep);
+
+        if (state.HostUserId == Guid.Empty)
+        {
+            state.HostUserId = hostUserId;
+            if (!string.IsNullOrWhiteSpace(hostToken))
+            {
+                state.HostTokenHash = SecurityGuards.HashHostToken(hostToken);
+            }
+        }
+
+        state.RecordAndApplyEvent(
+            new RoundStartedEvent(
+                roundConfig.RoundId,
+                roundConfig.RoundNumber,
+                roundConfig.GameRoundNumber,
+                roundConfig.SongNumber,
+                resolvedTrack,
+                roundConfig.RevealSeed),
+            nowUtc);
+
+        HostActiveSongDto? hostActiveSong = state.BuildHostActiveSong();
+        RoomQueueDto? updatedQueue = state.RoundPlans.Count > 0 ? state.BuildRoomQueue() : null;
+        return new CommitStartedRoundDispatch(roundConfig, hostActiveSong, updatedQueue);
+    }
+
     public static void DecideCompleteScoreboardReveal(
         RoomRuntimeState state,
         Guid hostUserId,
@@ -186,3 +221,12 @@ internal static class GameFlowDecisions
             effectiveSongNum);
     }
 }
+
+/// <summary>
+/// [Layer 2] Commit-started-round outcome holding the resolved round configuration and host broadcast payloads.
+/// </summary>
+[EngineLayer(EngineTier.Feature, "Commit-started-round decision payload")]
+internal sealed record CommitStartedRoundDispatch(
+    RoomRoundConfig RoundConfig,
+    HostActiveSongDto? HostActiveSong,
+    RoomQueueDto? UpdatedQueue);
