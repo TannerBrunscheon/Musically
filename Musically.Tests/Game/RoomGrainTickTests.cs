@@ -10,7 +10,7 @@ using Musically.Tests.Infrastructure;
 
 namespace Musically.Tests.Game;
 
-public sealed class RoomTickProcessorTests
+public sealed class RoomGrainTickTests
 {
     [Fact]
     public async Task ProcessTickAsync_SlowCompleteRoundInRoomA_DoesNotStallRoomBTick()

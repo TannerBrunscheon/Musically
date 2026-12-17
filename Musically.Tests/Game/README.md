@@ -1,7 +1,7 @@
 # Shelf Index: `Musically.Tests/Game`
 
 ## Directory Mission
-Focused unit and integration suites for all extracted game engine collaborators, explicit FSM/DAG architectural guards, SignalR hub filters, and pure `Decide*` domain logic (`RoomEngineTests.cs` fully retired).
+Focused unit and integration suites for Orleans `RoomGrain` turns/timers, extracted game engine collaborators, explicit FSM/DAG architectural guards, SignalR hub filters, and pure `Decide*`/`RoomDomainRules` domain logic (`RoomEngineTests.cs` fully retired).
 
 ## File Registry
 
@@ -21,10 +21,14 @@ Focused unit and integration suites for all extracted game engine collaborators,
 | `RoomModerationServiceTests.cs` | Moderation roster/score-adjustment/kick Postgres tests + pure `ModerationDecisions` unit tests | Active |
 | `RoundQueueServiceTests.cs` | Pre-materialized queue Postgres/InMemory tests + pure `QueueOutcomeBuilder` unit tests | Active |
 | `GameFlowServiceTests.cs` | Multi-round/song flow, relative scoring, early-end, and cancellation tests + pure `GameFlowDecisions` unit tests | Active |
-| `PlaybackCoordinatorTests.cs` | Pause/resume grace/timeout, drift sync, skip transport tests + pure `PlaybackDecisions` unit tests | Active |
-| `GuessEvaluationServiceTests.cs` | Zero-DB hot-path, cooldown, concurrency, and byte-budget tests + pure `GuessEvaluationDecisions` unit tests | Active |
-| `RoomTickProcessorTests.cs` | Multi-room tick isolation, `OrleansStartupRecoveryTask` non-blocking sweep, per-grain `250 ms` timer lifecycle, concurrent guess+pause serialization, and pure `RoomTickDecisions` tests | Active |
-| `SummaryAutoAdvanceServiceTests.cs` | Auto-advance hold/cancel/Stage-completion tests, per-grain timer progression, and pure `SummaryTickDecisions` tests | Active |
+| `RoomGrainPlaybackTests.cs` | Pause/resume grace/timeout, drift sync, skip transport tests through `RoomGrain` + pure `PlaybackDecisions` unit tests | Active |
+| `RoomGrainGuessEvaluationTests.cs` | Zero-DB hot-path, cooldown, concurrency, and byte-budget tests through `RoomGrain` + pure `GuessEvaluationDecisions` unit tests | Active |
+| `RoomGrainTickTests.cs` | Multi-room tick isolation, `OrleansStartupRecoveryTask` non-blocking sweep, per-grain `250 ms` timer lifecycle, concurrent guess+pause serialization, and pure `RoomTickDecisions` tests | Active |
+| `RoomGrainSummaryAdvanceTests.cs` | Auto-advance hold/cancel/Stage-completion tests through `RoomGrain`, per-grain timer progression, and pure `SummaryTickDecisions` tests | Active |
+| `RoomDomainRulesTests.cs` | Pure `RoomDomainRules` room-code validation and `CapTopPlayers` roster capping assertions | Active |
+| `GameTapeReplayBuilderTests.cs` | Game tape replay builder determinism and round/song projection tests | Active |
+| `GoldenReplayV1Tests.cs` | Frozen v1 golden JSON replay fixtures through serializer, snapshot mapper, and replay builder | Active |
+| `RoomEventReplayTests.cs` | Causal `RoomEvent` log replay, schema upcaster, and deterministic hydration parity tests | Active |
 | `RoomRecoveryServiceTests.cs` | Postgres stale-claim crash recovery, cold-shell hydration, and multi-round hierarchy recovery tests | Active |
 
 > **Note to AI**: This is a local index — the project holds more files than these, though these are the only files in this specific directory. For a file not listed here, consult the Master Floor Map at [`.docs/README.md`](../../.docs/README.md).

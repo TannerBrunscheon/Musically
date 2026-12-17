@@ -13,7 +13,7 @@ Hosts the 4-layer pure engine kernel (`0..3`) cleanly separated from Edge `Gatew
 
 | File / Subfolder | Layer | Purpose | Status |
 |---|---|---|---|
-| [`State/`](State/) | `0` | `RoomStateMachine`, slim zero-lock `RoomRuntimeState`, `RoomRelationalProjection`, domain track/plan/recovery records, and `RoomStateProjections` | Active |
+| [`State/`](State/) | `0` | `RoomStateMachine`, slim zero-lock `RoomRuntimeState`, `RoomRelationalProjection`, `RoomLeaderboardProjections`, `RoomSyncProjections`, and domain track/plan/recovery records | Active |
 | [`Events/`](Events/) | `0` | Immutable `RoomEvent` log, `RoomEventEnvelope`, `RoomEventReducer` / `Apply`, `RoomEventStream.Replay`, and `GameTapeReplayBuilder` | Active |
 | [`Rules/`](Rules/) | `0` | Pure `GuessMatcher`, `RevealScheduleBuilder`, `ScoreCalculator`, `TitleSanitizer`, and `RoomDomainRules` | Active |
 | [`Engine/`](Engine/) | `0` | `EngineLayer` (`0..3`), `GameTimeProvider`, `IRoomEventSink`, and `RoomStateHydration` | Active |

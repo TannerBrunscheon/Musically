@@ -9,7 +9,8 @@ Authoritative Layer `0` room state models (`1` top-level type per file), explici
 |---|---|---|
 | `RoomStateMachine.cs` | Explicit `7x7` `AllowedTransitions` table and `CanTransition` / `ValidateTransition` guards | Active |
 | `RoomRuntimeState.cs` | Zero-lock per-room state container, `EventStream`, atomic FSM transitions, `internal set` event-owned setters, clocks, and reveal masks | Active |
-| `RoomStateProjections.cs` | `Build*` leaderboard/DTO/sync snapshot, `BuildHostActiveSong`, `BuildRoomQueue`, roster pagination, and score-snapshot helpers | Active |
+| `RoomLeaderboardProjections.cs` | `[Layer 0]` leaderboard/scoreboard projections (`BuildTopLeaderboard`, `BuildConnectedPlayersPage`, `BuildPageFromSortedRoster`, `BuildFullSongLeaderboard`, `BuildFullRoundLeaderboard`, `BuildFullGameLeaderboard`, `BuildDualScoreboards`) | Active |
+| `RoomSyncProjections.cs` | `[Layer 0]` sync-DTO and persistence-snapshot projections (`BuildRoomOptionsDto`, `BuildSyncSnapshot`, `FinalizeRoundScores`, `BuildPlayerScoreSnapshots`, `BuildRoomQueue`, `BuildHostActiveSong`) | Active |
 | `RoomScoringExtensions.cs` | `RecomputeAllGameScores` across `Absolute` and `Relative` scoring modes | Active |
 | `RoomRelationalProjection.cs` | Pure post-apply projection payloads emitted to Layer `0` `IRoomEventSink` for async SQL projection | Active |
 | `RoomPlayerState.cs` | Per-player score, connection, and identity state container | Active |

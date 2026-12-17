@@ -11,7 +11,7 @@ Thin SignalR boundary (`GameHub` partials), exception translation filter (`GameH
 | `GameHub.Gameplay.cs` | `GameHub` partial delegating round/song progression, Stage reveal signals, playback transport, and guess RPCs | Active |
 | `GameHub.QueueAndModeration.cs` | `GameHub` partial delegating within-round queue editor and public-ID player moderation RPCs | Active |
 | `GameHubExceptionFilter.cs` | `IHubFilter` translating `ArgumentException`/`InvalidOperationException` verbatim into `HubException` and guarding teardown | Active |
-| `GameGroupNames.cs` | Group name builders (`HostGroup`, `DisplayGroup`, `PlayersGroup`) and domain delegates to `RoomDomainRules` | Active |
+| `GameGroupNames.cs` | SignalR group name builders only (`HostGroup`, `DisplayGroup`, `PlayersGroup`, `NormalizeRoomCode`); domain callers route through `RoomDomainRules` | Active |
 | `ConnectionBinding.cs` | Node-local transport connection binding record (`RoomCode`, `Role`, `PlayerSessionId`) | Active |
 | `ConnectionBindingRegistry.cs` | Thread-safe SignalR connection-to-room binding registry for Edge hubs | Active |
 | `RoomBroadcaster.cs` | Semantic `IGameClient` group/client broadcaster and chunked reveal dispatcher | Active |

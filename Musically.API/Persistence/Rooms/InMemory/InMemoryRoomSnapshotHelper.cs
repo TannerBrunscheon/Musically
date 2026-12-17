@@ -1,6 +1,5 @@
 using Musically.API.Game;
 using Musically.API.Contracts;
-using Musically.API.Hubs;
 using Musically.API.Persistence.Shared;
 
 using Musically.API.Persistence.Rooms;
@@ -14,7 +13,7 @@ internal static class InMemoryRoomSnapshotHelper
         int callerTotalScore,
         IReadOnlyList<PlayerSummaryDto>? topPlayers = null)
     {
-        IReadOnlyList<PlayerSummaryDto> roster = topPlayers ?? GameGroupNames.CapTopPlayers(
+        IReadOnlyList<PlayerSummaryDto> roster = topPlayers ?? RoomDomainRules.CapTopPlayers(
             room.Players.Values.Select(p =>
                 new PlayerSummaryDto(p.PublicPlayerId, p.DisplayName, p.TotalScore, null, p.UserId.HasValue)));
 

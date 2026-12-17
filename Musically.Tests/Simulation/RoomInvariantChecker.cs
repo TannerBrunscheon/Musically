@@ -1,7 +1,6 @@
 using Musically.API.Contracts;
 using Musically.API.Game;
 using Musically.API.Game.Events;
-using Musically.API.Hubs;
 using Musically.API.Persistence.RoomState;
 
 namespace Musically.Tests.Simulation;
@@ -177,7 +176,7 @@ internal static class RoomInvariantChecker
         {
             if (plan.QueuedTrackIds.Count != plan.EffectiveSongsCount ||
                 plan.EffectiveSongsCount < 1 ||
-                plan.EffectiveSongsCount > GameGroupNames.MaxSongsPerRound)
+                plan.EffectiveSongsCount > RoomDomainRules.MaxSongsPerRound)
             {
                 throw new SimulationInvariantException(
                     seed,

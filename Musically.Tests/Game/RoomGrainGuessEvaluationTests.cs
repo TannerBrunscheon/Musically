@@ -10,7 +10,7 @@ using Musically.Tests.Infrastructure;
 
 namespace Musically.Tests.Game;
 
-public sealed class GuessEvaluationServiceTests
+public sealed class RoomGrainGuessEvaluationTests
 {
     [Fact]
     public async Task SubmitGuess_And_Tick_PerformZeroDbCalls_And_EnforceCooldownAndPauseRejection()
