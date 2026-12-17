@@ -180,7 +180,7 @@ public sealed class RoomTickProcessorTests
             {
                 recoveryEntered.TrySetResult(true);
                 await releaseRecovery.Task.WaitAsync(ct);
-                return Array.Empty<RecoveredRoomRecord>();
+                return Array.Empty<string>();
             });
 
         FakeHubContext hub = new();

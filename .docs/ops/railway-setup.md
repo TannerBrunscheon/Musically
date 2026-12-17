@@ -6,7 +6,7 @@
 
 | Resource | Local Compose (`docker-compose.yaml`) | Railway `test` (`develop`) | Railway `production` (`main`) |
 | :--- | :--- | :--- | :--- |
-| **Postgres** | `postgres:17` (`musicallydb`) | Railway `Postgres` (`.railway/railway.ts`) | Railway `Postgres` |
+| **Postgres** | `postgres:19` (`musicallydb`) | Railway `Postgres` (`.railway/railway.ts`) | Railway `Postgres` |
 | **Flyway** | `Flyway.Dockerfile` + `seeds/` | `Flyway.Dockerfile` (migrations only) | `Flyway.Dockerfile` (migrations only) |
 | **API** | `http://localhost:5200` (Private behind Caddy) | Internal `http://${{API.RAILWAY_PRIVATE_DOMAIN}}:8080` | Internal private URL |
 | **Web (Caddy)** | `http://localhost:8080` | `https://musically-test.northforty.dev` | Public Railway / custom HTTPS domain |

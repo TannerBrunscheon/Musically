@@ -14,11 +14,9 @@ public interface IRoomGrain : IGrainWithStringKey
     Task InitializeCreatedRoomAsync(InitializeCreatedRoomRequest request);
 
     Task<RoomSyncSnapshotDto> BindJoinedHostAsync(
-        RoomSyncSnapshotDto dbSnapshot,
         Guid callerUserId,
         string hostTokenHash,
         string connectionId,
-        RoomMusicSourceMetadata musicSource,
         bool isRecovery);
 
     Task<bool> IsPlayerKickedAsync(string normalizedPlayerSessionId, Guid? userId);
@@ -78,9 +76,7 @@ public interface IRoomGrain : IGrainWithStringKey
 
     Task<RoomSyncSnapshotDto> JoinRoomAsDisplayAsync(
         string displayToken,
-        string connectionId,
-        RoomSyncSnapshotDto? dbSnapshot = null,
-        RoomMusicSourceMetadata? musicSource = null);
+        string connectionId);
 
     Task<DisplayPlayersPageOutcome> TryGetDisplayPlayersPageAsync(string displayToken, int page, int pageSize);
 
@@ -171,7 +167,7 @@ public interface IRoomGrain : IGrainWithStringKey
     Task<RoomQueueDto> CommitUpdatedRoundPlaylistAsync(CommitUpdatedPlaylistRequest request);
 
     // Recovery, Heartbeat & Replay RPCs
-    Task RecoverAbandonedRoomAsync(RecoveredRoomRecord recovered);
+    Task WakeRecoveredRoomAsync();
 
     Task PublishHeartbeatIfActiveAsync();
 

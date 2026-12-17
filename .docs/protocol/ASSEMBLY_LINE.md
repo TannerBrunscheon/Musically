@@ -98,6 +98,7 @@ Every skill writes its output to a physical file. The next skill reads that file
 ├── 01_grill_summary.md      ← Output of lfe-grill-with-docs
 ├── 02_prd.md                 ← Output of lfe-to-prd (reads 01)
 ├── 03_slices.md              ← Output of lfe-to-issues (reads 02)
+├── branch_prep.md            ← Output of lfe-github-project Mission Setup (issue status + linked work branch)
 ├── active_plan.md            ← Output of lfe-architect for current slice (reads 03)
 ├── plan_critique.md          ← Output of lfe-plan-critique (5-lens pre-build review)
 ├── builder_done.md           ← Output of lfe-builder (crash-recovery checkpoint)
@@ -127,7 +128,7 @@ The frontmatter contract for these files lives in [`COORDINATION_FILES.md`](COOR
 ---
 
 ## Phase 0: The Complexity Gate (Start of Session)
-Before any work begins, `lfe-boot` orients and asks:
+Before any work begins, `lfe-boot` orients and — once an issue `#<num>` is selected — runs `/lfe-github-project` **Mission Setup** (issue → `In progress`, GitHub-linked work branch via `gh issue develop`, slice tracker refreshed, result recorded to `.plans/branch_prep.md`). It then asks:
 
 > *"Is this a **Major Architectural Change** (Full Pipeline) or a **Minor Fix** (Scout Mode)?"*
 
@@ -149,6 +150,7 @@ Each step reads the previous step's coordination file.
 
 | Step | Skill | Input | Output | Gate |
 |---|---|---|---|---|
+| 0 | `/lfe-github-project` — Mission Setup | `#<num>` + `03_slices.md` | `.plans/branch_prep.md` (issue → `In progress`, linked branch) | — |
 | 1 | `/lfe-grill-with-docs` | Conversation | `.plans/01_grill_summary.md` | — |
 | 2 | `/lfe-to-prd` | `01_grill_summary.md` | `.plans/02_prd.md` | — |
 | 3 | `/lfe-to-issues` | `02_prd.md` | `.plans/03_slices.md` | 🛑 Human approves slices |

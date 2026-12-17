@@ -208,8 +208,7 @@ public static class RoomStateProjections
         this RoomRuntimeState state,
         string? callerPlayerSessionId,
         bool includeHostPlayback,
-        DateTimeOffset? nowUtc = null,
-        IReadOnlyList<PlayerSummaryDto>? fallbackTopPlayers = null)
+        DateTimeOffset? nowUtc = null)
     {
         RoomRoundConfig? round = state.CurrentRound;
         DateTimeOffset effectiveNow = nowUtc ?? DateTimeOffset.UtcNow;
@@ -236,9 +235,7 @@ public static class RoomStateProjections
             }
         }
 
-        IReadOnlyList<PlayerSummaryDto> topPlayers = state.PlayersBySessionId.Count > 0 || fallbackTopPlayers is null
-            ? state.BuildTopLeaderboard()
-            : fallbackTopPlayers;
+        IReadOnlyList<PlayerSummaryDto> topPlayers = state.BuildTopLeaderboard();
 
         int activeRound = Math.Max(0, state.CurrentGameRoundNumber);
         RoomRoundPlanState? activePlan = activeRound > 0 ? state.GetRoundPlan(activeRound) : null;

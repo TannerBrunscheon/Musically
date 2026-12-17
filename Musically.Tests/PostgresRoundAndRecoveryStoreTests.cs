@@ -146,7 +146,7 @@ public sealed class PostgresRoundAndRecoveryStoreTests(RoundPersistenceDatabaseF
     }
 
     [Fact]
-    public async Task PostgresRoomStateStore_ClaimAbandonedActiveRooms_ClaimsOnlyStaleActiveRoomsAndLoadsFullState()
+    public async Task PostgresRoomStateStore_ClaimAbandonedActiveRooms_ClaimsOnlyStaleActiveRoomsAsDisjointCodes()
     {
         if (fixture.DataSource is null)
         {
@@ -218,31 +218,21 @@ public sealed class PostgresRoundAndRecoveryStoreTests(RoundPersistenceDatabaseF
         }
 
         // Two concurrent claim attempts must not double-claim the same abandoned rooms.
-        IReadOnlyList<RecoveredRoomRecord>[] results = await Task.WhenAll(
+        IReadOnlyList<string>[] results = await Task.WhenAll(
             recoveryStore.ClaimAbandonedActiveRoomsAsync("new-replica", TimeSpan.FromSeconds(5)),
             recoveryStore.ClaimAbandonedActiveRoomsAsync("competitor-replica", TimeSpan.FromSeconds(5)));
 
-        List<RecoveredRoomRecord> allClaimed = results.SelectMany(r => r).ToList();
+        List<string> allClaimed = results.SelectMany(r => r).ToList();
         Assert.Equal(2, allClaimed.Count);
+        Assert.Contains(staleOtherRoom, allClaimed);
+        Assert.Contains(staleSameRoom, allClaimed);
+        Assert.DoesNotContain(liveRoom, allClaimed);
+        Assert.DoesNotContain(lobbyRoom, allClaimed);
 
-        RecoveredRoomRecord? recoveredA = Assert.Single(allClaimed, r => r.RoomCode == staleOtherRoom);
-        RecoveredRoomRecord? recoveredB = Assert.Single(allClaimed, r => r.RoomCode == staleSameRoom);
-        Assert.DoesNotContain(allClaimed, r => r.RoomCode == liveRoom);
-        Assert.DoesNotContain(allClaimed, r => r.RoomCode == lobbyRoom);
-
-        Assert.Equal(RoomStatus.Playing, recoveredA.Status);
-        Assert.NotNull(recoveredA.CurrentRound);
-        Assert.Equal(roundA.RoundId, recoveredA.CurrentRound.RoundId);
-        Assert.Equal(trackId, recoveredA.CurrentRound.Track.TrackId);
-        Assert.Equal(500, recoveredA.CurrentRound.DriftAdjustmentMs);
-        Assert.Equal(12000, recoveredA.CurrentRound.LastKnownAudioOffsetMs);
-        Assert.Equal(2, recoveredA.Players.Count);
-        RecoveredRoundSolve solve = Assert.Single(recoveredA.CurrentRoundSolves);
-        Assert.Equal(solverSid, solve.PlayerSessionId);
-        Assert.Equal(912, solve.PointsAwarded);
-
-        Assert.Equal(RoomStatus.Paused, recoveredB.Status);
-        Assert.NotNull(recoveredB.CurrentRound);
-        Assert.NotNull(recoveredB.CurrentRound.PausedAtUtc);
+        // Claims are disjoint: each abandoned room is leased by exactly one replica.
+        IReadOnlyList<string> firstClaims = results[0];
+        IReadOnlyList<string> secondClaims = results[1];
+        Assert.Empty(firstClaims.Intersect(secondClaims, StringComparer.Ordinal));
+        Assert.Equal(2, firstClaims.Count + secondClaims.Count);
     }
 }

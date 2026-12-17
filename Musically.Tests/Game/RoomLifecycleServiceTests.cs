@@ -34,20 +34,25 @@ public sealed class RoomLifecycleServiceTests
                 30000)
         ]);
         FakeHubContext hub = new();
+
+        // Room created on a prior silo and persisted as a RoomCreatedEvent (events survive the restart).
+        Guid hostId = Guid.NewGuid();
+        CreateRoomResultDto created;
+        using (EngineTestHarness origin = stores.CreateHarness(hub, time, "node-origin"))
+        {
+            created = await origin.Lifecycle.CreateRoomAsync(hostId, "Cold Host", 5, "conn-origin");
+        }
+
         using EngineTestHarness harness = stores.CreateHarness(hub, time, "node-cold");
 
-        // Room created out-of-band (e.g. before restart while in Lobby)
-        Guid hostId = Guid.NewGuid();
-        CreateRoomResultDto created = await stores.RoomCreation.CreateRoomAsync(hostId, "Cold Host", 5, "node-old");
-
-        // Player joins cold room BEFORE host reconnects
+        // Player joins cold room BEFORE host reconnects; the grain hydrates from the persisted event stream.
         string playerSid = Guid.NewGuid().ToString("D");
         await harness.Membership.JoinRoomAsPlayerAsync(created.RoomCode, playerSid, null, "Early Player", "conn-p1");
 
         Assert.True(harness.TryGetRoomState(created.RoomCode, out RoomRuntimeState? state));
-        Assert.Equal(Guid.Empty, state!.HostUserId);
+        Assert.Equal(hostId, state!.HostUserId);
 
-        // Host joins -> must populate HostUserId so StartNextRound & FinishGame succeed
+        // Host joins -> rebinds the recovered host identity so StartNextRound & FinishGame succeed.
         await harness.Membership.JoinRoomAsHostAsync(created.RoomCode, created.HostToken, hostId, "conn-host-1");
         Assert.Equal(hostId, state.HostUserId);
 
@@ -59,12 +64,18 @@ public sealed class RoomLifecycleServiceTests
         await harness.ProcessTickAsync();
         Assert.Equal(RoomStatus.RoundSummary, state.Status);
 
-        // Also test RecoverHostToken path on a second cold room where player joined first
-        CreateRoomResultDto created2 = await stores.RoomCreation.CreateRoomAsync(hostId, "Cold Host 2", 5, "node-old");
+        // Also test RecoverHostToken path on a second cold room where a player joined first.
+        Guid hostId2 = Guid.NewGuid();
+        CreateRoomResultDto created2;
+        using (EngineTestHarness origin2 = stores.CreateHarness(hub, time, "node-origin-2"))
+        {
+            created2 = await origin2.Lifecycle.CreateRoomAsync(hostId2, "Cold Host 2", 5, "conn-origin-2");
+        }
+
         await harness.Membership.JoinRoomAsPlayerAsync(created2.RoomCode, Guid.NewGuid().ToString("D"), null, "Early Player 2", "conn-p2");
-        (CreateRoomResultDto recovered2, _) = await harness.Membership.RecoverHostTokenAsync(created2.RoomCode, hostId, "conn-host-2");
+        (CreateRoomResultDto recovered2, _) = await harness.Membership.RecoverHostTokenAsync(created2.RoomCode, hostId2, "conn-host-2");
         Assert.True(harness.TryGetRoomState(created2.RoomCode, out RoomRuntimeState? state2));
-        Assert.Equal(hostId, state2!.HostUserId);
+        Assert.Equal(hostId2, state2!.HostUserId);
 
         // FinishGame succeeds on room 1 (HostUserId properly populated)
         await harness.Lifecycle.FinishGameAsync(created.RoomCode, hostId, created.HostToken);

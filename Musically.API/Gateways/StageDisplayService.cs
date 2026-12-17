@@ -1,7 +1,6 @@
 using Musically.API.Contracts;
 using Musically.API.Game;
 using Musically.API.Game.Grains;
-using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.Shared;
 
 namespace Musically.API.Gateways;
@@ -12,8 +11,6 @@ namespace Musically.API.Gateways;
 /// </summary>
 public sealed class StageDisplayService(
     IGrainFactory grains,
-    IRoomMembershipStore roomMembership,
-    IRoomRosterReader roomRoster,
     ConnectionPresenceService presence)
 {
     public Task<DisplayTokenResultDto> GetDisplayTokenAsync(
@@ -44,20 +41,8 @@ public sealed class StageDisplayService(
             throw new InvalidOperationException("Invalid or revoked stage display link.");
         }
 
-        IRoomGrain grain = grains.GetGrain<IRoomGrain>(normalizedCode);
-        DisplayJoinCheckOutcome check = await grain.CheckDisplayJoinAsync(displayToken);
-
-        RoomSyncSnapshotDto? dbSnapshot = null;
-        RoomMusicSourceMetadata? musicSource = null;
-        if (check.RequiresDbLoad)
-        {
-            (dbSnapshot, musicSource) =
-                await roomMembership.JoinRoomAsDisplayWithMetadataAsync(normalizedCode, displayToken, cancellationToken);
-        }
-
         await presence.UnbindIfChangedAsync(connectionId, normalizedCode, ConnectionRole.Display, playerSessionId: null, cancellationToken);
-
-        return await grain.JoinRoomAsDisplayAsync(displayToken, connectionId, dbSnapshot, musicSource);
+        return await grains.GetGrain<IRoomGrain>(normalizedCode).JoinRoomAsDisplayAsync(displayToken, connectionId);
     }
 
     public async Task<RoomPlayersPageDto> GetDisplayPlayersPageAsync(
@@ -81,6 +66,6 @@ public sealed class StageDisplayService(
             return pageDto;
         }
 
-        return await roomRoster.GetDisplayPlayersPageAsync(normalizedCode, displayToken, page, pageSize, cancellationToken);
+        throw new InvalidOperationException($"Room '{normalizedCode}' was not found.");
     }
 }

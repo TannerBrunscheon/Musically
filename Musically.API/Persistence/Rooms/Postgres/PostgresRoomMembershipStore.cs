@@ -13,7 +13,7 @@ public sealed class PostgresRoomMembershipStore(NpgsqlDataSource dataSource) : I
 {
     private sealed record UpsertedPlayerRow(Guid PublicPlayerId, int TotalScore);
 
-    public async Task<(RoomSyncSnapshotDto Snapshot, RoomMusicSourceMetadata MusicSource)> JoinRoomAsHostWithMetadataAsync(
+    public async Task<RoomSyncSnapshotDto> JoinRoomAsHostAsync(
         string roomCode,
         string hostToken,
         Guid callerUserId,
@@ -31,12 +31,10 @@ public sealed class PostgresRoomMembershipStore(NpgsqlDataSource dataSource) : I
 
         (IReadOnlyList<PlayerSummaryDto> topPlayers, _) = await PostgresRoomQueryHelpers.LoadRosterAsync(connection, normalizedCode, cancellationToken);
         IReadOnlyList<RoomRoundPlanSpec> roundPlans = await PostgresRoomQueryHelpers.LoadRoundPlansAsync(connection, normalizedCode, cancellationToken);
-        return (
-            PostgresRoomQueryHelpers.BuildSnapshot(room, callerTotalScore: 0, topPlayers, roundPlans),
-            PostgresRoomQueryHelpers.ToMusicSource(room, roundPlans));
+        return PostgresRoomQueryHelpers.BuildSnapshot(room, callerTotalScore: 0, topPlayers, roundPlans);
     }
 
-    public async Task<(CreateRoomResultDto Credentials, RoomSyncSnapshotDto Snapshot, RoomMusicSourceMetadata MusicSource)> RecoverHostTokenWithMetadataAsync(
+    public async Task<(CreateRoomResultDto Credentials, RoomSyncSnapshotDto Snapshot)> RecoverHostTokenAsync(
         string roomCode,
         Guid callerUserId,
         CancellationToken cancellationToken = default)
@@ -88,8 +86,7 @@ public sealed class PostgresRoomMembershipStore(NpgsqlDataSource dataSource) : I
         IReadOnlyList<RoomRoundPlanSpec> roundPlans = await PostgresRoomQueryHelpers.LoadRoundPlansAsync(connection, normalizedCode, cancellationToken);
         return (
             new CreateRoomResultDto(room.RoomCode, newHostToken),
-            PostgresRoomQueryHelpers.BuildSnapshot(room, callerTotalScore: 0, topPlayers, roundPlans),
-            PostgresRoomQueryHelpers.ToMusicSource(room, roundPlans));
+            PostgresRoomQueryHelpers.BuildSnapshot(room, callerTotalScore: 0, topPlayers, roundPlans));
     }
 
     public async Task<PlayerJoinResult> JoinRoomAsPlayerAsync(
@@ -203,11 +200,10 @@ public sealed class PostgresRoomMembershipStore(NpgsqlDataSource dataSource) : I
             snapshot,
             activeCount,
             topPlayers,
-            upserted.PublicPlayerId,
-            PostgresRoomQueryHelpers.ToMusicSource(room, roundPlans));
+            upserted.PublicPlayerId);
     }
 
-    public async Task<(RoomSyncSnapshotDto Snapshot, RoomMusicSourceMetadata MusicSource)> JoinRoomAsDisplayWithMetadataAsync(
+    public async Task<RoomSyncSnapshotDto> JoinRoomAsDisplayAsync(
         string roomCode,
         string displayToken,
         CancellationToken cancellationToken = default)
@@ -223,8 +219,6 @@ public sealed class PostgresRoomMembershipStore(NpgsqlDataSource dataSource) : I
 
         (IReadOnlyList<PlayerSummaryDto> topPlayers, _) = await PostgresRoomQueryHelpers.LoadRosterAsync(connection, normalizedCode, cancellationToken);
         IReadOnlyList<RoomRoundPlanSpec> roundPlans = await PostgresRoomQueryHelpers.LoadRoundPlansAsync(connection, normalizedCode, cancellationToken);
-        return (
-            PostgresRoomQueryHelpers.BuildSnapshot(room, callerTotalScore: 0, topPlayers, roundPlans),
-            PostgresRoomQueryHelpers.ToMusicSource(room, roundPlans));
+        return PostgresRoomQueryHelpers.BuildSnapshot(room, callerTotalScore: 0, topPlayers, roundPlans);
     }
 }

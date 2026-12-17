@@ -122,7 +122,7 @@ public sealed class InMemoryPersistenceStoreTests
             SummaryDurationMs: 999999,
             ScoreboardRevealIntervalMs: 1000));
 
-        (RoomSyncSnapshotDto snap, _) = await stores.RoomMembership.JoinRoomAsHostWithMetadataAsync(
+        RoomSyncSnapshotDto snap = await stores.RoomMembership.JoinRoomAsHostAsync(
             created.RoomCode,
             created.HostToken,
             hostId);

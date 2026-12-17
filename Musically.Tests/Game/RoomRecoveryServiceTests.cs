@@ -2,6 +2,7 @@ using Dapper;
 using Musically.API.Contracts;
 using Musically.API.Game;
 using Musically.API.Game.Engine;
+using Musically.API.Game.Events;
 using Musically.API.Game.Grains;
 using Musically.API.Game.Replay;
 using Musically.API.Gateways;
@@ -95,7 +96,39 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
                 new { RealStale = realStale, RealStarted = realStarted, RoomCode = roomCode, RoundId = roundId });
         }
 
+        // Seed the authoritative event stream (no snapshot) that the grain hydrates on wake.
+        DateTimeOffset eventStartedAt = DateTimeOffset.UtcNow.AddSeconds(-15);
+        SelectedTrack track = new(
+            trackId,
+            "Midnight Skyline (Radio Edit)",
+            "Midnight Skyline",
+            "Sample Quartet",
+            "https://cdn.test/art.jpg",
+            "local",
+            "/media/track1",
+            0,
+            30000);
+        RoomOptionsDto eventOptions = new(
+            ScoringMode.Absolute,
+            EndSongEarlyEnabled: true,
+            AutoAdvanceEnabled: false,
+            RoomRuntimeState.DefaultSummaryDurationMs,
+            ScoreCalculator.DefaultRevealStepIntervalMs);
+        RoomRoundPlanSpec eventPlan = new(1, "local", null, null, 1, 1, false, [trackId], [trackId]);
+
         PostgresStoreBundle pgStores = new(fixture.DataSource);
+        await SeedEventStreamAsync(pgStores.RoomEvents, roomCode,
+        [
+            (new RoomCreatedEvent(hostUserId, "Host Recov", hostTokenHash, 10, 1, eventOptions, null, null, "local", null, [trackId], [eventPlan], [track]), eventStartedAt.AddSeconds(-1)),
+            (new PlayerJoinedEvent(p1Sid, Guid.NewGuid(), null, "Solver One", 0), eventStartedAt),
+            (new PlayerJoinedEvent(p2Sid, Guid.NewGuid(), null, "Pending Two", 0), eventStartedAt),
+            (new RoundStartedEvent(roundId, 1, 1, 1, track, 12345), eventStartedAt),
+            (new PlaybackStartedEvent(roundId), eventStartedAt),
+            (new PlaybackDriftAdjustedEvent(roundId, 14800, 0), eventStartedAt.AddSeconds(14)),
+            (new PartSolvedEvent(roundId, 1, p1Sid, Guid.NewGuid(), null, "Solver One", RevealTarget.Title, 10000, 300, 1), eventStartedAt.AddSeconds(10)),
+            (new PartSolvedEvent(roundId, 1, p1Sid, Guid.NewGuid(), null, "Solver One", RevealTarget.Artist, 11000, 275, 2), eventStartedAt.AddSeconds(11))
+        ]);
+
         FakeHubContext hub = new();
         using EngineTestHarness recoveryHarness = pgStores.CreateHarness(
             hub,
@@ -176,15 +209,45 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
                 new { UserId = hostUserId, TrackId = trackId, RoomCode = roomCode, HostTokenHash = hostTokenHash, RoundId = roundId, P1Sid = p1Sid });
         }
 
+        // Seed the authoritative event stream (no snapshot) that the grain hydrates on wake.
+        DateTimeOffset eventStartedAt = DateTimeOffset.UtcNow.AddSeconds(-10);
+        SelectedTrack track = new(
+            trackId,
+            "Golden Hour Drive",
+            "Golden Hour Drive",
+            "The Neon Pines",
+            null,
+            "local",
+            "/media/rush1",
+            0,
+            60000);
+        RoomOptionsDto eventOptions = new(
+            ScoringMode.Absolute,
+            EndSongEarlyEnabled: true,
+            AutoAdvanceEnabled: false,
+            RoomRuntimeState.DefaultSummaryDurationMs,
+            ScoreCalculator.DefaultRevealStepIntervalMs);
+        RoomRoundPlanSpec eventPlan = new(1, "local", null, null, 1, 1, false, [trackId], [trackId]);
+
         PostgresStoreBundle pgStores = new(fixture.DataSource);
+        await SeedEventStreamAsync(pgStores.RoomEvents, roomCode,
+        [
+            (new RoomCreatedEvent(hostUserId, "Host Rush", hostTokenHash, 10, 1, eventOptions, null, null, "local", null, [trackId], [eventPlan], [track]), eventStartedAt.AddSeconds(-1)),
+            (new PlayerJoinedEvent(p1Sid, Guid.NewGuid(), null, "Fast Rejoiner", 0), eventStartedAt),
+            (new RoundStartedEvent(roundId, 1, 1, 1, track, 999), eventStartedAt),
+            (new PlaybackStartedEvent(roundId), eventStartedAt),
+            (new PlaybackDriftAdjustedEvent(roundId, 10000, 0), eventStartedAt.AddSeconds(9)),
+            (new PartSolvedEvent(roundId, 1, p1Sid, Guid.NewGuid(), null, "Fast Rejoiner", RevealTarget.Artist, 10000, 450, 1), eventStartedAt.AddSeconds(9))
+        ]);
+
         using EngineTestHarness restartedHarness = pgStores.CreateHarness(
             new FakeHubContext(),
             TimeProvider.System,
             "same-container-id");
 
-        // Host calls RecoverHostToken BEFORE ProcessHeartbeatAndRecoveryAsync runs -> creates hollow shell
+        // Host recovers BEFORE the first heartbeat sweep -> the grain hydrates the round from the event stream immediately.
         (CreateRoomResultDto creds, RoomSyncSnapshotDto earlySnap) = await restartedHarness.Membership.RecoverHostTokenAsync(roomCode, hostUserId, "conn-host-rush");
-        Assert.Null(earlySnap.CurrentRoundId);
+        Assert.Equal(roundId, earlySnap.CurrentRoundId);
 
         // First startup recovery sweep claims same-container-id immediately AND hydrates the hollow shell!
         await restartedHarness.Recovery.ProcessHeartbeatAndRecoveryAsync();
@@ -248,7 +311,34 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
             playlistTrackIds: [t1, t2],
             hierarchyOptions: hierarchy);
 
-        await node1Harness.Membership.JoinRoomAsHostAsync(room.RoomCode, room.HostToken, hostId, "conn-host-1");
+        SelectedTrack st1 = new(t1, "PG Song One", "PG Song One", "PG Band One", null, "local", "/media/pg1", 0, 30000);
+        SelectedTrack st2 = new(t2, "PG Song Two", "PG Song Two", "PG Band Two", null, "local", "/media/pg2", 0, 30000);
+        SelectedTrack st3 = new(t3, "PG Song Three", "PG Song Three", "PG Band Three", null, "local", "/media/pg3", 0, 30000);
+
+        // Seed the grain's authoritative state so subsequent joins and rounds hydrate from events, not a DB blob.
+        await node1Harness.Grains.GetGrain<IRoomGrain>(room.RoomCode).InitializeCreatedRoomAsync(
+            new InitializeCreatedRoomRequest(
+                room.RoomCode,
+                hostId,
+                "PG Host",
+                SecurityGuards.HashHostToken(room.HostToken),
+                2,
+                2,
+                new RoomOptionsDto(
+                    ScoringMode.Relative,
+                    EndSongEarlyEnabled: true,
+                    AutoAdvanceEnabled: false,
+                    RoomRuntimeState.DefaultSummaryDurationMs,
+                    ScoreCalculator.DefaultRevealStepIntervalMs),
+                room.DisplayToken!,
+                SecurityGuards.HashHostToken(room.DisplayToken!),
+                "local",
+                "pl-1",
+                [t1, t2],
+                hierarchy.RoundPlans!,
+                [st1, st2, st3],
+                time.GetUtcNow(),
+                "conn-host-1"));
         string aliceSid = Guid.NewGuid().ToString("D");
         await node1Harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, aliceSid, null, "AlicePG", "conn-alice");
 
@@ -406,6 +496,28 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
 
         string pulse = await heartbeatObserved.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal($"node-hb:{room.RoomCode}", pulse);
+    }
+
+    private static async Task SeedEventStreamAsync(
+        IRoomEventStore store,
+        string roomCode,
+        IReadOnlyList<(RoomEvent Payload, DateTimeOffset OccurredAtUtc)> events)
+    {
+        long seq = 0;
+        List<PersistedRoomEventRecord> records = new(events.Count);
+        foreach ((RoomEvent payload, DateTimeOffset occurredAtUtc) in events)
+        {
+            (string eventType, string payloadJson) = RoomEventSerializer.SerializePayload(payload);
+            records.Add(new PersistedRoomEventRecord(
+                roomCode,
+                ++seq,
+                eventType,
+                RoomEventEnvelope.CurrentSchemaVersion,
+                payloadJson,
+                occurredAtUtc));
+        }
+
+        await store.AppendEventsAsync(records);
     }
 
     private sealed class InterceptingLifecycleStore(

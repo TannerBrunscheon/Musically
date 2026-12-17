@@ -245,7 +245,7 @@ internal sealed class StrictHotPathStoreSet
 
     private sealed class GuardedRecoveryStore(IRoomRecoveryStore inner, HotPathCallGuard guard) : IRoomRecoveryStore
     {
-        public Task<IReadOnlyList<RecoveredRoomRecord>> ClaimAbandonedActiveRoomsAsync(string ownerInstanceId, TimeSpan staleAfter, bool includeOwnedOnStartup = false, CancellationToken cancellationToken = default, TimeSpan? maxActiveAbandonment = null, TimeSpan? maxLobbyAbandonment = null)
+        public Task<IReadOnlyList<string>> ClaimAbandonedActiveRoomsAsync(string ownerInstanceId, TimeSpan staleAfter, bool includeOwnedOnStartup = false, CancellationToken cancellationToken = default, TimeSpan? maxActiveAbandonment = null, TimeSpan? maxLobbyAbandonment = null)
         {
             guard.Record(nameof(ClaimAbandonedActiveRoomsAsync));
             return inner.ClaimAbandonedActiveRoomsAsync(ownerInstanceId, staleAfter, includeOwnedOnStartup, cancellationToken, maxActiveAbandonment, maxLobbyAbandonment);

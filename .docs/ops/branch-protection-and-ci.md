@@ -16,6 +16,6 @@ feat/<slug> ──(PR: Refs #<issue>)──▶ develop (Railway test) ──(PR:
 
 ## Required CI Checks ([`.github/workflows/build.yml`](../../.github/workflows/build.yml))
 - `validate-config` (`hooks.json`, `pre-tool-guard.py`, `railway.ts` typecheck)
-- `dotnet` (`.NET 11` Release build + Postgres 17 `dotnet test Musically.sln`)
+- `dotnet` (`.NET 11` Release build + Postgres 19 `dotnet test Musically.sln`)
 - `web` (`oxlint`, `vue-tsc --build`, `vite build`, `vitest run`)
 - `compose-smoke` (builds & boots local Compose stack + runs `scripts/smoke-test.mjs`)

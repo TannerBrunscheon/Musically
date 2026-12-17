@@ -1,9 +1,8 @@
-using Musically.API.Game;
 namespace Musically.API.Persistence.RoomState;
 
 public interface IRoomRecoveryStore
 {
-    Task<IReadOnlyList<RecoveredRoomRecord>> ClaimAbandonedActiveRoomsAsync(
+    Task<IReadOnlyList<string>> ClaimAbandonedActiveRoomsAsync(
         string ownerInstanceId,
         TimeSpan staleAfter,
         bool includeOwnedOnStartup = false,

@@ -1,5 +1,4 @@
 using Musically.API.Contracts;
-using Musically.API.Game;
 using Musically.API.Persistence.RoomState;
 using Musically.API.Persistence.Shared;
 
@@ -9,7 +8,7 @@ public sealed class InMemoryRoomRecoveryStore(
     InMemoryRoomDatabase? database = null,
     TimeProvider? timeProvider = null) : IRoomRecoveryStore
 {
-    public Task<IReadOnlyList<RecoveredRoomRecord>> ClaimAbandonedActiveRoomsAsync(
+    public Task<IReadOnlyList<string>> ClaimAbandonedActiveRoomsAsync(
         string ownerInstanceId,
         TimeSpan staleAfter,
         bool includeOwnedOnStartup = false,
@@ -50,6 +49,6 @@ public sealed class InMemoryRoomRecoveryStore(
             }
         }
 
-        return Task.FromResult<IReadOnlyList<RecoveredRoomRecord>>([]);
+        return Task.FromResult<IReadOnlyList<string>>([]);
     }
 }

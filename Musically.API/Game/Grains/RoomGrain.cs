@@ -59,48 +59,39 @@ internal sealed class RoomGrain(
         return Task.CompletedTask;
     }
 
-    public Task<RoomSyncSnapshotDto> BindJoinedHostAsync(
-        RoomSyncSnapshotDto dbSnapshot,
+    public async Task<RoomSyncSnapshotDto> BindJoinedHostAsync(
         Guid callerUserId,
         string hostTokenHash,
         string connectionId,
-        RoomMusicSourceMetadata musicSource,
         bool isRecovery)
     {
-        RoomRuntimeState state = AttachFromSnapshot(dbSnapshot, callerUserId, hostTokenHash, musicSource);
-        return Task.FromResult(lifecycle.BindJoinedHost(
+        RoomRuntimeState state = await EnsureHydratedAsync();
+        return lifecycle.BindJoinedHost(
             state,
-            dbSnapshot,
             callerUserId,
             hostTokenHash,
             connectionId,
-            musicSource,
-            isRecovery));
+            isRecovery);
     }
 
     public Task<bool> IsPlayerKickedAsync(string normalizedPlayerSessionId, Guid? userId) =>
         Task.FromResult(_state?.IsPlayerKicked(normalizedPlayerSessionId, userId) ?? false);
 
-    public Task<PlayerJoinResult> BindJoinedPlayerAsync(
+    public async Task<PlayerJoinResult> BindJoinedPlayerAsync(
         PlayerJoinResult directoryResult,
         string normalizedPlayerSessionId,
         Guid? userId,
         string sanitizedName,
         string connectionId)
     {
-        RoomRuntimeState state = AttachFromSnapshot(
-            directoryResult.Snapshot,
-            hostUserId: Guid.Empty,
-            hostTokenHash: string.Empty,
-            directoryResult.MusicSource);
-
-        return Task.FromResult(lifecycle.BindJoinedPlayer(
+        RoomRuntimeState state = await EnsureHydratedAsync();
+        return lifecycle.BindJoinedPlayer(
             state,
             directoryResult,
             normalizedPlayerSessionId,
             userId,
             sanitizedName,
-            connectionId));
+            connectionId);
     }
 
     public Task<RoomPlayersPageDto?> GetRoomPlayersPageAsync(Guid callerUserId, int page, int pageSize) =>
@@ -215,16 +206,12 @@ internal sealed class RoomGrain(
     public Task<DisplayJoinCheckOutcome> CheckDisplayJoinAsync(string displayToken) =>
         Task.FromResult(RoomGrainEdgeHandler.CheckDisplayJoin(_state, displayToken));
 
-    public Task<RoomSyncSnapshotDto> JoinRoomAsDisplayAsync(
+    public async Task<RoomSyncSnapshotDto> JoinRoomAsDisplayAsync(
         string displayToken,
-        string connectionId,
-        RoomSyncSnapshotDto? dbSnapshot = null,
-        RoomMusicSourceMetadata? musicSource = null)
+        string connectionId)
     {
-        RoomRuntimeState state = _state ?? (dbSnapshot is not null
-            ? AttachFromSnapshot(dbSnapshot, Guid.Empty, string.Empty, musicSource)
-            : RequireState());
-        return Task.FromResult(edge.JoinRoomAsDisplay(state, displayToken, connectionId, dbSnapshot, musicSource));
+        RoomRuntimeState state = await EnsureHydratedAsync();
+        return edge.JoinRoomAsDisplay(state, displayToken, connectionId);
     }
 
     public Task<DisplayPlayersPageOutcome> TryGetDisplayPlayersPageAsync(string displayToken, int page, int pageSize) =>
@@ -386,10 +373,10 @@ internal sealed class RoomGrain(
     public Task<RoomQueueDto> CommitUpdatedRoundPlaylistAsync(CommitUpdatedPlaylistRequest request) =>
         edge.CommitUpdatedRoundPlaylistAsync(RequireState(), request, SyncTimers);
 
-    public async Task RecoverAbandonedRoomAsync(RecoveredRoomRecord recovered)
+    public async Task WakeRecoveredRoomAsync()
     {
-        RoomRuntimeState recoveredState = await lifecycle.RecoverAbandonedRoomAsync(_state, recovered);
-        AttachRuntimeState(recoveredState);
+        await TryHydrateStateAsync();
+        SyncTimers();
     }
 
     public async Task PublishHeartbeatIfActiveAsync()
@@ -414,15 +401,31 @@ internal sealed class RoomGrain(
     private RoomRuntimeState RequireState() =>
         _state ?? throw new InvalidOperationException($"Room '{this.GetPrimaryKeyString()}' was not found.");
 
-    private RoomRuntimeState AttachFromSnapshot(
-        RoomSyncSnapshotDto snapshot,
-        Guid hostUserId,
-        string hostTokenHash,
-        RoomMusicSourceMetadata? musicSource)
+    private async Task<RoomRuntimeState> EnsureHydratedAsync()
     {
-        RoomRuntimeState state = lifecycle.EnsureStateFromSnapshot(_state, snapshot, hostUserId, hostTokenHash, musicSource);
-        if (_state is null) { AttachRuntimeState(state); }
-        return state;
+        await TryHydrateStateAsync();
+        return RequireState();
+    }
+
+    /// <summary>
+    /// [Layer 3] Single-authority hydration seam: activates state from the persisted snapshot + event tail
+    /// when the grain is cold. Returns <c>false</c> when no event-backed room exists for this key.
+    /// </summary>
+    private async Task<bool> TryHydrateStateAsync()
+    {
+        if (_state is not null)
+        {
+            return true;
+        }
+
+        RoomRuntimeState? restored = await lifecycle.TryHydrateRecoveredAsync(this.GetPrimaryKeyString(), CancellationToken.None);
+        if (restored is null)
+        {
+            return false;
+        }
+
+        AttachRuntimeState(restored);
+        return true;
     }
 
     private void AttachRuntimeState(RoomRuntimeState state)

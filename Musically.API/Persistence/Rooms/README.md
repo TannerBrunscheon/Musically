@@ -8,7 +8,7 @@ Room directory contracts and records (`IRoomCreationStore`, `IRoomMembershipStor
 | File / Folder | Purpose | Status |
 |---|---|---|
 | `IRoomCreationStore.cs` / `IRoomMembershipStore.cs` / `IRoomRosterReader.cs` | Segregated room creation, membership/host-recovery, and paginated roster role interfaces | Active |
-| `CreateRoomHierarchyOptions.cs` | Shared room creation hierarchy options (`Musically.API.Persistence.Rooms`); domain `PlayerJoinResult`, `RoomMusicSourceMetadata` & `RoomRoundPlanSpec` live in `Musically.API.Game` | Active |
+| `CreateRoomHierarchyOptions.cs` | Shared room creation hierarchy options (`Musically.API.Persistence.Rooms`); domain `PlayerJoinResult` & `RoomRoundPlanSpec` live in `Musically.API.Game` | Active |
 | `Postgres/` | `PostgresRoomCreationStore`, `PostgresRoomMembershipStore`, `PostgresRoomRosterReader`, `PostgresRoomQueryHelpers` | Active |
 | `InMemory/` | `InMemoryRoomCreationStore`, `InMemoryRoomMembershipStore`, `InMemoryRoomRosterReader`, `InMemoryRoomSnapshotHelper` | Active |
 
