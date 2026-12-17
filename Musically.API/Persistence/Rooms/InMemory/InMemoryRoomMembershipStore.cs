@@ -1,6 +1,5 @@
 using Musically.API.Game;
 using Musically.API.Contracts;
-using Musically.API.Hubs;
 using Musically.API.Persistence.Shared;
 using Musically.API.Security;
 
@@ -98,7 +97,7 @@ public sealed class InMemoryRoomMembershipStore(InMemoryRoomDatabase database) :
 
             room.PlayerConnections[normalizedSessionId] = true;
 
-            IReadOnlyList<PlayerSummaryDto> topPlayers = GameGroupNames.CapTopPlayers(
+            IReadOnlyList<PlayerSummaryDto> topPlayers = RoomDomainRules.CapTopPlayers(
                 room.Players.Values.Select(p =>
                     new PlayerSummaryDto(p.PublicPlayerId, p.DisplayName, p.TotalScore, null, p.UserId.HasValue)));
 

@@ -8,9 +8,9 @@
 | **Mission State** | [IN-FLIGHT: architect] |
 | **Active Persona** | Architect |
 | **Active Mission** | `#123` — Event & Snapshot Schema Versioning, Replay Compatibility & Legacy Adapter Cleanup |
-| **Pipeline Phase** | Phase 4 — Slice 3 closed (Archivist; PR targeting `develop`, stacked on `#125`). Slice 4 — Engine Projection Split, Group Boundary & Pre-Orleans Test Alignment — ready for Architect planning. Gate: `349/349` in-memory, `21/21` DAG+serializer, `69/69` Vitest, smoke `14/14`, AC4 audit 0; deferrals N1–N4 carried to Slice 5 Deferral Sweep. |
+| **Pipeline Phase** | Phase 1: Architect — Slice 5 of 5 (Deferral Sweep) — ready to draft plan |
 | **Coordination Files** | 01 ✅  02 ✅  03 ✅  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
-| **Session Count** | 23 |
+| **Session Count** | 24 |
 | **Last Architecture Sweep** | 16 (2026-12-14) |
 | **Authorized Scope** | `.docs/**`, `CONTEXT.md`, `.plans/**`, `pipeline_status.md` |
 

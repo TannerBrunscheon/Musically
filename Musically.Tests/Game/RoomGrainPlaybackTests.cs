@@ -9,7 +9,7 @@ using Musically.Tests.Infrastructure;
 
 namespace Musically.Tests.Game;
 
-public sealed class PlaybackCoordinatorTests
+public sealed class RoomGrainPlaybackTests
 {
     [Fact]
     public async Task PauseAndResume_HandlesHostDisconnect3sGrace_Heartbeat6sGap_AndRejectsGuessesWhilePaused()

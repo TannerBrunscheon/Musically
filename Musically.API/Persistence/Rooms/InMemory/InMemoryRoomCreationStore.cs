@@ -1,6 +1,5 @@
 using Musically.API.Contracts;
 using Musically.API.Game;
-using Musically.API.Hubs;
 using Musically.API.Persistence.Shared;
 using Musically.API.Security;
 
@@ -24,8 +23,8 @@ public sealed class InMemoryRoomCreationStore(InMemoryRoomDatabase database) : I
         _ = hostName;
         cancellationToken.ThrowIfCancellationRequested();
 
-        int clamped = GameGroupNames.ClampTotalRounds(totalRounds);
-        int clampedSongsPerRound = GameGroupNames.ClampSongsPerRound(hierarchyOptions?.SongsPerRound ?? 1);
+        int clamped = RoomDomainRules.ClampTotalRounds(totalRounds);
+        int clampedSongsPerRound = RoomDomainRules.ClampSongsPerRound(hierarchyOptions?.SongsPerRound ?? 1);
         ScoringMode scoringMode = hierarchyOptions?.ScoringMode ?? ScoringMode.Absolute;
         bool endSongEarlyEnabled = hierarchyOptions?.EndSongEarlyEnabled ?? true;
         bool autoAdvanceEnabled = hierarchyOptions?.AutoAdvanceEnabled ?? false;
@@ -49,7 +48,7 @@ public sealed class InMemoryRoomCreationStore(InMemoryRoomDatabase database) : I
 
         for (int attempt = 0; attempt < 8; attempt++)
         {
-            string code = GameGroupNames.GenerateRoomCode();
+            string code = RoomDomainRules.GenerateRoomCode();
             InMemoryRoomEntry entry = new()
             {
                 RoomCode = code,

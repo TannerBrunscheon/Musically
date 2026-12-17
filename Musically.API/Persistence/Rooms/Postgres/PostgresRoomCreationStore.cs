@@ -1,7 +1,6 @@
 using Dapper;
 using Musically.API.Contracts;
 using Musically.API.Game;
-using Musically.API.Hubs;
 using Musically.API.Persistence.Shared;
 using Musically.API.Security;
 using Npgsql;
@@ -24,8 +23,8 @@ public sealed class PostgresRoomCreationStore(NpgsqlDataSource dataSource) : IRo
         CancellationToken cancellationToken = default)
     {
         string sanitizedHostName = RoomInputGuards.NormalizeDisplayName(hostName, "Host");
-        int clampedRounds = GameGroupNames.ClampTotalRounds(totalRounds);
-        int clampedSongsPerRound = GameGroupNames.ClampSongsPerRound(hierarchyOptions?.SongsPerRound ?? 1);
+        int clampedRounds = RoomDomainRules.ClampTotalRounds(totalRounds);
+        int clampedSongsPerRound = RoomDomainRules.ClampSongsPerRound(hierarchyOptions?.SongsPerRound ?? 1);
         ScoringMode scoringMode = hierarchyOptions?.ScoringMode ?? ScoringMode.Absolute;
         bool endSongEarlyEnabled = hierarchyOptions?.EndSongEarlyEnabled ?? true;
         bool autoAdvanceEnabled = hierarchyOptions?.AutoAdvanceEnabled ?? false;
@@ -83,7 +82,7 @@ public sealed class PostgresRoomCreationStore(NpgsqlDataSource dataSource) : IRo
 
         for (int attempt = 0; attempt < 8; attempt++)
         {
-            string roomCode = GameGroupNames.GenerateRoomCode();
+            string roomCode = RoomDomainRules.GenerateRoomCode();
             await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(cancellationToken);
             string? inserted = await connection.ExecuteScalarAsync<string?>(
                 new CommandDefinition(

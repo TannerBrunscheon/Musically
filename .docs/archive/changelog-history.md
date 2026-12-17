@@ -7,6 +7,7 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
+| `#43` Slice 1 | 2026-12-14 | Layer 3 → Layer 1/2 Mutation Boundary & IL Guard (`344/344` xUnit, `64/64` Vitest) | 24 |
 | `#22`–`#103` Production Rollup | 2026-12-14 | `origin/develop` → `origin/main` release rollup covering `#22` through `#103` | 23 |
 | `#103` Slice 4 | 2026-12-14 | Strict `0..3` Infrastructure-Purity DAG Guards, Docs Sync & `Musically.LoadTest` Final Gate (`339/339` xUnit, `64/64` Vitest, `20x50` LoadTest) | 22 |
 | `#103` Slice 3 | 2026-12-14 | Pure `L2` Feature Rules, Edge `Gateways/` & `L3` `RoomGrain` Actor Cutover (`0..3`) — `338/338` xUnit, `64/64` Vitest | 21 |
@@ -44,6 +45,15 @@
 | `#22` | 2026-12-01 | Repository bootstrap, Docker Compose stack, Railway IaC, and health probes | 1 |
 
 ---
+
+## [#43] Slice 1 — Layer 3 → Layer 1/2 Mutation Boundary & IL Guard — 2026-12-14
+### Changed
+- **Layer `1`/`2` Mutation Boundary (`GameFlowDecisions`, `RoomCreationRuntimePlanner`, `LifecycleOutcomes`, `Grains/`):** Moved `RoundStartedEvent` emission + host credential backfill (`CommitStartedRoundAsync`) out of `RoomGrainRoundHandler` into pure Layer `2` `GameFlowDecisions.DecideCommitStartedRound(...)` (`CommitStartedRoundDispatch`); moved `HostJoinedEvent` emission into Layer `1` `RoomCreationRuntimePlanner.CreateRuntimeState(...)`; extracted `BindJoinedPlayer` duplicate-name validation (preserving returning disconnected player reclaim on matching `playerSessionId`), `PlayerJoinedEvent`, and sync snapshot build into Layer `1` `LifecycleDecisions.DecideJoinPlayer(...)`.
+- **Automated IL Guard & Unit Tests (`EngineArchitectureDagTests.cs`, `IlMutationCallScanner.cs`, `GrainMutationBoundaryTests.cs`):** Added pure BCL CIL opcode/method-token scanning across declared and compiler-generated nested async/closure methods under `Musically.API.Game.Grains` banning direct calls to `RoomRuntimeState.RecordAndApplyEvent` / `RecordAndApplyEvents`, plus positive sync/async detection self-test and pure Layer `1`/`2` mutation boundary tests; documented `#43` room lifecycle specs in `.docs/domain/room-lifecycle.md` and `.docs/architecture/engine-layers.md`.
+### Verified
+- `dotnet test Musically.sln --no-restore` (**`344/344` passed**, `0` failed, `0` skipped — InMemory & unit suites including `23/23` DAG + `GrainMutationBoundaryTests`; `MUSICALLY_TEST_DB` unset on zero-SQL slice), `npm --prefix Musically.Web run lint:oxlint` (`0` warnings, `0` errors across `96` files), `vue-tsc --build` + `vite build` (`188` modules clean), and `vitest run --run` (**`13/13` files, `64/64` passed**).
+### Notes
+- Archived from `CHANGELOG.md` on 2026-12-17 by the Archivist when `#123` Slice 4 shipped.
 
 ## [#76] Slice 5 — Explicit `[EngineLayer]` Prominence, `Hosting/` Layer `0` Sinks & Generalized DAG Rule — 2026-12-14
 ### Changed

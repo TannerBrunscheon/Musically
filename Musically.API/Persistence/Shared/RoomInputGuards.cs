@@ -42,5 +42,5 @@ public static class RoomInputGuards
         IReadOnlyList<PlayerSummaryDto> sortedAllPlayers,
         int page,
         int pageSize) =>
-        RoomStateProjections.BuildPageFromSortedRoster(roomCode, sortedAllPlayers, page, pageSize);
+        RoomLeaderboardProjections.BuildPageFromSortedRoster(roomCode, sortedAllPlayers, page, pageSize);
 }

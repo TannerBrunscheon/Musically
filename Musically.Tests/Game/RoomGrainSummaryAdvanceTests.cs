@@ -9,7 +9,7 @@ using Musically.Tests.Infrastructure;
 
 namespace Musically.Tests.Game;
 
-public sealed class SummaryAutoAdvanceServiceTests
+public sealed class RoomGrainSummaryAdvanceTests
 {
     [Fact]
     public async Task AutoAdvance_DisabledByDefault_NeverLeavesRoundSummaryAutomatically()
@@ -231,8 +231,8 @@ public sealed class SummaryAutoAdvanceServiceTests
             // Broadcast stays capped at 10 per board (< 4 KB PostgreSignalR budget) while GetRoomScoreboardsAsync returns all 23!
             SummaryDetailsDto summary = Assert.IsType<SummaryDetailsDto>(hub.GetByMethod("StageSummaryUpdated")[^1].Args[0]);
             Assert.Equal(23, summary.TotalPlayerCount);
-            Assert.Equal(GameGroupNames.MaxSummaryPreviewEntries, summary.PrimaryTop.Count);
-            Assert.Equal(GameGroupNames.MaxSummaryPreviewEntries, summary.SecondaryTop.Count);
+            Assert.Equal(RoomDomainRules.MaxSummaryPreviewEntries, summary.PrimaryTop.Count);
+            Assert.Equal(RoomDomainRules.MaxSummaryPreviewEntries, summary.SecondaryTop.Count);
             Assert.True(EngineTestUtilities.MeasureJsonBytes(summary) < 4096);
 
             RoomScoreboardsDto fullBoards = await harness.Flow.GetRoomScoreboardsAsync(room.RoomCode);
