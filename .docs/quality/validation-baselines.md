@@ -16,6 +16,7 @@
   npm --prefix Musically.Web test -- --run
   ```
   Requires `0` oxlint warnings/errors, clean `vue-tsc --build` + `vite build`, and `53/53`+ passing Vitest tests.
+- **Legacy-Naming Audit (on-demand):** `node scripts/audit-legacy-names.mjs` is a manual pre-release check (not CI-wired per Brain decision).
 - **Config / Hooks / IaC Integrity:**
   ```bash
   python3 -m json.tool .agents/hooks.json > /dev/null

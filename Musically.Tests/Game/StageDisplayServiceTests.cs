@@ -44,7 +44,7 @@ public sealed class StageDisplayServiceTests
         Assert.Null(displayLobbySnap.HostStartOffsetMs);
         Assert.Null(displayLobbySnap.HostActiveSong);
 
-        RoomPlayersPageDto displayPage = await harness.StageDisplay.GetDisplayPlayersPageAsync(
+        RoomPlayersPageDto displayPage = await harness.StageDisplay.GetStageDisplayPlayersPageAsync(
             created.RoomCode,
             created.DisplayToken!,
             page: 1,
@@ -166,7 +166,7 @@ public sealed class StageDisplayServiceTests
             await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, p1, null, "Alice", "conn-a");
             await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, p2, null, "Bob", "conn-b");
 
-            RoomPlayersPageDto page1 = await harness.StageDisplay.GetDisplayPlayersPageAsync(
+            RoomPlayersPageDto page1 = await harness.StageDisplay.GetStageDisplayPlayersPageAsync(
                 room.RoomCode,
                 room.DisplayToken!,
                 page: 1,
@@ -177,7 +177,7 @@ public sealed class StageDisplayServiceTests
             Assert.Single(page1.Players);
 
             await Assert.ThrowsAsync<InvalidOperationException>(() =>
-                harness.StageDisplay.GetDisplayPlayersPageAsync(room.RoomCode, "bad-token"));
+                harness.StageDisplay.GetStageDisplayPlayersPageAsync(room.RoomCode, "bad-token"));
         }
     }
 }

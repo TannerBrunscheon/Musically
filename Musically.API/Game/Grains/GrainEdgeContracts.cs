@@ -4,14 +4,6 @@ using Musically.API.Game.Engine;
 namespace Musically.API.Game.Grains;
 
 /// <summary>
-/// [Layer 3] Outcome from pre-checking cached display token state on <see cref="IRoomGrain"/> before external DB fallback.
-/// </summary>
-[EngineLayer(EngineTier.Host)]
-[GenerateSerializer]
-public sealed record DisplayJoinCheckOutcome(
-    [property: Id(0)] bool RequiresDbLoad);
-
-/// <summary>
 /// [Layer 3] Outcome from attempting an in-memory paginated display roster read on <see cref="IRoomGrain"/>.
 /// </summary>
 [EngineLayer(EngineTier.Host)]

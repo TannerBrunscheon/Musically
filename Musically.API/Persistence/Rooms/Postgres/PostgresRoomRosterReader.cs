@@ -1,7 +1,6 @@
 using Dapper;
 using Musically.API.Contracts;
 using Musically.API.Persistence.Shared;
-using Musically.API.Security;
 using Npgsql;
 
 using Musically.API.Persistence.Rooms;
@@ -25,26 +24,6 @@ public sealed class PostgresRoomRosterReader(NpgsqlDataSource dataSource) : IRoo
         if (room.HostUserId != callerUserId)
         {
             throw new InvalidOperationException("Room not found or caller is not the room host.");
-        }
-
-        return await QueryConnectedPlayersPageAsync(connection, normalizedCode, page, clampedPageSize, cancellationToken);
-    }
-
-    public async Task<RoomPlayersPageDto> GetDisplayPlayersPageAsync(
-        string roomCode,
-        string displayToken,
-        int page = 1,
-        int pageSize = 10,
-        CancellationToken cancellationToken = default)
-    {
-        string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
-        int clampedPageSize = Math.Clamp(pageSize, 1, 50);
-
-        await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        PostgresRoomQueryHelpers.RoomDbRow room = await PostgresRoomQueryHelpers.LoadRoomOrThrowAsync(connection, normalizedCode, cancellationToken);
-        if (!SecurityGuards.VerifyHostToken(displayToken, room.DisplayTokenHash))
-        {
-            throw new InvalidOperationException("Invalid or revoked stage display link.");
         }
 
         return await QueryConnectedPlayersPageAsync(connection, normalizedCode, page, clampedPageSize, cancellationToken);

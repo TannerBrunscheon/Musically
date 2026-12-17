@@ -108,7 +108,7 @@ internal static class LifecycleDecisions
 {
     public static PlayerJoinResult DecideJoinPlayer(
         RoomRuntimeState state,
-        PlayerJoinResult directoryResult,
+        PlayerJoinDirectoryResult directoryResult,
         string normalizedPlayerSessionId,
         Guid? userId,
         string sanitizedName,
@@ -129,7 +129,7 @@ internal static class LifecycleDecisions
                 directoryResult.CallerPublicPlayerId,
                 userId,
                 sanitizedName,
-                directoryResult.Snapshot.CallerTotalScore),
+                directoryResult.CallerTotalScore),
             nowUtc);
 
         RoomPlayerState player = state.PlayersBySessionId[normalizedPlayerSessionId];
@@ -144,7 +144,6 @@ internal static class LifecycleDecisions
         return new PlayerJoinResult(
             liveSnapshot,
             activeCount,
-            liveSnapshot.TopPlayers,
             player.PublicPlayerId);
     }
 

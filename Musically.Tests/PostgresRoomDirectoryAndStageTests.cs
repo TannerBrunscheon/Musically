@@ -47,27 +47,31 @@ public sealed class PostgresRoomDirectoryAndStageTests(PostgresDatabaseFixture f
             "replica-pg-1",
             cancellationToken: CancellationToken.None);
 
-        RoomSyncSnapshotDto hostSnap = await membership.JoinRoomAsHostAsync(
+        string hostRoomCode = await membership.JoinRoomAsHostAsync(
             created.RoomCode,
             created.HostToken,
             host.UserId,
             CancellationToken.None);
-        Assert.Equal(created.RoomCode, hostSnap.RoomCode);
+        Assert.Equal(created.RoomCode, hostRoomCode);
+        RoomSyncSnapshotDto hostSnap = await membership.JoinRoomAsDisplayAsync(
+            created.RoomCode,
+            created.DisplayToken!,
+            CancellationToken.None);
         Assert.Equal(12, hostSnap.TotalRounds);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             membership.JoinRoomAsHostAsync(created.RoomCode, "wrong-token", host.UserId, CancellationToken.None));
 
-        (CreateRoomResultDto rotated, RoomSyncSnapshotDto recoveredSnap) =
+        CreateRoomResultDto rotated =
             await membership.RecoverHostTokenAsync(created.RoomCode, host.UserId, CancellationToken.None);
         Assert.NotEqual(created.HostToken, rotated.HostToken);
-        Assert.Equal(created.RoomCode, recoveredSnap.RoomCode);
+        Assert.Equal(created.RoomCode, rotated.RoomCode);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             membership.JoinRoomAsHostAsync(created.RoomCode, created.HostToken, host.UserId, CancellationToken.None));
 
         string guestSessionId = Guid.NewGuid().ToString("D").ToUpperInvariant();
-        PlayerJoinResult guestJoin = await membership.JoinRoomAsPlayerAsync(
+        PlayerJoinDirectoryResult guestJoin = await membership.JoinRoomAsPlayerAsync(
             created.RoomCode,
             guestSessionId,
             null,
@@ -83,7 +87,7 @@ public sealed class PostgresRoomDirectoryAndStageTests(PostgresDatabaseFixture f
             CancellationToken.None);
 
         string registeredSessionId = Guid.NewGuid().ToString("D");
-        PlayerJoinResult regJoin = await membership.JoinRoomAsPlayerAsync(
+        PlayerJoinDirectoryResult regJoin = await membership.JoinRoomAsPlayerAsync(
             created.RoomCode,
             registeredSessionId,
             host.UserId,
@@ -91,14 +95,18 @@ public sealed class PostgresRoomDirectoryAndStageTests(PostgresDatabaseFixture f
             CancellationToken.None);
 
         Assert.Equal(2, regJoin.ActivePlayerCount);
-        Assert.Equal(2, regJoin.TopPlayers.Count);
-        Assert.Equal("Alice Pro", regJoin.TopPlayers[0].DisplayName);
-        Assert.True(regJoin.TopPlayers[0].IsRegistered);
-        Assert.Equal("Zed Guest", regJoin.TopPlayers[1].DisplayName);
-        Assert.False(regJoin.TopPlayers[1].IsRegistered);
-        Assert.DoesNotContain(regJoin.TopPlayers, p =>
+        RoomSyncSnapshotDto rosterSnap = await membership.JoinRoomAsDisplayAsync(
+            created.RoomCode,
+            created.DisplayToken!,
+            CancellationToken.None);
+        Assert.Equal(2, rosterSnap.TopPlayers.Count);
+        Assert.Equal("Alice Pro", rosterSnap.TopPlayers[0].DisplayName);
+        Assert.True(rosterSnap.TopPlayers[0].IsRegistered);
+        Assert.Equal("Zed Guest", rosterSnap.TopPlayers[1].DisplayName);
+        Assert.False(rosterSnap.TopPlayers[1].IsRegistered);
+        Assert.DoesNotContain(rosterSnap.TopPlayers, p =>
             p.PlayerId == Guid.Parse(guestSessionId) || p.PlayerId == Guid.Parse(registeredSessionId));
-        Assert.Equal(guestJoin.TopPlayers[0].PlayerId, regJoin.TopPlayers[1].PlayerId);
+        Assert.Equal(guestJoin.CallerPublicPlayerId, rosterSnap.TopPlayers[1].PlayerId);
     }
 
     [Fact]
@@ -182,7 +190,6 @@ public sealed class PostgresRoomDirectoryAndStageTests(PostgresDatabaseFixture f
 
         PostgresRoomCreationStore creation = new(fixture.DataSource);
         PostgresRoomMembershipStore membership = new(fixture.DataSource);
-        PostgresRoomRosterReader roster = new(fixture.DataSource);
         PostgresRoomLifecycleStore lifecycle = new(fixture.DataSource);
         PostgresRoundStore roundStore = new(fixture.DataSource);
         PostgresRoomRecoveryStore recoveryStore = new(fixture.DataSource);
@@ -212,14 +219,7 @@ public sealed class PostgresRoomDirectoryAndStageTests(PostgresDatabaseFixture f
             Assert.False(string.IsNullOrWhiteSpace(storedDisplayHash));
         }
 
-        RoomPlayersPageDto page = await roster.GetDisplayPlayersPageAsync(
-            created.RoomCode,
-            created.DisplayToken!,
-            page: 1,
-            pageSize: 10,
-            CancellationToken.None);
-        Assert.Equal(1, page.TotalCount);
-        Assert.Equal("Stage Guest", page.Players[0].DisplayName);
+        Assert.Contains(displaySnap.TopPlayers, p => p.DisplayName == "Stage Guest");
 
         // Rotate display token hash and verify old token is rejected while new token succeeds
         string rotatedToken = SecurityGuards.GenerateHostToken();
@@ -254,5 +254,50 @@ public sealed class PostgresRoomDirectoryAndStageTests(PostgresDatabaseFixture f
             "SELECT display_token_hash FROM rooms WHERE room_code = @RoomCode;",
             new { created.RoomCode });
         Assert.Equal(rotatedHash, claimedDisplayHash);
+    }
+
+    [Fact]
+    public async Task StageDisplayPagination_ServesFromGrainBackedStageDisplay()
+    {
+        if (fixture.DataSource is null)
+        {
+            return;
+        }
+
+        IOptions<AuthOptions> options = Options.Create(new AuthOptions());
+        UserSyncService userSync = new(fixture.DataSource, options);
+        UserRecord host = await userSync.UpsertUserFromPrincipalAsync(
+            PostgresDatabaseFixture.BuildOidcPrincipal("grain-stage-host", "grain-stage-host@musically.test", "Grain Stage Host"),
+            CancellationToken.None);
+
+        PostgresStoreBundle stores = new(fixture.DataSource);
+        using EngineTestHarness harness = stores.CreateHarness(
+            new FakeHubContext(),
+            TimeProvider.System,
+            ownerInstanceId: "grain-stage-node");
+
+        CreateRoomResultDto created = await harness.Lifecycle.CreateRoomAsync(
+            host.UserId,
+            "Grain Stage Host",
+            totalRounds: 2,
+            connectionId: "conn-grain-host");
+        string guestSid = Guid.NewGuid().ToString("D");
+        await harness.Membership.JoinRoomAsPlayerAsync(
+            created.RoomCode,
+            guestSid,
+            null,
+            "Stage Guest",
+            "conn-grain-guest");
+
+        RoomPlayersPageDto page = await harness.StageDisplay.GetStageDisplayPlayersPageAsync(
+            created.RoomCode,
+            created.DisplayToken!,
+            page: 1,
+            pageSize: 10);
+        Assert.Equal(1, page.TotalCount);
+        Assert.Equal("Stage Guest", page.Players[0].DisplayName);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            harness.StageDisplay.GetStageDisplayPlayersPageAsync(created.RoomCode, "bad-token"));
     }
 }

@@ -5,18 +5,18 @@ namespace Musically.API.Persistence.Rooms;
 
 public interface IRoomMembershipStore
 {
-    Task<RoomSyncSnapshotDto> JoinRoomAsHostAsync(
+    Task<string> JoinRoomAsHostAsync(
         string roomCode,
         string hostToken,
         Guid callerUserId,
         CancellationToken cancellationToken = default);
 
-    Task<(CreateRoomResultDto Credentials, RoomSyncSnapshotDto Snapshot)> RecoverHostTokenAsync(
+    Task<CreateRoomResultDto> RecoverHostTokenAsync(
         string roomCode,
         Guid callerUserId,
         CancellationToken cancellationToken = default);
 
-    Task<PlayerJoinResult> JoinRoomAsPlayerAsync(
+    Task<PlayerJoinDirectoryResult> JoinRoomAsPlayerAsync(
         string roomCode,
         string playerSessionId,
         Guid? userId,

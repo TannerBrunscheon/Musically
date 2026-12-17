@@ -1,6 +1,5 @@
 using Musically.API.Contracts;
 using Musically.API.Persistence.Shared;
-using Musically.API.Security;
 
 using Musically.API.Persistence.Rooms;
 
@@ -20,28 +19,6 @@ public sealed class InMemoryRoomRosterReader(InMemoryRoomDatabase database) : IR
         if (!database.Rooms.TryGetValue(normalized, out InMemoryRoomEntry? room) || room.HostUserId != callerUserId)
         {
             throw new InvalidOperationException("Room not found or caller is not the room host.");
-        }
-
-        return Task.FromResult(BuildSortedPage(room, page, pageSize));
-    }
-
-    public Task<RoomPlayersPageDto> GetDisplayPlayersPageAsync(
-        string roomCode,
-        string displayToken,
-        int page = 1,
-        int pageSize = 10,
-        CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        string normalized = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
-        if (!database.Rooms.TryGetValue(normalized, out InMemoryRoomEntry? room))
-        {
-            throw new InvalidOperationException($"Room '{normalized}' was not found.");
-        }
-
-        if (!SecurityGuards.VerifyHostToken(displayToken, room.DisplayTokenHash))
-        {
-            throw new InvalidOperationException("Invalid or revoked stage display link.");
         }
 
         return Task.FromResult(BuildSortedPage(room, page, pageSize));

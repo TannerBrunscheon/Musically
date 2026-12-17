@@ -180,6 +180,22 @@ public sealed class RoomLifecycleServiceTests
     }
 
     [Fact]
+    public void GameHub_CreateRoomMethods_DefaultTotalRoundsMatchesFrontendDefault()
+    {
+        Assert.Equal(3, RoomDomainRules.DefaultTotalRounds);
+
+        foreach (string methodName in new[] { nameof(GameHub.CreateGameRoom), nameof(GameHub.ReplaceAndCreateGameRoom) })
+        {
+            System.Reflection.MethodInfo? method = typeof(GameHub).GetMethod(methodName);
+            Assert.NotNull(method);
+            System.Reflection.ParameterInfo? totalRoundsParam = method!.GetParameters()
+                .Single(p => p.Name == "totalRounds");
+            Assert.True(totalRoundsParam.HasDefaultValue);
+            Assert.Equal(RoomDomainRules.DefaultTotalRounds, totalRoundsParam.DefaultValue);
+        }
+    }
+
+    [Fact]
     public void LifecycleDecisions_DecideDisconnect_HandlesMultiConnectionPlayerAndPlayingHostClock()
     {
         DateTimeOffset now = new(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);

@@ -39,7 +39,7 @@ public sealed partial class GameHub(
     [Authorize]
     public Task<CreateRoomResultDto> CreateGameRoom(
         string hostName,
-        int totalRounds = 10,
+        int totalRounds = RoomDomainRules.DefaultTotalRounds,
         int songsPerRound = 5,
         string providerType = "local",
         string? externalPlaylistId = null,
@@ -58,7 +58,7 @@ public sealed partial class GameHub(
     [Authorize]
     public Task<CreateRoomResultDto> ReplaceAndCreateGameRoom(
         string hostName,
-        int totalRounds = 10,
+        int totalRounds = RoomDomainRules.DefaultTotalRounds,
         int songsPerRound = 5,
         string providerType = "local",
         string? externalPlaylistId = null,
@@ -167,7 +167,7 @@ public sealed partial class GameHub(
         await Clients.Groups(
                 GameGroupNames.HostGroup(result.Snapshot.RoomCode),
                 GameGroupNames.DisplayGroup(result.Snapshot.RoomCode))
-            .RoomRosterUpdated(result.ActivePlayerCount, result.TopPlayers);
+            .RoomRosterUpdated(result.ActivePlayerCount, result.Snapshot.TopPlayers);
     }
 
     public async Task JoinRoomAsDisplay(string roomCode, string displayToken)
@@ -191,7 +191,7 @@ public sealed partial class GameHub(
         string displayToken,
         int page = 1,
         int pageSize = 10) =>
-        stageDisplay.GetDisplayPlayersPageAsync(
+        stageDisplay.GetStageDisplayPlayersPageAsync(
             roomCode,
             displayToken,
             page,

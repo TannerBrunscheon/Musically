@@ -26,6 +26,22 @@ internal sealed class RoomGrainLifecycleHandler(
 
     public RoomLifecycleTimeoutOptions TimeoutOptions { get; } = timeoutOptions ?? RoomLifecycleTimeoutOptions.Default;
 
+    public void LogWakeRecoveryOutcome(string roomCode, bool hydrated)
+    {
+        if (hydrated)
+        {
+            _logger.LogInformation(
+                "Recovered room grain {RoomCode} hydrated event-backed state on wake.",
+                roomCode);
+        }
+        else
+        {
+            _logger.LogWarning(
+                "Recovered room grain {RoomCode} has no event-backed state to hydrate on wake.",
+                roomCode);
+        }
+    }
+
     public async Task<RoomRuntimeState?> TryHydrateRecoveredAsync(string roomCode, CancellationToken cancellationToken)
     {
         if (eventReaderGateway is null)
@@ -204,7 +220,7 @@ internal sealed class RoomGrainLifecycleHandler(
 
     public PlayerJoinResult BindJoinedPlayer(
         RoomRuntimeState state,
-        PlayerJoinResult directoryResult,
+        PlayerJoinDirectoryResult directoryResult,
         string normalizedPlayerSessionId,
         Guid? userId,
         string sanitizedName,

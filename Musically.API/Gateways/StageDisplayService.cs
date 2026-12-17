@@ -45,7 +45,7 @@ public sealed class StageDisplayService(
         return await grains.GetGrain<IRoomGrain>(normalizedCode).JoinRoomAsDisplayAsync(displayToken, connectionId);
     }
 
-    public async Task<RoomPlayersPageDto> GetDisplayPlayersPageAsync(
+    public async Task<RoomPlayersPageDto> GetStageDisplayPlayersPageAsync(
         string roomCode,
         string displayToken,
         int page = 1,
@@ -59,7 +59,7 @@ public sealed class StageDisplayService(
         }
 
         DisplayPlayersPageOutcome grainResult = await grains.GetGrain<IRoomGrain>(normalizedCode)
-            .TryGetDisplayPlayersPageAsync(displayToken, page, pageSize);
+            .TryGetStageDisplayPlayersPageAsync(displayToken, page, pageSize);
 
         if (grainResult is { ServedFromGrain: true, Page: { } pageDto })
         {

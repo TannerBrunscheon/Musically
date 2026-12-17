@@ -147,11 +147,11 @@ public sealed class GrainMutationBoundaryTests
 
         string playerOneSid = Guid.NewGuid().ToString("D");
         Guid playerOnePublicId = Guid.NewGuid();
-        PlayerJoinResult directoryJoin = new(
-            state.BuildSyncSnapshot(playerOneSid, includeHostPlayback: false, nowUtc: createdAt),
-            1,
-            [],
-            playerOnePublicId);
+        PlayerJoinDirectoryResult directoryJoin = new(
+            state.RoomCode,
+            playerOnePublicId,
+            0,
+            1);
 
         PlayerJoinResult joined = LifecycleDecisions.DecideJoinPlayer(
             state,
@@ -166,11 +166,11 @@ public sealed class GrainMutationBoundaryTests
         Assert.Equal(playerOnePublicId, joined.CallerPublicPlayerId);
 
         string intruderSid = Guid.NewGuid().ToString("D");
-        PlayerJoinResult intruderDirectory = new(
-            state.BuildSyncSnapshot(intruderSid, includeHostPlayback: false, nowUtc: createdAt),
-            2,
-            [],
-            Guid.NewGuid());
+        PlayerJoinDirectoryResult intruderDirectory = new(
+            state.RoomCode,
+            Guid.NewGuid(),
+            0,
+            2);
 
         Assert.Throws<InvalidOperationException>(() => LifecycleDecisions.DecideJoinPlayer(
             state,

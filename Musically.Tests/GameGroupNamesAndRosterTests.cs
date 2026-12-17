@@ -26,11 +26,15 @@ public sealed class GameGroupNamesAndRosterTests
         Assert.True(RoomDomainRules.IsValidRoomCode(created.RoomCode));
         Assert.False(string.IsNullOrWhiteSpace(created.HostToken));
 
-        RoomSyncSnapshotDto hostSync = await stores.RoomMembership.JoinRoomAsHostAsync(
+        string hostRoomCode = await stores.RoomMembership.JoinRoomAsHostAsync(
             created.RoomCode,
             created.HostToken,
             hostId);
-        Assert.Equal(20, hostSync.TotalRounds);
+        Assert.Equal(created.RoomCode, hostRoomCode);
+        RoomSyncSnapshotDto hostSnap = await stores.RoomMembership.JoinRoomAsDisplayAsync(
+            created.RoomCode,
+            created.DisplayToken!);
+        Assert.Equal(20, hostSnap.TotalRounds);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             stores.RoomMembership.JoinRoomAsHostAsync(created.RoomCode, "wrong-token", hostId));
@@ -38,24 +42,24 @@ public sealed class GameGroupNamesAndRosterTests
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             stores.RoomMembership.JoinRoomAsHostAsync(created.RoomCode, created.HostToken, otherHostId));
 
-        (CreateRoomResultDto recovered, _) = await stores.RoomMembership.RecoverHostTokenAsync(created.RoomCode, hostId);
+        CreateRoomResultDto recovered = await stores.RoomMembership.RecoverHostTokenAsync(created.RoomCode, hostId);
         Assert.NotEqual(created.HostToken, recovered.HostToken);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             stores.RoomMembership.JoinRoomAsHostAsync(created.RoomCode, created.HostToken, hostId));
 
         string sessionId = Guid.NewGuid().ToString("D");
-        var join = await stores.RoomMembership.JoinRoomAsPlayerAsync(
+        PlayerJoinDirectoryResult join = await stores.RoomMembership.JoinRoomAsPlayerAsync(
             created.RoomCode,
             sessionId,
             userId: null,
             displayName: "Guest One");
 
-        Assert.Single(join.TopPlayers);
-        Assert.NotEqual(Guid.Parse(sessionId), join.TopPlayers[0].PlayerId);
-        Assert.False(join.TopPlayers[0].IsRegistered);
+        Assert.Equal(1, join.ActivePlayerCount);
+        Assert.Equal(0, join.CallerTotalScore);
+        Assert.NotEqual(Guid.Parse(sessionId), join.CallerPublicPlayerId);
 
-        // Display token minted on CreateGameRoom authorizes read-only Stage join & pagination
+        // Display token minted on CreateGameRoom authorizes read-only Stage join with spoiler-free roster
         Assert.False(string.IsNullOrWhiteSpace(created.DisplayToken));
         RoomSyncSnapshotDto displaySnap = await stores.RoomMembership.JoinRoomAsDisplayAsync(
             created.RoomCode,
@@ -63,18 +67,12 @@ public sealed class GameGroupNamesAndRosterTests
         Assert.Null(displaySnap.HostPlaybackProvider);
         Assert.Null(displaySnap.HostPlaybackUri);
         Assert.Null(displaySnap.HostActiveSong);
-
-        RoomPlayersPageDto displayPage = await stores.RoomRoster.GetDisplayPlayersPageAsync(
-            created.RoomCode,
-            created.DisplayToken!,
-            page: 1,
-            pageSize: 10);
-        Assert.Equal(1, displayPage.TotalCount);
+        PlayerSummaryDto displayPlayer = Assert.Single(displaySnap.TopPlayers);
+        Assert.Equal(join.CallerPublicPlayerId, displayPlayer.PlayerId);
+        Assert.False(displayPlayer.IsRegistered);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             stores.RoomMembership.JoinRoomAsDisplayAsync(created.RoomCode, "bad-display-token"));
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            stores.RoomRoster.GetDisplayPlayersPageAsync(created.RoomCode, "bad-display-token"));
 
         string nextDisplayToken = Musically.API.Security.SecurityGuards.GenerateHostToken();
         await stores.RoomLifecycle.UpdateDisplayTokenHashAsync(

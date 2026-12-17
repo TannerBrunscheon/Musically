@@ -203,7 +203,7 @@ defineExpose({
         :current-artist-mask="player.currentArtistMask.value"
         :has-solved-title="player.hasSolvedTitle.value"
         :has-solved-artist="player.hasSolvedArtist.value"
-        :has-solved-current-round="player.hasSolvedCurrentRound.value"
+        :has-solved-current-song="player.hasSolvedCurrentSong.value"
         :personal-outcome="player.personalOutcome.value"
       />
 
@@ -218,7 +218,7 @@ defineExpose({
         :song-number="player.songNumber.value"
         :round-summary="player.roundSummary.value"
         :personal-outcome="player.personalOutcome.value"
-        :has-solved-current-round="player.hasSolvedCurrentRound.value"
+        :has-solved-current-song="player.hasSolvedCurrentSong.value"
         :caller-total-score="player.callerTotalScore.value"
         :caller-round-score="player.callerRoundScore.value"
         :rounds-solved-count="player.roundsSolvedCount.value"
