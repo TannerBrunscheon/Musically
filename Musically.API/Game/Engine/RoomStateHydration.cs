@@ -16,6 +16,13 @@ internal static class RoomStateHydration
         RoomMusicSourceMetadata? musicSource,
         IRoomEventSink? eventSink)
     {
+        RoomOptionsDto hydratedOptions = new(
+            musicSource?.ScoringMode ?? snapshot.ScoringMode,
+            musicSource?.EndSongEarlyEnabled ?? snapshot.RoomOptions?.EndSongEarlyEnabled ?? true,
+            musicSource?.AutoAdvanceEnabled ?? snapshot.RoomOptions?.AutoAdvanceEnabled ?? false,
+            musicSource?.SummaryDurationMs ?? snapshot.RoomOptions?.SummaryDurationMs ?? RoomRuntimeState.DefaultSummaryDurationMs,
+            musicSource?.ScoreboardRevealIntervalMs ?? snapshot.RoomOptions?.ScoreboardRevealIntervalMs ?? ScoreCalculator.DefaultRevealStepIntervalMs);
+
         RoomRuntimeState created = new(
             snapshot.RoomCode,
             hostUserId,
@@ -23,16 +30,12 @@ internal static class RoomStateHydration
             hostTokenHash,
             snapshot.TotalRounds,
             musicSource?.SongsPerRound ?? snapshot.SongsPerRound,
-            musicSource?.ScoringMode ?? snapshot.ScoringMode)
+            options: hydratedOptions)
         {
             ProviderType = string.IsNullOrWhiteSpace(musicSource?.ProviderType) ? "local" : musicSource.ProviderType,
             ExternalPlaylistId = musicSource?.ExternalPlaylistId,
             PlaylistTrackIds = musicSource?.PlaylistTrackIds,
             DisplayTokenHash = musicSource?.DisplayTokenHash,
-            EndSongEarlyEnabled = musicSource?.EndSongEarlyEnabled ?? snapshot.RoomOptions?.EndSongEarlyEnabled ?? true,
-            AutoAdvanceEnabled = musicSource?.AutoAdvanceEnabled ?? snapshot.RoomOptions?.AutoAdvanceEnabled ?? false,
-            SummaryDurationMs = musicSource?.SummaryDurationMs ?? snapshot.RoomOptions?.SummaryDurationMs ?? RoomRuntimeState.DefaultSummaryDurationMs,
-            ScoreboardRevealIntervalMs = musicSource?.ScoreboardRevealIntervalMs ?? snapshot.RoomOptions?.ScoreboardRevealIntervalMs ?? ScoreCalculator.DefaultRevealStepIntervalMs,
             CurrentRoundNumber = snapshot.RoundNumber,
             CurrentGameRoundNumber = snapshot.GameRoundNumber,
             CurrentSongNumber = snapshot.SongNumber
@@ -57,19 +60,25 @@ internal static class RoomStateHydration
             state.SongsPerRound = musicSource.SongsPerRound;
         }
 
-        if (state.ScoringMode == ScoringMode.Absolute && musicSource.ScoringMode != ScoringMode.Absolute)
-        {
-            state.ScoringMode = musicSource.ScoringMode;
-        }
+        ScoringMode nextScoringMode = state.ScoringMode == ScoringMode.Absolute && musicSource.ScoringMode != ScoringMode.Absolute
+            ? musicSource.ScoringMode
+            : state.ScoringMode;
 
         if (!state.EventStream.Envelopes.Any(e => e.Payload.Value is RoomCreatedEvent or RoomOptionsUpdatedEvent))
         {
-            state.EndSongEarlyEnabled = musicSource.EndSongEarlyEnabled;
-            state.AutoAdvanceEnabled = musicSource.AutoAdvanceEnabled;
-            state.SummaryDurationMs = RoomRuntimeState.ClampSummaryDurationMs(musicSource.SummaryDurationMs);
-            state.ScoreboardRevealIntervalMs = ScoreCalculator.AllowedRevealStepIntervalsMs.Contains(musicSource.ScoreboardRevealIntervalMs)
+            int intervalMs = ScoreCalculator.AllowedRevealStepIntervalsMs.Contains(musicSource.ScoreboardRevealIntervalMs)
                 ? musicSource.ScoreboardRevealIntervalMs
                 : ScoreCalculator.DefaultRevealStepIntervalMs;
+            state.Options = RoomRuntimeState.NormalizeOptions(new RoomOptionsDto(
+                nextScoringMode,
+                musicSource.EndSongEarlyEnabled,
+                musicSource.AutoAdvanceEnabled,
+                musicSource.SummaryDurationMs,
+                intervalMs));
+        }
+        else if (nextScoringMode != state.ScoringMode)
+        {
+            state.Options = state.Options with { ScoringMode = nextScoringMode };
         }
 
         if (!string.IsNullOrWhiteSpace(musicSource.ProviderType) &&

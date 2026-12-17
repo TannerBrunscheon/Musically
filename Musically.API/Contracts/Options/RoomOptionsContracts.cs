@@ -8,7 +8,7 @@ public sealed record RoomOptionsDto(
     [property: Id(0)] ScoringMode ScoringMode = ScoringMode.Absolute,
     [property: Id(1)] bool EndSongEarlyEnabled = true,
     [property: Id(2)] bool AutoAdvanceEnabled = false,
-    [property: Id(3)] int SummaryDurationMs = 5000,
+    [property: Id(3)] int SummaryDurationMs = 10000,
     [property: Id(4)] int ScoreboardRevealIntervalMs = 1500);
 
 /// <summary>

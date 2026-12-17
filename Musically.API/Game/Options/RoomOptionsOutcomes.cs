@@ -50,13 +50,16 @@ internal static class RoomOptionsDecisions
         bool resetAutoAdvancing = options.AutoAdvanceEnabled.HasValue || options.SummaryDurationMs.HasValue;
         bool resetSummaryHoldTimer = resetAutoAdvancing && nextAutoAdvance && !wasAutoAdvance && state.IsSummaryPhase;
 
+        RoomOptionsDto nextOptions = new(
+            nextScoringMode,
+            nextEndSongEarly,
+            nextAutoAdvance,
+            nextSummaryDurationMs,
+            nextRevealIntervalMs);
+
         state.RecordAndApplyEvent(
             new RoomOptionsUpdatedEvent(
-                nextScoringMode,
-                nextEndSongEarly,
-                nextAutoAdvance,
-                nextSummaryDurationMs,
-                nextRevealIntervalMs,
+                nextOptions,
                 resetAutoAdvancing,
                 resetSummaryHoldTimer),
             nowUtc);

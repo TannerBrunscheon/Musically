@@ -5,14 +5,14 @@
 | Category | Status / Value |
 | :--- | :--- |
 | **Integrity Score** | 🟢 [Integrity: 100%] |
-| **Mission State** | [MISSION COMPLETE] |
-| **Active Persona** | Archivist |
-| **Active Mission** | `(none)` |
-| **Pipeline Phase** | Idle — Mission `#43` Complete |
-| **Coordination Files** | 01 ⬜  02 ⬜  03 ⬜  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
-| **Session Count** | 18 |
+| **Mission State** | [IN-FLIGHT: architect] |
+| **Active Persona** | Architect |
+| **Active Mission** | `#123` — Event & Snapshot Schema Versioning, Replay Compatibility & Legacy Adapter Cleanup |
+| **Pipeline Phase** | Phase 1: Architect — Slice 2 of 4 (Slice 1 closed; docs + CHANGELOG synced) |
+| **Coordination Files** | 01 ✅  02 ✅  03 ✅  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
+| **Session Count** | 21 |
 | **Last Architecture Sweep** | 16 (2026-12-14) |
-| **Authorized Scope** | `(none)` |
+| **Authorized Scope** | `.docs/**`, `CONTEXT.md`, `.plans/**`, `pipeline_status.md` |
 
 ---
 

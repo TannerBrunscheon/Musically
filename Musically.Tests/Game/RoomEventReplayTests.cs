@@ -253,16 +253,12 @@ public sealed class RoomEventReplayTests
                 live.HostTokenHash,
                 live.TotalRounds,
                 1,
-                ScoringMode.Absolute,
+                new RoomOptionsDto(ScoringMode.Absolute, true, true, 5000, 1000),
                 null,
                 null,
                 "local",
                 null,
                 [track.TrackId],
-                true,
-                5000,
-                true,
-                1000,
                 []),
             createdUtc);
 
@@ -304,16 +300,17 @@ public sealed class RoomEventReplayTests
                 "hash",
                 1,
                 1,
-                ScoringMode.Absolute,
+                new RoomOptionsDto(
+                    ScoringMode.Absolute,
+                    true,
+                    false,
+                    RoomRuntimeState.DefaultSummaryDurationMs,
+                    ScoreCalculator.DefaultRevealStepIntervalMs),
                 null,
                 null,
                 "local",
                 null,
                 null,
-                false,
-                RoomRuntimeState.DefaultSummaryDurationMs,
-                true,
-                ScoreCalculator.DefaultRevealStepIntervalMs,
                 []));
 
         RoomEventEnvelope duplicateSeq = new(

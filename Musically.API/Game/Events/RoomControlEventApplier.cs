@@ -11,11 +11,7 @@ internal static class RoomControlEventApplier
 {
     public static void ApplyRoomOptionsUpdated(RoomRuntimeState state, RoomEventEnvelope env, RoomOptionsUpdatedEvent evt)
     {
-        state.ScoringMode = evt.ScoringMode;
-        state.EndSongEarlyEnabled = evt.EndSongEarlyEnabled;
-        state.ScoreboardRevealIntervalMs = evt.ScoreboardRevealIntervalMs;
-        state.AutoAdvanceEnabled = evt.AutoAdvanceEnabled;
-        state.SummaryDurationMs = RoomRuntimeState.ClampSummaryDurationMs(evt.SummaryDurationMs);
+        state.Options = RoomRuntimeState.NormalizeOptions(evt.Options);
 
         if (evt.ResetAutoAdvancing)
         {

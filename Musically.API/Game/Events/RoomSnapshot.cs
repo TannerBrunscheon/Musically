@@ -64,7 +64,7 @@ public sealed record RoomRuntimeSnapshot(
     string? DisplayTokenHash,
     int TotalRounds,
     int SongsPerRound,
-    ScoringMode ScoringMode,
+    RoomOptionsDto Options,
     string ProviderType,
     string? ExternalPlaylistId,
     IReadOnlyList<Guid>? PlaylistTrackIds,
@@ -84,10 +84,6 @@ public sealed record RoomRuntimeSnapshot(
     DateTimeOffset? HostDisconnectedAtUtc,
     DateTimeOffset LastHeartbeatPersistedUtc,
     bool RoundEndDispatched,
-    bool AutoAdvanceEnabled,
-    int SummaryDurationMs,
-    bool EndSongEarlyEnabled,
-    int ScoreboardRevealIntervalMs,
     DateTimeOffset? RoundSummaryEnteredAtUtc,
     bool ScoreboardRevealCompleted,
     DateTimeOffset? ScoreboardRevealCompletedAtUtc,
@@ -169,7 +165,7 @@ public static class RoomSnapshotMapper
             state.DisplayTokenHash,
             state.TotalRounds,
             state.SongsPerRound,
-            state.ScoringMode,
+            state.Options,
             state.ProviderType,
             state.ExternalPlaylistId,
             state.PlaylistTrackIds is not null ? [.. state.PlaylistTrackIds] : null,
@@ -189,10 +185,6 @@ public static class RoomSnapshotMapper
             state.HostDisconnectedAtUtc,
             state.LastHeartbeatPersistedUtc,
             state.RoundEndDispatched,
-            state.AutoAdvanceEnabled,
-            state.SummaryDurationMs,
-            state.EndSongEarlyEnabled,
-            state.ScoreboardRevealIntervalMs,
             state.RoundSummaryEnteredAtUtc,
             state.ScoreboardRevealCompleted,
             state.ScoreboardRevealCompletedAtUtc,
@@ -214,11 +206,34 @@ public static class RoomSnapshotMapper
     public static string Serialize(RoomRuntimeSnapshot snapshot) =>
         JsonSerializer.Serialize(snapshot, JsonOptions);
 
-    public static RoomRuntimeSnapshot Deserialize(string snapshotJson)
+    public static RoomRuntimeSnapshot Deserialize(
+        string snapshotJson,
+        int schemaVersion = RoomRuntimeSnapshot.CurrentSchemaVersion)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(snapshotJson);
-        return JsonSerializer.Deserialize<RoomRuntimeSnapshot>(snapshotJson, JsonOptions)
+        string upgradedJson = UpgradeSnapshotPayload(schemaVersion, snapshotJson);
+        return JsonSerializer.Deserialize<RoomRuntimeSnapshot>(upgradedJson, JsonOptions)
             ?? throw new InvalidOperationException("Failed to deserialize room runtime snapshot.");
+    }
+
+    internal static string UpgradeSnapshotPayload(int schemaVersion, string snapshotJson)
+    {
+        if (schemaVersion < 1 || schemaVersion > RoomRuntimeSnapshot.CurrentSchemaVersion)
+        {
+            throw new NotSupportedException(
+                $"Unsupported room snapshot schema version '{schemaVersion}'. Current version is '{RoomRuntimeSnapshot.CurrentSchemaVersion}'.");
+        }
+
+        string currentJson = snapshotJson;
+        for (int version = schemaVersion; version < RoomRuntimeSnapshot.CurrentSchemaVersion; version++)
+        {
+            currentJson = version switch
+            {
+                _ => throw new NotSupportedException($"Missing snapshot upcaster from schema v{version} to v{version + 1}.")
+            };
+        }
+
+        return currentJson;
     }
 
     public static RoomRuntimeState Restore(
@@ -236,17 +251,13 @@ public static class RoomSnapshotMapper
             snapshot.HostTokenHash,
             snapshot.TotalRounds,
             snapshot.SongsPerRound,
-            snapshot.ScoringMode,
-            snapshot.CreatedAtUtc)
+            createdAtUtc: snapshot.CreatedAtUtc,
+            options: snapshot.Options)
         {
             DisplayTokenHash = snapshot.DisplayTokenHash,
             ProviderType = snapshot.ProviderType,
             ExternalPlaylistId = snapshot.ExternalPlaylistId,
-            PlaylistTrackIds = snapshot.PlaylistTrackIds,
-            AutoAdvanceEnabled = snapshot.AutoAdvanceEnabled,
-            SummaryDurationMs = snapshot.SummaryDurationMs,
-            EndSongEarlyEnabled = snapshot.EndSongEarlyEnabled,
-            ScoreboardRevealIntervalMs = snapshot.ScoreboardRevealIntervalMs
+            PlaylistTrackIds = snapshot.PlaylistTrackIds
         };
 
         foreach (RoomRoundPlanSnapshot planSnap in snapshot.RoundPlans.OrderBy(p => p.Spec.GameRoundNumber))

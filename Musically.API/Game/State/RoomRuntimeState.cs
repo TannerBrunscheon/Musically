@@ -22,6 +22,16 @@ public sealed class RoomRuntimeState
     public static int ClampSummaryDurationMs(int summaryDurationMs) =>
         Math.Clamp(summaryDurationMs, MinSummaryDurationMs, MaxSummaryDurationMs);
 
+    public static RoomOptionsDto NormalizeOptions(RoomOptionsDto options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return options with
+        {
+            SummaryDurationMs = ClampSummaryDurationMs(options.SummaryDurationMs),
+            ScoreboardRevealIntervalMs = ScoreCalculator.ValidateRevealStepIntervalMs(options.ScoreboardRevealIntervalMs)
+        };
+    }
+
     private readonly char[] _emptyMask = [];
     private char[] _currentTitleMaskChars = [];
     private char[] _currentArtistMaskChars = [];
@@ -34,7 +44,8 @@ public sealed class RoomRuntimeState
         int totalRounds,
         int songsPerRound = 1,
         ScoringMode scoringMode = ScoringMode.Absolute,
-        DateTimeOffset? createdAtUtc = null)
+        DateTimeOffset? createdAtUtc = null,
+        RoomOptionsDto? options = null)
     {
         RoomCode = roomCode;
         HostUserId = hostUserId;
@@ -42,7 +53,7 @@ public sealed class RoomRuntimeState
         HostTokenHash = hostTokenHash;
         TotalRounds = totalRounds;
         SongsPerRound = Math.Max(1, songsPerRound);
-        ScoringMode = scoringMode;
+        Options = NormalizeOptions(options ?? new RoomOptionsDto(ScoringMode: scoringMode));
         CreatedAtUtc = createdAtUtc ?? DateTimeOffset.UtcNow;
         LastActivityUtc = CreatedAtUtc;
         LastHeartbeatPersistedUtc = CreatedAtUtc;
@@ -90,7 +101,8 @@ public sealed class RoomRuntimeState
     public string? DisplayTokenHash { get; internal set; }
     public int TotalRounds { get; }
     public int SongsPerRound { get; internal set; }
-    public ScoringMode ScoringMode { get; internal set; }
+    public RoomOptionsDto Options { get; internal set; }
+    public ScoringMode ScoringMode => Options.ScoringMode;
     public string ProviderType { get; internal set; } = "local";
     public string? ExternalPlaylistId { get; internal set; }
     public IReadOnlyList<Guid>? PlaylistTrackIds { get; internal set; }
@@ -130,10 +142,10 @@ public sealed class RoomRuntimeState
     public DateTimeOffset LastHeartbeatPersistedUtc { get; internal set; }
     public bool RoundEndDispatched { get; internal set; }
     public bool IsStartingRound { get; internal set; }
-    public bool AutoAdvanceEnabled { get; internal set; }
-    public int SummaryDurationMs { get; internal set; } = DefaultSummaryDurationMs;
-    public bool EndSongEarlyEnabled { get; internal set; } = true;
-    public int ScoreboardRevealIntervalMs { get; internal set; } = ScoreCalculator.DefaultRevealStepIntervalMs;
+    public bool AutoAdvanceEnabled => Options.AutoAdvanceEnabled;
+    public int SummaryDurationMs => Options.SummaryDurationMs;
+    public bool EndSongEarlyEnabled => Options.EndSongEarlyEnabled;
+    public int ScoreboardRevealIntervalMs => Options.ScoreboardRevealIntervalMs;
     public DateTimeOffset? RoundSummaryEnteredAtUtc { get; internal set; }
     public bool ScoreboardRevealCompleted { get; internal set; }
     public DateTimeOffset? ScoreboardRevealCompletedAtUtc { get; internal set; }

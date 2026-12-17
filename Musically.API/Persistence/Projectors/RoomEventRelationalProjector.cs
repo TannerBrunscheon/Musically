@@ -152,11 +152,11 @@ public sealed class RoomEventRelationalProjector(
             RoomOptionsUpdatedEvent ro => roomLifecycleStore.UpdateRoomOptionsAsync(
                 new RoomOptionsPersistenceRequest(
                     roomCode,
-                    ro.ScoringMode,
-                    ro.EndSongEarlyEnabled,
-                    ro.AutoAdvanceEnabled,
-                    ro.SummaryDurationMs,
-                    ro.ScoreboardRevealIntervalMs),
+                    ro.Options.ScoringMode,
+                    ro.Options.EndSongEarlyEnabled,
+                    ro.Options.AutoAdvanceEnabled,
+                    ro.Options.SummaryDurationMs,
+                    ro.Options.ScoreboardRevealIntervalMs),
                 cancellationToken),
 
             ScoreAdjustedEvent sa when proj?.ScoreAdjustment is { } adj => moderationStore.PersistScoreAdjustmentAsync(

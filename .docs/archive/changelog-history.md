@@ -7,6 +7,7 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
+| `#103` Slice 3 | 2026-12-14 | Pure `L2` Feature Rules, Edge `Gateways/` & `L3` `RoomGrain` Actor Cutover (`0..3`) — `338/338` xUnit, `64/64` Vitest | 21 |
 | `#103` Slice 2 | 2026-12-14 | Pure `Layer 0` Kernel Rules/Projections & `Layer 1` Shared Consolidation (`338/338` xUnit, `64/64` Vitest) | 18 |
 | `#103` Slice 1 | 2026-12-14 | Domain Value Inversion (`Game/State/`, `IRoomEventSink`) & Reactive `RoomEventRelationalProjector` (`338/338` xUnit InMemory & Postgres 17, `64/64` Vitest, `20x50` LoadTest) | 17 |
 | `#76` Slice 5 | 2026-12-14 | Explicit `[EngineLayer]` Prominence, `Hosting/` Layer `0` Sinks & Generalized DAG Rule (`338/338` xUnit, `64/64` Vitest) | 16 |
@@ -283,6 +284,16 @@
 - Repository bootstrap (`develop`/`main` GitHub rulesets), Docker Compose stack, Railway IaC (`.railway/railway.ts`), and health probes.
 ### Notes
 - Archived from `CHANGELOG.md` on 2026-12-07 by the Archivist when `#37` Slice 1 shipped.
+
+## [#103] Slice 3 — Pure `L2` Feature Rules, Edge `Gateways/` & `L3` `RoomGrain` Actor Cutover (`0..3`) — 2026-12-14
+### Changed
+- **`EngineTier` `0..3` & Pure `Layer 2` Feature/Tick Separation (`Musically.API/Game/`):** Compressed `EngineTier` to `0..3` (`Kernel = 0, Shared = 1, Feature = 2, Host = 3`), moved `RoomTickDecisions`, `SummaryTickDecisions`, `RoomTickOutcome`, and `SummaryTickOutcome` into pure `Layer 2` (`Game/Tick/`), moved `StartRoundPreparation` to `Layer 1` (`Game/Shared/`), stripped `Persistence.*` and `Music.*` dependencies out of `Queue/`/`Options/`/`Moderation/`/`Guessing/`/`Recovery/`, and updated `[EngineLayer(...)]` + `[Layer N]` XML docs across `Game/**`.
+- **Edge `Gateways/` & `Layer 3` `Grains/` Port Inversion (`Musically.API/Gateways/`, `Game/Grains/`):** Relocated `16` pre-grain I/O coordinators and planners into outer `Musically.API/Gateways/`, retired `Game/Lifecycle/`, moved `IRoomGrain`, `ActiveRoomRegistry`, `Grain*Contracts`, `InitializeCreatedRoomRequest`, and `OrleansStartupRecoveryTask` into `Game/Grains/` (`Layer 3`), and decoupled grain auto-advance, heartbeats, cold tail reads, and startup crash recovery via `GrainGatewayPorts` so `Layers 0–3` import zero persistence/music assemblies.
+- **DI, Tests & Shelf Indexes (`Musically.API/`, `Musically.Tests/`):** Wired new `Layer 3` gateway ports in `GameEngineServiceCollectionExtensions` and `EngineTestHarness`, migrated `EngineArchitectureDagTests` to `0..3` tiers, added `Gateways/README.md` & `Game/Tick/README.md`, and updated `Game/`, `Engine/`, `Shared/`, `Flow/`, `Queue/`, `Guessing/`, and `Grains/` Shelf Indexes.
+### Verified
+- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build` InMemory (**`338/338` passed**), `MUSICALLY_TEST_DB=... dotnet test Musically.sln --no-build` against PostgreSQL 17 + Flyway (**`338/338` passed**), and `Musically.Web` (`lint:oxlint` `0` errors across `96` files, `vue-tsc` + `vite build` clean, `vitest` **`13/13` files, `64/64` passed**).
+### Notes
+- Archived from `CHANGELOG.md` on 2026-12-17 by the Archivist when `#123` Slice 1 shipped.
 
 <!--
 Example archived entry (for LLM format guidance — the Archivist moves entries here when CHANGELOG.md exceeds 7 milestones):

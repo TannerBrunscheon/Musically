@@ -52,43 +52,69 @@ public static class RoomEventSerializer
         };
     }
 
-    public static RoomEvent DeserializePayload(string eventType, string payloadJson)
+    public static RoomEvent DeserializePayload(
+        string eventType,
+        string payloadJson,
+        int schemaVersion = RoomEventEnvelope.CurrentSchemaVersion)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(eventType);
         ArgumentException.ThrowIfNullOrWhiteSpace(payloadJson);
 
+        string upgradedJson = UpgradePayload(schemaVersion, eventType, payloadJson);
+
         return eventType switch
         {
-            nameof(RoomCreatedEvent) => Deserialize<RoomCreatedEvent>(payloadJson),
-            nameof(HostJoinedEvent) => Deserialize<HostJoinedEvent>(payloadJson),
-            nameof(HostTokenRecoveredEvent) => Deserialize<HostTokenRecoveredEvent>(payloadJson),
-            nameof(DisplayTokenRotatedEvent) => Deserialize<DisplayTokenRotatedEvent>(payloadJson),
-            nameof(DisplayJoinedEvent) => Deserialize<DisplayJoinedEvent>(payloadJson),
-            nameof(PlayerJoinedEvent) => Deserialize<PlayerJoinedEvent>(payloadJson),
-            nameof(PlayerClaimedEvent) => Deserialize<PlayerClaimedEvent>(payloadJson),
-            nameof(PlayerDisconnectedEvent) => Deserialize<PlayerDisconnectedEvent>(payloadJson),
-            nameof(HostOrDisplayDisconnectedEvent) => Deserialize<HostOrDisplayDisconnectedEvent>(payloadJson),
-            nameof(GameFinishedEvent) => Deserialize<GameFinishedEvent>(payloadJson),
-            nameof(RoundStartedEvent) => Deserialize<RoundStartedEvent>(payloadJson),
-            nameof(PlaybackStartedEvent) => Deserialize<PlaybackStartedEvent>(payloadJson),
-            nameof(CharRevealedEvent) => Deserialize<CharRevealedEvent>(payloadJson),
-            nameof(GuessRejectedEvent) => Deserialize<GuessRejectedEvent>(payloadJson),
-            nameof(PartSolvedEvent) => Deserialize<PartSolvedEvent>(payloadJson),
-            nameof(PlaybackPausedEvent) => Deserialize<PlaybackPausedEvent>(payloadJson),
-            nameof(PlaybackResumedEvent) => Deserialize<PlaybackResumedEvent>(payloadJson),
-            nameof(PlaybackDriftAdjustedEvent) => Deserialize<PlaybackDriftAdjustedEvent>(payloadJson),
-            nameof(RoundCompletedEvent) => Deserialize<RoundCompletedEvent>(payloadJson),
-            nameof(ScoreboardRevealCompletedEvent) => Deserialize<ScoreboardRevealCompletedEvent>(payloadJson),
-            nameof(SummaryAutoAdvanceStartedEvent) => Deserialize<SummaryAutoAdvanceStartedEvent>(payloadJson),
-            nameof(SummaryAutoAdvanceResetEvent) => Deserialize<SummaryAutoAdvanceResetEvent>(payloadJson),
-            nameof(RoomOptionsUpdatedEvent) => Deserialize<RoomOptionsUpdatedEvent>(payloadJson),
-            nameof(ScoreAdjustedEvent) => Deserialize<ScoreAdjustedEvent>(payloadJson),
-            nameof(PlayerKickedEvent) => Deserialize<PlayerKickedEvent>(payloadJson),
-            nameof(RoundQueueUpdatedEvent) => Deserialize<RoundQueueUpdatedEvent>(payloadJson),
-            nameof(RoundPlaylistUpdatedEvent) => Deserialize<RoundPlaylistUpdatedEvent>(payloadJson),
-            nameof(QueueShrunkSummaryCompletedEvent) => Deserialize<QueueShrunkSummaryCompletedEvent>(payloadJson),
+            nameof(RoomCreatedEvent) => Deserialize<RoomCreatedEvent>(upgradedJson),
+            nameof(HostJoinedEvent) => Deserialize<HostJoinedEvent>(upgradedJson),
+            nameof(HostTokenRecoveredEvent) => Deserialize<HostTokenRecoveredEvent>(upgradedJson),
+            nameof(DisplayTokenRotatedEvent) => Deserialize<DisplayTokenRotatedEvent>(upgradedJson),
+            nameof(DisplayJoinedEvent) => Deserialize<DisplayJoinedEvent>(upgradedJson),
+            nameof(PlayerJoinedEvent) => Deserialize<PlayerJoinedEvent>(upgradedJson),
+            nameof(PlayerClaimedEvent) => Deserialize<PlayerClaimedEvent>(upgradedJson),
+            nameof(PlayerDisconnectedEvent) => Deserialize<PlayerDisconnectedEvent>(upgradedJson),
+            nameof(HostOrDisplayDisconnectedEvent) => Deserialize<HostOrDisplayDisconnectedEvent>(upgradedJson),
+            nameof(GameFinishedEvent) => Deserialize<GameFinishedEvent>(upgradedJson),
+            nameof(RoundStartedEvent) => Deserialize<RoundStartedEvent>(upgradedJson),
+            nameof(PlaybackStartedEvent) => Deserialize<PlaybackStartedEvent>(upgradedJson),
+            nameof(CharRevealedEvent) => Deserialize<CharRevealedEvent>(upgradedJson),
+            nameof(GuessRejectedEvent) => Deserialize<GuessRejectedEvent>(upgradedJson),
+            nameof(PartSolvedEvent) => Deserialize<PartSolvedEvent>(upgradedJson),
+            nameof(PlaybackPausedEvent) => Deserialize<PlaybackPausedEvent>(upgradedJson),
+            nameof(PlaybackResumedEvent) => Deserialize<PlaybackResumedEvent>(upgradedJson),
+            nameof(PlaybackDriftAdjustedEvent) => Deserialize<PlaybackDriftAdjustedEvent>(upgradedJson),
+            nameof(RoundCompletedEvent) => Deserialize<RoundCompletedEvent>(upgradedJson),
+            nameof(ScoreboardRevealCompletedEvent) => Deserialize<ScoreboardRevealCompletedEvent>(upgradedJson),
+            nameof(SummaryAutoAdvanceStartedEvent) => Deserialize<SummaryAutoAdvanceStartedEvent>(upgradedJson),
+            nameof(SummaryAutoAdvanceResetEvent) => Deserialize<SummaryAutoAdvanceResetEvent>(upgradedJson),
+            nameof(RoomOptionsUpdatedEvent) => Deserialize<RoomOptionsUpdatedEvent>(upgradedJson),
+            nameof(ScoreAdjustedEvent) => Deserialize<ScoreAdjustedEvent>(upgradedJson),
+            nameof(PlayerKickedEvent) => Deserialize<PlayerKickedEvent>(upgradedJson),
+            nameof(RoundQueueUpdatedEvent) => Deserialize<RoundQueueUpdatedEvent>(upgradedJson),
+            nameof(RoundPlaylistUpdatedEvent) => Deserialize<RoundPlaylistUpdatedEvent>(upgradedJson),
+            nameof(QueueShrunkSummaryCompletedEvent) => Deserialize<QueueShrunkSummaryCompletedEvent>(upgradedJson),
             _ => throw new InvalidOperationException($"Unknown persisted room event type '{eventType}'.")
         };
+    }
+
+    internal static string UpgradePayload(int schemaVersion, string eventType, string payloadJson)
+    {
+        if (schemaVersion < 1 || schemaVersion > RoomEventEnvelope.CurrentSchemaVersion)
+        {
+            throw new NotSupportedException(
+                $"Unsupported room event schema version '{schemaVersion}' for event '{eventType}'. Current version is '{RoomEventEnvelope.CurrentSchemaVersion}'.");
+        }
+
+        string currentJson = payloadJson;
+        for (int version = schemaVersion; version < RoomEventEnvelope.CurrentSchemaVersion; version++)
+        {
+            currentJson = version switch
+            {
+                _ => throw new NotSupportedException(
+                    $"Missing event upcaster from schema v{version} to v{version + 1} for '{eventType}'.")
+            };
+        }
+
+        return currentJson;
     }
 
     private static T Deserialize<T>(string json) where T : class =>

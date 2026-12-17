@@ -56,3 +56,11 @@
 
 ### Game Tape Replay (`/replay/:roomCode`)
 - **Definition**: A strictly read-only, post-game (`RoomStatus.Finished`) timeline reconstruction built from a room's `room_events` stream, projecting public `playerId` solves, score swings, and deterministic letter reveals without exposing `playerSessionId` or `playbackUri`.
+
+### Schema Version (`SchemaVersion` / `CurrentSchemaVersion`)
+- **Definition**: An incremental, monotonic integer format number embedded on `RoomEventEnvelope` and `RoomRuntimeSnapshot` so serialization, upcasting, and replay can identify the payload schema without breaking existing persisted events or snapshots.
+- **Synonyms**: Format version, Version tag.
+
+### Upcaster Pipeline (`RoomEventSerializer.UpgradePayload()` / `RoomSnapshotMapper.UpgradeSnapshotPayload()`)
+- **Definition**: A sequential `for`-loop upgrade chain (`1 → 2 → ...`) that transforms older-schema JSON payloads to the current `SchemaVersion` before deserialization, so the system reads every historical event and snapshot without tearing the event log. Throws `NotSupportedException` on unversioned (`< 1`) or future (`> CurrentSchemaVersion`) payloads.
+- **Synonyms**: Forward-compatible upgrade chain.

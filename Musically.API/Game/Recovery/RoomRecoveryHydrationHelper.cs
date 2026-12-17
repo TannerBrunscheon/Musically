@@ -67,11 +67,12 @@ internal static class RoomRecoveryHydrationHelper
         state.HostTokenHash = recovered.HostTokenHash;
         state.DisplayTokenHash ??= recovered.DisplayTokenHash;
         state.SongsPerRound = Math.Max(1, recovered.SongsPerRound);
-        state.ScoringMode = recovered.ScoringMode;
-        state.EndSongEarlyEnabled = recovered.EndSongEarlyEnabled;
-        state.AutoAdvanceEnabled = recovered.AutoAdvanceEnabled;
-        state.SummaryDurationMs = recovered.SummaryDurationMs;
-        state.ScoreboardRevealIntervalMs = recovered.ScoreboardRevealIntervalMs;
+        state.Options = RoomRuntimeState.NormalizeOptions(new RoomOptionsDto(
+            recovered.ScoringMode,
+            recovered.EndSongEarlyEnabled,
+            recovered.AutoAdvanceEnabled,
+            recovered.SummaryDurationMs,
+            recovered.ScoreboardRevealIntervalMs));
         state.ProviderType = string.IsNullOrWhiteSpace(recovered.ProviderType) ? state.ProviderType : recovered.ProviderType;
         state.ExternalPlaylistId ??= recovered.ExternalPlaylistId;
         state.PlaylistTrackIds ??= recovered.PlaylistTrackIds;

@@ -123,7 +123,7 @@ public sealed class RoomReplayService(
         for (int i = 0; i < records.Count; i++)
         {
             (long seq, string code, DateTimeOffset occurredAtUtc, int schemaVersion, string eventType, string payloadJson) = selector(records[i]);
-            RoomEvent payload = RoomEventSerializer.DeserializePayload(eventType, payloadJson);
+            RoomEvent payload = RoomEventSerializer.DeserializePayload(eventType, payloadJson, schemaVersion);
             envelopes.Add(new RoomEventEnvelope(seq, code, occurredAtUtc, schemaVersion, payload));
         }
 

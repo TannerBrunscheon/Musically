@@ -13,16 +13,12 @@ public sealed record RoomCreatedEvent(
     string HostTokenHash,
     int TotalRounds,
     int SongsPerRound,
-    ScoringMode ScoringMode,
+    RoomOptionsDto Options,
     string? DisplayToken,
     string? DisplayTokenHash,
     string ProviderType,
     string? ExternalPlaylistId,
     IReadOnlyList<Guid>? PlaylistTrackIds,
-    bool AutoAdvanceEnabled,
-    int SummaryDurationMs,
-    bool EndSongEarlyEnabled,
-    int ScoreboardRevealIntervalMs,
     IReadOnlyList<RoomRoundPlanSpec> RoundPlans,
     IReadOnlyList<SelectedTrack>? InitialTracks = null);
 
