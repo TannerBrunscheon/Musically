@@ -302,6 +302,9 @@ public sealed class MusicProviderHubAndPostgresTests(MusicProvidersDatabaseFixtu
             providerType: "spotify",
             externalPlaylistId: "pl_trivia_90s");
 
+        // Postgres room events are buffered in the async sink; flush RoomCreated/HostJoined before a cold silo hydrates.
+        await harness.DrainEventSinkAsync();
+
         Guid[] expectedPlaylistIds = firstImport.Tracks.Select(t => t.TrackId).OrderBy(id => id).ToArray();
 
         await using (NpgsqlConnection conn = await dbFixture.DataSource.OpenConnectionAsync())
