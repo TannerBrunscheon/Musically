@@ -8,11 +8,7 @@ namespace Musically.API.Game.Events;
 /// </summary>
 [EngineLayer(EngineTier.Kernel)]
 public sealed record RoomOptionsUpdatedEvent(
-    ScoringMode ScoringMode,
-    bool EndSongEarlyEnabled,
-    bool AutoAdvanceEnabled,
-    int SummaryDurationMs,
-    int ScoreboardRevealIntervalMs,
+    RoomOptionsDto Options,
     bool ResetAutoAdvancing,
     bool ResetSummaryHoldTimer);
 

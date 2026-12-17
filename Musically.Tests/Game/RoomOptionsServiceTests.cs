@@ -144,11 +144,15 @@ public sealed class RoomOptionsServiceTests(RoomEngineDatabaseFixture fixture) :
         Guid hostId = Guid.NewGuid();
         string hostToken = SecurityGuards.GenerateHostToken();
         DateTimeOffset now = new(2026, 12, 13, 12, 30, 0, TimeSpan.Zero);
-        RoomRuntimeState state = new("OPT1", hostId, "Host", SecurityGuards.HashHostToken(hostToken), 2)
+        RoomRuntimeState state = new(
+            "OPT1",
+            hostId,
+            "Host",
+            SecurityGuards.HashHostToken(hostToken),
+            2,
+            options: new RoomOptionsDto(ScoringMode.Absolute, AutoAdvanceEnabled: false))
         {
-            AutoAdvanceEnabled = false,
-            ScoreboardRevealCompleted = true,
-            ScoringMode = ScoringMode.Absolute
+            ScoreboardRevealCompleted = true
         };
         state.HydrateRecoveredStatus(RoomStatus.RoundSummary);
 

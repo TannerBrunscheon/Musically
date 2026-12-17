@@ -266,16 +266,12 @@ public sealed class GameTapeReplayBuilderTests
             "host-hash",
             1,
             1,
-            ScoringMode.Absolute,
+            new RoomOptionsDto(ScoringMode.Absolute, true, false, 5000, 0),
             null,
             null,
             "local",
             null,
             [track.TrackId],
-            false,
-            5000,
-            true,
-            0,
             []);
 
         RoomEventEnvelope[] envelopes =

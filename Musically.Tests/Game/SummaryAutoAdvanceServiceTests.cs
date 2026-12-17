@@ -390,11 +390,13 @@ public sealed class SummaryAutoAdvanceServiceTests
     {
         DateTimeOffset now = new(2026, 12, 13, 15, 40, 0, TimeSpan.Zero);
         Guid hostId = Guid.NewGuid();
-        RoomRuntimeState state = new("SUM1", hostId, "Host", SecurityGuards.HashHostToken("tok"), 2)
-        {
-            AutoAdvanceEnabled = true,
-            SummaryDurationMs = 5000
-        };
+        RoomRuntimeState state = new(
+            "SUM1",
+            hostId,
+            "Host",
+            SecurityGuards.HashHostToken("tok"),
+            2,
+            options: new RoomOptionsDto(AutoAdvanceEnabled: true, SummaryDurationMs: 5000));
         CombinedRevealSchedule schedule = RevealScheduleBuilder.BuildCombined("Title", "Artist", 30000, new Random(5));
         RoomRoundConfig round = new(Guid.NewGuid(), 1, Guid.NewGuid(), "local", "/m/1", "Title", "Title", "Artist", null, 0, 30000, 1, schedule.InitialTitleMask, schedule.InitialArtistMask, schedule);
         state.BeginBufferingRound(round);

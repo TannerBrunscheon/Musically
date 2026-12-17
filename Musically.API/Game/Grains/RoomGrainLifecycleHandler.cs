@@ -47,7 +47,7 @@ internal sealed class RoomGrainLifecycleHandler(
                 e.RoomCode,
                 e.OccurredAtUtc,
                 e.SchemaVersion,
-                RoomEventSerializer.DeserializePayload(e.EventType, e.PayloadJson)))
+                RoomEventSerializer.DeserializePayload(e.EventType, e.PayloadJson, e.SchemaVersion)))
             .ToArray();
 
         RoomRuntimeState restored = snapshotJson is not null
@@ -97,16 +97,17 @@ internal sealed class RoomGrainLifecycleHandler(
                 recovered.HostTokenHash,
                 recovered.TotalRounds,
                 recovered.SongsPerRound,
-                recovered.ScoringMode)
+                options: new RoomOptionsDto(
+                    recovered.ScoringMode,
+                    recovered.EndSongEarlyEnabled,
+                    recovered.AutoAdvanceEnabled,
+                    recovered.SummaryDurationMs,
+                    recovered.ScoreboardRevealIntervalMs))
             {
                 ProviderType = recovered.ProviderType,
                 ExternalPlaylistId = recovered.ExternalPlaylistId,
                 PlaylistTrackIds = recovered.PlaylistTrackIds,
                 DisplayTokenHash = recovered.DisplayTokenHash,
-                EndSongEarlyEnabled = recovered.EndSongEarlyEnabled,
-                AutoAdvanceEnabled = recovered.AutoAdvanceEnabled,
-                SummaryDurationMs = recovered.SummaryDurationMs,
-                ScoreboardRevealIntervalMs = recovered.ScoreboardRevealIntervalMs,
                 CurrentRoundNumber = recovered.CurrentRoundNumber,
                 CurrentGameRoundNumber = recovered.CurrentGameRoundNumber,
                 CurrentSongNumber = recovered.CurrentSongNumber
@@ -201,13 +202,9 @@ internal sealed class RoomGrainLifecycleHandler(
             request.HostTokenHash,
             request.ClampedRounds,
             request.ClampedSongsPerRound,
-            request.ScoringMode,
+            request.Options,
             request.DisplayToken,
             request.DisplayTokenHash,
-            request.AutoAdvance,
-            request.ClampedSummaryDurationMs,
-            request.EndSongEarlyEnabled,
-            request.ValidatedRevealIntervalMs,
             request.NormalizedDefaultProvider,
             request.NormalizedDefaultPlaylistId,
             request.PrimaryPlaylistTrackIds,

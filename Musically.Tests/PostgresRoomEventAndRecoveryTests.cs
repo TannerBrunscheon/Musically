@@ -29,16 +29,17 @@ public sealed class PostgresRoomEventAndRecoveryTests(RoundPersistenceDatabaseFi
             "host-hash",
             TotalRounds: 1,
             SongsPerRound: 1,
-            ScoringMode.Absolute,
+            new RoomOptionsDto(
+                ScoringMode.Absolute,
+                EndSongEarlyEnabled: true,
+                AutoAdvanceEnabled: false,
+                SummaryDurationMs: RoomRuntimeState.DefaultSummaryDurationMs,
+                ScoreboardRevealIntervalMs: ScoreCalculator.DefaultRevealStepIntervalMs),
             DisplayToken: "secret-plain-display-token",
             DisplayTokenHash: "display-hash",
             ProviderType: "local",
             ExternalPlaylistId: null,
             PlaylistTrackIds: null,
-            AutoAdvanceEnabled: false,
-            SummaryDurationMs: RoomRuntimeState.DefaultSummaryDurationMs,
-            EndSongEarlyEnabled: true,
-            ScoreboardRevealIntervalMs: ScoreCalculator.DefaultRevealStepIntervalMs,
             RoundPlans: []);
 
         (string eventType, string payloadJson) = RoomEventSerializer.SerializePayload(created);
@@ -198,16 +199,17 @@ public sealed class PostgresRoomEventAndRecoveryTests(RoundPersistenceDatabaseFi
             "host-hash",
             1,
             1,
-            ScoringMode.Absolute,
+            new RoomOptionsDto(
+                ScoringMode.Absolute,
+                EndSongEarlyEnabled: true,
+                AutoAdvanceEnabled: false,
+                SummaryDurationMs: RoomRuntimeState.DefaultSummaryDurationMs,
+                ScoreboardRevealIntervalMs: ScoreCalculator.DefaultRevealStepIntervalMs),
             "plain-secret",
             "display-hash",
             "local",
             null,
             null,
-            false,
-            RoomRuntimeState.DefaultSummaryDurationMs,
-            true,
-            ScoreCalculator.DefaultRevealStepIntervalMs,
             []);
 
         (_, string createdJson) = RoomEventSerializer.SerializePayload(created);

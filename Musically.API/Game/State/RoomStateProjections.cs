@@ -202,12 +202,7 @@ public static class RoomStateProjections
     }
 
     public static RoomOptionsDto BuildRoomOptionsDto(this RoomRuntimeState state) =>
-        new(
-            state.ScoringMode,
-            state.EndSongEarlyEnabled,
-            state.AutoAdvanceEnabled,
-            state.SummaryDurationMs,
-            state.ScoreboardRevealIntervalMs);
+        state.Options;
 
     public static RoomSyncSnapshotDto BuildSyncSnapshot(
         this RoomRuntimeState state,

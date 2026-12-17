@@ -14,16 +14,12 @@ internal static class RoomLifecycleEventApplier
         state.HostUserId = evt.HostUserId;
         state.HostTokenHash = evt.HostTokenHash;
         state.SongsPerRound = Math.Max(1, evt.SongsPerRound);
-        state.ScoringMode = evt.ScoringMode;
+        state.Options = RoomRuntimeState.NormalizeOptions(evt.Options);
         state.DisplayToken = evt.DisplayToken;
         state.DisplayTokenHash = evt.DisplayTokenHash;
         state.ProviderType = string.IsNullOrWhiteSpace(evt.ProviderType) ? "local" : evt.ProviderType;
         state.ExternalPlaylistId = evt.ExternalPlaylistId;
         state.PlaylistTrackIds = evt.PlaylistTrackIds;
-        state.AutoAdvanceEnabled = evt.AutoAdvanceEnabled;
-        state.SummaryDurationMs = RoomRuntimeState.ClampSummaryDurationMs(evt.SummaryDurationMs);
-        state.EndSongEarlyEnabled = evt.EndSongEarlyEnabled;
-        state.ScoreboardRevealIntervalMs = ScoreCalculator.ValidateRevealStepIntervalMs(evt.ScoreboardRevealIntervalMs);
 
         if (state.RoundPlans.Count == 0 && evt.RoundPlans is { Count: > 0 })
         {
