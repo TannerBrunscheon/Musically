@@ -384,7 +384,7 @@ public sealed class MusicProviderHubAndPostgresTests(MusicProvidersDatabaseFixtu
             "pg-crash-recovery-node",
             registry);
 
-        await crashRecoveryHarness.Recovery.ProcessHeartbeatAndRecoveryAsync();
+        await crashRecoveryHarness.Recovery.RecoverAbandonedRoomsAsync(includeOwnedOnStartup: true);
         Assert.True(crashRecoveryHarness.TryGetRoomState(spRoom.RoomCode, out RoomRuntimeState? runtimeState));
         Assert.NotNull(runtimeState?.CurrentRound);
         Assert.Equal("spotify", runtimeState.ProviderType);

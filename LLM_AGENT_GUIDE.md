@@ -127,7 +127,7 @@ Skills are **dispatched by the framework**, not by the Brain. Each persona's sub
 
 The framework relies on **agent discipline**, not a runtime sandbox. A family of self-enforced gates keeps off-pipeline drift visible and deliberate — git posture, boot precondition, scout boundary, persona transition, no-mission, mission-aware Authorized Scope, and the visual floor. The agent self-enforces each and surfaces every bypass openly, routing it through `/lfe-scout` (minor fix) or `LFE-FORCE` (emergency). The full set, with the honest-ceiling doctrine (speed-bumps + loudness, not containment), is the **Discipline Gates** section of [`GOVERNANCE.md`](.docs/protocol/GOVERNANCE.md); a platform distribution may mechanize them as runtime hooks (see [`INDUSTRY_STANDARDS.md`](.docs/protocol/INDUSTRY_STANDARDS.md) §6).
 
-## 9. Available Skills (23)
+## 9. Available Skills (24)
 | Skill | Phase | Purpose |
 |---|---|---|
 | `/lfe-boot` | 0 | Session bootstrap and recovery |
@@ -161,7 +161,7 @@ The framework relies on **agent discipline**, not a runtime sandbox. A family of
 - **Logic Sovereignty:** Pure game calculations (`TitleSanitizer`, `RevealSchedule`, `GuessMatcher`, `ScoreCalculator`, `RoomRuntimeState`, `maskUtils.ts`, `scoreboardReveal.ts`) execute in memory with zero DB/HTTP I/O (`Musically.API/Game/**`, `Musically.Web/src/utils/**`) and unit coverage in `Musically.Tests/` and `Musically.Web/src/__tests__/`.
 - **Domain / Boundary Separation:** Game mechanics sit behind `GameHub`, `Controllers/`, `RoomStateStore`, `IMusicProvider`, and Vue 3 stage panels (`Host*Panel.vue`, `Player*Panel.vue`). Active ticks/guesses acquire per-room `SemaphoreSlim(1, 1)` and keep broadcasts `< 1 KB` (`< 4 KB` capped Top-15 summaries) over shared-channel `PostgreSignalR` (`numReplicas = 1`).
 - **GitHub Issue Board Integration:** Active work items live on the **`TannerBrunscheon/Musically` Issue Board** (`Todo`, `In progress`, `In review`, `Done`). Use `python3 .agents/scripts/gh_project.py` (`board`, `view`, `move`, `create`, `sync-slices`, `release-rollup`):
-  1. When starting work on `#<num>` (Boot / Architect / Scout / Builder), create a clean **issue-linked** branch off `origin/develop` (`gh issue develop <num> --base develop --name <branch> --checkout`) and set `#<num>` -> **`In progress`** (`move <num> --status in-progress`).
+  1. When starting work on `#<num>` (Boot / Architect / Scout / Builder), create a clean **work branch** off `origin/develop` with `git checkout -b <branch> origin/develop` (or stack on an unmerged prior slice branch for multi-slice issues) and set `#<num>` -> **`In progress`** (`move <num> --status in-progress`). Branches are not linked to issues via `gh issue develop`; the issue↔PR link is established at PR time with `Refs #<num>`.
   2. Every completed LFE pipeline (`/lfe-archivist` or `/lfe-scout`) delivers a committed, pushed branch and opens a **PR targeting `develop`** (`Refs #<num>`, never `Closes`).
   3. Merging into `develop` triggers [`.github/workflows/issue-lifecycle.yml`](.github/workflows/issue-lifecycle.yml) to move included issues -> **`In review`** (`status:in-test`).
   4. Rolling `In review` work from `develop` -> `main` with a `CHANGELOG.md` release entry (`release-rollup` + `Closes #<num>`) closes all included issues and moves native status -> **`Done`**.

@@ -2,6 +2,12 @@
 
 > **Canonical Reference:** Backed by [`ADR 11`](architecture-decisions.md#adr-11-4-layer-pure-n-level-kernel-03--reactive-roomevent-relational-projector), [`ADR 10`](architecture-decisions.md#adr-10-single-threaded-orleans-room-grains-iroomgrain-over-75-event-log-sink), and [`engineering-standards.md`](engineering-standards.md#decide-then-dispatch-standard), and enforced on every build by [`EngineArchitectureDagTests.cs`](../../Musically.Tests/Game/EngineArchitectureDagTests.cs).
 
+## Index
+- 1. The 4+1 Stack (`L0`–`L3` + Outer Edge Shell) — diagram and tier table
+- 2. Dependency & Purity Rules (Enforced by `EngineArchitectureDagTests`) — rules 1–9
+- 3. End-to-End Call Walkthroughs — `SubmitGuess`, `UpdateRoundPlaylist`, `250 ms` tick, persistence & recovery
+- 4. Contributor Cheat Sheet: Where Does New Code Go?
+
 ---
 
 ## 1. The 4+1 Stack (`L0`–`L3` + Outer Edge Shell)
@@ -42,11 +48,11 @@ flowchart TD
 
 | Tier | Enum (`EngineTier`) | Namespaces | Responsibility | Allowed `Game.*` Dependencies |
 |---|---|---|---|---|
-| **`0`** | `Kernel` | `Musically.API.Game`, `Game.Engine`, `Game.Events`, `Game.Rules` | Authoritative in-memory state (`RoomRuntimeState`) and split state projections (`RoomLeaderboardProjections` for leaderboard/scoreboard families, `RoomSyncProjections` for sync DTOs, persistence snapshots, queue, and host-active-song), explicit `7x7` `RoomStateMachine`, causal `RoomEvent` log & replay (`RoomEventStream`, `GameTapeReplayBuilder`), domain rules (`GuessMatcher`, `ScoreCalculator`, dual-target `RevealScheduleBuilder` with `BuildCombined` only, `RoomDomainRules`), `IRoomEventSink`, `[EngineLayer]`, `GameTimeProvider` | Layer `0` only |
+| **`0`** | `Kernel` | `Musically.API.Game`, `Game.Engine`, `Game.Events`, `Game.Rules` | Authoritative in-memory state (`RoomRuntimeState`) and split state projections (`RoomLeaderboardProjections` for leaderboard/scoreboard families, `RoomSyncProjections` for sync DTOs, persistence snapshots, queue, and host-active-song), explicit `7x7` `RoomStateMachine`, causal `RoomEvent` log & replay (`RoomEventStream`, `GameTapeReplayBuilder`), domain rules (`GuessMatcher`, `ScoreCalculator`, dual-target `RevealScheduleBuilder` with `BuildCombined` only, `RoomDomainRules` as sole owner of room identity/group naming `RoomGroupPrefix`/`HostGroup`/`DisplayGroup`/`PlayersGroup`/`NormalizeRoomCode`, constants, and clamping), `IRoomEventSink`, `[EngineLayer]`, `GameTimeProvider` | Layer `0` only |
 | **`1`** | `Shared` | `Musically.API.Game.Shared` | Cross-feature pure helpers shared by multiple Layer `2` evaluators or Layer `3` handlers (`HostAuthorization`, `RoundEndTransition`, `EndRoundTickAction`, `LifecycleDecisions`, `RoomCreationRuntimePlanner`, `StartRoundPreparation`) | Layers `0` + same namespace |
 | **`2`** | `Feature` | `Game.{Flow, Tick, Stage, Options, Moderation, Queue, Playback, Guessing, Replay}` | Single-capability pure `Decide*` / `Evaluate*` logic & discriminated `union` outcomes; **zero cross-feature sibling imports** | Layers `0–1` + same namespace |
 | **`3`** | `Host` | `Musically.API.Game.Grains` | Single-threaded Orleans actor entrypoint (`RoomGrain`), grain turn handlers (`RoomGrain*Handler`), `IRoomGrain` RPC contract, `ActiveRoomRegistry`, `OrleansStartupRecoveryTask`, and outbound I/O ports (`GrainGatewayPorts`) | Layers `0–2` + same namespace |
-| **Edge** | *(Outer Shell)* | `Gateways/`, `Hubs/`, `Controllers/`, `Persistence/`, `Music/` | Pre-grain I/O coordinators, SignalR group-name construction and transport broadcasting (`GameGroupNames`, `RoomBroadcaster`, `ConnectionBindingRegistry`), PostgreSQL/InMemory role stores, Spotify/local providers, and `RoomEventPersistenceHostedService` + `RoomEventRelationalProjector` | Layers `0–3` & infrastructure |
+| **Edge** | *(Outer Shell)* | `Gateways/`, `Hubs/`, `Controllers/`, `Persistence/`, `Music/` | Pre-grain I/O coordinators, SignalR transport broadcasting (`RoomBroadcaster`, `ConnectionBindingRegistry`), PostgreSQL/InMemory role stores, Spotify/local providers, and `RoomEventPersistenceHostedService` + `RoomEventRelationalProjector` | Layers `0–3` & infrastructure |
 
 ---
 
@@ -61,7 +67,7 @@ flowchart TD
 5. **Host-Layer Port Boundary (`Layer 3` `Grains/`):** Layer `3` grains and handlers cannot directly depend on `Musically.API.Persistence.*`, `Npgsql.*`, `Musically.API.Music.*`, or concrete `Musically.API.Gateways.*` classes. Instead, they call Layer `3` outbound ports in [`GrainGatewayPorts.cs`](../../Musically.API/Game/Grains/GrainGatewayPorts.cs) (`IRoundTrackPreparationGateway`, `IRoomHeartbeatGateway`, `IRoomEventReaderGateway`, `IRoomRecoveryTrigger`) implemented in `Gateways/`.
 6. **Layer 3 → Layer 1/2 Mutation Boundary (`EngineArchitectureDagTests`):** Layer `3` (`Musically.API.Game.Grains`) must never call `RoomRuntimeState.RecordAndApplyEvent` / `RecordAndApplyEvents` directly (enforced via IL inspection in [`EngineArchitectureDagTests.cs`](../../Musically.Tests/Game/EngineArchitectureDagTests.cs)). Direct `L3 -> L0` reads stay friction-free while state mutations route through pure Layer `1`/`2` decisions.
 7. **Single Dual-Target Surface:** `RevealScheduleBuilder` exposes only the dual-target `BuildCombined` path (consumed as `CurrentTitleMask` / `CurrentArtistMask`); no single-target reveal builder, legacy mask accessor, or legacy round-end callback exists on `IGameClient` (round end flows via `StageSummaryUpdated` / `StandingsUpdated` / `GameEnded`).
-8. **Hub Group-Name vs. Domain Rule Boundary:** `Musically.API/Hubs/GameGroupNames.cs` is restricted to SignalR group-name construction (`HostGroup`, `DisplayGroup`, `PlayersGroup`, and the `NormalizeRoomCode` group-key helper). Domain constants, room-code validation/generation, round/song clamping, and roster capping belong to Layer `0` `RoomDomainRules`; Auth, Persistence, Simulation, and tests call `RoomDomainRules` directly while Edge grain handlers use the group builders.
+8. **Room Group-Naming Ownership (`RoomDomainRules`):** `Musically.API/Hubs/GameGroupNames.cs` is deleted; Layer `0` `RoomDomainRules` is the sole owner of `RoomGroupPrefix` (`room:`), `HostGroup`, `DisplayGroup`, `PlayersGroup`, and `NormalizeRoomCode`, as well as domain constants, room-code validation/generation, round/song clamping, and roster capping. Hubs, Grains (`RoomGrainEdgeHandler`), Edge services, Auth, Persistence, Simulation, and tests call `RoomDomainRules` directly.
 9. **Layer-0 Projection Split:** State projection helpers are split by capability in `Musically.API/Game/State/` — `RoomLeaderboardProjections` (leaderboard/scoreboard) and `RoomSyncProjections` (sync DTO/persistence snapshot/queue/host-active-song) — rather than one monolithic projections file, keeping the `500`-line engine ceiling with unchanged extension-method call sites.
 
 ---

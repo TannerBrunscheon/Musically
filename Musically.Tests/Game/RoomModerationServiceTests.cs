@@ -102,9 +102,9 @@ public sealed class RoomModerationServiceTests(RoomEngineDatabaseFixture fixture
 
         // StandingsUpdated broadcast reached Host, Display, and Players
         RecordedBroadcast standingsBroadcast = Assert.Single(hub.GetByMethod("StandingsUpdated"));
-        Assert.Contains(GameGroupNames.HostGroup(created.RoomCode), standingsBroadcast.Target);
-        Assert.Contains(GameGroupNames.DisplayGroup(created.RoomCode), standingsBroadcast.Target);
-        Assert.Contains(GameGroupNames.PlayersGroup(created.RoomCode), standingsBroadcast.Target);
+        Assert.Contains(RoomDomainRules.HostGroup(created.RoomCode), standingsBroadcast.Target);
+        Assert.Contains(RoomDomainRules.DisplayGroup(created.RoomCode), standingsBroadcast.Target);
+        Assert.Contains(RoomDomainRules.PlayersGroup(created.RoomCode), standingsBroadcast.Target);
 
         // Positive adjustment lifts Alice back above Bob -> Alice becomes 1000 Relative pts again
         ModerationPlayerDto aliceBoosted = await harness.RoomModeration.AdjustPlayerScoreAsync(
@@ -160,7 +160,7 @@ public sealed class RoomModerationServiceTests(RoomEngineDatabaseFixture fixture
         Assert.Contains(hub.GroupManager.Operations, op =>
             op.Action == "Remove" &&
             op.ConnectionId == "conn-bob" &&
-            op.GroupName == GameGroupNames.PlayersGroup(created.RoomCode));
+            op.GroupName == RoomDomainRules.PlayersGroup(created.RoomCode));
 
         // 2. Immediately excluded from roster, leaderboards, and HaveAllActivePlayersSolved() becomes true!
         Assert.True(state.HaveAllActivePlayersSolved());
@@ -281,7 +281,7 @@ public sealed class RoomModerationServiceTests(RoomEngineDatabaseFixture fixture
             time,
             "node-mod-pg-B");
 
-        await nodeB.Recovery.ProcessHeartbeatAndRecoveryAsync();
+        await nodeB.Recovery.RecoverAbandonedRoomsAsync(includeOwnedOnStartup: true);
 
         ModerationRosterPageDto recoveredRoster = await nodeB.RoomModeration.GetModerationRosterAsync(roomCode, hostId, hostToken);
         ModerationPlayerDto recoveredAlice = Assert.Single(recoveredRoster.Players);

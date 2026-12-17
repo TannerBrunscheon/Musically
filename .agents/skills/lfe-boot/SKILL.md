@@ -25,12 +25,12 @@ Scan `.plans/` for coordination files (`01_grill_summary.md`, `02_prd.md`, `03_s
 
 - **Scenario B: State Anomaly & Zoom-Out Comparison**
   If files exist in `.plans/` but the entrance card indicates the mission is complete or ready:
-  1. Leave the files in place; clear them only on explicit instruction.
-  2. Invoke the **`/lfe-zoom-out`** skill instructions to perform a high-level comparison: Compare the changes defined in the `.plans/` files against the current codebase in `src/**`.
-  3. Inform the user of your findings immediately:
-     - *If the plans match the code*:
+1. Leave the files in place; clear them only on explicit instruction.
+2. Invoke the **`/lfe-zoom-out`** skill instructions to perform a high-level comparison: Compare the changes defined in the `.plans/` files against the current codebase in `src/**`.
+3. Inform the user of your findings immediately:
+  - *If the plans match the code*:
        > *"⚠️ State Anomaly detected: Files exist in `.plans/` but work was already completed and saved to `src/**`. The Archivist missed its cleanup step. Please clear the `.plans/` directory manually."*
-     - *If the plans diverge from the code*:
+- *If the plans diverge from the code*:
        > *"⚠️ State Anomaly detected: Files exist in `.plans/` but the changes were not saved to the codebase. This is a real interrupted session."*
 
 
@@ -57,26 +57,12 @@ Read `.docs/quality/PROTOCOL_DEBT.md`.
 
 ### Step 6 — Issue Assignment, Mission Setup & Complexity Gate
 1. **Select the issue.** If no specific issue number was supplied, read the active backlog with `python3 .agents/scripts/gh_project.py board --status todo --status in-progress`. Once `#<num>` is chosen, proceed.
-2. **Dispatch Mission Setup** (issue status + GitHub-linked work branch), owned by `/lfe-github-project`:
-   - Run `/lfe-github-project` **Mission Setup** for `#<num>` (branch `<type>` + optional slice number). It moves `#<num>` → **`In Progress`**, creates the **GitHub-linked work branch** via `gh issue develop` (names per `LLM_AGENT_GUIDE.md` §10), refreshes the `<!-- lfe-slice-tracker -->` comment, and records the result to `.plans/branch_prep.md`.
-   - Never work directly on `develop`, `main`, or an older merged branch. On a multi-slice issue whose prior slice's PR is unmerged, stack the new branch on that slice's branch (the skill handles base selection).
-   - **Resume-safe:** if `.plans/branch_prep.md` already exists for this slice, skip re-running and continue.
+2. **Dispatch Mission Setup** (issue status + work branch), owned by `/lfe-github-project`:
+  - Run `/lfe-github-project` **Mission Setup** for `#<num>` (branch `<type>` + optional slice number). It moves `#<num>` → **`In Progress`**, creates the work branch via `git checkout -b` (no `gh issue develop` linkage) (names per `LLM_AGENT_GUIDE.md` §10), refreshes the `<!-- lfe-slice-tracker -->` comment, and records the result to `.plans/branch_prep.md`.
+  - Never work directly on `develop`, `main`, or an older merged branch. On a multi-slice issue whose prior slice's PR is unmerged, stack the new branch on that slice's branch (the skill handles base selection).
+  - **Resume-safe:** if `.plans/branch_prep.md` already exists for this slice, skip re-running and continue.
 3. Ask the user:
 > *"Is this a **Major Architectural Change** (Full Pipeline) or a **Minor Fix** (Scout Mode)?"*
 
 ### Step 7 — Report State
 Output a single, concise block:
-
-```
-[LFE BOOT] Active Persona: <Persona>. Phase: <Phase>. Session #<N>.
-```
-
-If resuming: `[LFE BOOT] Resuming interrupted session. Next: /lfe-<skill>.`
-
-
-## Orientation invariants
-- **Docs win over code**: The documentation is the single source of truth.
-- **Logic Sovereignty**: Core logic must live in designated core modules.
-- **No cowboy coding**: Every major change starts with a plan in `.plans/`.
-- **Persona Discipline**: Stick to the tool-locking constraints of your active persona.
-- **File-Based Coordination**: Skills read/write coordination files in `.plans/`, not conversation context.

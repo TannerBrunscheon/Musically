@@ -1,20 +1,11 @@
 using Musically.API.Contracts;
 using Musically.API.Game;
-using Musically.API.Hubs;
 using Musically.Tests.Infrastructure;
 
-namespace Musically.Tests;
+namespace Musically.Tests.Game;
 
-public sealed class GameGroupNamesAndRosterTests
+public sealed class InMemoryRoomDirectoryTests
 {
-    [Fact]
-    public void GroupNames_NormalizeRoomCode()
-    {
-        Assert.Equal("room:AB12CD:host", GameGroupNames.HostGroup(" ab12cd "));
-        Assert.Equal("room:AB12CD:display", GameGroupNames.DisplayGroup(" ab12cd "));
-        Assert.Equal("room:AB12CD:players", GameGroupNames.PlayersGroup("ab12cd"));
-    }
-
     [Fact]
     public async Task InMemoryRoomDirectory_EnforcesHostTokensRecoveryAndPublicPlayerIds()
     {

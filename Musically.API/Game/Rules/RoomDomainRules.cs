@@ -6,7 +6,7 @@ using Musically.API.Security;
 namespace Musically.API.Game;
 
 /// <summary>
-/// [Layer 0] Pure domain constants, room code validation/generation, and roster capping rules.
+/// [Layer 0] Pure domain constants, room identity/group naming, room code validation/generation, and roster capping rules.
 /// </summary>
 [EngineLayer(EngineTier.Kernel)]
 public static class RoomDomainRules
@@ -15,6 +15,10 @@ public static class RoomDomainRules
     public const int MaxSummaryPreviewEntries = 8;
     public const int MaxSongsPerRound = 50;
     public const int DefaultTotalRounds = 3;
+    public const string RoomGroupPrefix = "room:";
+    private const string HostGroupRole = "host";
+    private const string DisplayGroupRole = "display";
+    private const string PlayersGroupRole = "players";
     private const string RoomCodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
     public static string NormalizeRoomCode(string? roomCode)
@@ -26,6 +30,15 @@ public static class RoomDomainRules
 
         return roomCode.Trim().ToUpperInvariant();
     }
+
+    public static string HostGroup(string roomCode) => BuildRoomGroup(roomCode, HostGroupRole);
+
+    public static string DisplayGroup(string roomCode) => BuildRoomGroup(roomCode, DisplayGroupRole);
+
+    public static string PlayersGroup(string roomCode) => BuildRoomGroup(roomCode, PlayersGroupRole);
+
+    private static string BuildRoomGroup(string roomCode, string role) =>
+        $"{RoomGroupPrefix}{NormalizeRoomCode(roomCode)}:{role}";
 
     public static bool IsValidRoomCode(string? roomCode)
     {

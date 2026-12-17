@@ -8,10 +8,10 @@
 | **Mission State** | [MISSION COMPLETE] |
 | **Active Persona** | Archivist |
 | **Active Mission** | `(none)` |
-| **Pipeline Phase** | Idle — Mission `#123` Complete (Full Cleanup done; S5 PR targeting `develop`; release rollup pending) |
+| **Pipeline Phase** | Idle — Hygiene Sweep 25 closed (deepening + gateway slimming + doc warnings; PR targeting `develop`, pending merge) |
 | **Coordination Files** | 01 ⬜  02 ⬜  03 ⬜  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
-| **Session Count** | 25 |
-| **Last Architecture Sweep** | 16 (2026-12-14) |
+| **Session Count** | 26 |
+| **Last Architecture Sweep** | 25 (2026-12-17) |
 | **Authorized Scope** | `(none)` |
 
 ---
@@ -27,9 +27,9 @@
 5. **Skill Authority:** Brain types `/lfe-boot`, `/lfe-whats-next`, `/lfe-scout`, `/lfe-extract-domain`, or `LFE-FORCE`.
 
 ## 📜 Recent Missions (max 3 — full history: [.docs/quality/CHANGELOG.md](.docs/quality/CHANGELOG.md) → [.docs/archive/changelog-history.md](.docs/archive/changelog-history.md))
+- **Hygiene Sweep 25** — Architecture deepening (`GameGroupNames` → `RoomDomainRules`, gateway slimming, join-binding verification, Postgres auth/read-model split), doc-warning cleanup & branch-linkage removal (`353/353` xUnit, `21/21` DAG+serializer, `69/69` Vitest; backend-only `VISUAL-OK` N/A) → `.docs/quality/CHANGELOG.md` (Hygiene Sweep 25 2026-12-17)
 - `#123` — Event & Snapshot Schema Versioning, Replay Compatibility & Legacy Adapter Cleanup (Slices 1–5 complete; final Deferral Sweep resolved Slice-2/3 ledger items, single-authority hydration/roster residuals, `hasSolvedCurrentSong` parity, Hub default `totalRounds = 3`, on-demand legacy-naming audit; `352/352` xUnit, `21/21` DAG+serializer, `69/69` Vitest, Visual Sign-off `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#123` 2026-12-17)
 - `#43` — Stuck & Abandoned Room Cleanup, Host End/Abandon, TTL Eviction & Layer 3 Mutation Guard (Slices 1–4 complete; Layer `1`/`2` `RecordAndApplyEvent` IL guard, uniform `* -> Finished`, `5m` Buffering skip / `1h` Paused & Summary / `3h` Lobby, proactive `/host` banner + `CloseOpenHostRoom` / `ReplaceAndCreateGameRoom`, `65m`/`3h` recovery; `352/352` xUnit, `69/69` Vitest, Visual Sign-off `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#43` 2026-12-14)
-- `#103` — 4-Layer Pure N-Level Kernel (`0..3`) & Storage/Flow Separation (`ADR 11` Accepted, Reactive `RoomEvent` Projector, Edge `Gateways/`, Slices 1–4 complete; `339/339` xUnit InMemory & Postgres 17, `64/64` Vitest, `20x50` LoadTest + `SIGKILL` recovery PASS) → `.docs/quality/CHANGELOG.md` (`#103` 2026-12-14)
 
 ---
 

@@ -20,7 +20,8 @@ public sealed class PostgresRoomRosterReader(NpgsqlDataSource dataSource) : IRoo
         int clampedPageSize = Math.Clamp(pageSize, 1, 50);
 
         await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        PostgresRoomQueryHelpers.RoomDbRow room = await PostgresRoomQueryHelpers.LoadRoomOrThrowAsync(connection, normalizedCode, cancellationToken);
+        PostgresRoomAuthQueryHelpers.HostOwnerRow room =
+            await PostgresRoomAuthQueryHelpers.LoadHostOwnerOrThrowAsync(connection, normalizedCode, cancellationToken);
         if (room.HostUserId != callerUserId)
         {
             throw new InvalidOperationException("Room not found or caller is not the room host.");

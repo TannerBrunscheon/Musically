@@ -7,6 +7,7 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
+| `#43` Slice 3 | 2026-12-14 | Prior-Room Cleanup, Bounded Crash Recovery & Host Conflict UI (`351/351` xUnit, `68/68` Vitest) | 26 |
 | `#43` Slice 2 | 2026-12-14 | Uniform `* -> Finished`, Zero-Song Gate, Stage Timeouts & Host Close/End UI (`347/347` xUnit, `66/66` Vitest) | 25 |
 | `#43` Slice 1 | 2026-12-14 | Layer 3 → Layer 1/2 Mutation Boundary & IL Guard (`344/344` xUnit, `64/64` Vitest) | 24 |
 | `#22`–`#103` Production Rollup | 2026-12-14 | `origin/develop` → `origin/main` release rollup covering `#22` through `#103` | 23 |
@@ -46,6 +47,16 @@
 | `#22` | 2026-12-01 | Repository bootstrap, Docker Compose stack, Railway IaC, and health probes | 1 |
 
 ---
+
+## [#43] Slice 3 — Prior-Room Cleanup, Bounded Crash Recovery & Host Conflict UI — 2026-12-14
+### Changed
+- **Prior-Room Cleanup & Active-Host Conflict Guard (`IRoomGrain`, `IRoomLifecycleStore`, `RoomLifecycleService`, `GameHub`):** Added `IRoomGrain.HasActiveHostConnectionAsync()` and `IRoomLifecycleStore.GetOpenRoomCodesByHostAsync(Guid, ...)`; updated `RoomLifecycleService.CreateRoomAsync` to silently close unattached prior rooms first (even before evaluating conflicts), reject with `ACTIVE_HOST_ROOM:{code}:{msg}` when an active host room exists (`!replaceExistingRoom`), and replace active prior rooms once playlist resolution succeeds when `replaceExistingRoom: true`. Updated `PostgresRoomLifecycleStore.FinishRoomAsync` to close started-only `rounds` (`started_at_utc IS NOT NULL AND ended_at_utc IS NULL`), preserving unstarted/`SongsPlayed == 0` exclusion; exposed `[Authorize] ReplaceAndCreateGameRoom(...)` alongside 7-arg `CreateGameRoom(...)` in `GameHub`, `.docs/domain/signalr-hub.md`, and `WireContractSnapshotTests.cs`.
+- **Bounded Recovery Expiration (`IRoomRecoveryStore`, `RoomRecoveryService`, `PostgresRecoveryQueryHelpers`, `InMemoryRoomRecoveryStore`):** Passed `MaxActiveAbandonmentThreshold` (`30m`) and `MaxLobbyAbandonmentThreshold` (`60m`) from `RoomRecoveryService`, expiring stale `Lobby` (`> 60m`) and dead active rooms (`> 30m`) directly to `Finished` (plus unended started `rounds` via CTE in Postgres and `TimeProvider`-backed parity in `InMemoryRoomRecoveryStore` + `InMemoryStoreBundle`).
+- **Host Conflict Prompt & Tests (`HostActiveRoomConflictBanner.vue`, `HostSetupPanel.vue`, `HostView.vue`, `RoomPriorCleanupAndEvictionTests.cs`, `hostActiveRoomConflict.spec.ts`):** Extracted `HostActiveRoomConflictBanner.vue` (`<= 480`L preserved in `HostSetupPanel.vue`), wired `activeHostConflict` recovery/replace actions through `hostHubRpc.ts` and `useHostRoomLifecycle.ts`, and verified unattached auto-finish, active-host conflict + replace, bounded expiration, post-`Finished` grain deactivation without waking finished grains on Replay/guest-claim, and `/host` conflict UI.
+### Verified
+- `dotnet test Musically.sln --no-restore` (**`351/351` passed**, `0` failed, `0` skipped; `MUSICALLY_TEST_DB` unset locally — Postgres 19 suite runs on PR CI), `npm --prefix Musically.Web run lint:oxlint` (`0` warnings, `0` errors across `99` files), `vue-tsc --build` + `vite build` (`190` modules clean), `vitest run --run` (**`15/15` files, `68/68` passed**), and Visual Sign-off `VISUAL-OK`.
+### Notes
+- Archived from `CHANGELOG.md` on 2026-12-17 by the Archivist when Hygiene Sweep 25 shipped.
 
 ## [#43] Slice 2 — Uniform `* -> Finished`, Zero-Song Gate, Stage Timeouts & Host Close/End UI — 2026-12-14
 ### Changed

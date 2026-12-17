@@ -31,7 +31,6 @@ internal sealed record EngineTestHarness(
     RoomLifecycleService Lifecycle,
     RoomMembershipService Membership,
     StageDisplayService StageDisplay,
-    RoomOptionsService RoomOptions,
     RoomModerationService RoomModeration,
     RoundQueueService RoundQueue,
     GameFlowService Flow,
@@ -59,7 +58,7 @@ internal sealed record EngineTestHarness(
 
         public bool TryGetRoom(string roomCode, out RoomRuntimeState? state)
         {
-            string normalized = GameGroupNames.NormalizeRoomCode(roomCode);
+            string normalized = RoomDomainRules.NormalizeRoomCode(roomCode);
             return _rooms.TryGetValue(normalized, out state);
         }
     }
@@ -233,8 +232,6 @@ internal sealed record EngineTestHarness(
             grains,
             presence);
 
-        RoomOptionsService roomOptions = new(grains);
-
         RoomModerationService roomModeration = new(grains);
 
         RoundQueueService roundQueue = new(
@@ -275,7 +272,6 @@ internal sealed record EngineTestHarness(
             lifecycle,
             membership,
             stageDisplay,
-            roomOptions,
             roomModeration,
             roundQueue,
             flow,

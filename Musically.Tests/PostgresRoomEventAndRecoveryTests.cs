@@ -158,7 +158,7 @@ public sealed class PostgresRoomEventAndRecoveryTests(RoundPersistenceDatabaseFi
 
         // Advance clock 5s during crash outage -> catch-up reveals should be applied and broadcast
         time.Advance(TimeSpan.FromSeconds(5));
-        await takeover.Recovery.ProcessHeartbeatAndRecoveryAsync();
+        await takeover.Recovery.RecoverAbandonedRoomsAsync(includeOwnedOnStartup: true);
 
         Assert.True(takeover.TryGetRoomState(roomCode, out RoomRuntimeState? recoveredState));
         Assert.Equal(RoomStatus.Playing, recoveredState!.Status);
@@ -360,7 +360,7 @@ public sealed class PostgresRoomEventAndRecoveryTests(RoundPersistenceDatabaseFi
         Assert.Contains(roomCode, winnerStartupClaims);
 
         using EngineTestHarness takeover = pgStores.CreateHarness(new FakeHubContext(), time, winner);
-        await takeover.Recovery.ProcessHeartbeatAndRecoveryAsync();
+        await takeover.Recovery.RecoverAbandonedRoomsAsync(includeOwnedOnStartup: true);
 
         Assert.True(takeover.TryGetRoomState(roomCode, out RoomRuntimeState? hydrated));
         Assert.Equal(roomCode, hydrated!.RoomCode);

@@ -18,6 +18,14 @@ public sealed class RoomDomainRulesTests
     }
 
     [Fact]
+    public void GroupNames_NormalizeRoomCode()
+    {
+        Assert.Equal("room:AB12CD:host", RoomDomainRules.HostGroup(" ab12cd "));
+        Assert.Equal("room:AB12CD:display", RoomDomainRules.DisplayGroup(" ab12cd "));
+        Assert.Equal("room:AB12CD:players", RoomDomainRules.PlayersGroup("ab12cd"));
+    }
+
+    [Fact]
     public void CapTopPlayers_SortsByScoreAndCapsAtFifteen()
     {
         IEnumerable<PlayerSummaryDto> players = Enumerable.Range(1, 22)

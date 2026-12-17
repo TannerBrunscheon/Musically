@@ -1,7 +1,22 @@
 # LFE Governance — Source of Truth
  
  This document defines the rules for protecting the integrity of the project's core intelligence and maintaining a clean "Source of Truth."
- 
+
+## Index
+- Logic Centralization
+- The Library-First Rule
+- Domain Language Governance
+- Coordination File Governance
+- Contextual Hygiene
+- Instruction-Voice Convention
+- Retention Policy (hot/cold table, Index discipline, project tunability)
+- The Brain Persona
+- Correction Cycle Limits
+- Idempotency Principle
+- Emergency Protocol (the "Break-Glass" rule)
+- Protocol Enforcement
+- Discipline Gates (Drift Resistance)
+
  ---
  
  ## 🏛️ Logic Centralization

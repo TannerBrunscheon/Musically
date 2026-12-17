@@ -46,10 +46,9 @@ public sealed class RoomEventReplayTests
             scoreboardRevealIntervalMs: 1000);
 
         // Rotate display token & connect Stage display
-        DisplayTokenResultDto rotatedDisplay = await harness.StageDisplay.RegenerateDisplayTokenAsync(
-            created.RoomCode,
-            hostId,
-            created.HostToken);
+        DisplayTokenResultDto rotatedDisplay = await harness.Grains
+            .GetGrain<IRoomGrain>(created.RoomCode)
+            .GetOrRotateDisplayTokenAsync(hostId, created.HostToken, forceRotate: true);
         await harness.StageDisplay.JoinRoomAsDisplayAsync(created.RoomCode, rotatedDisplay.DisplayToken, "conn-stage-1");
 
         // Join 3 players (registered + guest + guest who later claims + gets kicked)
@@ -66,8 +65,7 @@ public sealed class RoomEventReplayTests
         await harness.Membership.LinkClaimedPlayerSessionAsync(aliceSid, aliceUserId);
 
         // Update options in Lobby (toggle reveal interval & summary hold)
-        await harness.RoomOptions.UpdateRoomOptionsAsync(
-            created.RoomCode,
+        await harness.Grains.GetGrain<IRoomGrain>(created.RoomCode).UpdateRoomOptionsAsync(
             hostId,
             created.HostToken,
             new UpdateRoomOptionsInputDto(SummaryDurationMs: 4000, ScoreboardRevealIntervalMs: 0));

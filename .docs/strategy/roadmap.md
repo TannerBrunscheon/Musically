@@ -13,6 +13,5 @@
 ## Active & Upcoming Milestones
 - [ ] **Issue `#48`:** Dynamic Live Game Round Controls (add/remove future rounds mid-game) (`Todo`).
 - [ ] **Issue `#49`:** Passive Receiver Stage Display & Host/Server-Driven Reveal State (`Todo`).
-- [ ] **Issue `#43`:** Stuck & Abandoned Room Cleanup, Host End/Abandon Action & TTL Eviction (`Todo`).
 - [ ] **Issue `#40`:** Mobile-First Player Experience Optimization Pass (`Todo`).
 - **Issue `#28` / Production Cutover:** Railway `test` full QA sign-off and PR `develop` -> `main` closing shipped `status:in-test` issues to `Done`.

@@ -2,6 +2,14 @@
 
 > **Canonical schema for `.plans/` files.** Every skill that writes a coordination file follows this contract so crash recovery and orphan-detection have a uniform target. The full lifecycle of these files is mapped in [LOOP_ARCHITECTURE.md](LOOP_ARCHITECTURE.md).
 
+## Index
+- Frontmatter (mandatory) — schema and field notes
+- Typed frontmatter fields (`tdd_report.md`, `plan_critique.md`, `rework_directive.md`, `branch_prep.md`, `inspection_report.md`)
+- Coordination File Registry — writer/reader map for every `.plans/` file
+- Cleanup tiers — Partial Cleanup vs. Full Cleanup
+- `deferrals.md` — the single deferral sink
+- Why this exists
+
 ## Frontmatter (mandatory)
 
 ```yaml
@@ -31,8 +39,8 @@ Skills MAY add typed fields below `source:`. Documented typed fields:
 | `plan_critique.md` | `brain_confirmation: <ISO-8601 \| null>` | Set by `/lfe-plan-critique` Step 7 when Brain explicitly confirms a `WARN`. `null` on first write. Parsed by `/lfe-builder` Step 1 — the gate opens on PASS, or on WARN with a non-null `brain_confirmation`. Conversational confirmation is not a valid signal. |
 | `rework_directive.md` | `rework_round: <N>` | **Physical substrate** for the 5-round finalization-rework limit (Correction Cycle Limits in `GOVERNANCE.md`), orthogonal to the Cycle Guard's diagnose-cycle ledger. Read by `/lfe-inspector` Step 8b to increment across a crash without conversational memory. |
 | `rework_directive.md` | `directive_hash: <hash>` | Short hash of the Brain's rejection text. Makes the `rework_round` increment exactly-once: a re-run of the same rejection (matching hash) holds the counter; a new distinct defect (new hash) advances it. |
-| `branch_prep.md` | `issue: <num>` | Target GitHub Issue the work branch is linked to. |
-| `branch_prep.md` | `branch: <name>`, `base: <ref>`, `linked: true` | Work-branch name, the ref it was cut from, and `gh issue develop` linkage confirmation. Read by `/lfe-architect` Step 1 and `/lfe-builder` to confirm branch + issue status from disk (not conversation). |
+| `branch_prep.md` | `issue: <num>` | Target GitHub Issue the work belongs to. |
+| `branch_prep.md` | `branch: <name>`, `base: <ref>` | Work-branch name and the ref it was cut from. Branches are **not** linked to the issue via `gh issue develop` — the issue↔PR link is established at PR time through `Refs #<num>`. Read by `/lfe-architect` Step 1 and `/lfe-builder` to confirm branch + issue status from disk (not conversation). |
 | `inspection_report.md` | `visual_confirmed: <ISO-8601 \| null>` | Human visual sign-off **timestamp** on a visual slice. Set by `/lfe-inspector` Step 8(b) on the Brain's visual approval; `null`/absent on a non-visual slice. The Inspector must not hand a visual slice to the Archivist until this and `visual_signoff` are present (the visual floor — see GOVERNANCE Discipline Gates / [`LOOP_ARCHITECTURE.md`](LOOP_ARCHITECTURE.md) Scenario 2.5). |
 | `inspection_report.md` | `visual_signoff: <token \| null>` | Agent-transcribed sign-off **token** (the same trust model as `brain_confirmation` — a transcription convention, not a non-forgeable mechanism). Paired with `visual_confirmed`; both are required to close a visual slice. |
 

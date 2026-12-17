@@ -151,7 +151,7 @@ public sealed class RoomPriorCleanupAndEvictionTests
         Assert.Equal(RoomStatus.Lobby, await stores.RoomLifecycle.GetRoomStatusAsync(replacement.RoomCode));
         Assert.Single(
             hub.GetByMethod("GameEnded"),
-            c => c.Target.Contains(GameGroupNames.HostGroup(liveRoom.RoomCode), StringComparison.Ordinal));
+            c => c.Target.Contains(RoomDomainRules.HostGroup(liveRoom.RoomCode), StringComparison.Ordinal));
     }
 
     [Fact]
