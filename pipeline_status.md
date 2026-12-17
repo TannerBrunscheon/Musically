@@ -8,9 +8,9 @@
 | **Mission State** | [IN-FLIGHT: architect] |
 | **Active Persona** | Architect |
 | **Active Mission** | `#123` — Event & Snapshot Schema Versioning, Replay Compatibility & Legacy Adapter Cleanup |
-| **Pipeline Phase** | Slice 2 archived (Inspection Cycle 2 PASS; AC1–AC4; PR open — Postgres 19 CI gate runs on push; deferrals recorded in PR body). Next: Slice 3 (`#123-s3`) — Legacy Broadcast, Mask, Hub RPC & `Song`/`GameRound` Hierarchy Cleanup (Full-Stack); Architect planning. |
+| **Pipeline Phase** | Phase 4 — Slice 3 closed (Archivist; PR targeting `develop`, stacked on `#125`). Slice 4 — Engine Projection Split, Group Boundary & Pre-Orleans Test Alignment — ready for Architect planning. Gate: `349/349` in-memory, `21/21` DAG+serializer, `69/69` Vitest, smoke `14/14`, AC4 audit 0; deferrals N1–N4 carried to Slice 5 Deferral Sweep. |
 | **Coordination Files** | 01 ✅  02 ✅  03 ✅  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
-| **Session Count** | 22 |
+| **Session Count** | 23 |
 | **Last Architecture Sweep** | 16 (2026-12-14) |
 | **Authorized Scope** | `.docs/**`, `CONTEXT.md`, `.plans/**`, `pipeline_status.md` |
 

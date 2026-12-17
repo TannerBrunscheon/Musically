@@ -56,7 +56,7 @@ public sealed class RoomPriorCleanupAndEvictionTests
             harness.Lifecycle.CreateRoomAsync(hostId, "DJ Alpha", totalRounds: 2, connectionId: "conn-host-2"));
         Assert.StartsWith($"ACTIVE_HOST_ROOM:{first.RoomCode}:", conflict.Message, StringComparison.Ordinal);
 
-        // Advance past 3h Lobby grace: lookup and CreateRoom silently close the expired Lobby and create the new one.
+        // Advance past 3h Lobby grace: lookup and CreateGameRoom silently close the expired Lobby and create the new one.
         time.Advance(TimeSpan.FromHours(3));
         Assert.Null(await harness.Lifecycle.GetActiveHostRoomAsync(hostId));
         Assert.Equal(RoomStatus.Finished, await stores.RoomLifecycle.GetRoomStatusAsync(first.RoomCode));
@@ -127,7 +127,7 @@ public sealed class RoomPriorCleanupAndEvictionTests
 
         Assert.StartsWith($"ACTIVE_HOST_ROOM:{liveRoom.RoomCode}:", conflictEx.Message, StringComparison.Ordinal);
 
-        // Stale unattached room MUST have been silently closed even though CreateRoom rejected for the live room.
+        // Stale unattached room MUST have been silently closed even though CreateGameRoom rejected for the live room.
         Assert.Equal(RoomStatus.Finished, await stores.RoomLifecycle.GetRoomStatusAsync(staleCode));
         Assert.Equal(RoomStatus.Lobby, await stores.RoomLifecycle.GetRoomStatusAsync(liveRoom.RoomCode));
 

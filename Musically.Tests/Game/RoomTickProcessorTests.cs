@@ -36,7 +36,7 @@ public sealed class RoomTickProcessorTests
 
         FakeHubContext hub = new(async (target, method, _) =>
         {
-            if (method == "RoundEnded" &&
+            if (method == "StageSummaryUpdated" &&
                 !string.IsNullOrEmpty(slowRoomCode) &&
                 target.Contains(GameGroupNames.PlayersGroup(slowRoomCode), StringComparison.Ordinal))
             {
@@ -91,7 +91,9 @@ public sealed class RoomTickProcessorTests
         // Release Room A -> tick finishes cleanly
         releaseRoomAComplete.SetResult(true);
         await tickTask.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Contains(hub.GetByMethod("RoundEnded"), b => (Guid)b.Args[0]! == roundIdA);
+        Assert.Contains(
+            hub.GetByMethod("StageSummaryUpdated"),
+            b => b.Args[0] is SummaryDetailsDto summary && summary.RoundId == roundIdA);
     }
 
     [Fact]
@@ -114,7 +116,7 @@ public sealed class RoomTickProcessorTests
 
         string failingRoomCode = string.Empty;
         FakeHubContext hub = new((target, method, _) =>
-            method == "RoundEnded" &&
+            method == "StageSummaryUpdated" &&
             !string.IsNullOrEmpty(failingRoomCode) &&
             target.Contains(GameGroupNames.PlayersGroup(failingRoomCode), StringComparison.Ordinal)
                 ? Task.FromException(new InvalidOperationException("Simulated broadcast failure"))

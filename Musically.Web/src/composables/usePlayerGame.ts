@@ -84,7 +84,7 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
   const solvedRoundIds = new Set<string>();
 
   const unsubscribers: Array<() => void> = [];
-  const live = useRoomLiveState({ defaultTotalRounds: 10, defaultSongsPerRound: 1 });
+  const live = useRoomLiveState();
   const { startUiTimer, stopUiTimer } = useRoundElapsedTimer(
     live.status,
     live.elapsedMs,
@@ -123,8 +123,8 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
 
   function applySnapshot(snapshot: RoomSyncSnapshotDto): void {
     live.applyCommonSnapshot(snapshot, scoreboards);
-    hasSolvedTitle.value = snapshot.hasSolvedTitle ?? snapshot.hasSolvedCurrentRound;
-    hasSolvedArtist.value = snapshot.hasSolvedArtist ?? snapshot.hasSolvedCurrentRound;
+    hasSolvedTitle.value = snapshot.hasSolvedTitle;
+    hasSolvedArtist.value = snapshot.hasSolvedArtist;
     callerTotalScore.value = snapshot.callerTotalScore;
     callerRoundScore.value = snapshot.callerRoundScore ?? snapshot.callerTotalScore;
     callerSongScore.value = snapshot.callerSongScore ?? 0;
@@ -258,10 +258,6 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
           };
           solvedRoundIds.add(roundId);
           roundsSolvedCount.value = solvedRoundIds.size;
-        },
-        RoundEnded: (roundId, title, artist, albumArtUrl, leaderboard) => {
-          stopUiTimer();
-          live.applyRoundEnded(roundId, title, artist, albumArtUrl, leaderboard, scoreboards);
         },
         StageSummaryUpdated: (summary: SummaryDetailsDto) => {
           stopUiTimer();

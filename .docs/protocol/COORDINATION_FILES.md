@@ -53,16 +53,21 @@ Skills MAY add typed fields below `source:`. Documented typed fields:
 | `inspection_report.md` | 3 | `/lfe-inspector` | `/lfe-archivist` |
 | `diagnosis_report.md` | 3 | `/lfe-diagnose` | `/lfe-builder` (next iteration) |
 | `rework_directive.md` | 3 | `/lfe-inspector` (finalization reject, Step 8b) | `/lfe-builder` (rework re-entry) |
+| `deferrals.md` | 1–5 | Builder / Inspector / Archivist (append-only) | `/lfe-architect` (triage), `/lfe-builder` (Deferral Sweep slice) |
 | `hygiene_report.md` | 5 | `/lfe-hygiene` | `/lfe-improve-architecture` |
 
 ## Cleanup tiers
 
 The Archivist enforces two cleanup tiers, defined in `lfe-archivist/SKILL.md`:
 
-- **Partial Cleanup** (between slices): delete execution files — `branch_prep.md` (re-created per slice by Mission Setup), `plan_critique.md`, `active_plan.md`, `builder_done.md`, `tdd_report.md`, `critique.md`, `inspection_report.md`, `diagnosis_report.md`, `rework_directive.md`, and all files in `.plans/checks/`. **Keep** planning files — `01_grill_summary.md`, `02_prd.md`, `03_slices.md`.
+- **Partial Cleanup** (between slices): delete execution files — `branch_prep.md` (re-created per slice by Mission Setup), `plan_critique.md`, `active_plan.md`, `builder_done.md`, `tdd_report.md`, `critique.md`, `inspection_report.md`, `diagnosis_report.md`, `rework_directive.md`, and all files in `.plans/checks/`. **Keep** planning files — `01_grill_summary.md`, `02_prd.md`, `03_slices.md` — **and the running `deferrals.md`** (mission-scoped; deleted at Full Cleanup).
 - **Full Cleanup** (mission complete): delete every file in `.plans/` including `.plans/checks/`.
 
 `hygiene_report.md` belongs to the Hygiene sub-pipeline. Its primary reader is the **human** (audit findings to review and triage). `/lfe-improve-architecture` may reference it for priority context but does not formally consume it — that skill walks the codebase fresh. The report is deleted by `/lfe-improve-architecture`'s final step at the end of the hygiene cycle, not by per-mission Archivist runs.
+
+### `deferrals.md` — the single deferral sink
+
+Append-only, mission-scoped file. **Policy (Brain):** no standalone deferral cards. Any persona that leaves a known non-blocking finding unfixed (Builder, Inspector, Archivist) appends it here — never drops it silently, never files it as a new GitHub issue. Format per entry: `- [ ] <item> — <file refs> — surfaced by <persona> (<ISO-8601>) — reason: <why deferred>` under a `## Slice N` heading. Items flagged `structural: yes` are the **only** ones eligible to become a separate issue, and only with Brain approval. `/lfe-architect` reads the file at each slice start and triages: fold cheap items into the current slice, roll the rest into the trailing **Deferral Sweep** slice's checklist (and the `<!-- lfe-slice-tracker -->` comment via `sync-slices`), and propose structural items to the Brain. The issue may not close until every checkbox in the running deferral checklist is checked. Kept across Partial Cleanups; deleted at Full Cleanup.
 
 ## Why this exists
 

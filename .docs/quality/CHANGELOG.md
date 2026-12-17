@@ -2,6 +2,15 @@
 
 > **Retention policy:** 7 most recent milestones live in this hot file; older entries roll to [`archive/changelog-history.md`](../archive/changelog-history.md) — see [`RETENTION_RUNBOOK.md`](RETENTION_RUNBOOK.md). Maintained by the Archivist at mission close.
 
+## [#123] Slice 3 — Legacy Broadcast, Mask, Hub RPC & `Song`/`GameRound` Hierarchy Cleanup — 2026-12-17
+### Changed
+- **Legacy Broadcast, Mask & Replay Shims Removed (`IGameClient`, `RoomSyncSnapshotDto`, `RevealScheduleBuilder`, `RoomSnapshot`, `Musically.Web`):** Deleted `IGameClient.RoundEnded` and frontend `applyRoundEnded`/`RoundEnded` listeners (round-end state flows through `StageSummaryUpdated`/`StandingsUpdated`/`GameEnded`), `RoomSyncSnapshotDto.CurrentMask`/`HasSolvedCurrentRound` plus `RoomRuntimeState.GetCurrentMask()`, single-target `RevealScheduleBuilder.Build(...)` (dual-target `BuildCombined` only), `RoundEndTransition.legacyTop15`/`EndRoundTickAction.RoundLeaderboardTop15`, `GameTapeRoundDto.RoundNumber` fallback, and legacy `[5, 20]`/`10-round` `maskUtils.ts` defaults (`clampGameRounds` replaces `clampTotalRounds`).
+- **`LastRoundPoints` → `LastSongPoints` Rename & Snapshot Schema v2 (`PlayerSummaryDto`, `RoomPlayerState`, `RoomRuntimeSnapshot`, `RoomSnapshotMapper`):** Renamed across contracts (`[Id(3)]` ordinal preserved), engine state/projections/applier, tests, and Vue consumers (`show-last-song-points` bindings); bumped `RoomRuntimeSnapshot.CurrentSchemaVersion` `1 → 2` with a recursive v1→v2 snapshot upcaster rewriting legacy camelCase round-points keys to `lastSongPoints` (event envelope stays schema 1).
+- **Hub RPC Standardization (`GameHub`, `Musically.Web`, `Musically.LoadTest`, `scripts/smoke-test.mjs`):** Removed `GameHub.CreateRoom`, `SetAutoAdvance`, and `StartNextSong`; standardized on the 7-arg `CreateGameRoom`/`ReplaceAndCreateGameRoom`, `UpdateRoomOptions`, and `StartNextRound` (triple-locked `hubContracts.ts` ↔ `IGameClient.cs` ↔ `WireContractSnapshotTests.cs`; `StartNextRound` resolves song vs round advance); renamed LoadTest metric to `StageSummaryAndRosterCount`.
+- **AC4 Legacy-Naming Audit, Docs & Deferral Mechanism (`scripts/audit-legacy-names.mjs`, `.docs/`, `.agents/`, `CONTEXT.md`):** Added audit gate with 16 deny patterns plus replay round-number checks (0 matches); reconciled `.docs/domain/{signalr-hub,domain-knowledge,room-lifecycle,glossary}.md`, `CONTEXT.md`, `.docs/quality/validation-baselines.md`, `.docs/architecture/{engine-layers,engineering-standards,architecture-decisions}.md`, and `.docs/ops/local-testing-and-smoke.md`; shipped the Brain-directed **deferral-file mechanism** (append-only `.plans/deferrals.md` single sink, trailing Slice 5: Deferral Sweep, no standalone deferral cards; `.agents/skills/lfe-{builder,inspector,archivist,architect,github-project}/SKILL.md`, `.docs/protocol/COORDINATION_FILES.md`, `.plans/03_slices.md`, `.plans/proposals/deferral-file-mechanism.md`).
+### Verified
+- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-restore` (**`349/349` passed**, `0` failed, `0` skipped; Postgres-gated suites execute in CI `postgres:19` on push), filtered `EngineArchitectureDagTests|SerializerIdMonotonicityTests` (**`21/21` passed**), `npm --prefix Musically.Web run lint:oxlint` (clean), `npm --prefix Musically.Web run build` (`190` modules clean), `npm --prefix Musically.Web test -- --run` (**`15/15` files, `69/69` passed**, incl. `+950`/`+700` SSR regression), smoke suite (**`14/14` passed**), `node scripts/audit-legacy-names.mjs` (0 matches across 16 deny patterns + replay checks), and Visual Sign-off `VISUAL-OK 2026-12-17T19:45:00-06:00`.
+
 ## [#123] Slice 2 — Single Authoritative Grain Hydration & Recovery Store Collapse — 2026-12-17
 ### Changed
 - **Single-Authority Grain Hydration (`RoomGrain`, `RoomGrainLifecycleHandler`, `RoomGrainEdgeHandler`, `IRoomGrain`):** Live rooms now hydrate solely from `room_snapshots` + tail `room_events` (`RoomSnapshotMapper.Restore` / `RoomEventStream.Replay`); removed join-time `dbSnapshot`/`RoomMusicSourceMetadata` parameter passing and `AttachFromSnapshot`, shared one `TryHydrateStateAsync()` seam across cold activation, joins, and `WakeRecoveredRoomAsync()`, and moved catch-up reveal broadcast + recovered playing-room bookkeeping into `TryHydrateRecoveredAsync`.
@@ -50,33 +59,6 @@
 ### Verified
 - `dotnet test Musically.sln --no-restore` (**`344/344` passed**, `0` failed, `0` skipped — InMemory & unit suites including `23/23` DAG + `GrainMutationBoundaryTests`; `MUSICALLY_TEST_DB` unset on zero-SQL slice), `npm --prefix Musically.Web run lint:oxlint` (`0` warnings, `0` errors across `96` files), `vue-tsc --build` + `vite build` (`188` modules clean), and `vitest run --run` (**`13/13` files, `64/64` passed**).
 
-## [2026-12-14] — Production Rollup (`origin/develop` -> `origin/main`)
-### Included Issues
-- **#22:** Repository Bootstrap, Architecture Docs & Walking Skeleton
-- **#23:** Core Solution, DB Schema & PostgreSignalR Backplane
-- **#24:** In-Memory Room Engine & String Matcher
-- **#25:** Host & Player Web Clients
-- **#26:** Pluggable Music Providers (Demo Seeds & Native Spotify Premium)
-- **#27:** Load Testing & Crash Recovery Verification
-- **#29:** Bootstrap Railway `test` Environment via GitOps
-- **#30:** Live Environment Smoke Suite & Test Walkthrough
-- **#31:** Automated Compose & Post-Deploy Smoke + README Badges
-- **#32:** Browser Audio Unlock & MPEG-1 MP3 Compatibility
-- **#33:** 60s Rounds, Start-From-Beginning Playback & Dual Title/Artist Bag Guessing
-- **#34:** Automated Demo Game Runner & Realistic Bot Crowd
-- **#35:** Paginated Full-Player Lobby & Clean Reveal-Only Play Screen
-- **#36:** Game -> Rounds -> Songs Hierarchy & Dual Bottom-Up Chunked Scoreboards
-- **#37:** Separate Host Admin Console, Live Moderation & Upcoming Song Queue Editor
-- **#38:** Room & Round Options Panel (Host Setup & Live Admin Controls)
-- **#39:** Globally Unique Usernames & Music-Themed Random Guest Names
-- **#41:** OpenTelemetry Distributed Tracing on Railway (`test`)
-- **#70:** Refactor Oversized Files to .NET & Vue Best Practices (Zero Behavior Change)
-- **#75:** Event-Sourced Room Timeline, Deterministic Simulation Harness & Game Tape Replay
-- **#76:** Microsoft Orleans Virtual Actors (Zero-Lock Room Grains)
-- **#83:** Miscellaneous Architecture Deepening (GameHubClient RPCs & RoomLifecycle Split)
-- **#85:** Eliminate late-bound summary-timer closures in Host composables
-- **#103:** 4-Layer Pure N-Level Kernel (0..3) & Storage/Flow Separation
-
 ---
 
-**Archive:** Older entries are in [archive/changelog-history.md](../archive/changelog-history.md). Last archive sweep: session 22.
+**Archive:** Older entries are in [archive/changelog-history.md](../archive/changelog-history.md). Last archive sweep: session 23.

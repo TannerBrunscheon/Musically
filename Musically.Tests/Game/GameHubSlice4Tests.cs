@@ -70,7 +70,7 @@ public sealed class GameHubSlice4Tests
         List<(Guid RoundId, string Target, int Points, int TotalScore, int Rank, bool FullySolved)> acceptedGuesses = [];
         TaskCompletionSource<bool> bothSolvedTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource<Guid> playerSolvedNotifTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        TaskCompletionSource<(Guid RoundId, string Title)> roundEndedTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<(Guid RoundId, string Title, string Artist)> stageSummaryTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource<int> gameEndedTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
         bool playerReceivedLoadTrack = false;
 
@@ -85,7 +85,15 @@ public sealed class GameHubSlice4Tests
         });
 
         await hostConn.StartAsync();
-        CreateRoomResultDto room = await hostConn.InvokeAsync<CreateRoomResultDto>("CreateRoom", "DJ Test", 5, "local", null);
+        CreateRoomResultDto room = await hostConn.InvokeAsync<CreateRoomResultDto>(
+            "CreateGameRoom",
+            "DJ Test",
+            5,
+            1,
+            "local",
+            null,
+            null,
+            ScoringMode.Absolute);
 
         userContext.IsAuthenticated = false;
         await using HubConnection playerConn = EngineTestUtilities.CreateWsConnection(factory);
@@ -112,9 +120,9 @@ public sealed class GameHubSlice4Tests
                 }
             }
         });
-        playerConn.On<Guid, string, string, string?, IReadOnlyList<PlayerSummaryDto>>("RoundEnded", (roundId, title, _, _, _) =>
+        playerConn.On<SummaryDetailsDto>("StageSummaryUpdated", summary =>
         {
-            roundEndedTcs.TrySetResult((roundId, title));
+            stageSummaryTcs.TrySetResult((summary.RoundId, summary.SongTitle, summary.SongArtist));
         });
         playerConn.On<int, IReadOnlyList<PlayerSummaryDto>>("GameEnded", (totalRounds, _) =>
         {
@@ -158,13 +166,22 @@ public sealed class GameHubSlice4Tests
         Assert.NotEqual(Guid.Parse(playerSid), notifiedPublicId);
 
         // Tick loop ends the round early within ~250ms because the only active player solved
-        (Guid endedRoundId, string endedTitle) = await roundEndedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        (Guid endedRoundId, string endedTitle, string endedArtist) = await stageSummaryTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(roundId, endedRoundId);
         Assert.Equal("Golden Hour Drive", endedTitle);
+        Assert.Equal("The Neon Pines", endedArtist);
 
-        await hostConn.InvokeAsync("SetAutoAdvance", room.RoomCode, room.HostToken, true, 5000);
+        await hostConn.InvokeAsync(
+            "UpdateRoomOptions",
+            room.RoomCode,
+            room.HostToken,
+            new UpdateRoomOptionsInputDto(AutoAdvanceEnabled: true, SummaryDurationMs: 5000));
         await Assert.ThrowsAsync<HubException>(() =>
-            playerConn.InvokeAsync("SetAutoAdvance", room.RoomCode, room.HostToken, false, 5000));
+            playerConn.InvokeAsync(
+                "UpdateRoomOptions",
+                room.RoomCode,
+                room.HostToken,
+                new UpdateRoomOptionsInputDto(AutoAdvanceEnabled: false, SummaryDurationMs: 5000)));
 
         await hostConn.InvokeAsync("FinishGame", room.RoomCode, room.HostToken);
         int finishedRounds = await gameEndedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));

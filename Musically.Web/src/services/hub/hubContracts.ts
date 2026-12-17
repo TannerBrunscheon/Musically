@@ -50,13 +50,6 @@ export interface GameClientEvents {
   RevealCharacters: (roundId: string, reveals: CharRevealDto[]) => void;
   RoundPaused: (roundId: string, elapsedMs: number) => void;
   RoundResumed: (roundId: string, elapsedMs: number) => void;
-  RoundEnded: (
-    roundId: string,
-    title: string,
-    artist: string,
-    albumArtUrl: string | null,
-    leaderboard: PlayerSummaryDto[],
-  ) => void;
   StageSummaryUpdated: (summary: SummaryDetailsDto) => void;
   StandingsUpdated: (
     summary: SummaryDetailsDto | null,
@@ -97,7 +90,6 @@ export const SERVER_EVENT_NAMES: readonly GameClientEventName[] = [
   'RevealCharacters',
   'RoundPaused',
   'RoundResumed',
-  'RoundEnded',
   'StageSummaryUpdated',
   'StandingsUpdated',
   'ScoreboardRevealCompleted',

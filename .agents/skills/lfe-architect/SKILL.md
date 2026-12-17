@@ -22,6 +22,13 @@ Convert intent into a rigorous plan in `.plans/active_plan.md`. You are the gate
 3. **Complexity Gate**: You must confirm if the user chose "Full Pipeline" or "Scout Mode" during boot.
 4. **File-Based Handoffs**: Each step reads the previous step's coordination file, not the conversation.
 
+## Deferral Triage (orchestrator pickup)
+At each slice start, read `.plans/deferrals.md`. Triage every item:
+(a) cheap + in-slice → fold into the current `active_plan.md`;
+(b) otherwise → append to the trailing Deferral Sweep slice checklist in `.plans/03_slices.md` and re-run `python3 .agents/scripts/gh_project.py sync-slices --parent <num>`;
+(c) `structural` → propose a separate issue to the Brain (the only path to a new card).
+The issue may not close until every checkbox in the running deferral checklist is checked.
+
 ## Workflow
 1. . **Issue Status & Branch Prep**: When starting a mission linked to GitHub Issue `#<num>`, confirm `.plans/branch_prep.md` exists for the current slice. If it is missing, dispatch `/lfe-github-project` **Mission Setup** (issue → `In Progress`, GitHub-linked work branch via `gh issue develop`, `branch_prep.md` written) before drafting the plan; if it already exists, read it to confirm the branch and issue status from disk. Never branch off `develop`, `main`, or an older merged branch — a multi-slice issue's branch that stacks on an unmerged prior slice is expected.
 2. **Design Tree**: Visualize the impact. Identify every module that will be touched.

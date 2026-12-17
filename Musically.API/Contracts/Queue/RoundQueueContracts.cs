@@ -39,7 +39,7 @@ public sealed record PlaylistTrackOptionDto(
     [property: Id(4)] bool AlreadyQueuedInRound);
 
 /// <summary>
-/// Optional per-round playlist and song count configuration supplied by the host on CreateRoom.
+/// Optional per-round playlist and song count configuration supplied by the host on CreateGameRoom.
 /// </summary>
 [GenerateSerializer]
 public sealed record RoundConfigInputDto(

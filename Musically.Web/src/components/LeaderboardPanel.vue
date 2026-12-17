@@ -7,7 +7,7 @@ const props = withDefaults(
     players: readonly PlayerSummaryDto[];
     title?: string;
     emptyText?: string;
-    showLastRoundPoints?: boolean;
+    showLastSongPoints?: boolean;
     showPodium?: boolean;
     highlightDisplayName?: string | null;
     maxEntries?: number;
@@ -15,7 +15,7 @@ const props = withDefaults(
   {
     title: 'Standings',
     emptyText: 'No players on the board yet.',
-    showLastRoundPoints: false,
+    showLastSongPoints: false,
     showPodium: false,
     highlightDisplayName: null,
     maxEntries: 15,
@@ -117,10 +117,10 @@ function podiumLabel(rank: number): string {
 
         <div class="d-flex align-items-center gap-2 flex-shrink-0">
           <span
-            v-if="showLastRoundPoints && player.lastRoundPoints && player.lastRoundPoints > 0"
+            v-if="showLastSongPoints && player.lastSongPoints && player.lastSongPoints > 0"
             class="small fw-semibold text-success font-monospace"
           >
-            +{{ player.lastRoundPoints }}
+            +{{ player.lastSongPoints }}
           </span>
           <span class="fw-bold text-light font-monospace">{{ player.totalScore.toLocaleString() }} pts</span>
         </div>

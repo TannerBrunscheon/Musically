@@ -43,11 +43,11 @@ describe('GameHubClient', () => {
     client.on('FullStateSync', snapshotSpy);
     client.onReconnected(reconnectedSpy);
 
-    const created = await client.host.createRoom('DJ Host', 10, 'local', null);
-    expect('createRoom' in client).toBe(false);
+    const created = await client.host.createGameRoom('DJ Host', 10, 1, 'local', null, null, 0);
+    expect('createGameRoom' in client).toBe(false);
     expect('submitGuess' in client).toBe(false);
     expect(created).toEqual({ roomCode: 'ABCD', hostToken: 'tok-1' });
-    expect(invokeSpy).toHaveBeenCalledWith('CreateRoom', 'DJ Host', 10, 'local', null);
+    expect(invokeSpy).toHaveBeenCalledWith('CreateGameRoom', 'DJ Host', 10, 1, 'local', null, null, 0);
 
     reconnectedHandler?.('conn-2');
     expect(reconnectedSpy).toHaveBeenCalledWith('conn-2');
@@ -64,12 +64,10 @@ describe('GameHubClient', () => {
       currentRoundId: 'round-1',
       currentTitleMask: '____',
       currentArtistMask: '______',
-      currentMask: '____',
       elapsedMs: 1000,
       durationMs: DEFAULT_ROUND_DURATION_MS,
       hasSolvedTitle: false,
       hasSolvedArtist: false,
-      hasSolvedCurrentRound: false,
       callerTotalScore: 0,
       hostPlaybackProvider: null,
       hostPlaybackUri: null,
@@ -81,7 +79,7 @@ describe('GameHubClient', () => {
     expect(snapshotSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('invokes createGameRoom, startNextSong, completeScoreboardReveal, getRoomScoreboards and delivers SongContextUpdated / StageSummaryUpdated', async () => {
+  it('invokes createGameRoom, startNextRound, completeScoreboardReveal, getRoomScoreboards and delivers SongContextUpdated / StageSummaryUpdated', async () => {
     const invoked: Array<{ method: string; args: unknown[] }> = [];
     const handlers = new Map<string, (...args: unknown[]) => void>();
     const fakeConn = {
@@ -120,7 +118,7 @@ describe('GameHubClient', () => {
     });
 
     await client.host.createGameRoom('Host', 3, 5, 'local', null, null, 0);
-    await client.host.startNextSong('ABCD', 'tok');
+    await client.host.startNextRound('ABCD', 'tok');
     await client.host.completeScoreboardReveal('ABCD', 'tok');
     await client.player.notifyStageRevealCompleted('ABCD', 'dt-1');
     await client.options.updateRoomOptions('ABCD', 'tok', {
@@ -131,7 +129,7 @@ describe('GameHubClient', () => {
 
     expect(invoked.map((x) => x.method)).toEqual([
       'CreateGameRoom',
-      'StartNextSong',
+      'StartNextRound',
       'CompleteScoreboardReveal',
       'NotifyStageRevealCompleted',
       'UpdateRoomOptions',

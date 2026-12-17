@@ -178,12 +178,11 @@ internal sealed class RoomGrainPlaybackHandler(
         _ = nowUtc;
 
         IGameClient clients = broadcaster.Room(state.RoomCode);
-        IReadOnlyList<PlayerSummaryDto> broadcastTop15 = end.RoundLeaderboardTop15 ?? end.Summary.PrimaryTop;
-        await clients.RoundEnded(end.RoundId, end.CleanTitle, end.ArtistName, end.AlbumArtUrl, broadcastTop15);
         await clients.StageSummaryUpdated(end.Summary);
         if (end.IsGameFinished)
         {
-            await clients.GameEnded(end.TotalRounds, broadcastTop15);
+            IReadOnlyList<PlayerSummaryDto> finalLeaderboard = state.BuildTopLeaderboard(RoomDomainRules.MaxLeaderboardEntries);
+            await clients.GameEnded(end.TotalRounds, finalLeaderboard);
             if (activeRooms.EventSink is not null)
             {
                 await activeRooms.EventSink.DrainAsync(CancellationToken.None);

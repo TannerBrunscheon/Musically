@@ -46,7 +46,15 @@ public sealed class GameHubAndWebSocketIntegrationTests : ApiIntegrationTestBase
         });
 
         await hostConnection.StartAsync();
-        CreateRoomResultDto room = await hostConnection.InvokeAsync<CreateRoomResultDto>("CreateRoom", "Tanner", 10, "local", null);
+        CreateRoomResultDto room = await hostConnection.InvokeAsync<CreateRoomResultDto>(
+            "CreateGameRoom",
+            "Tanner",
+            10,
+            1,
+            "local",
+            null,
+            null,
+            ScoringMode.Absolute);
         Assert.False(string.IsNullOrWhiteSpace(room.RoomCode));
         Assert.False(string.IsNullOrWhiteSpace(room.HostToken));
 
@@ -66,7 +74,15 @@ public sealed class GameHubAndWebSocketIntegrationTests : ApiIntegrationTestBase
 
         // Anonymous guest MUST NOT be allowed to invoke Host methods
         await Assert.ThrowsAsync<HubException>(() =>
-            guestConnection.InvokeAsync<CreateRoomResultDto>("CreateRoom", "Intruder", 10, "local", null));
+            guestConnection.InvokeAsync<CreateRoomResultDto>(
+                "CreateGameRoom",
+                "Intruder",
+                10,
+                1,
+                "local",
+                null,
+                null,
+                ScoringMode.Absolute));
         await Assert.ThrowsAsync<HubException>(() =>
             guestConnection.InvokeAsync("StartNextRound", room.RoomCode, room.HostToken));
 

@@ -16,7 +16,7 @@ Keep the project's documentation and history perfectly in sync with the codebase
 5. Check: Hygiene due? (5+ sessions since last sweep) → If yes, recommend `/lfe-hygiene`
 
 ## Toolbox
-- `/lfe-to-issues` + `/lfe-github-project`: Use `.agents/scripts/gh_project.py create --status todo` to create follow-up GitHub Issues for deferred work or technical debt.
+- `/lfe-to-issues` + `/lfe-github-project`: use `.agents/scripts/gh_project.py` for issue board sync. **Deferrals:** never create standalone deferral issues — non-blocking findings are appended to `.plans/deferrals.md` and resolved by the trailing **Deferral Sweep** slice of the same issue. A separate issue is created ONLY for a `structural` item the Brain approves as its own card.
 
 ## Hard Rules
 1. **Library System Hierarchy**: Maintain the three-layer documentation structure (Entrance Card → Floor Map → Shelf Index).
@@ -56,7 +56,7 @@ Keep the project's documentation and history perfectly in sync with the codebase
 
    **5a. Partial Cleanup** (more slices remain — keep planning, drop execution):
    - Delete: `plan_critique.md`, `active_plan.md`, `builder_done.md`, `tdd_report.md`, `critique.md`, `inspection_report.md`, `diagnosis_report.md`, `rework_directive.md`, and the entire `.plans/checks/` directory if present.
-   - Keep: `01_grill_summary.md`, `02_prd.md`, `03_slices.md`.
+   - Keep: `01_grill_summary.md`, `02_prd.md`, `03_slices.md`, and the running `.plans/deferrals.md` (mission-scoped; deleted at Full Cleanup).
    - Update `pipeline_status.md`: set `Mission State` to `[IN-FLIGHT: architect]` (the next slice begins with the Architect drafting its plan), set Active Persona back to Architect, advance slice cursor, reset the per-slice coordination checkboxes (`plan / plan_critique / build / tdd / critique / inspect`) to ⬜ while leaving `01 / 02 / 03` ✅. The `[IN-FLIGHT: architect]` value is what `lfe-hygiene` Section 2's "Between slices" branch keys off — leaving `[MISSION COMPLETE]` here would cause Hygiene to flag the kept planning files as stale and block slice N+1.
 
    **5b. Full Cleanup** (mission complete — drop everything):
@@ -71,13 +71,14 @@ Keep the project's documentation and history perfectly in sync with the codebase
    3. **Demote** the previous mission to ONE pointer line at the top of `## 📜 Recent Missions` (`<mission id> — title (outcome) → CHANGELOG date`).
    4. **Drop** pointer lines beyond 3 — they stay fully recoverable in the CHANGELOG lane.
    5. **Confirm budget**: the card is ≤ 12,000 chars (count after CRLF normalization).
-7. **Hygiene Check**: Read `Last Architecture Sweep` from `pipeline_status.md`. If 5+ sessions since last sweep, flag it. Surface the trade-off so the human can decide with context:
+7. **Deferrals:** never create a standalone deferral issue. Non-blocking findings live in `.plans/deferrals.md` (append if a prior slice missed one) and are resolved by the trailing **Deferral Sweep** slice of the same issue. Create a new GitHub issue ONLY for a `structural` item the Brain approves as its own card. Keep `deferrals.md` across Partial Cleanups (deleted at Full Cleanup); the PR body may carry a one-line pointer to `.plans/deferrals.md` instead of a full Deferred list.
+8. **Hygiene Check**: Read `Last Architecture Sweep` from `pipeline_status.md`. If 5+ sessions since last sweep, flag it. Surface the trade-off so the human can decide with context:
    - **If `03_slices.md` exists with unfinished slices** (multi-slice mission in progress):
      > *"Architecture sweep is due (5+ sessions). NOTE: this mission has N slices remaining; running hygiene now may refactor `src/` and invalidate planning files for the remaining slices. Run / defer to mission end / skip this cycle?"*
    - **Otherwise** (mission complete or single-slice):
      > *"Architecture sweep is due (5+ sessions). Run `/lfe-improve-architecture`?"*
    The decision stays with the human; the framework just makes the trade-off legible.
-8. **Pull Request Delivery & Release Rollup (`git` / `gh`)**:
+9. **Pull Request Delivery & Release Rollup (`git` / `gh`)**:
    - **Mission Close (after Full Cleanup, Step 5b):** Do **not** end a mission with uncommitted changes in the working tree. Stage all changes on the feature/fix branch (branched from `origin/develop`), commit with `Refs #<num>`, push to `origin`, and open a Pull Request targeting **`develop`** (`gh pr create --base develop --head <branch>`) summarizing changes, test counts, and `Refs #<num>` (never `Closes` on `develop`). Keep `#<num>` in **`In Progress`** until PR merge triggers [`.github/workflows/issue-lifecycle.yml`](../../../.github/workflows/issue-lifecycle.yml) to move it to **`In Test`**.
    - **Production Release Rollup (`develop` → `main`):** When rolling accumulated **`In Test`** work from `develop` into `main` (master/production), run `python3 .agents/scripts/gh_project.py release-rollup`, prepend the rollup changelog entry to `.docs/quality/CHANGELOG.md`, and open a PR targeting **`main`** (`gh pr create --base main --head develop`) listing `Closes #<num>` for every included issue so merging promotes them cleanly to **`Done`**.
 

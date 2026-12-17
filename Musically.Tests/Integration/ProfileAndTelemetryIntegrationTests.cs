@@ -224,7 +224,15 @@ public sealed class ProfileAndTelemetryIntegrationTests : ApiIntegrationTestBase
         });
 
         await hostConnection.StartAsync();
-        CreateRoomResultDto room = await hostConnection.InvokeAsync<CreateRoomResultDto>("CreateRoom", "Host", 5, "local", null);
+        CreateRoomResultDto room = await hostConnection.InvokeAsync<CreateRoomResultDto>(
+            "CreateGameRoom",
+            "Host",
+            5,
+            1,
+            "local",
+            null,
+            null,
+            ScoringMode.Absolute);
 
         userContext.IsAuthenticated = false;
         await using HubConnection guestConnection = CreateHubConnection(factory);

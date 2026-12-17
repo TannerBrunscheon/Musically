@@ -159,7 +159,7 @@ internal sealed class DemoBotClient : IAsyncDisposable
 
     public event Action<RoomSyncSnapshotDto>? OnFullStateSync;
     public event Action<Guid, int, string, string, int>? OnRoundStarted;
-    public event Action<Guid, string, string, IReadOnlyList<PlayerSummaryDto>>? OnRoundEnded;
+    public event Action<Guid, string, string, IReadOnlyList<PlayerSummaryDto>>? OnStageSummaryUpdated;
     public event Action<int, IReadOnlyList<PlayerSummaryDto>>? OnGameEnded;
 
     public DemoBotClient(string roomCode, DemoBotProfile profile, bool logActivity)
@@ -184,8 +184,8 @@ internal sealed class DemoBotClient : IAsyncDisposable
         });
         conn.On<Guid, int, int, string, string, int>("RoundStarted", (roundId, roundNum, _, titleMask, artistMask, durationMs) =>
             OnRoundStarted?.Invoke(roundId, roundNum, titleMask, artistMask, durationMs));
-        conn.On<Guid, string, string, string?, IReadOnlyList<PlayerSummaryDto>>("RoundEnded", (roundId, title, artist, _, leaderboard) =>
-            OnRoundEnded?.Invoke(roundId, title, artist, leaderboard));
+        conn.On<SummaryDetailsDto>("StageSummaryUpdated", summary =>
+            OnStageSummaryUpdated?.Invoke(summary.RoundId, summary.SongTitle, summary.SongArtist, summary.PrimaryTop));
         conn.On<int, IReadOnlyList<PlayerSummaryDto>>("GameEnded", (totalRounds, finalLeaderboard) =>
             OnGameEnded?.Invoke(totalRounds, finalLeaderboard));
         conn.On<Guid, string, int, int, int, bool>("GuessAccepted", (_, target, points, total, rank, _) =>
@@ -354,7 +354,7 @@ public static class DemoGameRunner
         TaskCompletionSource<bool>? humanJoinedTcs = null;
         TaskCompletionSource<(Guid RoundId, string PlaybackUri, int DurationMs)>? loadTrackTcs = null;
         TaskCompletionSource<(Guid RoundId, int RoundNumber, int TotalRounds, string TitleMask, string ArtistMask, int DurationMs)>? roundStartedTcs = null;
-        TaskCompletionSource<(Guid RoundId, string Title, string Artist, IReadOnlyList<PlayerSummaryDto> Leaderboard)>? roundEndedTcs = null;
+        TaskCompletionSource<(Guid RoundId, string Title, string Artist, IReadOnlyList<PlayerSummaryDto> Leaderboard)>? stageSummaryTcs = null;
         TaskCompletionSource<(int TotalRounds, IReadOnlyList<PlayerSummaryDto> FinalLeaderboard)>? gameEndedTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         int baselineRosterCount = profiles.Count;
@@ -387,11 +387,11 @@ public static class DemoGameRunner
             }
         });
 
-        hostConn.On<Guid, string, string, string?, IReadOnlyList<PlayerSummaryDto>>("RoundEnded", (roundId, title, artist, _, leaderboard) =>
+        hostConn.On<SummaryDetailsDto>("StageSummaryUpdated", summary =>
         {
             lock (syncLock)
             {
-                roundEndedTcs?.TrySetResult((roundId, title, artist, leaderboard));
+                stageSummaryTcs?.TrySetResult((summary.RoundId, summary.SongTitle, summary.SongArtist, summary.PrimaryTop));
             }
         });
 
@@ -408,24 +408,16 @@ public static class DemoGameRunner
 
         int songsPerRound = Math.Clamp(options.SongsPerRound, 1, 50);
         int roundsToPlay = Math.Clamp(options.Rounds, 1, 20);
-        CreateRoomResultDto room = songsPerRound > 1
-            ? await hostConn.InvokeAsync<CreateRoomResultDto>(
-                "CreateGameRoom",
-                "AutoHost",
-                roundsToPlay,
-                songsPerRound,
-                "local",
-                null,
-                null,
-                ScoringMode.Absolute,
-                cancellationToken)
-            : await hostConn.InvokeAsync<CreateRoomResultDto>(
-                "CreateRoom",
-                "AutoHost",
-                Math.Clamp(roundsToPlay, 5, 20),
-                "local",
-                null,
-                cancellationToken);
+        CreateRoomResultDto room = await hostConn.InvokeAsync<CreateRoomResultDto>(
+            "CreateGameRoom",
+            "AutoHost",
+            roundsToPlay,
+            songsPerRound,
+            "local",
+            null,
+            null,
+            ScoringMode.Absolute,
+            cancellationToken);
 
         List<DemoBotClient> bots = new(profiles.Count);
         try
@@ -474,11 +466,10 @@ public static class DemoGameRunner
                     {
                         loadTrackTcs = ltTcs;
                         roundStartedTcs = rsTcs;
-                        roundEndedTcs = reTcs;
+                        stageSummaryTcs = reTcs;
                     }
 
-                    string startMethod = s == 1 ? "StartNextRound" : "StartNextSong";
-                    await hostConn.InvokeAsync(startMethod, room.RoomCode, room.HostToken, cancellationToken);
+                    await hostConn.InvokeAsync("StartNextRound", room.RoomCode, room.HostToken, cancellationToken);
                     (Guid roundId, string playbackUri, int _) = await ltTcs.Task.WaitAsync(TimeSpan.FromMilliseconds(options.OperationTimeoutMs), cancellationToken);
 
                     await hostConn.InvokeAsync("ConfirmPlaybackStarted", room.RoomCode, room.HostToken, roundId, cancellationToken);
@@ -600,7 +591,7 @@ public static class DemoGameRunner
         leadBot.OnRoundStarted += (roundId, roundNum, titleMask, artistMask, durationMs) =>
             StartBotsForRound(roundId, roundNum, titleMask, artistMask, durationMs, 0);
 
-        leadBot.OnRoundEnded += (_, title, artist, leaderboard) =>
+        leadBot.OnStageSummaryUpdated += (_, title, artist, leaderboard) =>
         {
             lock (roundLock)
             {
@@ -699,7 +690,7 @@ public static class DemoGameRunner
         }
         catch (OperationCanceledException)
         {
-            // Expected at RoundEnded.
+            // Expected at StageSummaryUpdated.
         }
         catch (Exception ex)
         {
@@ -791,7 +782,7 @@ public static class DemoGameRunner
         for (int i = 0; i < players.Count; i++)
         {
             PlayerSummaryDto p = players[i];
-            string roundGain = p.LastRoundPoints is int pts ? $"+{pts}" : "-";
+            string roundGain = p.LastSongPoints is int pts ? $"+{pts}" : "-";
             Console.WriteLine($"  #{i + 1,2}  {p.DisplayName,-16}  {p.TotalScore,5} pts  (round: {roundGain,5})");
         }
     }

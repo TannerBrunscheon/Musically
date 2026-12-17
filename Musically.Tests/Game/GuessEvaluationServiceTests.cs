@@ -75,7 +75,7 @@ public sealed class GuessEvaluationServiceTests
 
             // Tick does NOT end round yet because only Artist was solved!
             await harness.ProcessTickAsync();
-            Assert.Empty(hub.GetByMethod("RoundEnded"));
+            Assert.Empty(hub.GetByMethod("StageSummaryUpdated"));
 
             // 5. Solve remaining Title separately -> GuessAccepted("title", fullySolved=true)
             await harness.Guessing.SubmitGuessAsync(room.RoomCode, sid, roundId, "Midnight Skyline", connectionId: "conn-p1");
@@ -168,16 +168,16 @@ public sealed class GuessEvaluationServiceTests
 
             // Not finished yet until all 40 active players solve Artist as well
             await harness.ProcessTickAsync();
-            Assert.Empty(hub.GetByMethod("RoundEnded"));
+            Assert.Empty(hub.GetByMethod("StageSummaryUpdated"));
 
             await Task.WhenAll(players.Select(p =>
                 harness.Guessing.SubmitGuessAsync(room.RoomCode, p.Sid, roundId, "Sample Quartet", connectionId: p.ConnId)));
 
-            // Next tick detects all 40 active players solved BOTH Title & Artist and caps leaderboard to Top 15
+            // Next tick detects all 40 active players solved BOTH Title & Artist and caps summary preview to 8
             await harness.ProcessTickAsync();
-            RecordedBroadcast roundEnded = Assert.Single(hub.GetByMethod("RoundEnded"));
-            IReadOnlyList<PlayerSummaryDto> top15 = Assert.IsAssignableFrom<IReadOnlyList<PlayerSummaryDto>>(roundEnded.Args[4]);
-            Assert.Equal(15, top15.Count);
+            RecordedBroadcast roundEnded = Assert.Single(hub.GetByMethod("StageSummaryUpdated"));
+            SummaryDetailsDto roundSummary = Assert.IsType<SummaryDetailsDto>(roundEnded.Args[0]);
+            Assert.Equal(RoomDomainRules.MaxSummaryPreviewEntries, roundSummary.PrimaryTop.Count);
         }
     }
 
@@ -238,32 +238,19 @@ public sealed class GuessEvaluationServiceTests
             RecordedBroadcast solvedNotif = Assert.Single(hub.GetByMethod("PlayerSolvedNotification"));
             Assert.True(EngineTestUtilities.MeasureJsonBytes(new { playerId = solvedNotif.Args[0], displayName = solvedNotif.Args[1], target = solvedNotif.Args[2], pointsAwarded = solvedNotif.Args[3], totalScore = solvedNotif.Args[4], solveTimeMs = solvedNotif.Args[5], fullySolved = solvedNotif.Args[6] }) < 1024);
 
-            // Check < 4096 bytes for Top-15 RoundEnded and FullStateSync (TopPlayers)
-            RecordedBroadcast ended = Assert.Single(hub.GetByMethod("RoundEnded"));
-            IReadOnlyList<PlayerSummaryDto> top15 = Assert.IsAssignableFrom<IReadOnlyList<PlayerSummaryDto>>(ended.Args[4]);
-            Assert.Equal(15, top15.Count);
-
-            int roundEndedBytes = EngineTestUtilities.MeasureJsonBytes(new
-            {
-                roundId = ended.Args[0],
-                title = ended.Args[1],
-                artist = ended.Args[2],
-                albumArtUrl = ended.Args[3],
-                leaderboard = top15
-            });
-            Assert.True(roundEndedBytes < 4096, $"RoundEnded payload exceeded 4 KB: {roundEndedBytes} bytes");
+            // Check < 4096 bytes for summary preview and roster payloads
+            RecordedBroadcast stageSummary = Assert.Single(hub.GetByMethod("StageSummaryUpdated"));
+            SummaryDetailsDto summaryDto = Assert.IsType<SummaryDetailsDto>(stageSummary.Args[0]);
+            Assert.Equal(RoomDomainRules.MaxSummaryPreviewEntries, summaryDto.PrimaryTop.Count);
+            int summaryBytes = EngineTestUtilities.MeasureJsonBytes(summaryDto);
+            Assert.True(summaryBytes < 4096, $"StageSummaryUpdated payload exceeded 4 KB: {summaryBytes} bytes");
 
             int rosterBytes = EngineTestUtilities.MeasureJsonBytes(new
             {
                 activePlayerCount = 25,
-                topPlayers = top15
+                topPlayers = summaryDto.PrimaryTop
             });
             Assert.True(rosterBytes < 4096, $"RoomRosterUpdated payload exceeded 4 KB: {rosterBytes} bytes");
-
-            RecordedBroadcast stageSummary = Assert.Single(hub.GetByMethod("StageSummaryUpdated"));
-            SummaryDetailsDto summaryDto = Assert.IsType<SummaryDetailsDto>(stageSummary.Args[0]);
-            int summaryBytes = EngineTestUtilities.MeasureJsonBytes(summaryDto);
-            Assert.True(summaryBytes < 4096, $"StageSummaryUpdated payload exceeded 4 KB: {summaryBytes} bytes");
         }
     }
 

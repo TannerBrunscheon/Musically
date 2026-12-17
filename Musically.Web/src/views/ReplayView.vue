@@ -321,7 +321,7 @@ defineExpose({ player });
               :players="player.frame.value.leaderboard"
               title="Leaderboard Progression"
               :max-entries="Math.max(15, player.frame.value.leaderboard.length)"
-              show-last-round-points
+              show-last-song-points
               show-podium
               empty-text="No leaderboard entries recorded."
             />

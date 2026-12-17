@@ -10,7 +10,6 @@ namespace Musically.API.Game.Events;
 [EngineLayer(EngineTier.Kernel)]
 internal sealed class OpenTapeRoundBuilder(
     Guid roundId,
-    int roundNumber,
     int gameRoundNumber,
     int songNumber,
     string cleanTitle,
@@ -31,7 +30,6 @@ internal sealed class OpenTapeRoundBuilder(
         IReadOnlyList<PlayerSummaryDto> leaderboard) =>
         new(
             RoundId,
-            roundNumber,
             gameRoundNumber,
             songNumber,
             cleanTitle,

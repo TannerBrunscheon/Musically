@@ -150,12 +150,11 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
         Assert.Equal(RoomStatus.Playing, recoveredState!.Status);
         Assert.NotEmpty(hub.GetByMethod("RevealCharacters")); // Catch-up deltas emitted
 
-        // Reconnecting player gets live mask, elapsedMs, HasSolvedCurrentRound=true (both title & artist), and ZERO Host playback secrets
+        // Reconnecting player gets live masks, elapsedMs, solved title & artist flags, and ZERO Host playback secrets
         PlayerJoinResult p1Sync = await recoveryHarness.Membership.JoinRoomAsPlayerAsync(roomCode, p1Sid, null, "Solver One", "conn-p1");
         Assert.Equal(roundId, p1Sync.Snapshot.CurrentRoundId);
         Assert.True(p1Sync.Snapshot.HasSolvedTitle);
         Assert.True(p1Sync.Snapshot.HasSolvedArtist);
-        Assert.True(p1Sync.Snapshot.HasSolvedCurrentRound);
         Assert.Equal(575, p1Sync.Snapshot.CallerTotalScore);
         Assert.True(p1Sync.Snapshot.ElapsedMs >= 14000);
         Assert.Null(p1Sync.Snapshot.HostPlaybackUri);

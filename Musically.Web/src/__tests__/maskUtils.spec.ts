@@ -6,7 +6,6 @@ import {
   clampGameRounds,
   clampSongsPerRound,
   clampSummaryDurationMs,
-  clampTotalRounds,
   DEFAULT_ROUND_DURATION_MS,
   formatDurationMs,
   splitMaskWords,
@@ -41,13 +40,7 @@ describe('maskUtils', () => {
     expect(splitMaskWords('  ____   ____  ')).toEqual(['____', '____']);
   });
 
-  it('clamps totalRounds and summaryDurationMs to contract bounds', () => {
-    expect(clampTotalRounds(1)).toBe(5);
-    expect(clampTotalRounds(5)).toBe(5);
-    expect(clampTotalRounds(12.4)).toBe(12);
-    expect(clampTotalRounds(50)).toBe(20);
-    expect(clampTotalRounds(Number.NaN)).toBe(10);
-
+  it('clamps summaryDurationMs to contract bounds', () => {
     expect(clampSummaryDurationMs(500)).toBe(3000);
     expect(clampSummaryDurationMs(3000)).toBe(3000);
     expect(clampSummaryDurationMs(15000)).toBe(15000);

@@ -324,10 +324,10 @@ internal sealed class SimulatedPlayerClient : IAsyncDisposable
     private void ApplySnapshot(RoomSyncSnapshotDto snap)
     {
         CurrentRoundId = snap.CurrentRoundId;
-        CurrentTitleMask = snap.CurrentTitleMask ?? snap.CurrentMask ?? string.Empty;
+        CurrentTitleMask = snap.CurrentTitleMask ?? string.Empty;
         CurrentArtistMask = snap.CurrentArtistMask ?? string.Empty;
-        HasSolvedTitle = snap.HasSolvedTitle || snap.HasSolvedCurrentRound;
-        HasSolvedArtist = snap.HasSolvedArtist || snap.HasSolvedCurrentRound;
+        HasSolvedTitle = snap.HasSolvedTitle;
+        HasSolvedArtist = snap.HasSolvedArtist;
     }
 
     public async ValueTask DisposeAsync()
@@ -359,7 +359,7 @@ internal sealed class SimulatedHostClient : IAsyncDisposable
     private readonly object _tcsLock = new();
     private TaskCompletionSource<(Guid RoundId, string PlaybackUri, int StartOffsetMs, int DurationMs)>? _loadTrackTcs;
     private TaskCompletionSource<(Guid RoundId, string TitleMask, string ArtistMask)>? _roundStartedTcs;
-    private TaskCompletionSource<Guid>? _roundEndedTcs;
+    private TaskCompletionSource<Guid>? _stageSummaryTcs;
 
     public string HostName { get; }
     public string? RoomCode { get; private set; }
@@ -386,7 +386,7 @@ internal sealed class SimulatedHostClient : IAsyncDisposable
     public async Task ConnectAndCreateRoomAsync(string hubUrl, int totalRounds, CancellationToken cancellationToken)
     {
         OperationMetricRecorder connectRec = _metrics.GetOrCreate("SignalR:HostConnect");
-        OperationMetricRecorder createRec = _metrics.GetOrCreate("SignalR:CreateRoom");
+        OperationMetricRecorder createRec = _metrics.GetOrCreate("SignalR:CreateGameRoom");
 
         long startTs = Stopwatch.GetTimestamp();
         using (CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
@@ -414,11 +414,14 @@ internal sealed class SimulatedHostClient : IAsyncDisposable
             try
             {
                 CreateRoomResultDto result = await _connection.InvokeAsync<CreateRoomResultDto>(
-                    "CreateRoom",
+                    "CreateGameRoom",
                     HostName,
-                    Math.Clamp(totalRounds, 5, 20),
+                    Math.Clamp(totalRounds, 1, 20),
+                    1,
                     "local",
                     null,
+                    null,
+                    0,
                     cts.Token);
                 RoomCode = result.RoomCode;
                 HostToken = result.HostToken;
@@ -446,13 +449,13 @@ internal sealed class SimulatedHostClient : IAsyncDisposable
             new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource<(Guid RoundId, string TitleMask, string ArtistMask)> startedTcs =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
-        TaskCompletionSource<Guid> endedTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<Guid> stageSummaryTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         lock (_tcsLock)
         {
             _loadTrackTcs = loadTcs;
             _roundStartedTcs = startedTcs;
-            _roundEndedTcs = endedTcs;
+            _stageSummaryTcs = stageSummaryTcs;
         }
 
         long startTs = Stopwatch.GetTimestamp();
@@ -484,12 +487,12 @@ internal sealed class SimulatedHostClient : IAsyncDisposable
         }
     }
 
-    public Task<Guid> WaitForRoundEndedAsync(CancellationToken cancellationToken)
+    public Task<Guid> WaitForStageSummaryUpdatedAsync(CancellationToken cancellationToken)
     {
         TaskCompletionSource<Guid>? tcs;
         lock (_tcsLock)
         {
-            tcs = _roundEndedTcs;
+            tcs = _stageSummaryTcs;
         }
 
         return tcs is not null ? tcs.Task.WaitAsync(cancellationToken) : Task.FromResult(Guid.Empty);
@@ -587,21 +590,21 @@ internal sealed class SimulatedHostClient : IAsyncDisposable
             conn.On<int, IReadOnlyList<PlayerSummaryDto>>("RoomRosterUpdated", (activeCount, topPlayers) =>
             {
                 int bytes = JsonSerializer.SerializeToUtf8Bytes(new { activeCount, topPlayers }).Length;
-                _metrics.RecordSummaryOrRosterPayloadBytes(bytes);
+                _metrics.RecordStageSummaryOrRosterPayloadBytes(bytes);
             });
         }
 
-        conn.On<Guid, string, string, string?, IReadOnlyList<PlayerSummaryDto>>("RoundEnded", (roundId, title, artist, albumArtUrl, leaderboard) =>
+        conn.On<SummaryDetailsDto>("StageSummaryUpdated", summary =>
         {
             if (_samplePayloads)
             {
-                int bytes = JsonSerializer.SerializeToUtf8Bytes(new { roundId, title, artist, albumArtUrl, leaderboard }).Length;
-                _metrics.RecordSummaryOrRosterPayloadBytes(bytes);
+                int bytes = JsonSerializer.SerializeToUtf8Bytes(summary).Length;
+                _metrics.RecordStageSummaryOrRosterPayloadBytes(bytes);
             }
 
             lock (_tcsLock)
             {
-                _roundEndedTcs?.TrySetResult(roundId);
+                _stageSummaryTcs?.TrySetResult(summary.RoundId);
             }
         });
 
@@ -811,13 +814,13 @@ public static class SignalRSwarmRunner
                     },
                     cancellationToken);
 
-                // Wait for RoundEnded fan-out before advancing or finishing
+                // Wait for StageSummaryUpdated fan-out before advancing or finishing
                 using (CancellationTokenSource roundEndWaitCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
                 {
                     roundEndWaitCts.CancelAfter(Math.Max(options.OperationTimeoutMs, 10000));
                     try
                     {
-                        await Task.WhenAll(hosts.Select(h => h.WaitForRoundEndedAsync(roundEndWaitCts.Token)));
+                        await Task.WhenAll(hosts.Select(h => h.WaitForStageSummaryUpdatedAsync(roundEndWaitCts.Token)));
                     }
                     catch
                     {
@@ -1001,7 +1004,7 @@ public static class SignalRSwarmRunner
                     {
                         using CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                         cts.CancelAfter(options.OperationTimeoutMs);
-                        await conn.InvokeAsync("CreateRoom", "UnauthStorm", 5, "local", null, cts.Token);
+                        await conn.InvokeAsync("CreateGameRoom", "UnauthStorm", 5, 1, "local", null, null, 0, cts.Token);
                         authzGuardRec.RecordFailure("UnexpectedAllow", isTimeout: false, Stopwatch.GetElapsedTime(authStart).TotalMilliseconds, authStart, Stopwatch.GetTimestamp());
                     }
                     catch (Exception ex) when (ex.Message.Contains("unauthorized", StringComparison.OrdinalIgnoreCase))

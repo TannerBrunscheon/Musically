@@ -10,7 +10,7 @@
 
 | Project Layer | Core (pure, unit-tested, zero DB/HTTP I/O) | Boundary (adapters, I/O, transport, UI) |
 | :--- | :--- | :--- |
-| **Game Logic** | `TitleSanitizer`, `RevealSchedule`, `GuessMatcher`, `ScoreCalculator`, `RoomRuntimeState`, `Decide*` transitions | `GameHub`, `RoomGrain` + `Grains/*Handler`, `Stage`/`Options`/`Moderation`/`Queue`/`Replay`, `Gateways/RoomRecoveryService`, `Persistence/*` stores |
+| **Game Logic** | `TitleSanitizer`, dual-target `RevealScheduleBuilder` (`BuildCombined` only), `GuessMatcher`, `ScoreCalculator`, `RoomRuntimeState`, `Decide*` transitions | `GameHub`, `RoomGrain` + `Grains/*Handler`, `Stage`/`Options`/`Moderation`/`Queue`/`Replay`, `Gateways/RoomRecoveryService`, `Persistence/*` stores |
 | **Music Sources** | Track resolution & metadata sanitization rules | `LocalDemoMusicProvider` (`/media/*`), `SpotifyMusicProvider` |
 | **Auth & HTTP** | Local `returnUrl` check, CSRF header checks, admin gate rules | Logto OIDC BFF middleware, `AuthController`, `ProfileController`, `TracksController` |
 | **Frontend (`Musically.Web`)** | `maskUtils.ts`, `scoreboardReveal.ts`, `guestNames.ts` | Vue views/panels, SignalR `gameHubClient`, `useHostAudio` / `IHostAudioPlayer`, Pinia stores |
@@ -43,8 +43,9 @@ Any exception (`> 500` lines) requires a documented entry in this section explai
 ## Orleans Serialization & Event Schema Versioning
 
 - **`[Id(N)]` Ordinal Convention:** Every `[GenerateSerializer]` record, struct, and DTO must list contiguous, zero-based, monotonic `[Id(N)]` ordinals with zero duplicates or gaps (starting at `Id(0)`). An automated CI reflection test in `Musically.Tests/Contracts/` scans the assembly and fails the build on violations — new properties append the next sequential `Id`.
-- **`RoomEventEnvelope` & `RoomRuntimeSnapshot` `CurrentSchemaVersion`:** Both carry `CurrentSchemaVersion = 1`. Adding a new field to a persisted event or snapshot contract bumps the version and adds a corresponding `UpgradePayload` / `UpgradeSnapshotPayload` case transforming old payload JSON to the new schema before deserialization, protecting the event log from tearing.
+- **`RoomEventEnvelope` & `RoomRuntimeSnapshot` `CurrentSchemaVersion`:** `RoomEventEnvelope` carries `CurrentSchemaVersion = 1`; `RoomRuntimeSnapshot` carries `CurrentSchemaVersion = 2` (bumped in `#123` Slice 3 for the `LastSongPoints` JSON-key rename, with `UpgradeSnapshotPayload` recursively upcasting v1 camelCase keys). Adding a new field to a persisted event or snapshot contract bumps the version and adds a corresponding `UpgradePayload` / `UpgradeSnapshotPayload` case transforming old payload JSON to the new schema before deserialization, protecting the event log from tearing.
 - **Golden v1 Replay Fixtures:** Frozen JSON event/snapshot fixtures validate deterministic round-trip parity through `RoomEventSerializer`, `RoomSnapshotMapper`, and `GameTapeReplayBuilder`. See [`simulation-harness.md`](simulation-harness.md).
+- **Dual-Target Wire Only:** `IGameClient` round-end flows through `StageSummaryUpdated` + `StandingsUpdated` (+ `GameEnded`), masks are dual-target (`CurrentTitleMask` / `CurrentArtistMask`), and Hub creation/options/advance standardize on `CreateGameRoom` (7-arg), `UpdateRoomOptions`, and `StartNextRound`.
 
 ## Decide-Then-Dispatch Standard
 Backed by [ADR 8](architecture-decisions.md#adr-8-facade-free-engine-collaborators-role-segregated-stores--decide-then-dispatch), [ADR 10](architecture-decisions.md#adr-10-single-threaded-orleans-room-grains-iroomgrain-over-75-event-log-sink), and [ADR 11](architecture-decisions.md#adr-11-4-layer-pure-n-level-kernel-03--reactive-roomevent-relational-projector):

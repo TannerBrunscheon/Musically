@@ -228,14 +228,6 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
             startUiTimer();
           }
         },
-        RoundEnded: (roundId, title, artist, albumArtUrl, leaderboard) => {
-          stopUiTimer();
-          if (
-            live.applyRoundEnded(roundId, title, artist, albumArtUrl, leaderboard, scoreboards)
-          ) {
-            scoreboardRevealed.value = false;
-          }
-        },
         StageSummaryUpdated: (summary: SummaryDetailsDto) => {
           stopLobbyAutoScroll();
           stopUiTimer();

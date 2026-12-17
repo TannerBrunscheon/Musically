@@ -124,7 +124,15 @@ public sealed class HostAdminAndStageCharacterizationTests(CharacterizationDatab
             await CharacterizationHubFixture.ConnectAsync(factory, hostUserId, "ModHost");
         await using HubConnection _hostConn = hostConn;
 
-        CreateRoomResultDto room = await hostConn.InvokeAsync<CreateRoomResultDto>("CreateRoom", "ModHost", 2, "local", null);
+        CreateRoomResultDto room = await hostConn.InvokeAsync<CreateRoomResultDto>(
+            "CreateGameRoom",
+            "ModHost",
+            2,
+            1,
+            "local",
+            null,
+            null,
+            ScoringMode.Absolute);
 
         string aliceSid = Guid.NewGuid().ToString("D");
         string bobSid = Guid.NewGuid().ToString("D");
@@ -192,7 +200,15 @@ public sealed class HostAdminAndStageCharacterizationTests(CharacterizationDatab
             await CharacterizationHubFixture.ConnectAsync(factory, hostUserId, "StageHost");
         await using HubConnection _hostConn = hostConn;
 
-        CreateRoomResultDto room = await hostConn.InvokeAsync<CreateRoomResultDto>("CreateRoom", "StageHost", 2, "local", null);
+        CreateRoomResultDto room = await hostConn.InvokeAsync<CreateRoomResultDto>(
+            "CreateGameRoom",
+            "StageHost",
+            2,
+            1,
+            "local",
+            null,
+            null,
+            ScoringMode.Absolute);
         DisplayTokenResultDto tokenResult = await hostConn.InvokeAsync<DisplayTokenResultDto>("GetDisplayToken", room.RoomCode, room.HostToken);
         Assert.Equal(room.DisplayToken, tokenResult.DisplayToken);
 
@@ -237,9 +253,17 @@ public sealed class HostAdminAndStageCharacterizationTests(CharacterizationDatab
             await CharacterizationHubFixture.ConnectAsync(factory, hostUserId, "OptionsHost");
         await using HubConnection _hostConn = hostConn;
 
-        CreateRoomResultDto room = await hostConn.InvokeAsync<CreateRoomResultDto>("CreateRoom", "OptionsHost", 2, "local", null);
+        CreateRoomResultDto room = await hostConn.InvokeAsync<CreateRoomResultDto>(
+            "CreateGameRoom",
+            "OptionsHost",
+            2,
+            1,
+            "local",
+            null,
+            null,
+            ScoringMode.Absolute);
 
-        // Lobby allows changing ScoringMode + live options; SetAutoAdvance also updates options.
+        // Lobby allows changing ScoringMode + live options via UpdateRoomOptions.
         RoomOptionsDto lobbyOptions = await hostConn.InvokeAsync<RoomOptionsDto>(
             "UpdateRoomOptions",
             room.RoomCode,
@@ -253,7 +277,11 @@ public sealed class HostAdminAndStageCharacterizationTests(CharacterizationDatab
         Assert.Equal(ScoringMode.Relative, lobbyOptions.ScoringMode);
         Assert.False(lobbyOptions.EndSongEarlyEnabled);
 
-        await hostConn.InvokeAsync("SetAutoAdvance", room.RoomCode, room.HostToken, true, 5000);
+        await hostConn.InvokeAsync(
+            "UpdateRoomOptions",
+            room.RoomCode,
+            room.HostToken,
+            new UpdateRoomOptionsInputDto(AutoAdvanceEnabled: true, SummaryDurationMs: 5000));
         await RecordingHubClient.WaitUntilAsync(() => hostEvents.RoomOptionsUpdates.Count >= 2);
         Assert.True(hostEvents.RoomOptionsUpdates.Last().AutoAdvanceEnabled);
 
@@ -277,10 +305,26 @@ public sealed class HostAdminAndStageCharacterizationTests(CharacterizationDatab
         (HubConnection anonConn, _) = await CharacterizationHubFixture.ConnectAsync(factory);
         await using HubConnection _anonConn = anonConn;
         await Assert.ThrowsAsync<HubException>(() =>
-            anonConn.InvokeAsync<CreateRoomResultDto>("CreateRoom", "Anon", 2, "local", null));
+            anonConn.InvokeAsync<CreateRoomResultDto>(
+                "CreateGameRoom",
+                "Anon",
+                2,
+                1,
+                "local",
+                null,
+                null,
+                ScoringMode.Absolute));
 
         (HubConnection host1, _) = await CharacterizationHubFixture.ConnectAsync(factory, hostUserId, "AuthHost");
-        CreateRoomResultDto created = await host1.InvokeAsync<CreateRoomResultDto>("CreateRoom", "AuthHost", 2, "local", null);
+        CreateRoomResultDto created = await host1.InvokeAsync<CreateRoomResultDto>(
+            "CreateGameRoom",
+            "AuthHost",
+            2,
+            1,
+            "local",
+            null,
+            null,
+            ScoringMode.Absolute);
         await host1.DisposeAsync();
 
         (HubConnection host2, RecordingHubClient host2Events) =

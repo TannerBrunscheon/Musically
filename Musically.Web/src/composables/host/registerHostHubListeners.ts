@@ -44,14 +44,6 @@ export interface HostHubListenerDeps {
     ) => void;
     applyRoundPaused: (roundId: string, pausedElapsedMs: number) => boolean;
     applyRoundResumed: (roundId: string, resumedElapsedMs: number) => boolean;
-    applyRoundEnded: (
-      roundId: string,
-      title: string,
-      artist: string,
-      albumArtUrl: string | null,
-      leaderboard: PlayerSummaryDto[],
-      scoreboards: LiveScoreboardTarget,
-    ) => boolean;
     applyStageSummaryUpdated: (
       summary: SummaryDetailsDto,
       scoreboards: LiveScoreboardTarget,
@@ -182,28 +174,6 @@ export function attachHostHubListeners(deps: HostHubListenerDeps): Array<() => v
           deps.audio.audioStatus.value = 'playing';
           deps.startUiTimer();
           deps.audio.startSyncInterval();
-        }
-      },
-      RoundEnded: (roundId, title, artist, albumArtUrl, leaderboard) => {
-        deps.audio.stopSyncInterval();
-        deps.stopUiTimer();
-        if (
-          deps.live.applyRoundEnded(
-            roundId,
-            title,
-            artist,
-            albumArtUrl,
-            leaderboard,
-            deps.scoreboards,
-          )
-        ) {
-          deps.summary.scoreboardRevealed.value = false;
-        }
-        deps.audio.needsAudioResume.value = false;
-        if (deps.summary.scoreboardRevealed.value && deps.roomOptions.autoAdvanceEnabled.value) {
-          deps.summary.startSummaryCountdown(0);
-        } else {
-          deps.summary.stopSummaryTimer();
         }
       },
       StageSummaryUpdated: (details: SummaryDetailsDto) => {

@@ -236,8 +236,8 @@ public sealed class PostgresRoomEventAndRecoveryTests(RoundPersistenceDatabaseFi
         string snap2Json = RoomSnapshotMapper.Serialize(RoomSnapshotMapper.Capture(snapState));
         string staleSnap1Json = RoomSnapshotMapper.Serialize(RoomSnapshotMapper.Capture(snapState));
 
-        await eventStore.UpsertSnapshotAsync(new PersistedRoomSnapshotRecord(roomCode, 2, 1, snap2Json, t0.AddSeconds(1)));
-        await eventStore.UpsertSnapshotAsync(new PersistedRoomSnapshotRecord(roomCode, 1, 1, staleSnap1Json, t0));
+        await eventStore.UpsertSnapshotAsync(new PersistedRoomSnapshotRecord(roomCode, 2, RoomRuntimeSnapshot.CurrentSchemaVersion, snap2Json, t0.AddSeconds(1)));
+        await eventStore.UpsertSnapshotAsync(new PersistedRoomSnapshotRecord(roomCode, 1, RoomRuntimeSnapshot.CurrentSchemaVersion, staleSnap1Json, t0));
 
         RoomEventTailResult tail = await eventStore.LoadSnapshotAndTailAsync(roomCode);
         Assert.NotNull(tail.Snapshot);

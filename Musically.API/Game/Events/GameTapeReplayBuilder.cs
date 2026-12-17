@@ -242,7 +242,6 @@ public static class GameTapeReplayBuilder
         int offsetMs = acc.AdvanceClock(occurredUtc, isPlayingInterval: false);
         acc.OpenRound(new OpenTapeRoundBuilder(
             round.RoundId,
-            round.RoundNumber,
             round.GameRoundNumber,
             round.SongNumber,
             round.CleanTitle,

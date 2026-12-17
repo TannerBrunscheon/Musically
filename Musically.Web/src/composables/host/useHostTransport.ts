@@ -91,7 +91,7 @@ export function useHostTransport(deps: HostTransportDeps) {
     );
   }
 
-  async function advanceSummaryStage(isSongAdvance: boolean): Promise<void> {
+  async function advanceSummaryStage(): Promise<void> {
     const code = deps.roomCode.value;
     if (!code) {
       return;
@@ -102,11 +102,7 @@ export function useHostTransport(deps: HostTransportDeps) {
       if (!deps.isSummaryStage.value) {
         return;
       }
-      if (isSongAdvance) {
-        await deps.hub.host.startNextSong(code, deps.requireHostToken());
-      } else {
-        await deps.hub.host.startNextRound(code, deps.requireHostToken());
-      }
+      await deps.hub.host.startNextRound(code, deps.requireHostToken());
     });
   }
 
@@ -127,8 +123,8 @@ export function useHostTransport(deps: HostTransportDeps) {
     handlePausePlayback,
     handleSkipCurrentSong,
     handleResumeAudioClick,
-    handleNextSong: () => advanceSummaryStage(true),
-    handleNextRound: () => advanceSummaryStage(false),
+    handleNextSong: () => advanceSummaryStage(),
+    handleNextRound: () => advanceSummaryStage(),
     handleFinishGame,
   };
 }

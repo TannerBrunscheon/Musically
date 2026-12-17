@@ -33,7 +33,7 @@ internal sealed class RoomGrainLifecycleHandler(
             return null;
         }
 
-        (string? snapshotJson, long snapshotSeq, IReadOnlyList<(long Seq, string RoomCode, DateTimeOffset OccurredAtUtc, int SchemaVersion, string EventType, string PayloadJson)> tailEvents) =
+        (string? snapshotJson, long snapshotSeq, int snapshotSchemaVersion, IReadOnlyList<(long Seq, string RoomCode, DateTimeOffset OccurredAtUtc, int SchemaVersion, string EventType, string PayloadJson)> tailEvents) =
             await eventReaderGateway.LoadSnapshotAndTailAsync(roomCode, cancellationToken);
         if (snapshotJson is null && tailEvents.Count == 0)
         {
@@ -51,7 +51,7 @@ internal sealed class RoomGrainLifecycleHandler(
 
         RoomRuntimeState restored = snapshotJson is not null
             ? RoomSnapshotMapper.Restore(
-                RoomSnapshotMapper.Deserialize(snapshotJson),
+                RoomSnapshotMapper.Deserialize(snapshotJson, snapshotSchemaVersion),
                 snapshotSeq,
                 tailEnvelopes)
             : RoomEventStream.Replay(tailEnvelopes);

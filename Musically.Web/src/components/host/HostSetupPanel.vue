@@ -22,7 +22,7 @@ import {
   DEFAULT_SUMMARY_DURATION_MS,
   MAX_SONGS_PER_ROUND,
   MAX_SUMMARY_DURATION_MS,
-  MAX_TOTAL_ROUNDS,
+  MAX_GAME_ROUNDS,
   MIN_GAME_ROUNDS,
   MIN_SONGS_PER_ROUND,
   MIN_SUMMARY_DURATION_MS,
@@ -252,13 +252,13 @@ defineExpose({
                 v-model.number="totalRoundsInput"
                 type="range"
                 :min="MIN_GAME_ROUNDS"
-                :max="MAX_TOTAL_ROUNDS"
+                :max="MAX_GAME_ROUNDS"
                 step="1"
                 class="form-range"
               />
               <div class="d-flex justify-content-between text-secondary small">
                 <span>{{ MIN_GAME_ROUNDS }}</span>
-                <span>{{ MAX_TOTAL_ROUNDS }}</span>
+                <span>{{ MAX_GAME_ROUNDS }}</span>
               </div>
             </div>
 

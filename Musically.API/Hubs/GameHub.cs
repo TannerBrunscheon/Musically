@@ -37,22 +37,6 @@ public sealed partial class GameHub(
         roomLifecycle.CloseOpenHostRoomAsync(RequireUserId(), roomCode, Context.ConnectionAborted);
 
     [Authorize]
-    public Task<CreateRoomResultDto> CreateRoom(
-        string hostName,
-        int totalRounds = 10,
-        string providerType = "local",
-        string? externalPlaylistId = null) =>
-        CreateRoomCoreAsync(
-            hostName,
-            totalRounds,
-            songsPerRound: 1,
-            providerType,
-            externalPlaylistId,
-            roundConfigs: null,
-            scoringMode: ScoringMode.Absolute,
-            replaceExistingRoom: false);
-
-    [Authorize]
     public Task<CreateRoomResultDto> CreateGameRoom(
         string hostName,
         int totalRounds = 10,
@@ -245,20 +229,6 @@ public sealed partial class GameHub(
             roomCode,
             RequireUserId(),
             hostToken,
-            Context.ConnectionAborted);
-
-    [Authorize]
-    public Task SetAutoAdvance(
-        string roomCode,
-        string hostToken,
-        bool enabled,
-        int summaryDurationMs = RoomRuntimeState.DefaultSummaryDurationMs) =>
-        roomOptions.SetAutoAdvanceAsync(
-            roomCode,
-            RequireUserId(),
-            hostToken,
-            enabled,
-            summaryDurationMs,
             Context.ConnectionAborted);
 
     [Authorize]

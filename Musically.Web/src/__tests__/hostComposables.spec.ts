@@ -302,7 +302,6 @@ describe('host & room composables', () => {
     const stopSummaryTimer = vi.fn();
     const startSpy = vi.spyOn(gameHubClient.host, 'startNextRound').mockResolvedValue();
     const pauseSpy = vi.spyOn(gameHubClient.host, 'pausePlayback').mockResolvedValue();
-    const nextSongSpy = vi.spyOn(gameHubClient.host, 'startNextSong').mockResolvedValue();
 
     const status = shallowRef<RoomStatus>(RoomStatus.Lobby);
     const roomCode = shallowRef<string | null>('TRN1');
@@ -341,7 +340,8 @@ describe('host & room composables', () => {
     await transport.handleNextSong();
     expect(stopSummaryTimer).toHaveBeenCalledTimes(1);
     expect(fadeOutForNextStep).toHaveBeenCalledTimes(1);
-    expect(nextSongSpy).toHaveBeenCalledWith('TRN1', 'ht-1');
+    expect(startSpy).toHaveBeenCalledTimes(2);
+    expect(startSpy).toHaveBeenLastCalledWith('TRN1', 'ht-1');
   });
 
   it('hostSessionContext enforces provider presence for injectHostSession and allows optional fallback', async () => {
