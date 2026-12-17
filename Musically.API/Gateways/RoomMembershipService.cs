@@ -25,7 +25,7 @@ public sealed class RoomMembershipService(
         string connectionId,
         CancellationToken cancellationToken = default)
     {
-        RoomSyncSnapshotDto dbSnapshot =
+        string normalizedRoomCode =
             await roomMembership.JoinRoomAsHostAsync(
                 roomCode,
                 hostToken,
@@ -35,12 +35,12 @@ public sealed class RoomMembershipService(
         string hostTokenHash = SecurityGuards.HashHostToken(hostToken);
         await presence.UnbindIfChangedAsync(
             connectionId,
-            dbSnapshot.RoomCode,
+            normalizedRoomCode,
             ConnectionRole.Host,
             playerSessionId: null,
             cancellationToken);
 
-        return await grains.GetGrain<IRoomGrain>(dbSnapshot.RoomCode).BindJoinedHostAsync(
+        return await grains.GetGrain<IRoomGrain>(normalizedRoomCode).BindJoinedHostAsync(
             callerUserId,
             hostTokenHash,
             connectionId,
@@ -53,7 +53,7 @@ public sealed class RoomMembershipService(
         string connectionId,
         CancellationToken cancellationToken = default)
     {
-        (CreateRoomResultDto credentials, RoomSyncSnapshotDto dbSnapshot) =
+        CreateRoomResultDto credentials =
             await roomMembership.RecoverHostTokenAsync(roomCode, callerUserId, cancellationToken);
 
         string newHash = SecurityGuards.HashHostToken(credentials.HostToken);
@@ -91,14 +91,14 @@ public sealed class RoomMembershipService(
             }
         }
 
-        PlayerJoinResult directoryResult = await roomMembership.JoinRoomAsPlayerAsync(
+        PlayerJoinDirectoryResult directoryResult = await roomMembership.JoinRoomAsPlayerAsync(
             roomCode,
             playerSessionId,
             userId,
             displayName,
             cancellationToken);
 
-        string normalizedCode = directoryResult.Snapshot.RoomCode;
+        string normalizedCode = directoryResult.RoomCode;
         string normalizedSid = RoomInputGuards.ValidatePlayerSessionIdOrThrow(playerSessionId);
         string sanitizedName = RoomInputGuards.NormalizeDisplayName(displayName, "Player");
 

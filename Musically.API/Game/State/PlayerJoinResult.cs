@@ -11,5 +11,4 @@ namespace Musically.API.Game;
 public sealed record PlayerJoinResult(
     [property: Id(0)] RoomSyncSnapshotDto Snapshot,
     [property: Id(1)] int ActivePlayerCount,
-    [property: Id(2)] IReadOnlyList<PlayerSummaryDto> TopPlayers,
-    [property: Id(3)] Guid CallerPublicPlayerId);
+    [property: Id(2)] Guid CallerPublicPlayerId);

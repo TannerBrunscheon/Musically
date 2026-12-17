@@ -13,7 +13,9 @@ public sealed class PostgresRoomMembershipStore(NpgsqlDataSource dataSource) : I
 {
     private sealed record UpsertedPlayerRow(Guid PublicPlayerId, int TotalScore);
 
-    public async Task<RoomSyncSnapshotDto> JoinRoomAsHostAsync(
+    private sealed record HostAuthRow(string RoomCode, Guid HostUserId, string HostTokenHash);
+
+    public async Task<string> JoinRoomAsHostAsync(
         string roomCode,
         string hostToken,
         Guid callerUserId,
@@ -22,19 +24,32 @@ public sealed class PostgresRoomMembershipStore(NpgsqlDataSource dataSource) : I
         string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
         await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
 
-        PostgresRoomQueryHelpers.RoomDbRow room = await PostgresRoomQueryHelpers.LoadRoomOrThrowAsync(connection, normalizedCode, cancellationToken);
+        const string authSql = """
+            SELECT
+                room_code AS RoomCode,
+                host_user_id AS HostUserId,
+                host_token_hash AS HostTokenHash
+            FROM rooms
+            WHERE room_code = @RoomCode;
+            """;
+
+        HostAuthRow? room = await connection.QuerySingleOrDefaultAsync<HostAuthRow>(
+            new CommandDefinition(authSql, new { RoomCode = normalizedCode }, cancellationToken: cancellationToken));
+        if (room is null)
+        {
+            throw new InvalidOperationException($"Room '{normalizedCode}' was not found.");
+        }
+
         if (room.HostUserId != callerUserId ||
             !SecurityGuards.VerifyHostToken(hostToken, room.HostTokenHash))
         {
             throw new InvalidOperationException("Invalid host credentials for this room.");
         }
 
-        (IReadOnlyList<PlayerSummaryDto> topPlayers, _) = await PostgresRoomQueryHelpers.LoadRosterAsync(connection, normalizedCode, cancellationToken);
-        IReadOnlyList<RoomRoundPlanSpec> roundPlans = await PostgresRoomQueryHelpers.LoadRoundPlansAsync(connection, normalizedCode, cancellationToken);
-        return PostgresRoomQueryHelpers.BuildSnapshot(room, callerTotalScore: 0, topPlayers, roundPlans);
+        return room.RoomCode;
     }
 
-    public async Task<(CreateRoomResultDto Credentials, RoomSyncSnapshotDto Snapshot)> RecoverHostTokenAsync(
+    public async Task<CreateRoomResultDto> RecoverHostTokenAsync(
         string roomCode,
         Guid callerUserId,
         CancellationToken cancellationToken = default)
@@ -49,47 +64,25 @@ public sealed class PostgresRoomMembershipStore(NpgsqlDataSource dataSource) : I
                 heartbeat_utc = now()
             WHERE room_code = @RoomCode
               AND host_user_id = @CallerUserId
-            RETURNING
-                room_code AS RoomCode,
-                host_user_id AS HostUserId,
-                host_token_hash AS HostTokenHash,
-                display_token_hash AS DisplayTokenHash,
-                status AS Status,
-                current_round_number AS CurrentRoundNumber,
-                total_rounds AS TotalRounds,
-                songs_per_round AS SongsPerRound,
-                scoring_mode AS ScoringMode,
-                current_game_round_number AS CurrentGameRoundNumber,
-                current_song_number AS CurrentSongNumber,
-                provider_type AS ProviderType,
-                external_playlist_id AS ExternalPlaylistId,
-                playlist_track_ids AS PlaylistTrackIds,
-                end_song_early_enabled AS EndSongEarlyEnabled,
-                auto_advance_enabled AS AutoAdvanceEnabled,
-                summary_duration_ms AS SummaryDurationMs,
-                scoreboard_reveal_interval_ms AS ScoreboardRevealIntervalMs;
+            RETURNING room_code AS RoomCode;
             """;
 
         await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        PostgresRoomQueryHelpers.RoomDbRow? room = await connection.QuerySingleOrDefaultAsync<PostgresRoomQueryHelpers.RoomDbRow>(
+        string? recoveredRoomCode = await connection.QuerySingleOrDefaultAsync<string>(
             new CommandDefinition(
                 updateSql,
                 new { NewHash = newHash, RoomCode = normalizedCode, CallerUserId = callerUserId },
                 cancellationToken: cancellationToken));
 
-        if (room is null)
+        if (string.IsNullOrEmpty(recoveredRoomCode))
         {
             throw new InvalidOperationException("Room not found or caller is not the room host.");
         }
 
-        (IReadOnlyList<PlayerSummaryDto> topPlayers, _) = await PostgresRoomQueryHelpers.LoadRosterAsync(connection, normalizedCode, cancellationToken);
-        IReadOnlyList<RoomRoundPlanSpec> roundPlans = await PostgresRoomQueryHelpers.LoadRoundPlansAsync(connection, normalizedCode, cancellationToken);
-        return (
-            new CreateRoomResultDto(room.RoomCode, newHostToken),
-            PostgresRoomQueryHelpers.BuildSnapshot(room, callerTotalScore: 0, topPlayers, roundPlans));
+        return new CreateRoomResultDto(recoveredRoomCode, newHostToken);
     }
 
-    public async Task<PlayerJoinResult> JoinRoomAsPlayerAsync(
+    public async Task<PlayerJoinDirectoryResult> JoinRoomAsPlayerAsync(
         string roomCode,
         string playerSessionId,
         Guid? userId,
@@ -101,7 +94,14 @@ public sealed class PostgresRoomMembershipStore(NpgsqlDataSource dataSource) : I
         string sanitizedName = RoomInputGuards.NormalizeDisplayName(displayName, "Player");
 
         await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
-        PostgresRoomQueryHelpers.RoomDbRow room = await PostgresRoomQueryHelpers.LoadRoomOrThrowAsync(connection, normalizedCode, cancellationToken);
+
+        const string roomExistsSql = "SELECT EXISTS (SELECT 1 FROM rooms WHERE room_code = @RoomCode);";
+        bool roomExists = await connection.ExecuteScalarAsync<bool>(
+            new CommandDefinition(roomExistsSql, new { RoomCode = normalizedCode }, cancellationToken: cancellationToken));
+        if (!roomExists)
+        {
+            throw new InvalidOperationException($"Room '{normalizedCode}' was not found.");
+        }
 
         const string checkKickedSql = """
             SELECT EXISTS (
@@ -191,16 +191,20 @@ public sealed class PostgresRoomMembershipStore(NpgsqlDataSource dataSource) : I
             throw new InvalidOperationException($"Username '{sanitizedName}' is already taken in this room.", ex);
         }
 
-        (IReadOnlyList<PlayerSummaryDto> topPlayers, int activeCount) =
-            await PostgresRoomQueryHelpers.LoadRosterAsync(connection, normalizedCode, cancellationToken);
-        IReadOnlyList<RoomRoundPlanSpec> roundPlans = await PostgresRoomQueryHelpers.LoadRoundPlansAsync(connection, normalizedCode, cancellationToken);
+        const string activeCountSql = """
+            SELECT COUNT(*)::int
+            FROM room_players
+            WHERE room_code = @RoomCode AND is_connected = true;
+            """;
 
-        RoomSyncSnapshotDto snapshot = PostgresRoomQueryHelpers.BuildSnapshot(room, upserted.TotalScore, topPlayers, roundPlans);
-        return new PlayerJoinResult(
-            snapshot,
-            activeCount,
-            topPlayers,
-            upserted.PublicPlayerId);
+        int activeCount = await connection.ExecuteScalarAsync<int>(
+            new CommandDefinition(activeCountSql, new { RoomCode = normalizedCode }, cancellationToken: cancellationToken));
+
+        return new PlayerJoinDirectoryResult(
+            normalizedCode,
+            upserted.PublicPlayerId,
+            upserted.TotalScore,
+            activeCount);
     }
 
     public async Task<RoomSyncSnapshotDto> JoinRoomAsDisplayAsync(

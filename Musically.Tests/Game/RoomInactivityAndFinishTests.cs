@@ -93,7 +93,7 @@ public sealed class RoomInactivityAndFinishTests
         string sid = Guid.NewGuid().ToString("D");
         LifecycleDecisions.DecideJoinPlayer(
             playing,
-            new PlayerJoinResult(playing.BuildSyncSnapshot(sid, false, BaseUtc), 1, [], Guid.NewGuid()),
+            new PlayerJoinDirectoryResult(playing.RoomCode, Guid.NewGuid(), 0, 1),
             sid,
             null,
             "Alice",
@@ -171,7 +171,7 @@ public sealed class RoomInactivityAndFinishTests
         string pSid = Guid.NewGuid().ToString("D");
         LifecycleDecisions.DecideJoinPlayer(
             lobby,
-            new PlayerJoinResult(lobby.BuildSyncSnapshot(pSid, false, BaseUtc), 1, [], Guid.NewGuid()),
+            new PlayerJoinDirectoryResult(lobby.RoomCode, Guid.NewGuid(), 0, 1),
             pSid,
             null,
             "Bob",

@@ -14,6 +14,7 @@ public static class RoomDomainRules
     public const int MaxLeaderboardEntries = 15;
     public const int MaxSummaryPreviewEntries = 8;
     public const int MaxSongsPerRound = 50;
+    public const int DefaultTotalRounds = 3;
     private const string RoomCodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
     public static string NormalizeRoomCode(string? roomCode)

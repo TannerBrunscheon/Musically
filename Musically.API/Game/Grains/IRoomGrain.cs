@@ -22,7 +22,7 @@ public interface IRoomGrain : IGrainWithStringKey
     Task<bool> IsPlayerKickedAsync(string normalizedPlayerSessionId, Guid? userId);
 
     Task<PlayerJoinResult> BindJoinedPlayerAsync(
-        PlayerJoinResult directoryResult,
+        PlayerJoinDirectoryResult directoryResult,
         string normalizedPlayerSessionId,
         Guid? userId,
         string sanitizedName,
@@ -72,13 +72,11 @@ public interface IRoomGrain : IGrainWithStringKey
     // Stage display RPCs
     Task<DisplayTokenResultDto> GetOrRotateDisplayTokenAsync(Guid hostUserId, string hostToken, bool forceRotate);
 
-    Task<DisplayJoinCheckOutcome> CheckDisplayJoinAsync(string displayToken);
-
     Task<RoomSyncSnapshotDto> JoinRoomAsDisplayAsync(
         string displayToken,
         string connectionId);
 
-    Task<DisplayPlayersPageOutcome> TryGetDisplayPlayersPageAsync(string displayToken, int page, int pageSize);
+    Task<DisplayPlayersPageOutcome> TryGetStageDisplayPlayersPageAsync(string displayToken, int page, int pageSize);
 
     // Room options RPCs
     Task<RoomOptionsDto> UpdateRoomOptionsAsync(Guid hostUserId, string hostToken, UpdateRoomOptionsInputDto options);

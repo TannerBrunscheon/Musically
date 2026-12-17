@@ -37,7 +37,7 @@ const replayRoundNumberFiles = new Set([
   'Musically.Web/src/types/replay.ts',
   'Musically.Web/src/utils/replayFrame.ts',
   'Musically.Web/src/views/ReplayView.vue',
-].map((p) => p.split('/').join('/')));
+]);
 
 const replayRoundNumberPatterns = [
   { label: 'replay.round' + 'Number', regex: new RegExp(['\\bround', 'Number\\b'].join('')) },

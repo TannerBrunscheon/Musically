@@ -21,7 +21,7 @@ const props = defineProps<{
   songNumber: number;
   roundSummary: RoundSummaryInfo | null;
   personalOutcome: PlayerSolveOutcome | null;
-  hasSolvedCurrentRound: boolean;
+  hasSolvedCurrentSong: boolean;
   callerTotalScore: number;
   callerRoundScore: number;
   roundsSolvedCount: number;
@@ -112,7 +112,7 @@ const { replayHref, openReplay } = useReplayNavigation(
           </span>
           <span class="text-secondary">Round: {{ callerRoundScore.toLocaleString() }} pts</span>
         </template>
-        <template v-else-if="hasSolvedCurrentRound">
+        <template v-else-if="hasSolvedCurrentSong">
           <span class="text-success fw-semibold">You nailed that track!</span>
         </template>
         <template v-else>

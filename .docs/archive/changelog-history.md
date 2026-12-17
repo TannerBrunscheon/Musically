@@ -7,6 +7,7 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
+| `#43` Slice 2 | 2026-12-14 | Uniform `* -> Finished`, Zero-Song Gate, Stage Timeouts & Host Close/End UI (`347/347` xUnit, `66/66` Vitest) | 25 |
 | `#43` Slice 1 | 2026-12-14 | Layer 3 → Layer 1/2 Mutation Boundary & IL Guard (`344/344` xUnit, `64/64` Vitest) | 24 |
 | `#22`–`#103` Production Rollup | 2026-12-14 | `origin/develop` → `origin/main` release rollup covering `#22` through `#103` | 23 |
 | `#103` Slice 4 | 2026-12-14 | Strict `0..3` Infrastructure-Purity DAG Guards, Docs Sync & `Musically.LoadTest` Final Gate (`339/339` xUnit, `64/64` Vitest, `20x50` LoadTest) | 22 |
@@ -45,6 +46,16 @@
 | `#22` | 2026-12-01 | Repository bootstrap, Docker Compose stack, Railway IaC, and health probes | 1 |
 
 ---
+
+## [#43] Slice 2 — Uniform `* -> Finished`, Zero-Song Gate, Stage Timeouts & Host Close/End UI — 2026-12-14
+### Changed
+- **Uniform `* -> Finished` & Zero-Song Exclusion (`RoomStateMachine`, `RoomRuntimeState`, `LifecycleOutcomes`, `UserSyncService`, `RoomReplayService`):** Permitted `Lobby -> Finished`, generalized `RoomRuntimeState.FinishGame()`, `LifecycleDecisions.DecideFinishGame`, and `RoomLifecycleEventApplier.ApplyGameFinished` for all non-`Finished` states, tracked `SongsPlayed` (skipping round rollups and unplayed buffering track titles when `SongsPlayed == 0`), and excluded zero-song rooms (`SongsPlayed == 0` / unstarted `rounds`) from career `GamesPlayed` and `RoomReplayService`.
+- **Stage Inactivity Timeouts & Disconnected `Paused` Heartbeats (`RoomEventReducer`, `RoomSnapshot`, `RoomGrain`, `RoomGrainLifecycleHandler`):** Added `LastActivityUtc` (persisted via backward-compatible `RoomSnapshot` fields and refreshed on genuine user/gameplay events), registered `RoomLifecycleTimeoutOptions` (`5m` `Buffering`, `15m` `Paused`, `60m` `Lobby`/manual `Summary`, `15s` check interval), armed a `KeepAlive = true` inactivity `IGrainTimer` on `RoomGrain`, and stopped `RequiresHeartbeatPersistence` when `Paused` has zero hosts.
+- **Host Close/End Controls & Tests (`useHostTransport.ts`, `HostView.vue`, `Musically.Tests/`, `Musically.Web/`):** Removed the summary-only guard on `handleFinishGame`, exposed **Close Room** (`Lobby`, 1-click) and **End Game** (mid-game inline `role="alertdialog"` confirm) in `HostView.vue`, and added backend + Vitest coverage (`RoomInactivityAndFinishTests`, `hostEndControls.spec.ts`, `PostgresUserSyncTests` zero-song assertion).
+### Verified
+- `dotnet test Musically.sln --no-restore` (**`347/347` passed**, `0` failed, `0` skipped; `MUSICALLY_TEST_DB` unset locally — CI Postgres suite runs on PR), `npm --prefix Musically.Web run lint:oxlint` (`0` warnings, `0` errors across `97` files), `vue-tsc --build` + `vite build` (`188` modules clean), `vitest run --run` (**`14/14` files, `66/66` passed**), and Visual Sign-off `VISUAL-OK 2026-12-14T19:22:30-06:00`.
+### Notes
+- Archived from `CHANGELOG.md` on 2026-12-17 by the Archivist when `#123` Slice 5 shipped.
 
 ## [#43] Slice 1 — Layer 3 → Layer 1/2 Mutation Boundary & IL Guard — 2026-12-14
 ### Changed

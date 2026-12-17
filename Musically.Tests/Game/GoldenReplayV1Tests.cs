@@ -3,6 +3,9 @@ using Musically.API.Contracts;
 using Musically.API.Contracts.Replay;
 using Musically.API.Game;
 using Musically.API.Game.Events;
+using Musically.API.Game.Grains;
+using Musically.API.Persistence.RoomState;
+using Musically.Tests.Infrastructure;
 
 namespace Musically.Tests.Game;
 
@@ -66,6 +69,44 @@ public sealed class GoldenReplayV1Tests
     }
 
     [Fact]
+    public async Task LegacyV1SnapshotFixture_HydratesThroughDeserializeAndGrainRecoveryPath()
+    {
+        string fixturePath = ResolveFixturePath("replay_snapshot_v1_legacy.json");
+        string snapshotJson = File.ReadAllText(fixturePath);
+        string legacyKey = string.Concat("last", "Round", "Points");
+        Assert.DoesNotContain(legacyKey, snapshotJson, StringComparison.Ordinal);
+
+        using (JsonDocument rawDoc = JsonDocument.Parse(snapshotJson))
+        {
+            Assert.True(rawDoc.RootElement.GetProperty("players")[0].TryGetProperty(legacyKey, out _));
+            Assert.True(rawDoc.RootElement.GetProperty("lastSummaryDetails").GetProperty("primaryTop")[0]
+                .TryGetProperty(legacyKey, out _));
+        }
+
+        RoomRuntimeSnapshot snapshot = RoomSnapshotMapper.Deserialize(snapshotJson, schemaVersion: 1);
+        RoomRuntimeState restored = RoomSnapshotMapper.Restore(snapshot, snapshotSeq: 8, []);
+        Assert.Equal(850, restored.PlayersBySessionId["sess-gold-1"].LastSongPoints);
+        Assert.Equal(850, restored.LastSummaryDetails?.PrimaryTop[0].LastSongPoints);
+
+        InMemoryStoreBundle stores = new();
+        await stores.RoomEvents.UpsertSnapshotAsync(new PersistedRoomSnapshotRecord(
+            "GOLDV1",
+            8,
+            1,
+            snapshotJson,
+            new DateTimeOffset(2026, 12, 16, 20, 0, 40, TimeSpan.Zero)));
+
+        using EngineTestHarness harness = stores.CreateHarness(new FakeHubContext());
+        await harness.Grains.GetGrain<IRoomGrain>("GOLDV1").WakeRecoveredRoomAsync();
+
+        Assert.True(harness.TryGetRoomState("GOLDV1", out RoomRuntimeState? hydrated));
+        Assert.NotNull(hydrated);
+        Assert.Equal(850, hydrated!.PlayersBySessionId["sess-gold-1"].TotalScore);
+        Assert.Equal(850, hydrated.PlayersBySessionId["sess-gold-1"].LastSongPoints);
+        Assert.Equal(850, hydrated.LastSummaryDetails?.PrimaryTop[0].LastSongPoints);
+    }
+
+    [Fact]
     public void SnapshotUpcaster_V1_RenamesLegacySongPointsJsonKeyRecursively()
     {
         string legacyKey = string.Concat("last", "Round", "Points");
@@ -89,5 +130,18 @@ public sealed class GoldenReplayV1Tests
             RoomEventSerializer.DeserializePayload(nameof(GameFinishedEvent), "{}", invalidVersion));
         Assert.Throws<NotSupportedException>(() =>
             RoomSnapshotMapper.Deserialize("{}", invalidVersion));
+    }
+
+    private static string ResolveFixturePath(string fileName)
+    {
+        string fixturePath = Path.Combine(AppContext.BaseDirectory, "Fixtures", fileName);
+        if (File.Exists(fixturePath))
+        {
+            return fixturePath;
+        }
+
+        fixturePath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "Fixtures", fileName));
+        Assert.True(File.Exists(fixturePath), $"Missing fixture at '{fixturePath}'.");
+        return fixturePath;
     }
 }

@@ -57,21 +57,6 @@ internal sealed class RoomGrainEdgeHandler(
         }
     }
 
-    public static DisplayJoinCheckOutcome CheckDisplayJoin(RoomRuntimeState? state, string displayToken)
-    {
-        if (state is null || string.IsNullOrWhiteSpace(state.DisplayTokenHash))
-        {
-            return new DisplayJoinCheckOutcome(RequiresDbLoad: true);
-        }
-
-        if (!SecurityGuards.VerifyHostToken(displayToken, state.DisplayTokenHash))
-        {
-            throw new InvalidOperationException("Invalid or revoked stage display link.");
-        }
-
-        return new DisplayJoinCheckOutcome(RequiresDbLoad: false);
-    }
-
     public RoomSyncSnapshotDto JoinRoomAsDisplay(
         RoomRuntimeState state,
         string displayToken,

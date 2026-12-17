@@ -78,7 +78,7 @@ internal sealed class RoomGrain(
         Task.FromResult(_state?.IsPlayerKicked(normalizedPlayerSessionId, userId) ?? false);
 
     public async Task<PlayerJoinResult> BindJoinedPlayerAsync(
-        PlayerJoinResult directoryResult,
+        PlayerJoinDirectoryResult directoryResult,
         string normalizedPlayerSessionId,
         Guid? userId,
         string sanitizedName,
@@ -203,9 +203,6 @@ internal sealed class RoomGrain(
     public Task<DisplayTokenResultDto> GetOrRotateDisplayTokenAsync(Guid hostUserId, string hostToken, bool forceRotate) =>
         edge.GetOrRotateDisplayTokenAsync(RequireState(), hostUserId, hostToken, forceRotate);
 
-    public Task<DisplayJoinCheckOutcome> CheckDisplayJoinAsync(string displayToken) =>
-        Task.FromResult(RoomGrainEdgeHandler.CheckDisplayJoin(_state, displayToken));
-
     public async Task<RoomSyncSnapshotDto> JoinRoomAsDisplayAsync(
         string displayToken,
         string connectionId)
@@ -214,7 +211,7 @@ internal sealed class RoomGrain(
         return edge.JoinRoomAsDisplay(state, displayToken, connectionId);
     }
 
-    public Task<DisplayPlayersPageOutcome> TryGetDisplayPlayersPageAsync(string displayToken, int page, int pageSize) =>
+    public Task<DisplayPlayersPageOutcome> TryGetStageDisplayPlayersPageAsync(string displayToken, int page, int pageSize) =>
         Task.FromResult(RoomGrainEdgeHandler.TryGetDisplayPlayersPage(_state, displayToken, page, pageSize));
 
     public Task<RoomOptionsDto> UpdateRoomOptionsAsync(Guid hostUserId, string hostToken, UpdateRoomOptionsInputDto options) =>
@@ -375,7 +372,8 @@ internal sealed class RoomGrain(
 
     public async Task WakeRecoveredRoomAsync()
     {
-        await TryHydrateStateAsync();
+        bool hydrated = await TryHydrateStateAsync();
+        lifecycle.LogWakeRecoveryOutcome(this.GetPrimaryKeyString(), hydrated);
         SyncTimers();
     }
 

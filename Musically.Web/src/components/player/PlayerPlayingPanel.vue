@@ -16,7 +16,7 @@ const props = defineProps<{
   currentArtistMask: string;
   hasSolvedTitle: boolean;
   hasSolvedArtist: boolean;
-  hasSolvedCurrentRound: boolean;
+  hasSolvedCurrentSong: boolean;
   personalOutcome: PlayerSolveOutcome | null;
 }>();
 
@@ -25,7 +25,7 @@ const guess = usePlayerGuess({
   currentRoundId: toRef(props, 'currentRoundId'),
   playerSessionId: props.playerSessionId,
   status: toRef(props, 'status'),
-  hasSolvedCurrentRound: toRef(props, 'hasSolvedCurrentRound'),
+  hasSolvedCurrentSong: toRef(props, 'hasSolvedCurrentSong'),
 });
 
 const guessPlaceholder = computed(() => {
@@ -131,7 +131,7 @@ const rejectedMessage = computed(() => {
     </div>
 
     <div
-      v-if="hasSolvedCurrentRound"
+      v-if="hasSolvedCurrentSong"
       class="alert alert-success mb-0 d-flex justify-content-between align-items-center flex-wrap gap-2"
     >
       <div>

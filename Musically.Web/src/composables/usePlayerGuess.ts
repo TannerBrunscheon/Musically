@@ -13,7 +13,7 @@ export function usePlayerGuess(options: {
   currentRoundId: Ref<string | null>;
   playerSessionId: string;
   status: Ref<RoomStatus>;
-  hasSolvedCurrentRound: Ref<boolean>;
+  hasSolvedCurrentSong: Ref<boolean>;
 }) {
   const guessInput = ref('');
   const submittingGuess = ref(false);
@@ -62,7 +62,7 @@ export function usePlayerGuess(options: {
   const canSubmitGuess = computed(
     () =>
       options.status.value === RoomStatus.Playing &&
-      !options.hasSolvedCurrentRound.value &&
+      !options.hasSolvedCurrentSong.value &&
       cooldownRemainingMs.value <= 0 &&
       !submittingGuess.value &&
       Boolean(options.currentRoundId.value) &&

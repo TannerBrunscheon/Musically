@@ -75,7 +75,7 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
 
   const hasSolvedTitle = shallowRef(false);
   const hasSolvedArtist = shallowRef(false);
-  const hasSolvedCurrentRound = computed(() => hasSolvedTitle.value && hasSolvedArtist.value);
+  const hasSolvedCurrentSong = computed(() => hasSolvedTitle.value && hasSolvedArtist.value);
   const callerTotalScore = shallowRef(0);
   const callerRoundScore = shallowRef(0);
   const callerSongScore = shallowRef(0);
@@ -383,7 +383,7 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
     durationMs: live.durationMs,
     hasSolvedTitle,
     hasSolvedArtist,
-    hasSolvedCurrentRound,
+    hasSolvedCurrentSong,
     callerTotalScore,
     callerRoundScore,
     personalOutcome,
