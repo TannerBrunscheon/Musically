@@ -75,21 +75,13 @@ internal sealed class RoomGrainEdgeHandler(
     public RoomSyncSnapshotDto JoinRoomAsDisplay(
         RoomRuntimeState state,
         string displayToken,
-        string connectionId,
-        RoomSyncSnapshotDto? dbSnapshot,
-        RoomMusicSourceMetadata? musicSource)
+        string connectionId)
     {
-        if (musicSource is not null)
-        {
-            RoomStateHydration.ApplyMusicSourceIfMissing(state, musicSource);
-        }
-
         RoomSyncSnapshotDto snapshot = StageDisplayDecisions.DecideJoinDisplay(
             state,
             displayToken,
             connectionId,
-            timeProvider.GetUtcNow(),
-            dbSnapshot?.TopPlayers);
+            timeProvider.GetUtcNow());
         connectionBindings.Set(connectionId, new ConnectionBinding(state.RoomCode, ConnectionRole.Display, PlayerSessionId: null));
         return snapshot;
     }

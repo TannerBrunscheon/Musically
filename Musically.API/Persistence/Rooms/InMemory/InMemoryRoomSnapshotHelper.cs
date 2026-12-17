@@ -9,26 +9,6 @@ namespace Musically.API.Persistence.Rooms.InMemory;
 
 internal static class InMemoryRoomSnapshotHelper
 {
-    public static RoomMusicSourceMetadata ToMusicSource(InMemoryRoomEntry room)
-    {
-        IReadOnlyList<RoomRoundPlanSpec>? roundPlans = room.RoundPlans.Count > 0
-            ? room.RoundPlans.OrderBy(kv => kv.Key).Select(kv => kv.Value).ToArray()
-            : null;
-
-        return new RoomMusicSourceMetadata(
-            room.ProviderType,
-            room.ExternalPlaylistId,
-            room.PlaylistTrackIds,
-            room.SongsPerRound,
-            room.ScoringMode,
-            roundPlans,
-            room.DisplayTokenHash,
-            room.EndSongEarlyEnabled,
-            room.AutoAdvanceEnabled,
-            room.SummaryDurationMs,
-            room.ScoreboardRevealIntervalMs);
-    }
-
     public static RoomSyncSnapshotDto BuildSnapshot(
         InMemoryRoomEntry room,
         int callerTotalScore,

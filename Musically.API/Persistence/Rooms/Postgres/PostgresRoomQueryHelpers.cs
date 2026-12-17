@@ -155,24 +155,6 @@ internal static class PostgresRoomQueryHelpers
         return (topPlayers, activeCount);
     }
 
-    public static RoomMusicSourceMetadata ToMusicSource(
-        RoomDbRow room,
-        IReadOnlyList<RoomRoundPlanSpec>? roundPlans = null) =>
-        new(
-            string.IsNullOrWhiteSpace(room.ProviderType) ? "local" : room.ProviderType.Trim().ToLowerInvariant(),
-            room.ExternalPlaylistId,
-            room.PlaylistTrackIds is { Length: > 0 } ? room.PlaylistTrackIds : null,
-            Math.Max(1, room.SongsPerRound),
-            PostgresPersistenceHelpers.ParseScoringMode(room.ScoringMode),
-            roundPlans is { Count: > 0 } ? roundPlans : null,
-            room.DisplayTokenHash,
-            room.EndSongEarlyEnabled,
-            room.AutoAdvanceEnabled,
-            RoomRuntimeState.ClampSummaryDurationMs(room.SummaryDurationMs),
-            ScoreCalculator.AllowedRevealStepIntervalsMs.Contains(room.ScoreboardRevealIntervalMs)
-                ? room.ScoreboardRevealIntervalMs
-                : ScoreCalculator.DefaultRevealStepIntervalMs);
-
     public static RoomSyncSnapshotDto BuildSnapshot(
         RoomDbRow room,
         int callerTotalScore,

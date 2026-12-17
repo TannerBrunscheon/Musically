@@ -55,10 +55,12 @@ Read `.docs/quality/PROTOCOL_DEBT.md`.
   > *"⚠️ Protocol Debt detected from a previous LFE-FORCE emergency. You must resolve this debt before starting new work. Please run an Inspector/Archivist mission to document the hotfix."*
 - **If the log is empty or all entries are resolved**: Proceed to Step 6.
 
-### Step 6 — Complexity Gate, Issue Assignment & Clean Branch
-Check the active backlog via `python3 .agents/scripts/gh_project.py board --status todo --status in-progress` if no specific issue number was supplied. As soon as an issue `#<num>` is chosen for work:
-1. Move `#<num>` to **`In Progress`** immediately: `python3 .agents/scripts/gh_project.py move <num> --status in-progress`.
-2. Create the work branch as a **GitHub-linked branch** so it appears under the issue's *Development* section: `gh issue develop <num> --base develop --name <type>/<num>-<slug> --checkout` (types: `feat`, `fix`, `core`, `refactor`, `chore`; see `LLM_AGENT_GUIDE.md` §10 naming). Run `git fetch origin develop` first. Never work directly on `develop`, `main`, or an older merged branch. If a local branch of that name already exists unlinked, delete it and re-create it through `gh issue develop`. Verify with `gh issue develop --list <num>`.
+### Step 6 — Issue Assignment, Mission Setup & Complexity Gate
+1. **Select the issue.** If no specific issue number was supplied, read the active backlog with `python3 .agents/scripts/gh_project.py board --status todo --status in-progress`. Once `#<num>` is chosen, proceed.
+2. **Dispatch Mission Setup** (issue status + GitHub-linked work branch), owned by `/lfe-github-project`:
+   - Run `/lfe-github-project` **Mission Setup** for `#<num>` (branch `<type>` + optional slice number). It moves `#<num>` → **`In Progress`**, creates the **GitHub-linked work branch** via `gh issue develop` (names per `LLM_AGENT_GUIDE.md` §10), refreshes the `<!-- lfe-slice-tracker -->` comment, and records the result to `.plans/branch_prep.md`.
+   - Never work directly on `develop`, `main`, or an older merged branch. On a multi-slice issue whose prior slice's PR is unmerged, stack the new branch on that slice's branch (the skill handles base selection).
+   - **Resume-safe:** if `.plans/branch_prep.md` already exists for this slice, skip re-running and continue.
 3. Ask the user:
 > *"Is this a **Major Architectural Change** (Full Pipeline) or a **Minor Fix** (Scout Mode)?"*
 

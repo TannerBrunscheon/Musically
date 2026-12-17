@@ -1,14 +1,13 @@
-using Musically.API.Game;
 using Musically.API.Persistence.RoomState;
 
 namespace Musically.Tests.Infrastructure;
 
 internal sealed class InterceptingRecoveryStore(
     IRoomRecoveryStore inner,
-    Func<string, TimeSpan, bool, CancellationToken, Task<IReadOnlyList<RecoveredRoomRecord>>>? onClaimAbandoned = null)
+    Func<string, TimeSpan, bool, CancellationToken, Task<IReadOnlyList<string>>>? onClaimAbandoned = null)
     : IRoomRecoveryStore
 {
-    public Task<IReadOnlyList<RecoveredRoomRecord>> ClaimAbandonedActiveRoomsAsync(
+    public Task<IReadOnlyList<string>> ClaimAbandonedActiveRoomsAsync(
         string ownerInstanceId,
         TimeSpan staleAfter,
         bool includeOwnedOnStartup = false,

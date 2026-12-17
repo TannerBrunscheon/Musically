@@ -15,7 +15,7 @@ Layer `3` (`EngineTier.Host`) Microsoft Orleans room virtual actors (`RoomGrain`
 | `GrainRecoveryAndReplayContracts.cs` | Orleans-serializable live replay contracts (`GrainReplayEnvelopeDto`, `GrainLiveReplayOutcome`) and test-only `IRoomRuntimeObserver` | Active |
 | `InitializeCreatedRoomRequest.cs` | Orleans-serializable room initialization payload sent from `RoomLifecycleService` into `IRoomGrain` | Active |
 | `RoomGrain.cs` | Single-file, non-partial Orleans grain entrypoint owning state activation, `250 ms` tick timer, `2 s` heartbeat timer, idle deactivation, and `IRoomGrain` dispatch | Active |
-| `RoomGrainLifecycleHandler.cs` | Layer `3` lifecycle, activation `#75` hydration, abandoned-room recovery, heartbeat publishing, live replay snapshot, and finish-game turn handler | Active |
+| `RoomGrainLifecycleHandler.cs` | Layer `3` lifecycle, activation `#75` hydration, recovered-room wake, heartbeat publishing, live replay snapshot, and finish-game turn handler | Active |
 | `RoomGrainRoundHandler.cs` | Layer `3` grain round progression, scoreboard reveal, tick evaluation dispatch, and off-turn auto-advance handler | Active |
 | `RoomGrainPlaybackHandler.cs` | Layer `3` grain playback synchronization, hot-path guess evaluation, and shared pause/end dispatch handler | Active |
 | `RoomGrainEdgeHandler.cs` | Layer `3` Stage display, room options, moderation, and round queue grain turn handler | Active |

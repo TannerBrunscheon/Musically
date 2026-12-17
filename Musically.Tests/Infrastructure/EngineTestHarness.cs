@@ -231,8 +231,6 @@ internal sealed record EngineTestHarness(
 
         StageDisplayService stageDisplay = new(
             grains,
-            roomMembership,
-            roomRoster,
             presence);
 
         RoomOptionsService roomOptions = new(grains);

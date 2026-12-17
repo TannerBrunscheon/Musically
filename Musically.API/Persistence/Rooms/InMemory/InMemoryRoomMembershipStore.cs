@@ -10,7 +10,7 @@ namespace Musically.API.Persistence.Rooms.InMemory;
 
 public sealed class InMemoryRoomMembershipStore(InMemoryRoomDatabase database) : IRoomMembershipStore
 {
-    public Task<(RoomSyncSnapshotDto Snapshot, RoomMusicSourceMetadata MusicSource)> JoinRoomAsHostWithMetadataAsync(
+    public Task<RoomSyncSnapshotDto> JoinRoomAsHostAsync(
         string roomCode,
         string hostToken,
         Guid callerUserId,
@@ -27,13 +27,11 @@ public sealed class InMemoryRoomMembershipStore(InMemoryRoomDatabase database) :
 
         lock (room)
         {
-            return Task.FromResult((
-                InMemoryRoomSnapshotHelper.BuildSnapshot(room, 0),
-                InMemoryRoomSnapshotHelper.ToMusicSource(room)));
+            return Task.FromResult(InMemoryRoomSnapshotHelper.BuildSnapshot(room, 0));
         }
     }
 
-    public Task<(CreateRoomResultDto Credentials, RoomSyncSnapshotDto Snapshot, RoomMusicSourceMetadata MusicSource)> RecoverHostTokenWithMetadataAsync(
+    public Task<(CreateRoomResultDto Credentials, RoomSyncSnapshotDto Snapshot)> RecoverHostTokenAsync(
         string roomCode,
         Guid callerUserId,
         CancellationToken cancellationToken = default)
@@ -51,8 +49,7 @@ public sealed class InMemoryRoomMembershipStore(InMemoryRoomDatabase database) :
             room.HostTokenHash = SecurityGuards.HashHostToken(newToken);
             return Task.FromResult((
                 new CreateRoomResultDto(room.RoomCode, newToken),
-                InMemoryRoomSnapshotHelper.BuildSnapshot(room, 0),
-                InMemoryRoomSnapshotHelper.ToMusicSource(room)));
+                InMemoryRoomSnapshotHelper.BuildSnapshot(room, 0)));
         }
     }
 
@@ -110,12 +107,11 @@ public sealed class InMemoryRoomMembershipStore(InMemoryRoomDatabase database) :
                 snapshot,
                 room.Players.Count,
                 topPlayers,
-                player.PublicPlayerId,
-                InMemoryRoomSnapshotHelper.ToMusicSource(room)));
+                player.PublicPlayerId));
         }
     }
 
-    public Task<(RoomSyncSnapshotDto Snapshot, RoomMusicSourceMetadata MusicSource)> JoinRoomAsDisplayWithMetadataAsync(
+    public Task<RoomSyncSnapshotDto> JoinRoomAsDisplayAsync(
         string roomCode,
         string displayToken,
         CancellationToken cancellationToken = default)
@@ -134,9 +130,7 @@ public sealed class InMemoryRoomMembershipStore(InMemoryRoomDatabase database) :
                 throw new InvalidOperationException("Invalid or revoked stage display link.");
             }
 
-            return Task.FromResult((
-                InMemoryRoomSnapshotHelper.BuildSnapshot(room, 0),
-                InMemoryRoomSnapshotHelper.ToMusicSource(room)));
+            return Task.FromResult(InMemoryRoomSnapshotHelper.BuildSnapshot(room, 0));
         }
     }
 }

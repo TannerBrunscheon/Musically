@@ -26,7 +26,7 @@ public sealed class RoomRecoveryService(
         bool includeOwnedOnStartup,
         CancellationToken cancellationToken = default)
     {
-        IReadOnlyList<RecoveredRoomRecord> claimed = await roomRecovery.ClaimAbandonedActiveRoomsAsync(
+        IReadOnlyList<string> claimed = await roomRecovery.ClaimAbandonedActiveRoomsAsync(
             activeRooms.OwnerInstanceId,
             AbandonedRoomThreshold,
             includeOwnedOnStartup,
@@ -42,8 +42,8 @@ public sealed class RoomRecoveryService(
                 activeRooms.OwnerInstanceId,
                 includeOwnedOnStartup);
 
-            await Task.WhenAll(claimed.Select(r =>
-                grains.GetGrain<IRoomGrain>(r.RoomCode).RecoverAbandonedRoomAsync(r)));
+            await Task.WhenAll(claimed.Select(roomCode =>
+                grains.GetGrain<IRoomGrain>(roomCode).WakeRecoveredRoomAsync()));
         }
     }
 

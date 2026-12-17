@@ -18,7 +18,7 @@ flowchart TD
     end
 
     subgraph L2["Layer 2 — Feature (Mutually Isolated Pure Evaluators)"]
-        Features["Flow/ · Tick/ · Stage/ · Options/ · Moderation/ · Queue/ · Playback/ · Guessing/ · Recovery/ · Replay/"]
+        Features["Flow/ · Tick/ · Stage/ · Options/ · Moderation/ · Queue/ · Playback/ · Guessing/ · Replay/"]
     end
 
     subgraph L1["Layer 1 — Shared (Musically.API.Game.Shared)"]
@@ -44,7 +44,7 @@ flowchart TD
 |---|---|---|---|---|
 | **`0`** | `Kernel` | `Musically.API.Game`, `Game.Engine`, `Game.Events`, `Game.Rules` | Authoritative in-memory state (`RoomRuntimeState`), explicit `7x7` `RoomStateMachine`, causal `RoomEvent` log & replay (`RoomEventStream`, `GameTapeReplayBuilder`), domain rules (`GuessMatcher`, `ScoreCalculator`, `RevealScheduleBuilder`, `RoomDomainRules`), `IRoomEventSink`, `[EngineLayer]`, `GameTimeProvider` | Layer `0` only |
 | **`1`** | `Shared` | `Musically.API.Game.Shared` | Cross-feature pure helpers shared by multiple Layer `2` evaluators or Layer `3` handlers (`HostAuthorization`, `RoundEndTransition`, `EndRoundTickAction`, `LifecycleDecisions`, `RoomCreationRuntimePlanner`, `StartRoundPreparation`) | Layers `0` + same namespace |
-| **`2`** | `Feature` | `Game.{Flow, Tick, Stage, Options, Moderation, Queue, Playback, Guessing, Recovery, Replay}` | Single-capability pure `Decide*` / `Evaluate*` / hydration logic & discriminated `union` outcomes; **zero cross-feature sibling imports** | Layers `0–1` + same namespace |
+| **`2`** | `Feature` | `Game.{Flow, Tick, Stage, Options, Moderation, Queue, Playback, Guessing, Replay}` | Single-capability pure `Decide*` / `Evaluate*` logic & discriminated `union` outcomes; **zero cross-feature sibling imports** | Layers `0–1` + same namespace |
 | **`3`** | `Host` | `Musically.API.Game.Grains` | Single-threaded Orleans actor entrypoint (`RoomGrain`), grain turn handlers (`RoomGrain*Handler`), `IRoomGrain` RPC contract, `ActiveRoomRegistry`, `OrleansStartupRecoveryTask`, and outbound I/O ports (`GrainGatewayPorts`) | Layers `0–2` + same namespace |
 | **Edge** | *(Outer Shell)* | `Gateways/`, `Hubs/`, `Controllers/`, `Persistence/`, `Music/` | Pre-grain I/O coordinators, SignalR group/transport broadcasting (`RoomBroadcaster`, `ConnectionBindingRegistry`), PostgreSQL/InMemory role stores, Spotify/local providers, and `RoomEventPersistenceHostedService` + `RoomEventRelationalProjector` | Layers `0–3` & infrastructure |
 
@@ -150,7 +150,7 @@ sequenceDiagram
 [`RoomEventPersistenceHostedService`](../../Musically.API/Persistence/Projectors/RoomEventPersistenceHostedService.cs) consumes causal events from Layer `0` `IRoomEventSink` via a bounded `Channel`, batch-writes `V11` `room_events` / `room_snapshots`, and projects relational SQL tables in sequence via [`RoomEventRelationalProjector`](../../Musically.API/Persistence/Projectors/RoomEventRelationalProjector.cs):
 
 - **Finish Consistency:** Game completion (`RoomLifecycleService.FinishGameAsync` and grain final-song completion) explicitly calls `IRoomEventSink.DrainAsync()` so `rounds`, `round_results`, `room_players`, and `rooms` are consistent before Profile / Replay queries run.
-- **Startup Recovery:** [`OrleansStartupRecoveryTask`](../../Musically.API/Game/Grains/OrleansStartupRecoveryTask.cs) (`L3`) invokes [`IRoomRecoveryTrigger`](../../Musically.API/Game/Grains/GrainGatewayPorts.cs), implemented by `Gateways/RoomRecoveryService`, which claims abandoned Postgres rooms and activates their grains; `RoomGrain.OnActivateAsync` reads `room_snapshots` + tail `room_events` through [`IRoomEventReaderGateway`](../../Musically.API/Game/Grains/GrainGatewayPorts.cs) and replays them purely via Layer `0` `RoomSnapshotMapper` / `RoomEventStream`.
+- **Startup Recovery:** [`OrleansStartupRecoveryTask`](../../Musically.API/Game/Grains/OrleansStartupRecoveryTask.cs) (`L3`) invokes [`IRoomRecoveryTrigger`](../../Musically.API/Game/Grains/GrainGatewayPorts.cs), implemented by `Gateways/RoomRecoveryService`, which claims abandoned rooms via the lightweight `IRoomRecoveryStore` atomic lease (expiry + `room_code`-only claims) and wakes each claimed grain via `IRoomGrain.WakeRecoveredRoomAsync()`. `RoomGrain.OnActivateAsync` / `WakeRecoveredRoomAsync` read `room_snapshots` + tail `room_events` through [`IRoomEventReaderGateway`](../../Musically.API/Game/Grains/GrainGatewayPorts.cs) and replay them purely via Layer `0` `RoomSnapshotMapper` / `RoomEventStream` — the sole hydration path (no relational fallback or legacy recovered-record types).
 
 ---
 

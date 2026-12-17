@@ -25,8 +25,8 @@ public sealed class RoomMembershipService(
         string connectionId,
         CancellationToken cancellationToken = default)
     {
-        (RoomSyncSnapshotDto dbSnapshot, RoomMusicSourceMetadata musicSource) =
-            await roomMembership.JoinRoomAsHostWithMetadataAsync(
+        RoomSyncSnapshotDto dbSnapshot =
+            await roomMembership.JoinRoomAsHostAsync(
                 roomCode,
                 hostToken,
                 callerUserId,
@@ -41,11 +41,9 @@ public sealed class RoomMembershipService(
             cancellationToken);
 
         return await grains.GetGrain<IRoomGrain>(dbSnapshot.RoomCode).BindJoinedHostAsync(
-            dbSnapshot,
             callerUserId,
             hostTokenHash,
             connectionId,
-            musicSource,
             isRecovery: false);
     }
 
@@ -55,8 +53,8 @@ public sealed class RoomMembershipService(
         string connectionId,
         CancellationToken cancellationToken = default)
     {
-        (CreateRoomResultDto credentials, RoomSyncSnapshotDto dbSnapshot, RoomMusicSourceMetadata musicSource) =
-            await roomMembership.RecoverHostTokenWithMetadataAsync(roomCode, callerUserId, cancellationToken);
+        (CreateRoomResultDto credentials, RoomSyncSnapshotDto dbSnapshot) =
+            await roomMembership.RecoverHostTokenAsync(roomCode, callerUserId, cancellationToken);
 
         string newHash = SecurityGuards.HashHostToken(credentials.HostToken);
         await presence.UnbindIfChangedAsync(
@@ -67,11 +65,9 @@ public sealed class RoomMembershipService(
             cancellationToken);
 
         RoomSyncSnapshotDto snapshot = await grains.GetGrain<IRoomGrain>(credentials.RoomCode).BindJoinedHostAsync(
-            dbSnapshot,
             callerUserId,
             newHash,
             connectionId,
-            musicSource,
             isRecovery: true);
 
         return (credentials, snapshot);

@@ -7,6 +7,7 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
+| `#103` Slice 4 | 2026-12-14 | Strict `0..3` Infrastructure-Purity DAG Guards, Docs Sync & `Musically.LoadTest` Final Gate (`339/339` xUnit, `64/64` Vitest, `20x50` LoadTest) | 22 |
 | `#103` Slice 3 | 2026-12-14 | Pure `L2` Feature Rules, Edge `Gateways/` & `L3` `RoomGrain` Actor Cutover (`0..3`) — `338/338` xUnit, `64/64` Vitest | 21 |
 | `#103` Slice 2 | 2026-12-14 | Pure `Layer 0` Kernel Rules/Projections & `Layer 1` Shared Consolidation (`338/338` xUnit, `64/64` Vitest) | 18 |
 | `#103` Slice 1 | 2026-12-14 | Domain Value Inversion (`Game/State/`, `IRoomEventSink`) & Reactive `RoomEventRelationalProjector` (`338/338` xUnit InMemory & Postgres 17, `64/64` Vitest, `20x50` LoadTest) | 17 |
@@ -294,6 +295,15 @@
 - `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build` InMemory (**`338/338` passed**), `MUSICALLY_TEST_DB=... dotnet test Musically.sln --no-build` against PostgreSQL 17 + Flyway (**`338/338` passed**), and `Musically.Web` (`lint:oxlint` `0` errors across `96` files, `vue-tsc` + `vite build` clean, `vitest` **`13/13` files, `64/64` passed**).
 ### Notes
 - Archived from `CHANGELOG.md` on 2026-12-17 by the Archivist when `#123` Slice 1 shipped.
+
+## [#103] Slice 4 — Strict `0..3` Infrastructure-Purity DAG Guards, Docs Sync & `Musically.LoadTest` Final Gate — 2026-12-14
+### Changed
+- **Strict Layer `0–3` Infrastructure-Purity Enforcement (`Musically.Tests/Game/EngineArchitectureDagTests.cs`):** Added `EngineTier_DefinesStrictFourLayerHierarchy_0Through3`, expanded `CollectInspectedDependencyTypes` across base types, interfaces, and private fields, and enforced `AssertInfrastructurePurity` so **Layers `0–2`** reference zero `Musically.API.Persistence.*`, `Npgsql.*`, `Orleans.*` runtime types, `Microsoft.AspNetCore.SignalR.*`, `Musically.API.Hubs.*`, `Musically.API.Music.*`, or `Musically.API.Gateways.*`, and **Layer `3` (`Grains/`)** references zero `Musically.API.Persistence.*`, `Npgsql.*`, `Musically.API.Music.*`, or `Musically.API.Gateways.*` implementations (`GrainGatewayPorts` only).
+- **Architecture Docs & **ADR 11** Acceptance (`.docs/`, `Musically.Tests/Game/README.md`):** Marked **ADR 11** `Accepted` (`#103`) in `.docs/architecture/architecture-decisions.md`, synchronized `.docs/architecture/engineering-standards.md`, `.docs/architecture/runtime-topology.md`, and `Musically.Tests/Game/README.md` to the `0..3` kernel + reactive projector + `Gateways/` shell.
+### Verified
+- `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build` InMemory (**`339/339` passed**, including `18/18` in `EngineArchitectureDagTests`), `MUSICALLY_TEST_DB=... dotnet test Musically.sln --no-build` against PostgreSQL 17 + Flyway (**`339/339` passed**), `Musically.Web` (`lint:oxlint` `0` errors across `96` files, `vue-tsc` + `vite build` clean, `vitest` **`13/13` files, `64/64` passed**), and `./scripts/run-loadtest.sh compose standard` (**PASS** — `20` hosts + `1000` players / `1020` concurrent WS, `SubmitGuess:RoundTrip` `4000/4000` Ok `0.00%` err, p50 `1.0 ms`, p95 `1.6 ms`, max `14.7 ms`, `0` payload violations, `4000/4000` Postgres DB parity `score parity = True`, `SIGKILL` crash recovery `1529 ms`).
+### Notes
+- Archived from `CHANGELOG.md` on 2026-12-17 by the Archivist when `#123` Slice 2 shipped.
 
 <!--
 Example archived entry (for LLM format guidance — the Archivist moves entries here when CHANGELOG.md exceeds 7 milestones):

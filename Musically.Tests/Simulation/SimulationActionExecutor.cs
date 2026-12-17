@@ -200,7 +200,7 @@ internal sealed class SimulationActionExecutor
         else if (roll < 0.62)
         {
             string displayConnId = $"conn-stage-{_stepCounter}";
-            StageDisplayDecisions.DecideJoinDisplay(state, InitialDisplayToken, displayConnId, _clock.UtcNow, null);
+            StageDisplayDecisions.DecideJoinDisplay(state, InitialDisplayToken, displayConnId, _clock.UtcNow);
             _connections[displayConnId] = new ConnectionBinding(state.RoomCode, ConnectionRole.Display, null);
             _displayConnected = true;
         }

@@ -23,7 +23,7 @@ Convert intent into a rigorous plan in `.plans/active_plan.md`. You are the gate
 4. **File-Based Handoffs**: Each step reads the previous step's coordination file, not the conversation.
 
 ## Workflow
-1. **Issue Status & Branch Prep**: When starting a mission linked to GitHub Issue `#<num>`, immediately set `#<num>` to **`In Progress`** (`python3 .agents/scripts/gh_project.py move <num> --status in-progress`) and confirm work is on a dedicated feature/fix branch off `origin/develop`.
+1. . **Issue Status & Branch Prep**: When starting a mission linked to GitHub Issue `#<num>`, confirm `.plans/branch_prep.md` exists for the current slice. If it is missing, dispatch `/lfe-github-project` **Mission Setup** (issue → `In Progress`, GitHub-linked work branch via `gh issue develop`, `branch_prep.md` written) before drafting the plan; if it already exists, read it to confirm the branch and issue status from disk. Never branch off `develop`, `main`, or an older merged branch — a multi-slice issue's branch that stacks on an unmerged prior slice is expected.
 2. **Design Tree**: Visualize the impact. Identify every module that will be touched.
 3. **The Grill Phase (Mandatory)**: Run `/lfe-grill-with-docs` first; propose a plan only once shared understanding is reached and `01_grill_summary.md` is written.
 4. **PRD Phase**: Run `/lfe-to-prd` to synthesize the grill output into a structured PRD.
