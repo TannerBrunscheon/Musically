@@ -8,7 +8,7 @@
 | **Mission State** | [MISSION COMPLETE] |
 | **Active Persona** | Archivist |
 | **Active Mission** | `(none)` |
-| **Pipeline Phase** | Idle — Hygiene Sweep 25 closed (deepening + gateway slimming + doc warnings; PR targeting `develop`, pending merge) |
+| **Pipeline Phase** | Idle — Hygiene Sweep 25 closed; PR #130 targeting `develop`, pending merge |
 | **Coordination Files** | 01 ⬜  02 ⬜  03 ⬜  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
 | **Session Count** | 26 |
 | **Last Architecture Sweep** | 25 (2026-12-17) |
