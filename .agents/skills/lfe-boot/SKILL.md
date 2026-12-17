@@ -65,4 +65,25 @@ Read `.docs/quality/PROTOCOL_DEBT.md`.
 > *"Is this a **Major Architectural Change** (Full Pipeline) or a **Minor Fix** (Scout Mode)?"*
 
 ### Step 7 — Report State
+
 Output a single, concise block:
+
+
+```
+
+[LFE BOOT] Active Persona: <Persona>. Phase: <Phase>. Session #<N>.
+
+```
+
+
+If resuming: `[LFE BOOT] Resuming interrupted session. Next: /lfe-<skill>.`
+
+
+
+## Orientation invariants
+
+    **Docs win over code**: The documentation is the single source of truth.
+    **Logic Sovereignty**: Core logic must live in designated core modules.
+    **No cowboy coding**: Every major change starts with a plan in `.plans/`.
+    **Persona Discipline**: Stick to the tool-locking constraints of your active persona.
+    **File-Based Coordination**: Skills read/write coordination files in `.plans/`, not conversation context.
