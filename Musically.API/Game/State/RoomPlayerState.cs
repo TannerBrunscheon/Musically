@@ -17,7 +17,6 @@ public sealed class RoomPlayerState
     public int TotalScore { get; set; }
     public int CurrentRoundScore { get; set; }
     public int CurrentSongScore { get; set; }
-    public int? LastRoundPoints { get; set; }
     public int? LastSongPoints { get; set; }
     public bool IsConnected { get; set; }
     public DateTimeOffset LastSeenUtc { get; set; }
@@ -27,5 +26,5 @@ public sealed class RoomPlayerState
     public bool IsRegistered => UserId.HasValue;
 
     public PlayerSummaryDto ToSummaryDto() =>
-        new(PublicPlayerId, DisplayName, TotalScore, LastRoundPoints, IsRegistered);
+        new(PublicPlayerId, DisplayName, TotalScore, LastSongPoints, IsRegistered);
 }

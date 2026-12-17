@@ -77,9 +77,6 @@ internal sealed class RecordingGameClient(
     public Task RoundResumed(Guid roundId, int elapsedMs)
         => Record("RoundResumed", roundId, elapsedMs);
 
-    public Task RoundEnded(Guid roundId, string title, string artist, string? albumArtUrl, IReadOnlyList<PlayerSummaryDto> leaderboard)
-        => Record("RoundEnded", roundId, title, artist, albumArtUrl, leaderboard);
-
     public Task SongContextUpdated(SongContextDto context)
         => Record("SongContextUpdated", context);
 

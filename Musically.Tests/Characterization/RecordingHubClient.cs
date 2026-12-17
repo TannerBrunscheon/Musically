@@ -12,7 +12,6 @@ public sealed class RecordingHubClient
     public sealed record RoundStartedEvent(Guid RoundId, int RoundNumber, int TotalRounds, string InitialTitleMask, string InitialArtistMask, int DurationMs);
     public sealed record RevealCharactersEvent(Guid RoundId, IReadOnlyList<CharRevealDto> Reveals);
     public sealed record RoundElapsedEvent(Guid RoundId, int ElapsedMs);
-    public sealed record RoundEndedEvent(Guid RoundId, string Title, string Artist, string? AlbumArtUrl, IReadOnlyList<PlayerSummaryDto> Leaderboard);
     public sealed record StandingsUpdatedEvent(SummaryDetailsDto? Summary, IReadOnlyList<PlayerSummaryDto> TopPlayers);
     public sealed record GameEndedEvent(int TotalRounds, IReadOnlyList<PlayerSummaryDto> FinalLeaderboard);
     public sealed record GuessAcceptedEvent(Guid RoundId, string Target, int PointsAwarded, int TotalScore, int RankInRound, bool FullySolved);
@@ -29,7 +28,6 @@ public sealed class RecordingHubClient
     public ConcurrentQueue<RevealCharactersEvent> CharacterReveals { get; } = new();
     public ConcurrentQueue<RoundElapsedEvent> RoundsPaused { get; } = new();
     public ConcurrentQueue<RoundElapsedEvent> RoundsResumed { get; } = new();
-    public ConcurrentQueue<RoundEndedEvent> RoundsEnded { get; } = new();
     public ConcurrentQueue<SummaryDetailsDto> StageSummariesUpdated { get; } = new();
     public ConcurrentQueue<StandingsUpdatedEvent> StandingsUpdates { get; } = new();
     public ConcurrentQueue<DateTimeOffset> ScoreboardRevealsCompleted { get; } = new();
@@ -85,11 +83,6 @@ public sealed class RecordingHubClient
         connection.On<Guid, int>(
             "RoundResumed",
             (roundId, elapsedMs) => RoundsResumed.Enqueue(new RoundElapsedEvent(roundId, elapsedMs)));
-
-        connection.On<Guid, string, string, string?, IReadOnlyList<PlayerSummaryDto>>(
-            "RoundEnded",
-            (roundId, title, artist, albumArtUrl, leaderboard) =>
-                RoundsEnded.Enqueue(new RoundEndedEvent(roundId, title, artist, albumArtUrl, leaderboard)));
 
         connection.On<SummaryDetailsDto>(
             "StageSummaryUpdated",

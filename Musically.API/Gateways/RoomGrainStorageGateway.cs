@@ -16,19 +16,19 @@ public sealed class RoomGrainStorageGateway(
         CancellationToken cancellationToken = default) =>
         roomLifecycle.UpdateHeartbeatsAsync([roomCode], ownerInstanceId, cancellationToken);
 
-    public async Task<(string? SnapshotJson, long SnapshotSeq, IReadOnlyList<(long Seq, string RoomCode, DateTimeOffset OccurredAtUtc, int SchemaVersion, string EventType, string PayloadJson)> TailEvents)> LoadSnapshotAndTailAsync(
+    public async Task<(string? SnapshotJson, long SnapshotSeq, int SnapshotSchemaVersion, IReadOnlyList<(long Seq, string RoomCode, DateTimeOffset OccurredAtUtc, int SchemaVersion, string EventType, string PayloadJson)> TailEvents)> LoadSnapshotAndTailAsync(
         string roomCode,
         CancellationToken cancellationToken = default)
     {
         if (roomEventStore is null)
         {
-            return (null, 0, []);
+            return (null, 0, 0, []);
         }
 
         RoomEventTailResult tail = await roomEventStore.LoadSnapshotAndTailAsync(roomCode, cancellationToken);
         var mappedTail = tail.TailEvents
             .Select(e => (e.Seq, e.RoomCode, e.OccurredAtUtc, e.SchemaVersion, e.EventType, e.PayloadJson))
             .ToArray();
-        return (tail.Snapshot?.SnapshotJson, tail.Snapshot?.Seq ?? 0, mappedTail);
+        return (tail.Snapshot?.SnapshotJson, tail.Snapshot?.Seq ?? 0, tail.Snapshot?.SchemaVersion ?? 0, mappedTail);
     }
 }

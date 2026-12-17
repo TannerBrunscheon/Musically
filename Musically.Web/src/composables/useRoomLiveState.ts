@@ -106,7 +106,7 @@ export function useRoomLiveState(options: UseRoomLiveStateOptions = {}) {
     roundPlaylistName.value = snapshot.roundPlaylistName ?? null;
     scoringMode.value = snapshot.scoringMode ?? ScoringModeValues.Absolute;
     currentRoundId.value = snapshot.currentRoundId;
-    currentTitleMask.value = snapshot.currentTitleMask ?? snapshot.currentMask ?? '';
+    currentTitleMask.value = snapshot.currentTitleMask ?? '';
     currentArtistMask.value = snapshot.currentArtistMask ?? '';
     elapsedMs.value = snapshot.elapsedMs;
     durationMs.value = snapshot.durationMs || DEFAULT_ROUND_DURATION_MS;
@@ -176,27 +176,6 @@ export function useRoomLiveState(options: UseRoomLiveStateOptions = {}) {
     status.value = RoomStatusValues.Playing;
     elapsedMs.value = resumedElapsedMs;
     return true;
-  }
-
-  function applyRoundEnded(
-    roundId: string,
-    title: string,
-    artist: string,
-    albumArtUrl: string | null,
-    leaderboard: PlayerSummaryDto[],
-    scoreboards: LiveScoreboardTarget,
-  ): boolean {
-    let enteredRoundSummary = false;
-    if (
-      status.value !== RoomStatusValues.Finished &&
-      status.value !== RoomStatusValues.SongSummary
-    ) {
-      status.value = RoomStatusValues.RoundSummary;
-      enteredRoundSummary = true;
-    }
-    scoreboards.roundSummary.value = { roundId, title, artist, albumArtUrl, leaderboard };
-    topPlayers.value = leaderboard;
-    return enteredRoundSummary;
   }
 
   function applyStageSummaryUpdated(
@@ -276,7 +255,6 @@ export function useRoomLiveState(options: UseRoomLiveStateOptions = {}) {
     applyRevealCharacters,
     applyRoundPaused,
     applyRoundResumed,
-    applyRoundEnded,
     applyStageSummaryUpdated,
     applyGameEnded,
     resetLiveState,

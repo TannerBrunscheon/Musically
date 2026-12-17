@@ -37,7 +37,6 @@ export interface GameTapeEventDto {
 
 export interface GameTapeRoundDto {
   roundId: string;
-  roundNumber: number;
   gameRoundNumber: number;
   songNumber: number;
   cleanTitle: string;

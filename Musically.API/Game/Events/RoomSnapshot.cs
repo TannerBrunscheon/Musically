@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
@@ -37,7 +38,6 @@ public sealed record RoomPlayerSnapshot(
     int TotalScore,
     int CurrentRoundScore,
     int CurrentSongScore,
-    int? LastRoundPoints,
     int? LastSongPoints,
     bool IsConnected,
     DateTimeOffset LastSeenUtc,
@@ -101,7 +101,7 @@ public sealed record RoomRuntimeSnapshot(
     int SongsPlayed = 0,
     DateTimeOffset? LastHostConnectionLostUtc = null)
 {
-    public const int CurrentSchemaVersion = 1;
+    public const int CurrentSchemaVersion = 2;
 }
 
 /// <summary>
@@ -146,7 +146,6 @@ public static class RoomSnapshotMapper
                 p.TotalScore,
                 p.CurrentRoundScore,
                 p.CurrentSongScore,
-                p.LastRoundPoints,
                 p.LastSongPoints,
                 p.IsConnected,
                 p.LastSeenUtc,
@@ -229,11 +228,54 @@ public static class RoomSnapshotMapper
         {
             currentJson = version switch
             {
+                1 => UpgradeV1SnapshotPayload(currentJson),
                 _ => throw new NotSupportedException($"Missing snapshot upcaster from schema v{version} to v{version + 1}.")
             };
         }
 
         return currentJson;
+    }
+
+    private static string UpgradeV1SnapshotPayload(string snapshotJson)
+    {
+        // v1 room snapshots (and nested PlayerSummaryDto previews) used the legacy
+        // round-points JSON key. Rewrite it to "lastSongPoints" recursively so
+        // pre-rename persisted snapshots hydrate with LastSongPoints intact.
+        const string legacyKey = "last" + "RoundPoints";
+        JsonNode? root = JsonNode.Parse(snapshotJson);
+        RenameLegacyPointsKey(root, legacyKey);
+        return root?.ToJsonString() ?? snapshotJson;
+    }
+
+    private static void RenameLegacyPointsKey(JsonNode? node, string legacyKey)
+    {
+        switch (node)
+        {
+            case JsonObject obj:
+                if (obj.TryGetPropertyValue(legacyKey, out JsonNode? legacyValue))
+                {
+                    obj.Remove(legacyKey);
+                    if (!obj.ContainsKey("lastSongPoints") || obj["lastSongPoints"] is null)
+                    {
+                        obj["lastSongPoints"] = legacyValue?.DeepClone();
+                    }
+                }
+
+                foreach (KeyValuePair<string, JsonNode?> property in obj.ToArray())
+                {
+                    RenameLegacyPointsKey(property.Value, legacyKey);
+                }
+
+                break;
+
+            case JsonArray array:
+                foreach (JsonNode? item in array)
+                {
+                    RenameLegacyPointsKey(item, legacyKey);
+                }
+
+                break;
+        }
     }
 
     public static RoomRuntimeState Restore(
@@ -362,7 +404,6 @@ public static class RoomSnapshotMapper
                 TotalScore = p.TotalScore,
                 CurrentRoundScore = p.CurrentRoundScore,
                 CurrentSongScore = p.CurrentSongScore,
-                LastRoundPoints = p.LastRoundPoints,
                 LastSongPoints = p.LastSongPoints,
                 IsConnected = p.IsConnected,
                 LastSeenUtc = p.LastSeenUtc

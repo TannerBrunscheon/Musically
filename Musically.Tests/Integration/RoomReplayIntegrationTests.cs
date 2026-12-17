@@ -40,11 +40,14 @@ public sealed class RoomReplayIntegrationTests : ApiIntegrationTestBase
         hostConn.On<Guid, string, string, int, int>("LoadTrack", (roundId, _, _, _, _) => loadTrackTcs.TrySetResult(roundId));
         await hostConn.StartAsync();
         CreateRoomResultDto room = await hostConn.InvokeAsync<CreateRoomResultDto>(
-            "CreateRoom",
+            "CreateGameRoom",
             "Integration Host",
             2,
+            1,
             "local",
-            null);
+            null,
+            null,
+            ScoringMode.Absolute);
 
         HttpResponseMessage lobbyResp = await anonClient.GetAsync($"/api/rooms/{room.RoomCode}/replay");
         Assert.Equal(HttpStatusCode.Conflict, lobbyResp.StatusCode);
@@ -144,7 +147,15 @@ public sealed class PostgresRoomReplayIntegrationTests(PostgresDatabaseFixture f
             await using HubConnection hostConn = CreateHubConnection(firstServer);
             hostConn.On<Guid, string, string, int, int>("LoadTrack", (roundId, _, _, _, _) => loadTrackTcs.TrySetResult(roundId));
             await hostConn.StartAsync();
-            CreateRoomResultDto room = await hostConn.InvokeAsync<CreateRoomResultDto>("CreateRoom", "Pg Replay Host", 2, "local", null);
+            CreateRoomResultDto room = await hostConn.InvokeAsync<CreateRoomResultDto>(
+                "CreateGameRoom",
+                "Pg Replay Host",
+                2,
+                1,
+                "local",
+                null,
+                null,
+                ScoringMode.Absolute);
             roomCode = room.RoomCode;
             hostToken = room.HostToken;
             displayToken = room.DisplayToken;

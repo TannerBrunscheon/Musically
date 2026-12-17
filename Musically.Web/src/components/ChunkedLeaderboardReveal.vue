@@ -239,10 +239,10 @@ defineExpose({
 
         <div class="d-flex align-items-center gap-2 flex-shrink-0">
           <span
-            v-if="showDeltaPoints && entry.player.lastRoundPoints && entry.player.lastRoundPoints > 0"
+            v-if="showDeltaPoints && entry.player.lastSongPoints && entry.player.lastSongPoints > 0"
             class="small fw-semibold text-success font-monospace"
           >
-            +{{ entry.player.lastRoundPoints }}
+            +{{ entry.player.lastSongPoints }}
           </span>
           <span class="fw-bold text-light font-monospace">
             {{ entry.player.totalScore.toLocaleString() }} pts

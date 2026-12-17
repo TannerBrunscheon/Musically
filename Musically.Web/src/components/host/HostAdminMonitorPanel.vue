@@ -422,7 +422,7 @@ function dispatchAction(
               :players="resolvedPrimaryBoardPlayers"
               :title="resolvedPrimaryBoardTitle"
               :max-entries="Math.max(15, resolvedPrimaryBoardPlayers.length)"
-              show-last-round-points
+              show-last-song-points
             />
           </div>
           <div class="col-12 col-md-6">
@@ -430,7 +430,7 @@ function dispatchAction(
               :players="resolvedSecondaryBoardPlayers"
               :title="resolvedSecondaryBoardTitle"
               :max-entries="Math.max(15, resolvedSecondaryBoardPlayers.length)"
-              show-last-round-points
+              show-last-song-points
             />
           </div>
         </div>

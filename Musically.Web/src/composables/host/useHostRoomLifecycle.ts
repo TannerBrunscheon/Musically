@@ -381,7 +381,7 @@ export function useHostRoomLifecycle(deps: HostRoomLifecycleDeps) {
         };
       }
     } catch {
-      // Non-blocking background check on /host load; CreateRoom still enforces server guard.
+      // Non-blocking background check on /host load; CreateGameRoom still enforces server guard.
     } finally {
       checkingActiveRoom = false;
     }

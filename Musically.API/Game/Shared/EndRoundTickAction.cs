@@ -15,5 +15,4 @@ public sealed record EndRoundTickAction(
     SummaryDetailsDto Summary,
     bool IsGameFinished,
     int TotalRounds,
-    IReadOnlyList<PlayerScoreSnapshotRecord>? PlayerSnapshots = null,
-    IReadOnlyList<PlayerSummaryDto>? RoundLeaderboardTop15 = null);
+    IReadOnlyList<PlayerScoreSnapshotRecord>? PlayerSnapshots = null);

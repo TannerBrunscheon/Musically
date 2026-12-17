@@ -31,7 +31,7 @@ public sealed class GameFlowServiceTests
             time.Advance(TimeSpan.FromSeconds(5));
             await harness.ProcessTickAsync();
             Assert.Equal(RoomStatus.Playing, state!.Status);
-            Assert.Empty(hub.GetByMethod("RoundEnded"));
+            Assert.Empty(hub.GetByMethod("StageSummaryUpdated"));
 
             // Add 2 active players; 1 solves -> still Playing
             string sid1 = Guid.NewGuid().ToString("D");
@@ -49,11 +49,12 @@ public sealed class GameFlowServiceTests
             await harness.ProcessTickAsync();
 
             Assert.Equal(RoomStatus.RoundSummary, state.Status);
-            RecordedBroadcast ended = Assert.Single(hub.GetByMethod("RoundEnded"));
-            Assert.Equal(roundId, ended.Args[0]);
-            Assert.Equal("Midnight Skyline", ended.Args[1]);
-            Assert.Equal("Sample Quartet", ended.Args[2]);
-            Assert.Equal("https://cdn.musically.test/art/midnight.jpg", ended.Args[3]);
+            RecordedBroadcast ended = Assert.Single(hub.GetByMethod("StageSummaryUpdated"));
+            SummaryDetailsDto endedSummary = Assert.IsType<SummaryDetailsDto>(ended.Args[0]);
+            Assert.Equal(roundId, endedSummary.RoundId);
+            Assert.Equal("Midnight Skyline", endedSummary.SongTitle);
+            Assert.Equal("Sample Quartet", endedSummary.SongArtist);
+            Assert.Equal("https://cdn.musically.test/art/midnight.jpg", endedSummary.AlbumArtUrl);
 
             // FinishGame transitions RoundSummary -> Finished, emits GameEnded, and rejects duplicate FinishGame calls
             await harness.Lifecycle.FinishGameAsync(room.RoomCode, hostId, room.HostToken);

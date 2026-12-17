@@ -4,9 +4,11 @@ step: 3_slices
 status: complete
 timestamp: 2026-12-16T22:06:30-06:00
 source: .plans/02_prd.md
-total_slices: 4
+total_slices: 5
 approved_by_human: true
 ---
+
+> **Deferral policy (Brain):** no separate deferral cards. Non-blocking findings are cleaned up within their slice whenever possible; a genuine deferral is folded into the trailing **Slice 5: Deferral Sweep** of this same issue and tracked in the `<!-- lfe-slice-tracker -->` comment. `#126` (created by mistake as a standalone deferral issue) was closed — deferrals live here, inside `#123`.
 
 # Vertical Slices — `#123`: Event & Snapshot Schema Versioning, Replay Compatibility & Legacy Adapter Cleanup
 
@@ -49,3 +51,19 @@ approved_by_human: true
   - [ ] `GameGroupNames` is restricted strictly to SignalR group-name construction, with domain callers routing through `RoomDomainRules`.
   - [ ] The four stale pre-Orleans test files in `Musically.Tests/Game/` are renamed to match current Orleans/Engine services and `Musically.Tests/Game/README.md` is updated in sync.
   - [ ] Full backend (`dotnet build`, `dotnet test` on InMemory & Postgres 17) and frontend (`lint:oxlint`, `npm run build`, `vitest`) suites pass cleanly after all changes.
+
+## Slice 5: Deferral Sweep (trailing)
+- **Type**: AFK
+- **Blocked by**: Slice 4
+- **User stories covered**: 4
+- **Purpose**: collect and resolve every non-blocking finding deferral accumulated by Slices 2–4 **inside this issue** — never as a separate card. The `<!-- lfe-slice-tracker -->` comment on `#123` carries the running checklist.
+- **Acceptance criteria**:
+  - [ ] Slice 2 deferrals are resolved:
+    - Host join/recover relational snapshot reads (`PostgresRoomMembershipStore.cs:32-34,85-89`) slimmed to auth-only or removed.
+    - Dead relational display-roster adapters (`IRoomRosterReader.GetDisplayPlayersPageAsync` + Postgres/InMemory impls) removed, with `PostgresRoomDirectoryAndStageTests` coverage re-anchored to grain-backed pagination.
+    - Player-join relational fields feeding `DecideJoinPlayer` (`LifecycleOutcomes.cs:129-143`) verified against single-authority hydration and slimmed if unused.
+    - Unused `CheckDisplayJoinAsync` / `RequiresDbLoad` removed or repurposed.
+    - `WakeRecoveredRoomAsync` silent no-op (`RoomGrain.cs:376-380`) gains logging/metrics or an explicit outcome.
+  - [ ] Any deferrals surfaced by Slices 3–4 are appended to the tracker checklist and resolved in this sweep.
+  - [ ] Full backend (`dotnet build`, `dotnet test` InMemory & Postgres 17) and frontend (`lint:oxlint`, `npm run build`, `vitest`) suites pass cleanly.
+  - [ ] Every checkbox in the running deferral checklist on the `#123` tracker comment is checked before the issue is allowed to close.

@@ -118,6 +118,8 @@ Body: free-form Devil's Advocate analysis. If sub-skills ran (Step 6), append th
 ```
 
 Mark the `critique ✅` checkbox in `pipeline_status.md`.
+6c. **Deferral sync**: copy non-blocking advisory findings into .plans/deferrals.md (append-only, ## Slice N, file refs, surfaced by Inspector (<ISO-8601>)); never leave deferrals only in PR prose; never create new issues for non-structural deferrals.
+
 7. **Write Report**: Save verification results to `.plans/inspection_report.md`:
 
 ```yaml

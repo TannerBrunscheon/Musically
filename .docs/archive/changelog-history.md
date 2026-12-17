@@ -7,6 +7,7 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
+| `#22`–`#103` Production Rollup | 2026-12-14 | `origin/develop` → `origin/main` release rollup covering `#22` through `#103` | 23 |
 | `#103` Slice 4 | 2026-12-14 | Strict `0..3` Infrastructure-Purity DAG Guards, Docs Sync & `Musically.LoadTest` Final Gate (`339/339` xUnit, `64/64` Vitest, `20x50` LoadTest) | 22 |
 | `#103` Slice 3 | 2026-12-14 | Pure `L2` Feature Rules, Edge `Gateways/` & `L3` `RoomGrain` Actor Cutover (`0..3`) — `338/338` xUnit, `64/64` Vitest | 21 |
 | `#103` Slice 2 | 2026-12-14 | Pure `Layer 0` Kernel Rules/Projections & `Layer 1` Shared Consolidation (`338/338` xUnit, `64/64` Vitest) | 18 |
@@ -304,6 +305,35 @@
 - `dotnet build Musically.sln --no-restore` (`0` warnings/errors), `dotnet test Musically.sln --no-build` InMemory (**`339/339` passed**, including `18/18` in `EngineArchitectureDagTests`), `MUSICALLY_TEST_DB=... dotnet test Musically.sln --no-build` against PostgreSQL 17 + Flyway (**`339/339` passed**), `Musically.Web` (`lint:oxlint` `0` errors across `96` files, `vue-tsc` + `vite build` clean, `vitest` **`13/13` files, `64/64` passed**), and `./scripts/run-loadtest.sh compose standard` (**PASS** — `20` hosts + `1000` players / `1020` concurrent WS, `SubmitGuess:RoundTrip` `4000/4000` Ok `0.00%` err, p50 `1.0 ms`, p95 `1.6 ms`, max `14.7 ms`, `0` payload violations, `4000/4000` Postgres DB parity `score parity = True`, `SIGKILL` crash recovery `1529 ms`).
 ### Notes
 - Archived from `CHANGELOG.md` on 2026-12-17 by the Archivist when `#123` Slice 2 shipped.
+
+## [2026-12-14] — Production Rollup (`origin/develop` -> `origin/main`)
+### Included Issues
+- **#22:** Repository Bootstrap, Architecture Docs & Walking Skeleton
+- **#23:** Core Solution, DB Schema & PostgreSignalR Backplane
+- **#24:** In-Memory Room Engine & String Matcher
+- **#25:** Host & Player Web Clients
+- **#26:** Pluggable Music Providers (Demo Seeds & Native Spotify Premium)
+- **#27:** Load Testing & Crash Recovery Verification
+- **#29:** Bootstrap Railway `test` Environment via GitOps
+- **#30:** Live Environment Smoke Suite & Test Walkthrough
+- **#31:** Automated Compose & Post-Deploy Smoke + README Badges
+- **#32:** Browser Audio Unlock & MPEG-1 MP3 Compatibility
+- **#33:** 60s Rounds, Start-From-Beginning Playback & Dual Title/Artist Bag Guessing
+- **#34:** Automated Demo Game Runner & Realistic Bot Crowd
+- **#35:** Paginated Full-Player Lobby & Clean Reveal-Only Play Screen
+- **#36:** Game -> Rounds -> Songs Hierarchy & Dual Bottom-Up Chunked Scoreboards
+- **#37:** Separate Host Admin Console, Live Moderation & Upcoming Song Queue Editor
+- **#38:** Room & Round Options Panel (Host Setup & Live Admin Controls)
+- **#39:** Globally Unique Usernames & Music-Themed Random Guest Names
+- **#41:** OpenTelemetry Distributed Tracing on Railway (`test`)
+- **#70:** Refactor Oversized Files to .NET & Vue Best Practices (Zero Behavior Change)
+- **#75:** Event-Sourced Room Timeline, Deterministic Simulation Harness & Game Tape Replay
+- **#76:** Microsoft Orleans Virtual Actors (Zero-Lock Room Grains)
+- **#83:** Miscellaneous Architecture Deepening (GameHubClient RPCs & RoomLifecycle Split)
+- **#85:** Eliminate late-bound summary-timer closures in Host composables
+- **#103:** 4-Layer Pure N-Level Kernel (0..3) & Storage/Flow Separation
+### Notes
+- Archived from `CHANGELOG.md` on 2026-12-17 by the Archivist when `#123` Slice 3 shipped.
 
 <!--
 Example archived entry (for LLM format guidance — the Archivist moves entries here when CHANGELOG.md exceeds 7 milestones):

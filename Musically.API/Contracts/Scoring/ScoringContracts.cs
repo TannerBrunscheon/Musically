@@ -56,7 +56,7 @@ public sealed record PlayerSummaryDto(
     [property: Id(0)] Guid PlayerId,
     [property: Id(1)] string DisplayName,
     [property: Id(2)] int TotalScore,
-    [property: Id(3)] int? LastRoundPoints,
+    [property: Id(3)] int? LastSongPoints,
     [property: Id(4)] bool IsRegistered);
 
 /// <summary>

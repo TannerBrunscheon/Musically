@@ -55,7 +55,15 @@ public sealed class MusicProviderHubAndPostgresTests(MusicProvidersDatabaseFixtu
         });
 
         await hostConn.StartAsync();
-        CreateRoomResultDto r2Room = await hostConn.InvokeAsync<CreateRoomResultDto>("CreateRoom", "R2 Host", 5, "mock_r2", "playlist-xyz");
+        CreateRoomResultDto r2Room = await hostConn.InvokeAsync<CreateRoomResultDto>(
+            "CreateGameRoom",
+            "R2 Host",
+            5,
+            1,
+            "mock_r2",
+            "playlist-xyz",
+            null,
+            ScoringMode.Absolute);
 
         userContext.IsAuthenticated = false;
         await using HubConnection playerConn = EngineTestUtilities.CreateWsConnection(factory);
@@ -118,11 +126,14 @@ public sealed class MusicProviderHubAndPostgresTests(MusicProvidersDatabaseFixtu
         await hostConn.InvokeAsync("FinishGame", r2Room.RoomCode, r2Room.HostToken);
 
         CreateRoomResultDto spRoom = await spotifyHostConn.InvokeAsync<CreateRoomResultDto>(
-            "CreateRoom",
+            "CreateGameRoom",
             "Spotify Host",
             5,
+            1,
             "spotify",
-            "pl_trivia_90s");
+            "pl_trivia_90s",
+            null,
+            ScoringMode.Absolute);
         await spotifyHostConn.InvokeAsync("StartNextRound", spRoom.RoomCode, spRoom.HostToken);
 
         (string spProvider, string spUri, int spOffset, int spDuration) =

@@ -41,6 +41,13 @@ Execute the approved plan in `.plans/active_plan.md` into production-ready code.
 7. **Automated Testing**: Automatically run the full test suite after dev work to verify the new additions and catch regressions.
 8. **Handoff**: Once code is written, `builder_done.md` exists, TDD pass complete, and all automated tests are passing, signal the transition to **Inspector**.
 
+## Deferral Recording (append-only)
+If you leave a known non-blocking finding unfixed (rather than cleaning it up in-slice), append it to `.plans/deferrals.md` under a `## Slice N` heading:
+
+`- [ ] <item> — <file refs> — surfaced by Builder (<ISO-8601>) — reason: <why deferred>`
+
+Flag structural changes with `structural: yes` — those are the ONLY cases eligible to become a separate GitHub issue, and only with Brain approval. Everything else stays in `deferrals.md` and rolls into the trailing Deferral Sweep slice of the same issue. Never drop a finding silently.
+
 ## Coordination File Output
 
 When implementation completes, write `.plans/builder_done.md` per the contract in [COORDINATION_FILES.md](../../../.docs/protocol/COORDINATION_FILES.md):

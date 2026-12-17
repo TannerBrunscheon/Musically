@@ -89,7 +89,6 @@ internal static class RoomGameplayEventApplier
         player.CurrentSongScore += evt.PointsAwarded;
         player.LastSongPoints = player.CurrentSongScore;
         player.CurrentRoundScore += evt.PointsAwarded;
-        player.LastRoundPoints = player.CurrentSongScore;
         if (state.ScoringMode == ScoringMode.Absolute)
         {
             player.RoundScoresByRound[evt.GameRoundNumber] = player.CurrentRoundScore;

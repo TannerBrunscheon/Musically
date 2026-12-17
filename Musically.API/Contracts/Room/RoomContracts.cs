@@ -94,8 +94,4 @@ public sealed record RoomSyncSnapshotDto(
     [property: Id(26)] SummaryDetailsDto? SummaryDetails = null,
     [property: Id(27)] HostActiveSongDto? HostActiveSong = null,
     [property: Id(28)] bool ScoreboardRevealCompleted = false,
-    [property: Id(29)] RoomOptionsDto? RoomOptions = null)
-{
-    public bool HasSolvedCurrentRound => HasSolvedTitle && HasSolvedArtist;
-    public string? CurrentMask => CurrentTitleMask;
-}
+    [property: Id(29)] RoomOptionsDto? RoomOptions = null);

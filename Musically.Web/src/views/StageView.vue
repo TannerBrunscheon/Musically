@@ -276,7 +276,7 @@ defineExpose({
               :players="stage.primaryBoardPlayers.value"
               :title="stage.primaryBoardTitle.value"
               :max-entries="Math.max(15, stage.primaryBoardPlayers.value.length)"
-              show-last-round-points
+                show-last-song-points
             />
           </section>
         </div>
@@ -316,7 +316,7 @@ defineExpose({
                 :players="stage.primaryBoardPlayers.value"
                 :title="stage.primaryBoardTitle.value"
                 :max-entries="Math.max(15, stage.primaryBoardPlayers.value.length)"
-                show-last-round-points
+              show-last-song-points
               />
             </div>
           </div>

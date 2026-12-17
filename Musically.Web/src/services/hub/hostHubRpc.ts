@@ -10,7 +10,6 @@ import type {
 import {
   DEFAULT_GAME_ROUNDS,
   DEFAULT_SONGS_PER_ROUND,
-  DEFAULT_TOTAL_ROUNDS,
 } from '@/utils/maskUtils';
 
 export function createHostHubRpc(invoke: HubInvokeFn) {
@@ -20,20 +19,6 @@ export function createHostHubRpc(invoke: HubInvokeFn) {
 
     closeOpenHostRoom: (roomCode: string): Promise<void> =>
       invoke<void>('CloseOpenHostRoom', roomCode),
-
-    createRoom: (
-      hostName: string,
-      totalRounds = DEFAULT_TOTAL_ROUNDS,
-      providerType: MusicProviderType = 'local',
-      externalPlaylistId: string | null = null,
-    ): Promise<CreateRoomResultDto> =>
-      invoke<CreateRoomResultDto>(
-        'CreateRoom',
-        hostName,
-        totalRounds,
-        providerType,
-        externalPlaylistId,
-      ),
 
     createGameRoom: (
       hostName: string,
@@ -70,9 +55,6 @@ export function createHostHubRpc(invoke: HubInvokeFn) {
 
     startNextRound: (roomCode: string, hostToken: string): Promise<void> =>
       invoke<void>('StartNextRound', roomCode, hostToken),
-
-    startNextSong: (roomCode: string, hostToken: string): Promise<void> =>
-      invoke<void>('StartNextSong', roomCode, hostToken),
 
     completeScoreboardReveal: (roomCode: string, hostToken: string): Promise<void> =>
       invoke<void>('CompleteScoreboardReveal', roomCode, hostToken),

@@ -31,7 +31,6 @@ public interface IGameClient
     Task RevealCharacters(Guid roundId, IReadOnlyList<CharRevealDto> reveals);
     Task RoundPaused(Guid roundId, int elapsedMs);
     Task RoundResumed(Guid roundId, int elapsedMs);
-    Task RoundEnded(Guid roundId, string title, string artist, string? albumArtUrl, IReadOnlyList<PlayerSummaryDto> leaderboard);
     Task StageSummaryUpdated(SummaryDetailsDto summary) => Task.CompletedTask;
     Task StandingsUpdated(SummaryDetailsDto? summary, IReadOnlyList<PlayerSummaryDto> topPlayers) => Task.CompletedTask;
     Task ScoreboardRevealCompleted() => Task.CompletedTask;

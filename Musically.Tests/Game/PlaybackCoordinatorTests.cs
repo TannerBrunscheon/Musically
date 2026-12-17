@@ -32,7 +32,7 @@ public sealed class PlaybackCoordinatorTests
             await harness.Playback.SyncPlaybackTimeAsync(room.RoomCode, hostId, room.HostToken, roundId, 5000);
             await harness.ProcessTickAsync();
             Assert.True(harness.TryGetRoomState(room.RoomCode, out RoomRuntimeState? state));
-            string? maskBeforeDisconnect = state!.GetCurrentMask();
+            string? maskBeforeDisconnect = state!.GetCurrentTitleMask();
             int revealedCountBeforePause = state.RevealedIndices.Count;
             Assert.True(revealedCountBeforePause > 0);
 
@@ -52,7 +52,7 @@ public sealed class PlaybackCoordinatorTests
             time.Advance(TimeSpan.FromSeconds(3));
             await harness.ProcessTickAsync();
             Assert.Equal(RoomStatus.Paused, state.Status);
-            string? maskAtPause = state.GetCurrentMask();
+            string? maskAtPause = state.GetCurrentTitleMask();
             int revealedCountAtPause = state.RevealedIndices.Count;
             RecordedBroadcast pausedMsg = Assert.Single(hub.GetByMethod("RoundPaused"));
             Assert.Equal(roundId, pausedMsg.Args[0]);
@@ -74,7 +74,7 @@ public sealed class PlaybackCoordinatorTests
             Assert.Equal(12000, state.PausedDurationMs);
             Assert.Equal(pausedAtElapsedMs, state.ComputeEffectiveElapsedMs(time.GetUtcNow()));
             Assert.Equal(revealedCountAtPause, state.RevealedIndices.Count);
-            Assert.Equal(maskAtPause, state.GetCurrentMask());
+            Assert.Equal(maskAtPause, state.GetCurrentTitleMask());
             Assert.NotNull(maskBeforeDisconnect);
             RecordedBroadcast resumedMsg = Assert.Single(hub.GetByMethod("RoundResumed"));
             Assert.Equal(roundId, resumedMsg.Args[0]);
@@ -211,7 +211,6 @@ public sealed class PlaybackCoordinatorTests
         // Skip from Paused advances immediately to SongSummary (more songs remain in Round 1)
         await harness.Playback.SkipCurrentSongAsync(created.RoomCode, hostId, created.HostToken, song1RoundId);
         Assert.Equal(RoomStatus.SongSummary, state.Status);
-        Assert.Single(hub.GetByMethod("RoundEnded"));
         Assert.Single(hub.GetByMethod("StageSummaryUpdated"));
 
         // Start Song 2 of Round 1 and skip directly from Buffering -> RoundSummary

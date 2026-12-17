@@ -54,12 +54,12 @@ describe('LeaderboardPanel.vue & shared lobby/setup components', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders Top-3 podium, caps entries to Top 15, shows last round points, and highlights current player', async () => {
+  it('renders Top-3 podium, caps entries to Top 15, shows last song points, and highlights current player', async () => {
     const players: PlayerSummaryDto[] = Array.from({ length: 18 }, (_, i) => ({
       playerId: `player-${i + 1}`,
       displayName: `Player ${i + 1}`,
       totalScore: 2000 - i * 50,
-      lastRoundPoints: i === 0 ? 920 : i === 2 ? 700 : null,
+      lastSongPoints: i === 0 ? 920 : i === 2 ? 700 : null,
       isRegistered: i % 2 === 0,
     }));
 
@@ -69,7 +69,7 @@ describe('LeaderboardPanel.vue & shared lobby/setup components', () => {
           players,
           title: 'Final Standings',
           showPodium: true,
-          showLastRoundPoints: true,
+          showLastSongPoints: true,
           highlightDisplayName: 'Player 3',
         }),
     });
@@ -90,7 +90,7 @@ describe('LeaderboardPanel.vue & shared lobby/setup components', () => {
       playerId: `p-${idx + 11}`,
       displayName: `Player ${idx + 11}`,
       totalScore: 0,
-      lastRoundPoints: null,
+      lastSongPoints: null,
       isRegistered: idx % 2 === 0,
     }));
 
@@ -192,7 +192,7 @@ describe('LeaderboardPanel.vue & shared lobby/setup components', () => {
       playerId: `p-${idx + 1}`,
       displayName: `Player_${idx + 1}`,
       totalScore: (23 - idx) * 100,
-      lastRoundPoints: 100,
+      lastSongPoints: 100,
       isRegistered: false,
     }));
 

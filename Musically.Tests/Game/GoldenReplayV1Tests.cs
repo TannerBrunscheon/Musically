@@ -62,6 +62,22 @@ public sealed class GoldenReplayV1Tests
         Assert.Equal(replayedState.Status, restored.Status);
         Assert.Equal(replayedState.Options, restored.Options);
         Assert.Equal(850, restored.PlayersBySessionId["sess-gold-1"].TotalScore);
+        Assert.Equal(850, restored.PlayersBySessionId["sess-gold-1"].LastSongPoints);
+    }
+
+    [Fact]
+    public void SnapshotUpcaster_V1_RenamesLegacySongPointsJsonKeyRecursively()
+    {
+        string legacyKey = string.Concat("last", "Round", "Points");
+        string v1Json =
+            "{\"players\":[{\"" + legacyKey + "\":777}],\"lastSummaryDetails\":{\"primaryTop\":[{\"" + legacyKey + "\":555}]}}";
+
+        string upgradedJson = RoomSnapshotMapper.UpgradeSnapshotPayload(1, v1Json);
+
+        using JsonDocument doc = JsonDocument.Parse(upgradedJson);
+        Assert.Equal(777, doc.RootElement.GetProperty("players")[0].GetProperty("lastSongPoints").GetInt32());
+        Assert.Equal(555, doc.RootElement.GetProperty("lastSummaryDetails").GetProperty("primaryTop")[0].GetProperty("lastSongPoints").GetInt32());
+        Assert.False(doc.RootElement.GetProperty("players")[0].TryGetProperty(legacyKey, out _));
     }
 
     [Theory]

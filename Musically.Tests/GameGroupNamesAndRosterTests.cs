@@ -79,7 +79,7 @@ public sealed class GameGroupNamesAndRosterTests
         Assert.NotEqual(Guid.Parse(sessionId), join.TopPlayers[0].PlayerId);
         Assert.False(join.TopPlayers[0].IsRegistered);
 
-        // Display token minted on CreateRoom authorizes read-only Stage join & pagination
+        // Display token minted on CreateGameRoom authorizes read-only Stage join & pagination
         Assert.False(string.IsNullOrWhiteSpace(created.DisplayToken));
         RoomSyncSnapshotDto displaySnap = await stores.RoomMembership.JoinRoomAsDisplayAsync(
             created.RoomCode,

@@ -34,7 +34,7 @@ export interface PlayerSummaryDto {
   playerId: string;
   displayName: string;
   totalScore: number;
-  lastRoundPoints: number | null;
+  lastSongPoints: number | null;
   isRegistered: boolean;
 }
 
@@ -244,12 +244,10 @@ export interface RoomSyncSnapshotDto {
   currentRoundId: string | null;
   currentTitleMask: string | null;
   currentArtistMask: string | null;
-  currentMask?: string | null;
   elapsedMs: number;
   durationMs: number;
   hasSolvedTitle: boolean;
   hasSolvedArtist: boolean;
-  hasSolvedCurrentRound: boolean;
   callerTotalScore: number;
   hostPlaybackProvider: string | null;
   hostPlaybackUri: string | null;

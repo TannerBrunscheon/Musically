@@ -127,7 +127,7 @@ const { replayHref, openReplay } = useReplayNavigation(
       :players="primaryBoardPlayers"
       :title="primaryBoardTitle"
       :max-entries="Math.max(15, primaryBoardPlayers.length)"
-      show-last-round-points
+      show-last-song-points
       :highlight-display-name="joinedDisplayName"
     />
 
@@ -135,7 +135,7 @@ const { replayHref, openReplay } = useReplayNavigation(
       :players="secondaryBoardPlayers"
       :title="secondaryBoardTitle"
       :max-entries="Math.max(15, secondaryBoardPlayers.length)"
-      show-last-round-points
+      show-last-song-points
       :highlight-display-name="joinedDisplayName"
     />
   </section>
@@ -207,7 +207,7 @@ const { replayHref, openReplay } = useReplayNavigation(
       :players="primaryBoardPlayers"
       :title="primaryBoardTitle"
       :max-entries="Math.max(15, primaryBoardPlayers.length)"
-      show-last-round-points
+      show-last-song-points
       :highlight-display-name="joinedDisplayName"
     />
 

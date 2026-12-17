@@ -5,12 +5,12 @@ Authoritative spec for Musically's state machine, sanitization, progressive reve
 ## 1. Host-Led Paradigm & State Machine
 - **Single Audio Source:** Audio plays exclusively on the **Host** browser (`IHostAudioPlayer`). Player clients never stream audio or receive `playbackUri` / OAuth tokens.
 - **Room States (`RoomStatus`):**
-  - `Lobby (0)` → `Buffering (1)` on `StartNextRound` / `StartNextSong` (Host only gets `LoadTrack`).
+  - `Lobby (0)` → `Buffering (1)` on `StartNextRound` (Host only gets `LoadTrack`).
   - `Buffering (1)` → `Playing (2)` ONLY when Host invokes `ConfirmPlaybackStarted`.
   - `Playing (2)` → `Paused (3)` on Host `PausePlayback`, Host heartbeat miss (`> 6,000 ms`), or disconnect grace timeout (`3,000 ms`). Guesses are rejected (`RoomPaused`).
   - `Paused (3)` → `Playing (2)` on `ResumePlayback` (`PausedDurationMs` accumulates without resetting `StartedAtUtc` or masks).
   - `Buffering (1)` / `Playing (2)` / `Paused (3)` → `SongSummary (6)` or `RoundSummary (4)` on Host `SkipCurrentSong`, `effectiveElapsedMs >= durationMs`, or `EndSongEarlyEnabled && ActivePlayers.Count > 0 && ActivePlayers.All(solved both Title & Artist)`.
-  - `SongSummary (6)` → `Buffering (1)` (`StartNextSong` or auto-advance).
+  - `SongSummary (6)` → `Buffering (1)` (`StartNextRound` or auto-advance).
   - `RoundSummary (4)` → `Buffering (1)` (`StartNextRound`) or `Finished (5)` (`FinishGame` / final song of final round).
 - **Audio Drift Sync:** Host sends `SyncPlaybackTime` every `2,000 ms` with round-relative `currentAudioPositionMs - startOffsetMs`. Server adjusts `DriftAdjustmentMs` when `|delta| > 400 ms`, deduplicating already-revealed character indices on backward drift.
 
@@ -36,6 +36,7 @@ Proportional to `durationMs` (default `60,000 ms`):
 - **Round-to-Game Rollup (`ScoringMode`):**
   - `Absolute (0)`: `GameScore += SongPoints` directly.
   - `Relative (1)`: Round top scorer(s) (`maxRoundScore > 0`) receive `1,000` Game pts; other players earn `round(playerRoundScore / maxRoundScore * 1000)` recalculated on `RoundSummary`.
+- **Song Points Snapshot (`PlayerSummaryDto.LastSongPoints`):** Each player summary carries the points earned on the most recently completed `Song` as `LastSongPoints` (Orleans `[Id(3)]`, ordinal unchanged), surfaced as `+points` deltas on leaderboards. Persisted snapshot schema v2 upcasts legacy v1 camelCase round-points keys to `lastSongPoints`.
 - Scoreboards are uncapped via `GetRoomScoreboards`, sorted descending; Stage reveals bottom-up at `ScoreboardRevealIntervalMs` (`0, 1000, 1500, 2000 ms`) and emits `NotifyStageRevealCompleted` (or Host invokes `CompleteScoreboardReveal`) before server starts `summaryDurationMs` hold (offline-Stage calculated fallback).
 
 ## 6. Stage, Queue, Room Options & Moderation

@@ -12,25 +12,6 @@ namespace Musically.API.Game;
 public sealed record RevealStep(int AtMs, int Index, char Char, RevealTarget Target = RevealTarget.Title);
 
 /// <summary>
-/// [Layer 0] Pre-computed deterministic character reveal plan for a single target string.
-/// </summary>
-[EngineLayer(EngineTier.Kernel)]
-public sealed record RevealSchedule(string InitialMask, IReadOnlyList<RevealStep> Steps)
-{
-    /// <summary>
-    /// Returns all reveal steps scheduled at or before <paramref name="elapsedMs"/>.
-    /// </summary>
-    public IReadOnlyList<RevealStep> GetRevealedAtOrBefore(int elapsedMs) =>
-        RevealScheduleBuilder.FilterStepsAtOrBefore(Steps, elapsedMs);
-
-    /// <summary>
-    /// Reconstructs the display mask at <paramref name="elapsedMs"/> by applying all steps at or before that timestamp.
-    /// </summary>
-    public string BuildMaskAt(int elapsedMs) =>
-        RevealScheduleBuilder.ApplyStepsToMask(InitialMask, Steps, elapsedMs, targetFilter: null);
-}
-
-/// <summary>
 /// [Layer 0] Pre-computed deterministic character reveal plan treating song title and artist letters
 /// as one unified frequency-tiered bag across the round timeline.
 /// </summary>
@@ -69,15 +50,6 @@ public static class RevealScheduleBuilder
     private const double SilenceEndRatio = 4000.0 / BaseDurationMs;
     private const double WeightedEndRatio = 24000.0 / BaseDurationMs;
     private const double RapidEndRatio = 28000.0 / BaseDurationMs;
-
-    /// <summary>
-    /// Builds a reveal schedule for <paramref name="cleanTitle"/> across <paramref name="durationMs"/>.
-    /// </summary>
-    public static RevealSchedule Build(string? cleanTitle, int durationMs = 60000, Random? rng = null)
-    {
-        CombinedRevealSchedule combined = BuildCombined(cleanTitle, artistName: null, durationMs, rng);
-        return new RevealSchedule(combined.InitialTitleMask, combined.Steps);
-    }
 
     /// <summary>
     /// Builds a unified reveal schedule across both <paramref name="cleanTitle"/> and

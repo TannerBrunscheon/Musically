@@ -15,9 +15,12 @@
 - **Relationships**: Contains 1..N `Song`s (`songNumber`); ends in `RoundSummary` and rolls points into the overall `Game` via `ScoringMode`.
 
 ### Song (`roundId` / `rounds` row)
-- **Definition**: One track challenge inside a `GameRound`, identified by `roundId` (`Guid`), with normalized/sanitized `cleanTitle` + `artistName`, deterministic `revealSeed`, weighted `RevealSchedule`, and dual `titleMask` / `artistMask`.
+- **Definition**: One track challenge inside a `GameRound`, identified by `roundId` (`Guid`), with normalized/sanitized `cleanTitle` + `artistName`, deterministic `revealSeed`, weighted dual-target `RevealSchedule`, and dual `titleMask` / `artistMask`.
 - **Synonyms**: Track Challenge, Play Round (`RoundNumber` legacy field).
 - **Relationships**: Plays exclusively on the `Host` audio device; transitions `Buffering` → `Playing` ↔ `Paused` → `SongSummary` (or `RoundSummary` on the final song of a `GameRound`).
+
+### Song Points (`LastSongPoints`)
+- **Definition**: Per-player points earned on the most recently completed `Song`, exposed on `PlayerSummaryDto.LastSongPoints` (Orleans `[Id(3)]` wire ordinal unchanged) and rendered as `+points` deltas on leaderboards. Replaces the pre-`GameRound` round-points term; persisted snapshots upcast v1 camelCase keys to `lastSongPoints` under schema v2.
 
 ### Dual-Target Reveal (`RevealTarget`: `Title` | `Artist`)
 - **Definition**: Independent guessing targets on each `Song`, solvable in any order (`AnyOrder`), fed character-by-character from one shared frequency-tiered bag (`BuildCombined`).
@@ -58,9 +61,9 @@
 - **Definition**: A strictly read-only, post-game (`RoomStatus.Finished`) timeline reconstruction built from a room's `room_events` stream, projecting public `playerId` solves, score swings, and deterministic letter reveals without exposing `playerSessionId` or `playbackUri`.
 
 ### Schema Version (`SchemaVersion` / `CurrentSchemaVersion`)
-- **Definition**: An incremental, monotonic integer format number embedded on `RoomEventEnvelope` and `RoomRuntimeSnapshot` so serialization, upcasting, and replay can identify the payload schema without breaking existing persisted events or snapshots.
+- **Definition**: An incremental, monotonic integer format number embedded on `RoomEventEnvelope` (`CurrentSchemaVersion = 1`) and `RoomRuntimeSnapshot` (`CurrentSchemaVersion = 2`) so serialization, upcasting, and replay can identify the payload schema without breaking existing persisted events or snapshots.
 - **Synonyms**: Format version, Version tag.
 
 ### Upcaster Pipeline (`RoomEventSerializer.UpgradePayload()` / `RoomSnapshotMapper.UpgradeSnapshotPayload()`)
-- **Definition**: A sequential `for`-loop upgrade chain (`1 → 2 → ...`) that transforms older-schema JSON payloads to the current `SchemaVersion` before deserialization, so the system reads every historical event and snapshot without tearing the event log. Throws `NotSupportedException` on unversioned (`< 1`) or future (`> CurrentSchemaVersion`) payloads.
+- **Definition**: A sequential `for`-loop upgrade chain (`1 → 2 → ...`) that transforms older-schema JSON payloads to the current `SchemaVersion` before deserialization, so the system reads every historical event and snapshot without tearing the event log. The snapshot v1→v2 step recursively renames legacy camelCase round-points keys to `lastSongPoints`. Throws `NotSupportedException` on unversioned (`< 1`) or future (`> CurrentSchemaVersion`) payloads.
 - **Synonyms**: Forward-compatible upgrade chain.

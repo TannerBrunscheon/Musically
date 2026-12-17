@@ -6,7 +6,7 @@ Run [`scripts/smoke-test.mjs`](../../scripts/smoke-test.mjs) against Compose or 
 node scripts/smoke-test.mjs https://musically-test.northforty.dev
 node scripts/smoke-test.mjs http://127.0.0.1:8080 --allow-unconfigured-auth
 ```
-Verifies SPA routes, `/api/health`, `/api/auth/{me,login}` open-redirect guard, `401` JSON on unauthenticated API routes, `403 csrf_validation_failed`, `/api/music/providers`, HTTP `206` `/media/{trackId}`, WebSocket handshake (`skipNegotiation: true`), and `[Authorize]` on anonymous `CreateRoom`.
+Verifies SPA routes, `/api/health`, `/api/auth/{me,login}` open-redirect guard, `401` JSON on unauthenticated API routes, `403 csrf_validation_failed`, `/api/music/providers`, HTTP `206` `/media/{trackId}`, WebSocket handshake (`skipNegotiation: true`), and `[Authorize]` on anonymous `CreateGameRoom`.
 
 ## Manual QA Sign-Off Flow
 1. **Sign-In & Cookie BFF:** Log in via Logto (`/host`); verify `HttpOnly` `musically.auth` cookie and zero browser JWTs.

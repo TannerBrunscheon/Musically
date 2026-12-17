@@ -397,7 +397,6 @@ public sealed class RoomEventReplayTests
             Assert.Equal(livePlayer.TotalScore, replayedPlayer.TotalScore);
             Assert.Equal(livePlayer.CurrentRoundScore, replayedPlayer.CurrentRoundScore);
             Assert.Equal(livePlayer.CurrentSongScore, replayedPlayer.CurrentSongScore);
-            Assert.Equal(livePlayer.LastRoundPoints, replayedPlayer.LastRoundPoints);
             Assert.Equal(livePlayer.LastSongPoints, replayedPlayer.LastSongPoints);
             Assert.Equal(livePlayer.IsConnected, replayedPlayer.IsConnected);
             Assert.Equal(livePlayer.LastSeenUtc, replayedPlayer.LastSeenUtc);

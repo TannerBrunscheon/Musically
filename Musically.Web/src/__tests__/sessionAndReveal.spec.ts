@@ -25,7 +25,7 @@ function makePlayers(count: number) {
     playerId: `p-${idx + 1}`,
     displayName: `Player_${idx + 1}`,
     totalScore: (count - idx) * 100,
-    lastRoundPoints: 100,
+    lastSongPoints: 100,
     isRegistered: false,
   }));
 }

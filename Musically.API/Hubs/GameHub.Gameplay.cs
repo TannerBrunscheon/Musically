@@ -16,14 +16,6 @@ public sealed partial class GameHub
             Context.ConnectionAborted);
 
     [Authorize]
-    public Task StartNextSong(string roomCode, string hostToken) =>
-        gameFlow.StartNextSongAsync(
-            roomCode,
-            RequireUserId(),
-            hostToken,
-            Context.ConnectionAborted);
-
-    [Authorize]
     public Task CompleteScoreboardReveal(string roomCode, string hostToken) =>
         grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode))
             .CompleteScoreboardRevealAsync(RequireUserId(), hostToken);

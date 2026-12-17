@@ -183,8 +183,6 @@ public sealed class RoomRuntimeState
         return null;
     }
 
-    public string? GetCurrentMask() => GetCurrentTitleMask();
-
     public string? GetCurrentTitleMask() =>
         CurrentRound is null
             ? null
@@ -342,7 +340,6 @@ public sealed class RoomRuntimeState
         {
             player.CurrentSongScore = 0;
             player.LastSongPoints = null;
-            player.LastRoundPoints = null;
             if (startingNewGameRound)
             {
                 player.CurrentRoundScore = 0;

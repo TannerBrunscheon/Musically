@@ -32,7 +32,6 @@ internal static class RoundEndTransition
 
         IReadOnlyList<PlayerScoreSnapshotRecord> snapshots = state.BuildPlayerScoreSnapshots(activeRound);
         SummaryDetailsDto summary = state.LastSummaryDetails!;
-        IReadOnlyList<PlayerSummaryDto> legacyTop15 = state.BuildTopLeaderboard(RoomDomainRules.MaxLeaderboardEntries);
 
         return new EndRoundTickAction(
             round.RoundId,
@@ -42,7 +41,6 @@ internal static class RoundEndTransition
             summary,
             isGameFinished,
             state.TotalRounds,
-            snapshots,
-            legacyTop15);
+            snapshots);
     }
 }

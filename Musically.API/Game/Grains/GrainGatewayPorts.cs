@@ -36,7 +36,7 @@ public interface IRoomHeartbeatGateway
 [EngineLayer(EngineTier.Host)]
 public interface IRoomEventReaderGateway
 {
-    Task<(string? SnapshotJson, long SnapshotSeq, IReadOnlyList<(long Seq, string RoomCode, DateTimeOffset OccurredAtUtc, int SchemaVersion, string EventType, string PayloadJson)> TailEvents)> LoadSnapshotAndTailAsync(
+    Task<(string? SnapshotJson, long SnapshotSeq, int SnapshotSchemaVersion, IReadOnlyList<(long Seq, string RoomCode, DateTimeOffset OccurredAtUtc, int SchemaVersion, string EventType, string PayloadJson)> TailEvents)> LoadSnapshotAndTailAsync(
         string roomCode,
         CancellationToken cancellationToken = default);
 }
