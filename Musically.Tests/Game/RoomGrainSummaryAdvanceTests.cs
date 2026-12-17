@@ -88,7 +88,10 @@ public sealed class RoomGrainSummaryAdvanceTests
             Assert.Equal(2, hub.GetByMethod("LoadTrack").Count);
 
             // Toggle auto-advance OFF -> Round 2 RoundSummary does NOT auto-advance
-            await harness.RoomOptions.SetAutoAdvanceAsync(room.RoomCode, hostId, room.HostToken, enabled: false, summaryDurationMs: 5000);
+            await harness.Grains.GetGrain<IRoomGrain>(room.RoomCode).UpdateRoomOptionsAsync(
+                hostId,
+                room.HostToken,
+                new UpdateRoomOptionsInputDto(AutoAdvanceEnabled: false, SummaryDurationMs: 5000));
             Guid round2 = (Guid)hub.GetByMethod("LoadTrack")[1].Args[0]!;
             await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, round2);
             await harness.Guessing.SubmitGuessAsync(room.RoomCode, sid, round2, "Midnight Skyline", connectionId: "conn-p1");
@@ -102,7 +105,10 @@ public sealed class RoomGrainSummaryAdvanceTests
             Assert.Equal(2, hub.GetByMethod("LoadTrack").Count);
 
             // Re-enable auto-advance with over-max duration (50000ms -> clamped to 30000ms) and play through Round 5
-            await harness.RoomOptions.SetAutoAdvanceAsync(room.RoomCode, hostId, room.HostToken, enabled: true, summaryDurationMs: 50000);
+            await harness.Grains.GetGrain<IRoomGrain>(room.RoomCode).UpdateRoomOptionsAsync(
+                hostId,
+                room.HostToken,
+                new UpdateRoomOptionsInputDto(AutoAdvanceEnabled: true, SummaryDurationMs: 50000));
             Assert.Equal(RoomRuntimeState.MaxSummaryDurationMs, state.SummaryDurationMs);
 
             // Toggling enabled=true while already in RoundSummary triggers after 30000ms -> Round 3
@@ -346,7 +352,9 @@ public sealed class RoomGrainSummaryAdvanceTests
                 roundConfigs: null,
                 scoringMode: ScoringMode.Absolute);
 
-            DisplayTokenResultDto display = await harness.StageDisplay.GetDisplayTokenAsync(room.RoomCode, hostId, room.HostToken);
+            DisplayTokenResultDto display = await harness.Grains
+                .GetGrain<IRoomGrain>(room.RoomCode)
+                .GetOrRotateDisplayTokenAsync(hostId, room.HostToken, forceRotate: false);
             await harness.StageDisplay.JoinRoomAsDisplayAsync(room.RoomCode, display.DisplayToken, "conn-stage");
             for (int i = 1; i <= 12; i++)
             {
@@ -429,7 +437,10 @@ public sealed class RoomGrainSummaryAdvanceTests
         {
             Guid hostId = Guid.NewGuid();
             CreateRoomResultDto room = await harness.Lifecycle.CreateRoomAsync(hostId, "Host", 5, "conn-host");
-            await harness.RoomOptions.SetAutoAdvanceAsync(room.RoomCode, hostId, room.HostToken, true, 5000);
+            await harness.Grains.GetGrain<IRoomGrain>(room.RoomCode).UpdateRoomOptionsAsync(
+                hostId,
+                room.HostToken,
+                new UpdateRoomOptionsInputDto(AutoAdvanceEnabled: true, SummaryDurationMs: 5000));
 
             string sid = Guid.NewGuid().ToString("D");
             await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, sid, null, "Player", "conn-p1");

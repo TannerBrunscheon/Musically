@@ -30,7 +30,7 @@ At each slice start, read `.plans/deferrals.md`. Triage every item:
 The issue may not close until every checkbox in the running deferral checklist is checked.
 
 ## Workflow
-1. . **Issue Status & Branch Prep**: When starting a mission linked to GitHub Issue `#<num>`, confirm `.plans/branch_prep.md` exists for the current slice. If it is missing, dispatch `/lfe-github-project` **Mission Setup** (issue → `In Progress`, GitHub-linked work branch via `gh issue develop`, `branch_prep.md` written) before drafting the plan; if it already exists, read it to confirm the branch and issue status from disk. Never branch off `develop`, `main`, or an older merged branch — a multi-slice issue's branch that stacks on an unmerged prior slice is expected.
+1. . **Issue Status & Branch Prep**: When starting a mission linked to GitHub Issue `#<num>`, confirm `.plans/branch_prep.md` exists for the current slice. If it is missing, dispatch `/lfe-github-project` **Mission Setup** (issue → `In Progress`, work branch via `git checkout -b`, `branch_prep.md` written) before drafting the plan; if it already exists, read it to confirm the branch and issue status from disk. Never branch off `develop`, `main`, or an older merged branch — a multi-slice issue's branch that stacks on an unmerged prior slice is expected.
 2. **Design Tree**: Visualize the impact. Identify every module that will be touched.
 3. **The Grill Phase (Mandatory)**: Run `/lfe-grill-with-docs` first; propose a plan only once shared understanding is reached and `01_grill_summary.md` is written.
 4. **PRD Phase**: Run `/lfe-to-prd` to synthesize the grill output into a structured PRD.

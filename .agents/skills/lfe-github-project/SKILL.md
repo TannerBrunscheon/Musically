@@ -1,6 +1,6 @@
 ---
 name: lfe-github-project
-description: Synchronize Musically's LFE missions, slices, and follow-up debt with GitHub Issues and the repository Issue Board (Todo, In progress, In review, Done), and perform idempotent Mission Setup (issue status + linked work branch).
+description: Synchronize Musically's LFE missions, slices, and follow-up debt with GitHub Issues and the repository Issue Board (Todo, In progress, In review, Done), and perform idempotent Mission Setup (issue status + work branch).
 ---
 
 # LFE GitHub Issue Board Integration
@@ -16,17 +16,14 @@ Idempotent, crash-safe preparation for a slice **before the Architect plans it**
 1. **Move the issue to In progress** (idempotent — safe if already there):
    `python3 .agents/scripts/gh_project.py move <num> --status in-progress`
 2. **Refresh the base:** `git fetch origin develop`.
-3. **Create a GitHub-linked work branch** so it appears under the issue's *Development* section:
-   - Name per `LLM_AGENT_GUIDE.md` §10: `<type>/<num>[-s<N>]-<short-kebab-slug>` (single-PR issues omit `-s<N>`; multi-slice issues include it).
-   - **Clean cut from `develop`:** `gh issue develop <num> --base develop --name <type>/<num>-<slug> --checkout`.
-   - **Multi-slice, stacking on an unmerged prior slice:** cut from that slice's branch/commit instead —
-     `git checkout -b <type>/<num>-s<N>-<slug> <prior-slice-branch-or-sha>` then
-     `gh issue develop <num> --name <type>/<num>-s<N>-<slug>` (links the existing branch; no `--checkout`).
-4. **Verify the linkage:** `gh issue develop --list <num>` shows the branch. A local branch that exists but is unlinked must be deleted and re-created via `gh issue develop`.
+3. **Create the work branch** named per `LLM_AGENT_GUIDE.md` §10: `<type>/<num>[-s<N>]-<short-kebab-slug>` (single-PR issues omit `-s<N>`; multi-slice issues include it):
+   - **Clean cut from `develop`:** `git checkout -b <type>/<num>-<slug> origin/develop`.
+   - **Multi-slice, stacking on an unmerged prior slice:** `git checkout -b <type>/<num>-s<N>-<slug> <prior-slice-branch-or-sha>`.
+4. **Verify the branch:** `git branch --show-current` matches the recorded name. (Branches are **not** linked to the issue via `gh issue develop`; the issue↔PR link is established at PR time with `Refs #<num>`.)
 5. **Refresh the slice tracker** (multi-slice issues): `python3 .agents/scripts/gh_project.py sync-slices --parent <num>`; keep the `<!-- lfe-slice-tracker -->` checklist current.
 6. **Record the result** to `.plans/branch_prep.md` (frontmatter + typed fields per `COORDINATION_FILES.md`) so `/lfe-architect` and `/lfe-builder` confirm branch + issue status from disk, not conversation. Re-running overwrites in place — safe to resume after a crash.
 
-**Conflict & safety:** never branch off `develop`, `main`, or an older merged branch; never force-push; never mutate Railway `production`. If `#<num>` already has an open linked branch for this slice whose head differs from the recorded SHA, stop and surface the conflict to the Brain rather than silently reusing it.
+**Conflict & safety:** never branch off `develop`, `main`, or an older merged branch; never force-push; never mutate Railway `production`. If `#<num>` already has an open branch for this slice whose head differs from the recorded SHA, stop and surface the conflict to the Brain rather than silently reusing it.
 
 ## Commands (`python3 .agents/scripts/gh_project.py`)
 

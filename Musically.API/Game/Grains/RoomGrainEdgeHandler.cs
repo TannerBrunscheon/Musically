@@ -1,4 +1,5 @@
 using Musically.API.Contracts;
+using Musically.API.Game;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Moderation;
 using Musically.API.Game.Options;
@@ -41,7 +42,7 @@ internal sealed class RoomGrainEdgeHandler(
             case RotatedDisplayToken rotated:
                 if (rotated.RevokedConnectionIds.Length > 0)
                 {
-                    string displayGroup = GameGroupNames.DisplayGroup(rotated.RoomCode);
+                    string displayGroup = RoomDomainRules.DisplayGroup(rotated.RoomCode);
                     foreach (string revokedId in rotated.RevokedConnectionIds)
                     {
                         connectionBindings.TryRemove(revokedId, out _);
@@ -171,7 +172,7 @@ internal sealed class RoomGrainEdgeHandler(
             normalizedReason,
             timeProvider.GetUtcNow());
 
-        string playersGroup = GameGroupNames.PlayersGroup(dispatch.RoomCode);
+        string playersGroup = RoomDomainRules.PlayersGroup(dispatch.RoomCode);
         foreach (string connId in dispatch.EvictedConnectionIds)
         {
             connectionBindings.TryRemove(connId, out _);

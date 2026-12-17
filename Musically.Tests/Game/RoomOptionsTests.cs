@@ -1,6 +1,7 @@
 using Dapper;
 using Musically.API.Contracts;
 using Musically.API.Game;
+using Musically.API.Game.Grains;
 using Musically.API.Game.Options;
 using Musically.API.Gateways;
 using Musically.API.Security;
@@ -10,7 +11,7 @@ using Npgsql;
 namespace Musically.Tests.Game;
 
 [Collection(RoomEngineCollection.Name)]
-public sealed class RoomOptionsServiceTests(RoomEngineDatabaseFixture fixture) : IAsyncLifetime
+public sealed class RoomOptionsTests(RoomEngineDatabaseFixture fixture) : IAsyncLifetime
 {
     public Task InitializeAsync() => fixture.ResetTablesAsync();
 
@@ -69,11 +70,13 @@ public sealed class RoomOptionsServiceTests(RoomEngineDatabaseFixture fixture) :
 
         // Invalid reveal speed preset rejected with ArgumentException
         await Assert.ThrowsAsync<ArgumentException>(() =>
-            node1.RoomOptions.UpdateRoomOptionsAsync(room.RoomCode, hostId, room.HostToken, new UpdateRoomOptionsInputDto(ScoreboardRevealIntervalMs: 750)));
+            node1.Grains.GetGrain<IRoomGrain>(room.RoomCode).UpdateRoomOptionsAsync(
+                hostId,
+                room.HostToken,
+                new UpdateRoomOptionsInputDto(ScoreboardRevealIntervalMs: 750)));
 
         // Valid Lobby update: flip ScoringMode to Relative, turn AutoAdvance ON, set reveal speed Instant (0ms)
-        RoomOptionsDto lobbyUpdated = await node1.RoomOptions.UpdateRoomOptionsAsync(
-            room.RoomCode,
+        RoomOptionsDto lobbyUpdated = await node1.Grains.GetGrain<IRoomGrain>(room.RoomCode).UpdateRoomOptionsAsync(
             hostId,
             room.HostToken,
             new UpdateRoomOptionsInputDto(
@@ -101,7 +104,10 @@ public sealed class RoomOptionsServiceTests(RoomEngineDatabaseFixture fixture) :
 
         // Changing ScoringMode after game started MUST throw InvalidOperationException
         InvalidOperationException lockEx = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            node1.RoomOptions.UpdateRoomOptionsAsync(room.RoomCode, hostId, room.HostToken, new UpdateRoomOptionsInputDto(ScoringMode: ScoringMode.Absolute)));
+            node1.Grains.GetGrain<IRoomGrain>(room.RoomCode).UpdateRoomOptionsAsync(
+                hostId,
+                room.HostToken,
+                new UpdateRoomOptionsInputDto(ScoringMode: ScoringMode.Absolute)));
         Assert.Contains("Scoring mode", lockEx.Message);
         Assert.Equal(ScoringMode.Relative, state!.ScoringMode);
 
@@ -115,8 +121,7 @@ public sealed class RoomOptionsServiceTests(RoomEngineDatabaseFixture fixture) :
         Assert.Equal(RoomStatus.Playing, state.Status);
 
         // Host turns EndSongEarlyEnabled ON mid-song -> next tick completes Song 1 cleanly!
-        await node1.RoomOptions.UpdateRoomOptionsAsync(
-            room.RoomCode,
+        await node1.Grains.GetGrain<IRoomGrain>(room.RoomCode).UpdateRoomOptionsAsync(
             hostId,
             room.HostToken,
             new UpdateRoomOptionsInputDto(EndSongEarlyEnabled: true, ScoreboardRevealIntervalMs: 1000));
@@ -128,7 +133,7 @@ public sealed class RoomOptionsServiceTests(RoomEngineDatabaseFixture fixture) :
         await conn.ExecuteAsync("UPDATE rooms SET heartbeat_utc = now() - interval '10 seconds' WHERE room_code = @RoomCode;", new { room.RoomCode });
         FakeHubContext hub2 = new();
         using EngineTestHarness node2 = pgStores.CreateHarness(hub2, time, "opt-node-2");
-        await node2.Recovery.ProcessHeartbeatAndRecoveryAsync();
+        await node2.Recovery.RecoverAbandonedRoomsAsync(includeOwnedOnStartup: true);
 
         Assert.True(node2.TryGetRoomState(room.RoomCode, out RoomRuntimeState? recovered));
         Assert.Equal(ScoringMode.Relative, recovered!.ScoringMode);
@@ -175,7 +180,7 @@ public sealed class RoomOptionsServiceTests(RoomEngineDatabaseFixture fixture) :
     }
 
     [Fact]
-    public async Task SetAutoAdvanceAsync_InRoundSummary_ArmsPerGrainTimerWithoutGlobalTickLoop()
+    public async Task AutoAdvanceUpdate_InRoundSummary_ArmsPerGrainTimerWithoutGlobalTickLoop()
     {
         (EngineTestHarness harness, FakeHubContext hub, _, ManualTimeProvider time) =
             EngineTestHarness.CreateStrictHarness();
@@ -200,8 +205,11 @@ public sealed class RoomOptionsServiceTests(RoomEngineDatabaseFixture fixture) :
             await Task.Delay(350);
             Assert.Single(hub.GetByMethod("LoadTrack"));
 
-            // Enabling AutoAdvance via RoomOptionsService re-syncs RoomGrain's 250ms timer cleanly!
-            await harness.RoomOptions.SetAutoAdvanceAsync(room.RoomCode, hostId, room.HostToken, enabled: true, summaryDurationMs: 5000);
+            // Enabling AutoAdvance via the grain re-syncs RoomGrain's 250ms timer cleanly!
+            await harness.Grains.GetGrain<IRoomGrain>(room.RoomCode).UpdateRoomOptionsAsync(
+                hostId,
+                room.HostToken,
+                new UpdateRoomOptionsInputDto(AutoAdvanceEnabled: true, SummaryDurationMs: 5000));
             await harness.Flow.CompleteScoreboardRevealAsync(room.RoomCode, hostId, room.HostToken);
             time.Advance(TimeSpan.FromSeconds(6));
 

@@ -135,7 +135,7 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
             TimeProvider.System,
             "live-node-2");
 
-        await recoveryHarness.Recovery.ProcessHeartbeatAndRecoveryAsync();
+        await recoveryHarness.Recovery.RecoverAbandonedRoomsAsync(includeOwnedOnStartup: true);
 
         // Verify ownership claimed in Postgres and runtime state reconstructed
         await using (NpgsqlConnection conn = await fixture.DataSource.OpenConnectionAsync())
@@ -249,7 +249,7 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
         Assert.Equal(roundId, earlySnap.CurrentRoundId);
 
         // First startup recovery sweep claims same-container-id immediately AND hydrates the hollow shell!
-        await restartedHarness.Recovery.ProcessHeartbeatAndRecoveryAsync();
+        await restartedHarness.Recovery.RecoverAbandonedRoomsAsync(includeOwnedOnStartup: true);
 
         Assert.True(restartedHarness.TryGetRoomState(roomCode, out RoomRuntimeState? hydrated));
         Assert.NotNull(hydrated!.CurrentRound);
@@ -365,7 +365,7 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
         // Node 2 claims & reconstructs full hierarchy state + round_plans + RoundScoresByRound[1]
         FakeHubContext hub2 = new();
         using EngineTestHarness node2Harness = pgStores.CreateHarness(hub2, time, "pg-node-2");
-        await node2Harness.Recovery.ProcessHeartbeatAndRecoveryAsync();
+        await node2Harness.Recovery.RecoverAbandonedRoomsAsync(includeOwnedOnStartup: true);
 
         Assert.True(node2Harness.TryGetRoomState(room.RoomCode, out RoomRuntimeState? recovered));
         Assert.Equal(2, recovered!.CurrentGameRoundNumber);

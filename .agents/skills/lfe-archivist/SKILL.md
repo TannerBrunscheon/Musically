@@ -55,7 +55,7 @@ Keep the project's documentation and history perfectly in sync with the codebase
 5. **Clean Up** — choose one tier. The file lists below are the source of truth; `lfe-hygiene` mirrors them for orphan-detection.
 
    **5a. Partial Cleanup** (more slices remain — keep planning, drop execution):
-   - Delete: `plan_critique.md`, `active_plan.md`, `builder_done.md`, `tdd_report.md`, `critique.md`, `inspection_report.md`, `diagnosis_report.md`, `rework_directive.md`, and the entire `.plans/checks/` directory if present.
+   - Delete: `plan_critique.md`, `active_plan.md`, `builder_done.md`, `tdd_report.md`, `critique.md`, `inspection_report.md`, `diagnosis_report.md`, `rework_directive.md`, `branch_prep.md`, and the entire `.plans/checks/` directory if present.
    - Keep: `01_grill_summary.md`, `02_prd.md`, `03_slices.md`, and the running `.plans/deferrals.md` (mission-scoped; deleted at Full Cleanup).
    - Update `pipeline_status.md`: set `Mission State` to `[IN-FLIGHT: architect]` (the next slice begins with the Architect drafting its plan), set Active Persona back to Architect, advance slice cursor, reset the per-slice coordination checkboxes (`plan / plan_critique / build / tdd / critique / inspect`) to ⬜ while leaving `01 / 02 / 03` ✅. The `[IN-FLIGHT: architect]` value is what `lfe-hygiene` Section 2's "Between slices" branch keys off — leaving `[MISSION COMPLETE]` here would cause Hygiene to flag the kept planning files as stale and block slice N+1.
 

@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Musically.API.Contracts;
 using Musically.API.Game;
 using Musically.API.Game.Engine;
+using Musically.API.Game.Grains;
 using Musically.API.Game.Stage;
 using Musically.API.Gateways;
 using Musically.API.Hubs;
@@ -24,7 +25,9 @@ public sealed class StageDisplayServiceTests
         CreateRoomResultDto created = await harness.Lifecycle.CreateRoomAsync(hostId, "DJ Host", totalRounds: 2, connectionId: "conn-host");
         Assert.False(string.IsNullOrWhiteSpace(created.DisplayToken));
 
-        DisplayTokenResultDto fetched = await harness.StageDisplay.GetDisplayTokenAsync(created.RoomCode, hostId, created.HostToken);
+        DisplayTokenResultDto fetched = await harness.Grains
+            .GetGrain<IRoomGrain>(created.RoomCode)
+            .GetOrRotateDisplayTokenAsync(hostId, created.HostToken, forceRotate: false);
         Assert.Equal(created.DisplayToken, fetched.DisplayToken);
 
         string aliceSid = Guid.NewGuid().ToString("D");
@@ -55,10 +58,10 @@ public sealed class StageDisplayServiceTests
         // Start song: LoadTrack and HostSongMetadataUpdated go ONLY to :host, never :display or :players
         await harness.Flow.StartNextRoundAsync(created.RoomCode, hostId, created.HostToken);
         RecordedBroadcast loadBroadcast = Assert.Single(hub.GetByMethod("LoadTrack"));
-        Assert.Equal(GameGroupNames.HostGroup(created.RoomCode), loadBroadcast.Target);
+        Assert.Equal(RoomDomainRules.HostGroup(created.RoomCode), loadBroadcast.Target);
 
         RecordedBroadcast metaBroadcast = Assert.Single(hub.GetByMethod("HostSongMetadataUpdated"));
-        Assert.Equal(GameGroupNames.HostGroup(created.RoomCode), metaBroadcast.Target);
+        Assert.Equal(RoomDomainRules.HostGroup(created.RoomCode), metaBroadcast.Target);
         HostActiveSongDto hostSong = Assert.IsType<HostActiveSongDto>(metaBroadcast.Args[0]);
         Assert.False(string.IsNullOrWhiteSpace(hostSong.CleanTitle));
 
@@ -67,7 +70,7 @@ public sealed class StageDisplayServiceTests
 
         // RoundStarted reaches :host, :display, :players
         RecordedBroadcast startedBroadcast = Assert.Single(hub.GetByMethod("RoundStarted"));
-        Assert.Contains(GameGroupNames.DisplayGroup(created.RoomCode), startedBroadcast.Target);
+        Assert.Contains(RoomDomainRules.DisplayGroup(created.RoomCode), startedBroadcast.Target);
 
         // Host snapshot carries HostActiveSong; Display snapshot never carries HostActiveSong or PlaybackUri
         RoomSyncSnapshotDto displayPlayingSnap = await harness.StageDisplay.JoinRoomAsDisplayAsync(
@@ -86,7 +89,9 @@ public sealed class StageDisplayServiceTests
         Assert.Equal(RoomStatus.Playing, liveState!.Status);
 
         // Regenerating display token revokes active display connections & removes from DisplayGroup without interrupting gameplay
-        DisplayTokenResultDto rotated = await harness.StageDisplay.RegenerateDisplayTokenAsync(created.RoomCode, hostId, created.HostToken);
+        DisplayTokenResultDto rotated = await harness.Grains
+            .GetGrain<IRoomGrain>(created.RoomCode)
+            .GetOrRotateDisplayTokenAsync(hostId, created.HostToken, forceRotate: true);
         Assert.NotEqual(created.DisplayToken, rotated.DisplayToken);
         Assert.Equal(RoomStatus.Playing, liveState.Status);
 
@@ -96,7 +101,7 @@ public sealed class StageDisplayServiceTests
             hub.GroupManager.Operations,
             op => op.Action == "Remove" &&
                   op.ConnectionId == "conn-display-1" &&
-                  op.GroupName == GameGroupNames.DisplayGroup(created.RoomCode));
+                  op.GroupName == RoomDomainRules.DisplayGroup(created.RoomCode));
 
         // Old token rejected; new token accepted
         await Assert.ThrowsAsync<InvalidOperationException>(() =>

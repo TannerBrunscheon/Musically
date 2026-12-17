@@ -300,4 +300,57 @@ public sealed class PostgresRoomDirectoryAndStageTests(PostgresDatabaseFixture f
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             harness.StageDisplay.GetStageDisplayPlayersPageAsync(created.RoomCode, "bad-token"));
     }
+
+    [Fact]
+    public async Task PostgresRoomAuthHelpers_SeparateAuthReadsFromReadModelSnapshot()
+    {
+        if (fixture.DataSource is null)
+        {
+            return;
+        }
+
+        IOptions<AuthOptions> options = Options.Create(new AuthOptions());
+        UserSyncService userSync = new(fixture.DataSource, options);
+        UserRecord host = await userSync.UpsertUserFromPrincipalAsync(
+            PostgresDatabaseFixture.BuildOidcPrincipal("auth-sep-host", "auth-sep-host@musically.test", "Auth Sep Host"),
+            CancellationToken.None);
+
+        PostgresRoomCreationStore creation = new(fixture.DataSource);
+        PostgresRoomMembershipStore membership = new(fixture.DataSource);
+        CreateRoomResultDto created = await creation.CreateRoomAsync(
+            host.UserId,
+            "Auth Sep Host",
+            4,
+            "replica-pg-auth",
+            cancellationToken: CancellationToken.None);
+
+        string guestSid = Guid.NewGuid().ToString("D").ToLowerInvariant();
+        await membership.JoinRoomAsPlayerAsync(created.RoomCode, guestSid, null, "Auth Guest", CancellationToken.None);
+
+        await using NpgsqlConnection conn = await fixture.DataSource.OpenConnectionAsync();
+
+        PostgresRoomAuthQueryHelpers.HostAuthRow hostAuth =
+            await PostgresRoomAuthQueryHelpers.LoadHostAuthOrThrowAsync(conn, created.RoomCode, CancellationToken.None);
+        Assert.Equal(host.UserId, hostAuth.HostUserId);
+        Assert.Equal(SecurityGuards.HashHostToken(created.HostToken), hostAuth.HostTokenHash);
+
+        PostgresRoomAuthQueryHelpers.DisplayAuthRow displayAuth =
+            await PostgresRoomAuthQueryHelpers.LoadDisplayAuthOrThrowAsync(conn, created.RoomCode, CancellationToken.None);
+        Assert.Equal(SecurityGuards.HashHostToken(created.DisplayToken!), displayAuth.DisplayTokenHash);
+
+        PostgresRoomAuthQueryHelpers.HostOwnerRow owner =
+            await PostgresRoomAuthQueryHelpers.LoadHostOwnerOrThrowAsync(conn, created.RoomCode, CancellationToken.None);
+        Assert.Equal(host.UserId, owner.HostUserId);
+
+        RoomSyncSnapshotDto snapshot =
+            await PostgresRoomQueryHelpers.LoadRoomSnapshotAsync(conn, created.RoomCode, CancellationToken.None);
+        Assert.Equal(created.RoomCode, snapshot.RoomCode);
+        Assert.Equal(4, snapshot.TotalRounds);
+        Assert.Equal("Auth Guest", Assert.Single(snapshot.TopPlayers).DisplayName);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            PostgresRoomAuthQueryHelpers.LoadHostAuthOrThrowAsync(conn, "MISSING1", CancellationToken.None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            PostgresRoomQueryHelpers.LoadRoomSnapshotAsync(conn, "MISSING1", CancellationToken.None));
+    }
 }

@@ -14,7 +14,7 @@
 | ADR 6 | 2026-12-06 | Read-Only Silent Stage Display, Within-Round Queue & Public-ID Moderation | Accepted | hot |
 | ADR 7 | 2026-12-07 | Extensible `RoomOptionsDto` Contract & Mutability-Tier Separation | Accepted | hot |
 | ADR 8 | 2026-12-08 | Facade-Free Engine Collaborators, Role-Segregated Stores & Decide-Then-Dispatch | Accepted | hot |
-| ADR 9 | 2026-12-13 | Event-Sourced Room Timeline with Async Causal Persistence & Relational Projections | Proposed | hot |
+| ADR 9 | 2026-12-13 | Event-Sourced Room Timeline with Async Causal Persistence & Relational Projections | Accepted (#75) | hot |
 
 ---
 
@@ -105,4 +105,4 @@
 
 ---
 
-**Archive:** Older entries are in [archive/architecture-decisions-history.md](../archive/architecture-decisions-history.md). Last archive sweep: session 10.
+**Archive:** Older entries are in [archive/architecture-decisions-history.md](../archive/architecture-decisions-history.md). Last archive sweep: session 25.

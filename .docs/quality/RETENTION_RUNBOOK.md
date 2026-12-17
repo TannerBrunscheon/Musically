@@ -4,6 +4,13 @@
 > **Read by:** anyone running a Hygiene sweep (`/lfe-hygiene` § 7 Retention Check) in this repository.
 > **Authoritative rules:** [`.agents/skills/lfe-hygiene/SKILL.md`](../../.agents/skills/lfe-hygiene/SKILL.md) § 7 and the Retention Policy table in [`GOVERNANCE.md`](../protocol/GOVERNANCE.md). This runbook is the operational supplement — step-by-step procedures that link to the framework rules without restating them.
 
+## Index
+- The retention-managed files
+- Pre-flight (before any archival action)
+- Per-file procedures — `CHANGELOG.md`, `architecture-decisions.md`, `PROTOCOL_DEBT.md`, `known-issues.md`, `pipeline_status.md`
+- What not to do
+- Cross-references
+
 Every retention-managed file has a **hot tier** (active, in `.docs/quality/` or `.docs/architecture/`) and a **cold tier** (archived, in `.docs/archive/`). The Hygiene sweep — every 5 sessions per the Retention Policy — walks the table in `GOVERNANCE.md` and moves aged-out entries from hot to cold. Framework defaults apply unless your project declares a `## Retention Policy Overrides` section in `LLM_AGENT_GUIDE.md`: 15 sessions, 7 milestones, 5-session sweep cadence.
 
 ## The retention-managed files

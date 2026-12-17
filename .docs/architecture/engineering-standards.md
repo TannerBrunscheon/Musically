@@ -1,5 +1,15 @@
 # Engineering Standards — Musically
 
+## Index
+- Stack & Tooling
+- Core vs. Boundary Separation
+- File, Class & Method Size Budgets
+- Folder & Namespace Conventions
+- Orleans Serialization & Event Schema Versioning
+- Decide-Then-Dispatch Standard
+- Vue Component & Composable Boundary Rules
+- Stack-Specific Global Skills
+
 ## Stack & Tooling
 - **Backend:** `.NET 11` (`net11.0`, C# 15), `<Nullable>enable</Nullable>`, `<TreatWarningsAsErrors>True</TreatWarningsAsErrors>`. Central NuGet versions live in [`Directory.Packages.props`](../../Directory.Packages.props) — never add `Version="..."` in `.csproj` files. Prefer `[ApiController]` controllers (`Controllers/`) over Minimal APIs.
 - **Frontend:** `Vue 3` (`<script setup lang="ts">`), TypeScript, Vite, Pinia, Bootstrap 5, `@microsoft/signalr`. Must pass `npm --prefix Musically.Web run lint:oxlint` (0 warnings, 0 errors), `npm --prefix Musically.Web run build` (`vue-tsc --build` + `vite build`), and `npm --prefix Musically.Web test -- --run`.
@@ -53,7 +63,7 @@ Backed by [ADR 8](architecture-decisions.md#adr-8-facade-free-engine-collaborato
 - **Strict Layer `0..3` Acyclic DAG & Infrastructure Purity (`EngineArchitectureDagTests`):** Dependencies in `Musically.API.Game.*` must flow strictly downward (`Engine/State/Events/Rules 0` -> `Shared 1` -> pure isolated Layer `2` feature/tick evaluators `Flow/Tick/Stage/Options/Moderation/Queue/Playback/Guessing/Replay` -> Orleans host `Grains 3`) following the uniform Layers `1–3` rule (`targetLayer < sourceLayer` or same namespace — zero cross-namespace sibling edges at any layer), with `[EngineLayer]` parity on every engine type, zero `Persistence.*`/`Npgsql`/`Orleans.*`/`SignalR`/`Hubs` runtime types across `Layers 0–2`, zero `Persistence.*`/`Npgsql`/`Music.*` inside `Layer 3`, zero `SemaphoreSlim` room locks, and zero `IServiceProvider` service locators. See [`engine-layers.md`](engine-layers.md) and [`Musically.API/Game/README.md`](../../Musically.API/Game/README.md) for the complete architecture, walkthroughs, and layer table.
 - **Explicit FSM Transitions:** `RoomRuntimeState.Status` uses `private set` and mutates exclusively via explicit guarded transition methods backed by `RoomStateMachine.AllowedTransitions` (`7x7`), preventing invalid ad-hoc phase jumps across collaborators.
 - **Layer-0 Projection Split:** `Musically.API/Game/State/` keeps projections in two cohesive Layer `0` Kernel extension classes — `RoomLeaderboardProjections` (leaderboard and scoreboard families, plus shared internal round-score helpers) and `RoomSyncProjections` (sync DTOs, persistence snapshots, queue, and host-active-song) — under `namespace Musically.API.Game`, keeping call sites as extension methods.
-- **Hub Group-Name vs. Domain Rule Boundary (`GameGroupNames` / `RoomDomainRules`):** `Musically.API/Hubs/GameGroupNames.cs` constructs SignalR group names only (`HostGroup`, `DisplayGroup`, `PlayersGroup`, plus `NormalizeRoomCode` as the group-key helper). Domain constants, room-code validation and generation, round/song clamping, and roster capping live in Layer `0` `RoomDomainRules`; Auth, Persistence, Simulation, and test callers route domain rules through `RoomDomainRules` rather than `GameGroupNames`.
+- **Room Group Naming & Domain Rule Ownership (`RoomDomainRules`):** Layer `0` `RoomDomainRules` is the sole owner of room group-name construction (`RoomGroupPrefix`, `HostGroup`, `DisplayGroup`, `PlayersGroup`, plus `NormalizeRoomCode` as the group-key helper) as well as domain constants, room-code validation and generation, round/song clamping, and roster capping. Hubs, Grains, Edge services, Auth, Persistence, Simulation, and tests call `RoomDomainRules` directly; there is no `Hubs/GameGroupNames.cs` alias.
 
 ## Vue Component & Composable Boundary Rules
 Backed by [`Musically.Web/AGENTS.md`](../../Musically.Web/AGENTS.md) and `vue-best-practices`:

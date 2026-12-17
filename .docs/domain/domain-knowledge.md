@@ -2,6 +2,15 @@
 
 Authoritative spec for Musically's state machine, sanitization, progressive reveals, guess matching, and scoring math. All code and tests derive directly from these rules.
 
+## Index
+- 1. Host-Led Paradigm & State Machine
+- 2. Title Sanitizer
+- 3. Unified Progressive Reveal Schedule (`BuildCombined`)
+- 4. Dual-Target Guess Matching & Cooldown
+- 5. Authoritative Decay & Rollup Scoring
+- 6. Stage, Queue, Room Options & Moderation
+- 7. Single Authoritative Grain Hydration & Recovery
+
 ## 1. Host-Led Paradigm & State Machine
 - **Single Audio Source:** Audio plays exclusively on the **Host** browser (`IHostAudioPlayer`). Player clients never stream audio or receive `playbackUri` / OAuth tokens.
 - **Room States (`RoomStatus`):**

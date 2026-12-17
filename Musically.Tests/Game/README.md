@@ -17,7 +17,7 @@ Focused unit and integration suites for Orleans `RoomGrain` turns/timers, extrac
 | `GameHubSlice4Tests.cs` | End-to-end SignalR WebSocket round lifecycle test through thin `GameHub` | Active |
 | `RoomLifecycleServiceTests.cs` | Lifecycle/join/recovery/roster integration tests + pure `LifecycleDecisions` unit tests | Active |
 | `StageDisplayServiceTests.cs` | Stage display token auth/rotation integration test + pure `StageDisplayDecisions` unit tests | Active |
-| `RoomOptionsServiceTests.cs` | Live/Lobby options Postgres integration test + pure `RoomOptionsDecisions` unit tests | Active |
+| `RoomOptionsTests.cs` | Live/Lobby options Postgres integration test through `IRoomGrain.UpdateRoomOptionsAsync` + pure `RoomOptionsDecisions` unit tests | Active |
 | `RoomModerationServiceTests.cs` | Moderation roster/score-adjustment/kick Postgres tests + pure `ModerationDecisions` unit tests | Active |
 | `RoundQueueServiceTests.cs` | Pre-materialized queue Postgres/InMemory tests + pure `QueueOutcomeBuilder` unit tests | Active |
 | `GameFlowServiceTests.cs` | Multi-round/song flow, relative scoring, early-end, and cancellation tests + pure `GameFlowDecisions` unit tests | Active |
@@ -25,7 +25,7 @@ Focused unit and integration suites for Orleans `RoomGrain` turns/timers, extrac
 | `RoomGrainGuessEvaluationTests.cs` | Zero-DB hot-path, cooldown, concurrency, and byte-budget tests through `RoomGrain` + pure `GuessEvaluationDecisions` unit tests | Active |
 | `RoomGrainTickTests.cs` | Multi-room tick isolation, `OrleansStartupRecoveryTask` non-blocking sweep, per-grain `250 ms` timer lifecycle, concurrent guess+pause serialization, and pure `RoomTickDecisions` tests | Active |
 | `RoomGrainSummaryAdvanceTests.cs` | Auto-advance hold/cancel/Stage-completion tests through `RoomGrain`, per-grain timer progression, and pure `SummaryTickDecisions` tests | Active |
-| `RoomDomainRulesTests.cs` | Pure `RoomDomainRules` room-code validation and `CapTopPlayers` roster capping assertions | Active |
+| `RoomDomainRulesTests.cs` | Pure `RoomDomainRules` group naming, room-code validation, and `CapTopPlayers` roster capping assertions | Active |
 | `GameTapeReplayBuilderTests.cs` | Game tape replay builder determinism and round/song projection tests | Active |
 | `GoldenReplayV1Tests.cs` | Frozen v1 golden JSON replay fixtures through serializer, snapshot mapper, and replay builder | Active |
 | `RoomEventReplayTests.cs` | Causal `RoomEvent` log replay, schema upcaster, and deterministic hydration parity tests | Active |

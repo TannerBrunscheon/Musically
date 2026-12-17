@@ -27,7 +27,7 @@ public sealed class RoomGrainGuessEvaluationTests
             await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
             RecordedBroadcast loadTrack = Assert.Single(hub.GetByMethod("LoadTrack"));
             Guid roundId = (Guid)loadTrack.Args[0]!;
-            Assert.Equal(GameGroupNames.HostGroup(room.RoomCode), loadTrack.Target);
+            Assert.Equal(RoomDomainRules.HostGroup(room.RoomCode), loadTrack.Target);
 
             await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
             Assert.Single(hub.GetByMethod("RoundStarted"));

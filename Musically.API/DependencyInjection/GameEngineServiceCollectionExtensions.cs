@@ -27,7 +27,6 @@ public static class GameEngineServiceCollectionExtensions
         services.AddSingleton<RoomLifecycleService>();
         services.AddSingleton<RoomMembershipService>();
         services.AddSingleton<StageDisplayService>();
-        services.AddSingleton<RoomOptionsService>();
         services.AddSingleton<RoomModerationService>();
         services.AddSingleton<RoundQueueService>();
         services.AddSingleton<GameFlowService>();

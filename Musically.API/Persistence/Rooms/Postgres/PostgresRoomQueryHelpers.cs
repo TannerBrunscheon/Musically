@@ -8,14 +8,15 @@ using Musically.API.Persistence.Rooms;
 
 namespace Musically.API.Persistence.Rooms.Postgres;
 
+/// <summary>
+/// Read-model PostgreSQL queries for room snapshots, rosters, and persisted round plans.
+/// Room auth reads (host/display token hashes, ownership) live in <see cref="PostgresRoomAuthQueryHelpers"/>.
+/// </summary>
 internal static class PostgresRoomQueryHelpers
 {
-    internal sealed class RoomDbRow
+    private sealed class RoomReadModelRow
     {
         public string RoomCode { get; init; } = string.Empty;
-        public Guid HostUserId { get; init; }
-        public string HostTokenHash { get; init; } = string.Empty;
-        public string? DisplayTokenHash { get; init; }
         public string Status { get; init; } = string.Empty;
         public int CurrentRoundNumber { get; init; }
         public int TotalRounds { get; init; }
@@ -23,9 +24,6 @@ internal static class PostgresRoomQueryHelpers
         public string ScoringMode { get; init; } = nameof(Contracts.ScoringMode.Absolute);
         public int CurrentGameRoundNumber { get; init; }
         public int CurrentSongNumber { get; init; }
-        public string ProviderType { get; init; } = "local";
-        public string? ExternalPlaylistId { get; init; }
-        public Guid[]? PlaylistTrackIds { get; init; }
         public bool EndSongEarlyEnabled { get; init; } = true;
         public bool AutoAdvanceEnabled { get; init; }
         public int SummaryDurationMs { get; init; } = RoomRuntimeState.DefaultSummaryDurationMs;
@@ -47,7 +45,18 @@ internal static class PostgresRoomQueryHelpers
 
     internal sealed record PlayerDbRow(Guid PlayerId, string DisplayName, int TotalScore, bool IsRegistered);
 
-    public static async Task<RoomDbRow> LoadRoomOrThrowAsync(
+    public static async Task<RoomSyncSnapshotDto> LoadRoomSnapshotAsync(
+        NpgsqlConnection connection,
+        string roomCode,
+        CancellationToken cancellationToken)
+    {
+        RoomReadModelRow room = await LoadRoomReadModelOrThrowAsync(connection, roomCode, cancellationToken);
+        (IReadOnlyList<PlayerSummaryDto> topPlayers, _) = await LoadRosterAsync(connection, roomCode, cancellationToken);
+        IReadOnlyList<RoomRoundPlanSpec> roundPlans = await LoadRoundPlansAsync(connection, roomCode, cancellationToken);
+        return BuildSnapshot(room, topPlayers, roundPlans);
+    }
+
+    private static async Task<RoomReadModelRow> LoadRoomReadModelOrThrowAsync(
         NpgsqlConnection connection,
         string roomCode,
         CancellationToken cancellationToken)
@@ -55,9 +64,6 @@ internal static class PostgresRoomQueryHelpers
         const string sql = """
             SELECT
                 room_code AS RoomCode,
-                host_user_id AS HostUserId,
-                host_token_hash AS HostTokenHash,
-                display_token_hash AS DisplayTokenHash,
                 status AS Status,
                 current_round_number AS CurrentRoundNumber,
                 total_rounds AS TotalRounds,
@@ -65,9 +71,6 @@ internal static class PostgresRoomQueryHelpers
                 scoring_mode AS ScoringMode,
                 current_game_round_number AS CurrentGameRoundNumber,
                 current_song_number AS CurrentSongNumber,
-                provider_type AS ProviderType,
-                external_playlist_id AS ExternalPlaylistId,
-                playlist_track_ids AS PlaylistTrackIds,
                 end_song_early_enabled AS EndSongEarlyEnabled,
                 auto_advance_enabled AS AutoAdvanceEnabled,
                 summary_duration_ms AS SummaryDurationMs,
@@ -76,7 +79,7 @@ internal static class PostgresRoomQueryHelpers
             WHERE room_code = @RoomCode;
             """;
 
-        RoomDbRow? room = await connection.QuerySingleOrDefaultAsync<RoomDbRow>(
+        RoomReadModelRow? room = await connection.QuerySingleOrDefaultAsync<RoomReadModelRow>(
             new CommandDefinition(sql, new { RoomCode = roomCode }, cancellationToken: cancellationToken));
 
         return room ?? throw new InvalidOperationException($"Room '{roomCode}' was not found.");
@@ -155,17 +158,16 @@ internal static class PostgresRoomQueryHelpers
         return (topPlayers, activeCount);
     }
 
-    public static RoomSyncSnapshotDto BuildSnapshot(
-        RoomDbRow room,
-        int callerTotalScore,
+    private static RoomSyncSnapshotDto BuildSnapshot(
+        RoomReadModelRow room,
         IReadOnlyList<PlayerSummaryDto> topPlayers,
-        IReadOnlyList<RoomRoundPlanSpec>? roundPlans = null)
+        IReadOnlyList<RoomRoundPlanSpec> roundPlans)
     {
         RoomStatus status = PostgresPersistenceHelpers.ParseRoomStatus(room.Status);
         int songsPerRound = Math.Max(1, room.SongsPerRound);
         ScoringMode scoringMode = PostgresPersistenceHelpers.ParseScoringMode(room.ScoringMode);
-        RoomRoundPlanSpec? activePlan = roundPlans?.FirstOrDefault(p => p.GameRoundNumber == room.CurrentGameRoundNumber);
-        IReadOnlyList<RoomRoundPlanDto>? planDtos = roundPlans is { Count: > 0 }
+        RoomRoundPlanSpec? activePlan = roundPlans.FirstOrDefault(p => p.GameRoundNumber == room.CurrentGameRoundNumber);
+        IReadOnlyList<RoomRoundPlanDto>? planDtos = roundPlans.Count > 0
             ? roundPlans
                 .Select(p => new RoomRoundPlanDto(
                     p.GameRoundNumber,
@@ -192,7 +194,7 @@ internal static class PostgresRoomQueryHelpers
             DurationMs: 0,
             HasSolvedTitle: false,
             HasSolvedArtist: false,
-            CallerTotalScore: callerTotalScore,
+            CallerTotalScore: 0,
             HostPlaybackProvider: null,
             HostPlaybackUri: null,
             HostStartOffsetMs: null,

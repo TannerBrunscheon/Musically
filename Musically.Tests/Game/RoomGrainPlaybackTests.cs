@@ -1,6 +1,7 @@
 using Musically.API.Contracts;
 using Musically.API.Game;
 using Musically.API.Game.Events;
+using Musically.API.Game.Grains;
 using Musically.API.Game.Playback;
 using Musically.API.Gateways;
 using Musically.API.Hubs;
@@ -189,7 +190,8 @@ public sealed class RoomGrainPlaybackTests
 
         // Unauthorized host token or wrong host user rejected on Display Token & Transport RPCs
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            harness.StageDisplay.GetDisplayTokenAsync(created.RoomCode, Guid.NewGuid(), created.HostToken));
+            harness.Grains.GetGrain<IRoomGrain>(created.RoomCode)
+                .GetOrRotateDisplayTokenAsync(Guid.NewGuid(), created.HostToken, forceRotate: false));
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             harness.Playback.PausePlaybackAsync(created.RoomCode, hostId, "wrong-host-token", song1RoundId));
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
@@ -201,8 +203,8 @@ public sealed class RoomGrainPlaybackTests
         Assert.True(harness.TryGetRoomState(created.RoomCode, out RoomRuntimeState? state));
         Assert.Equal(RoomStatus.Paused, state!.Status);
         RecordedBroadcast paused = Assert.Single(hub.GetByMethod("RoundPaused"));
-        Assert.Contains(GameGroupNames.DisplayGroup(created.RoomCode), paused.Target);
-        Assert.Contains(GameGroupNames.PlayersGroup(created.RoomCode), paused.Target);
+        Assert.Contains(RoomDomainRules.DisplayGroup(created.RoomCode), paused.Target);
+        Assert.Contains(RoomDomainRules.PlayersGroup(created.RoomCode), paused.Target);
 
         // Pausing again while already paused throws
         await Assert.ThrowsAsync<InvalidOperationException>(() =>

@@ -233,7 +233,7 @@ public sealed class RoundQueueServiceTests(RoomEngineDatabaseFixture fixture) : 
         // 8. RoomQueueUpdated broadcasts exclusively to :host — NEVER :display or :players
         IReadOnlyList<RecordedBroadcast> queueBroadcasts = hub.GetByMethod("RoomQueueUpdated");
         Assert.NotEmpty(queueBroadcasts);
-        string expectedHostGroup = GameGroupNames.HostGroup(created.RoomCode);
+        string expectedHostGroup = RoomDomainRules.HostGroup(created.RoomCode);
         Assert.All(queueBroadcasts, b =>
         {
             Assert.Equal(expectedHostGroup, b.Target);
@@ -333,7 +333,7 @@ public sealed class RoundQueueServiceTests(RoomEngineDatabaseFixture fixture) : 
             "node-B",
             registry);
 
-        await nodeB.Recovery.ProcessHeartbeatAndRecoveryAsync();
+        await nodeB.Recovery.RecoverAbandonedRoomsAsync(includeOwnedOnStartup: true);
 
         RoomQueueDto recoveredQueue = await nodeB.RoundQueue.GetUpcomingQueueAsync(roomCode, hostId, hostToken);
         Assert.Equal(2, recoveredQueue.Rounds.Count);

@@ -23,7 +23,6 @@ public sealed partial class GameHub(
     RoomMembershipService roomMembership,
     ConnectionPresenceService connectionPresence,
     StageDisplayService stageDisplay,
-    RoomOptionsService roomOptions,
     RoomModerationService roomModeration,
     RoundQueueService roundQueue,
     GameFlowService gameFlow) : Hub<IGameClient>
@@ -102,7 +101,7 @@ public sealed partial class GameHub(
 
         await Groups.AddToGroupAsync(
             Context.ConnectionId,
-            GameGroupNames.HostGroup(result.RoomCode),
+            RoomDomainRules.HostGroup(result.RoomCode),
             Context.ConnectionAborted);
 
         return result;
@@ -121,7 +120,7 @@ public sealed partial class GameHub(
 
         await Groups.AddToGroupAsync(
             Context.ConnectionId,
-            GameGroupNames.HostGroup(snapshot.RoomCode),
+            RoomDomainRules.HostGroup(snapshot.RoomCode),
             Context.ConnectionAborted);
 
         await Clients.Caller.FullStateSync(snapshot);
@@ -140,7 +139,7 @@ public sealed partial class GameHub(
 
         await Groups.AddToGroupAsync(
             Context.ConnectionId,
-            GameGroupNames.HostGroup(snapshot.RoomCode),
+            RoomDomainRules.HostGroup(snapshot.RoomCode),
             Context.ConnectionAborted);
 
         await Clients.Caller.FullStateSync(snapshot);
@@ -160,13 +159,13 @@ public sealed partial class GameHub(
 
         await Groups.AddToGroupAsync(
             Context.ConnectionId,
-            GameGroupNames.PlayersGroup(result.Snapshot.RoomCode),
+            RoomDomainRules.PlayersGroup(result.Snapshot.RoomCode),
             Context.ConnectionAborted);
 
         await Clients.Caller.FullStateSync(result.Snapshot);
         await Clients.Groups(
-                GameGroupNames.HostGroup(result.Snapshot.RoomCode),
-                GameGroupNames.DisplayGroup(result.Snapshot.RoomCode))
+                RoomDomainRules.HostGroup(result.Snapshot.RoomCode),
+                RoomDomainRules.DisplayGroup(result.Snapshot.RoomCode))
             .RoomRosterUpdated(result.ActivePlayerCount, result.Snapshot.TopPlayers);
     }
 
@@ -180,7 +179,7 @@ public sealed partial class GameHub(
 
         await Groups.AddToGroupAsync(
             Context.ConnectionId,
-            GameGroupNames.DisplayGroup(snapshot.RoomCode),
+            RoomDomainRules.DisplayGroup(snapshot.RoomCode),
             Context.ConnectionAborted);
 
         await Clients.Caller.FullStateSync(snapshot);
@@ -200,19 +199,13 @@ public sealed partial class GameHub(
 
     [Authorize]
     public Task<DisplayTokenResultDto> GetDisplayToken(string roomCode, string hostToken) =>
-        stageDisplay.GetDisplayTokenAsync(
-            roomCode,
-            RequireUserId(),
-            hostToken,
-            Context.ConnectionAborted);
+        grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode))
+            .GetOrRotateDisplayTokenAsync(RequireUserId(), hostToken, forceRotate: false);
 
     [Authorize]
     public Task<DisplayTokenResultDto> RegenerateDisplayToken(string roomCode, string hostToken) =>
-        stageDisplay.RegenerateDisplayTokenAsync(
-            roomCode,
-            RequireUserId(),
-            hostToken,
-            Context.ConnectionAborted);
+        grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode))
+            .GetOrRotateDisplayTokenAsync(RequireUserId(), hostToken, forceRotate: true);
 
     [Authorize]
     public Task<RoomPlayersPageDto> GetRoomPlayersPage(string roomCode, int page = 1, int pageSize = 10) =>
@@ -236,12 +229,8 @@ public sealed partial class GameHub(
         string roomCode,
         string hostToken,
         UpdateRoomOptionsInputDto options) =>
-        roomOptions.UpdateRoomOptionsAsync(
-            roomCode,
-            RequireUserId(),
-            hostToken,
-            options,
-            Context.ConnectionAborted);
+        grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode))
+            .UpdateRoomOptionsAsync(RequireUserId(), hostToken, options);
 
     public override async Task OnDisconnectedAsync(Exception? exception)
     {

@@ -4,6 +4,12 @@ This document maps every single possible mechanical loop, bypass, and recovery s
 
 A "Loop" is defined as a sequence of state changes. In LFE, these state changes are tracked via physical coordination files in the `.plans/` directory and the `pipeline_status.md` tracker.
 
+## Index
+- 1. The Primary Production Loops — Happy Path; Multi-Slice Loop
+- 2. The Feedback & Correction Loops — Architect Rejection; Bug Diagnosis; Pre-Build Critique; Human-Rejection Rework; Visual Verification Gate; Domain Rescue
+- 3. The Bypass & Maintenance Loops — Minor Fix (Scout); Hygiene & Architecture Sweep; LFE-FORCE Emergency
+- 4. The Crash Recovery Loops (Interrupted Sessions) — crash-point resume table
+
 ---
 
 ## 1. The Primary Production Loops

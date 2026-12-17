@@ -20,7 +20,6 @@ public sealed class RoomRecoveryService(
     internal static readonly TimeSpan MaxLobbyAbandonmentThreshold = TimeSpan.FromHours(3);
 
     private readonly ILogger<RoomRecoveryService> _logger = logger ?? NullLogger<RoomRecoveryService>.Instance;
-    private int _hasCompletedStartupRecovery;
 
     public async Task RecoverAbandonedRoomsAsync(
         bool includeOwnedOnStartup,
@@ -45,18 +44,5 @@ public sealed class RoomRecoveryService(
             await Task.WhenAll(claimed.Select(roomCode =>
                 grains.GetGrain<IRoomGrain>(roomCode).WakeRecoveredRoomAsync()));
         }
-    }
-
-    public async Task ProcessHeartbeatAndRecoveryAsync(CancellationToken cancellationToken = default)
-    {
-        IReadOnlyList<string> activeCodes = activeRooms.GetActiveRoomCodes();
-        if (activeCodes.Count > 0)
-        {
-            await Task.WhenAll(activeCodes.Select(code =>
-                grains.GetGrain<IRoomGrain>(code).PublishHeartbeatIfActiveAsync()));
-        }
-
-        bool isStartupSweep = Interlocked.Exchange(ref _hasCompletedStartupRecovery, 1) == 0;
-        await RecoverAbandonedRoomsAsync(isStartupSweep, cancellationToken);
     }
 }

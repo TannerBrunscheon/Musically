@@ -13,22 +13,6 @@ public sealed class StageDisplayService(
     IGrainFactory grains,
     ConnectionPresenceService presence)
 {
-    public Task<DisplayTokenResultDto> GetDisplayTokenAsync(
-        string roomCode,
-        Guid hostUserId,
-        string hostToken,
-        CancellationToken cancellationToken = default) =>
-        grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode))
-            .GetOrRotateDisplayTokenAsync(hostUserId, hostToken, forceRotate: false);
-
-    public Task<DisplayTokenResultDto> RegenerateDisplayTokenAsync(
-        string roomCode,
-        Guid hostUserId,
-        string hostToken,
-        CancellationToken cancellationToken = default) =>
-        grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode))
-            .GetOrRotateDisplayTokenAsync(hostUserId, hostToken, forceRotate: true);
-
     public async Task<RoomSyncSnapshotDto> JoinRoomAsDisplayAsync(
         string roomCode,
         string displayToken,

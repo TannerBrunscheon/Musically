@@ -38,7 +38,7 @@ public sealed class RoomGrainTickTests
         {
             if (method == "StageSummaryUpdated" &&
                 !string.IsNullOrEmpty(slowRoomCode) &&
-                target.Contains(GameGroupNames.PlayersGroup(slowRoomCode), StringComparison.Ordinal))
+                target.Contains(RoomDomainRules.PlayersGroup(slowRoomCode), StringComparison.Ordinal))
             {
                 roomAEnteredComplete.TrySetResult(true);
                 await releaseRoomAComplete.Task;
@@ -60,11 +60,11 @@ public sealed class RoomGrainTickTests
         await harness.Membership.JoinRoomAsPlayerAsync(roomA.RoomCode, playerSidA, null, "Solver A", "conn-pa");
 
         await harness.Flow.StartNextRoundAsync(roomA.RoomCode, hostIdA, roomA.HostToken);
-        Guid roundIdA = (Guid)hub.GetByMethod("LoadTrack").Single(b => b.Target == GameGroupNames.HostGroup(roomA.RoomCode)).Args[0]!;
+        Guid roundIdA = (Guid)hub.GetByMethod("LoadTrack").Single(b => b.Target == RoomDomainRules.HostGroup(roomA.RoomCode)).Args[0]!;
         await harness.Playback.ConfirmPlaybackStartedAsync(roomA.RoomCode, hostIdA, roomA.HostToken, roundIdA);
 
         await harness.Flow.StartNextRoundAsync(roomB.RoomCode, hostIdB, roomB.HostToken);
-        Guid roundIdB = (Guid)hub.GetByMethod("LoadTrack").Single(b => b.Target == GameGroupNames.HostGroup(roomB.RoomCode)).Args[0]!;
+        Guid roundIdB = (Guid)hub.GetByMethod("LoadTrack").Single(b => b.Target == RoomDomainRules.HostGroup(roomB.RoomCode)).Args[0]!;
         await harness.Playback.ConfirmPlaybackStartedAsync(roomB.RoomCode, hostIdB, roomB.HostToken, roundIdB);
 
         // Advance to 5000ms (with heartbeats) and solve Room A so its tick hits slow CompleteRoundAsync
@@ -118,7 +118,7 @@ public sealed class RoomGrainTickTests
         FakeHubContext hub = new((target, method, _) =>
             method == "StageSummaryUpdated" &&
             !string.IsNullOrEmpty(failingRoomCode) &&
-            target.Contains(GameGroupNames.PlayersGroup(failingRoomCode), StringComparison.Ordinal)
+            target.Contains(RoomDomainRules.PlayersGroup(failingRoomCode), StringComparison.Ordinal)
                 ? Task.FromException(new InvalidOperationException("Simulated broadcast failure"))
                 : Task.CompletedTask);
 
@@ -137,11 +137,11 @@ public sealed class RoomGrainTickTests
         await harness.Membership.JoinRoomAsPlayerAsync(roomA.RoomCode, playerA, null, "Player A", "conn-pa");
 
         await harness.Flow.StartNextRoundAsync(roomA.RoomCode, hostIdA, roomA.HostToken);
-        Guid roundIdA = (Guid)hub.GetByMethod("LoadTrack").Single(b => b.Target == GameGroupNames.HostGroup(roomA.RoomCode)).Args[0]!;
+        Guid roundIdA = (Guid)hub.GetByMethod("LoadTrack").Single(b => b.Target == RoomDomainRules.HostGroup(roomA.RoomCode)).Args[0]!;
         await harness.Playback.ConfirmPlaybackStartedAsync(roomA.RoomCode, hostIdA, roomA.HostToken, roundIdA);
 
         await harness.Flow.StartNextRoundAsync(roomB.RoomCode, hostIdB, roomB.HostToken);
-        Guid roundIdB = (Guid)hub.GetByMethod("LoadTrack").Single(b => b.Target == GameGroupNames.HostGroup(roomB.RoomCode)).Args[0]!;
+        Guid roundIdB = (Guid)hub.GetByMethod("LoadTrack").Single(b => b.Target == RoomDomainRules.HostGroup(roomB.RoomCode)).Args[0]!;
         await harness.Playback.ConfirmPlaybackStartedAsync(roomB.RoomCode, hostIdB, roomB.HostToken, roundIdB);
 
         time.Advance(TimeSpan.FromSeconds(5));
