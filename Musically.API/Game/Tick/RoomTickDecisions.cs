@@ -44,6 +44,7 @@ internal static class RoomTickDecisions
             return RoundEndTransition.TransitionToRoundSummary(state, round, nowUtc);
         }
 
+        RequiredTargets requiredTargets = state.Options.Matching.RequiredTargets;
         List<CharRevealDto>? pendingReveals = null;
         IReadOnlyList<RevealStep> steps = round.Schedule.Steps;
         for (int i = 0; i < steps.Count; i++)
@@ -52,6 +53,12 @@ internal static class RoomTickDecisions
             if (step.AtMs > elapsedMs)
             {
                 break;
+            }
+
+            if ((requiredTargets == RequiredTargets.TitleOnly && step.Target == RevealTarget.Artist) ||
+                (requiredTargets == RequiredTargets.ArtistOnly && step.Target == RevealTarget.Title))
+            {
+                continue;
             }
 
             HashSet<int> revealed = step.Target == RevealTarget.Artist ? state.RevealedArtistIndices : state.RevealedIndices;

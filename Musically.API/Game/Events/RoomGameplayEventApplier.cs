@@ -11,9 +11,11 @@ internal static class RoomGameplayEventApplier
 {
     public static void ApplyRoundStarted(RoomRuntimeState state, RoomEventEnvelope env, RoundStartedEvent evt)
     {
-        string cleanTitle = string.IsNullOrWhiteSpace(evt.Track.CleanTitle)
-            ? TitleSanitizer.Sanitize(evt.Track.RawTitle)
-            : evt.Track.CleanTitle;
+        string cleanTitle = !state.Options.Matching.StripEditionTags
+            ? evt.Track.RawTitle
+            : string.IsNullOrWhiteSpace(evt.Track.CleanTitle)
+                ? TitleSanitizer.Sanitize(evt.Track.RawTitle)
+                : evt.Track.CleanTitle;
 
         CombinedRevealSchedule schedule = RevealScheduleBuilder.BuildCombined(
             cleanTitle,
@@ -80,6 +82,8 @@ internal static class RoomGameplayEventApplier
         }
 
         state.RecordWrongGuessAttempt(evt.PlayerSessionId, env.OccurredAtUtc);
+        state.GuessAttemptsBySessionId[evt.PlayerSessionId] =
+            state.GuessAttemptsBySessionId.GetValueOrDefault(evt.PlayerSessionId, 0) + 1;
 
         if (evt.PenaltyApplied > 0 && state.PlayersBySessionId.TryGetValue(evt.PlayerSessionId, out RoomPlayerState? player))
         {

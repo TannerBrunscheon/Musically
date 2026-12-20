@@ -85,7 +85,7 @@ const rejectedMessage = computed(() => {
     </div>
 
     <div class="d-flex flex-column gap-3">
-      <div>
+      <div v-if="currentTitleMask.trim().length > 0">
         <div class="d-flex justify-content-between align-items-center mb-1">
           <span class="small text-uppercase text-secondary fw-semibold">
             <i class="bi bi-music-note me-1"></i>Song Title
@@ -107,7 +107,7 @@ const rejectedMessage = computed(() => {
         />
       </div>
 
-      <div>
+      <div v-if="currentArtistMask.trim().length > 0">
         <div class="d-flex justify-content-between align-items-center mb-1">
           <span class="small text-uppercase text-secondary fw-semibold">
             <i class="bi bi-person-fill me-1"></i>Artist

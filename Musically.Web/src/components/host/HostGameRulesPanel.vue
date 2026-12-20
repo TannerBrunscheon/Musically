@@ -571,6 +571,69 @@ defineExpose({
                 &infin; Unlimited guesses
               </div>
             </div>
+
+            <div class="col-12 d-flex flex-column gap-2 mt-1">
+              <div class="form-check form-switch mb-0">
+                <input
+                  id="ruleIgnoreLeadingThe"
+                  class="form-check-input"
+                  type="checkbox"
+                  role="switch"
+                  :checked="localOptions.matching.ignoreLeadingThe"
+                  :disabled="isDisabled"
+                  @change="updateMatching({ ignoreLeadingThe: ($event.target as HTMLInputElement).checked })"
+                />
+                <label class="form-check-label small" for="ruleIgnoreLeadingThe">
+                  Ignore leading "The"
+                  <InfoTooltip label="Ignore leading The" text="Accepts answers with or without a starting 'The' (e.g. 'Beatles' matches 'The Beatles')." />
+                </label>
+              </div>
+              <div class="form-check form-switch mb-0">
+                <input
+                  id="ruleAllowAmpersandSwap"
+                  class="form-check-input"
+                  type="checkbox"
+                  role="switch"
+                  :checked="localOptions.matching.allowAmpersandSwap"
+                  :disabled="isDisabled"
+                  @change="updateMatching({ allowAmpersandSwap: ($event.target as HTMLInputElement).checked })"
+                />
+                <label class="form-check-label small" for="ruleAllowAmpersandSwap">
+                  Allow "&amp;" / "and" swap
+                  <InfoTooltip label="Allow & / and swap" text="Treats '&' and 'and' as interchangeable in guesses." />
+                </label>
+              </div>
+              <div class="form-check form-switch mb-0">
+                <input
+                  id="ruleAcceptFeaturedArtist"
+                  class="form-check-input"
+                  type="checkbox"
+                  role="switch"
+                  :checked="localOptions.matching.acceptFeaturedArtist"
+                  :disabled="isDisabled"
+                  @change="updateMatching({ acceptFeaturedArtist: ($event.target as HTMLInputElement).checked })"
+                />
+                <label class="form-check-label small" for="ruleAcceptFeaturedArtist">
+                  Accept featured artists
+                  <InfoTooltip label="Accept featured artists" text="Allows matching any individually credited artist on collaborations (comma or feat./ft.)." />
+                </label>
+              </div>
+              <div class="form-check form-switch mb-0">
+                <input
+                  id="ruleStripEditionTags"
+                  class="form-check-input"
+                  type="checkbox"
+                  role="switch"
+                  :checked="localOptions.matching.stripEditionTags"
+                  :disabled="isDisabled"
+                  @change="updateMatching({ stripEditionTags: ($event.target as HTMLInputElement).checked })"
+                />
+                <label class="form-check-label small" for="ruleStripEditionTags">
+                  Strip edition tags (Remastered, Live, etc.)
+                  <InfoTooltip label="Strip edition tags" text="Removes trailing tags like '(Remastered)' or '- Radio Edit' so players don't have to type them." />
+                </label>
+              </div>
+            </div>
           </div>
         </section>
       </div>

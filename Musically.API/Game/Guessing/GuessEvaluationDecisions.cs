@@ -11,7 +11,7 @@ namespace Musically.API.Game.Guessing;
 internal sealed record GuessDecisionResult(GuessOutcome Outcome);
 
 /// <summary>
-/// [Layer 2] Pure hot-path guess evaluator checking duplicate solves, cooldowns, and fuzzy title/artist matches.
+/// [Layer 2] Pure hot-path guess evaluator checking lockouts, duplicate solves, cooldowns, and rule-driven fuzzy matches.
 /// </summary>
 [EngineLayer(EngineTier.Feature, "Pure hot-path guess evaluator")]
 internal static class GuessEvaluationDecisions
@@ -44,7 +44,12 @@ internal static class GuessEvaluationDecisions
             return new GuessDecisionResult(new GuessRejectedOutcome("PlayerNotInRoom"));
         }
 
-        if (state.HasPlayerSolvedBoth(normalizedSid))
+        if (state.HasPlayerReachedMaxGuesses(normalizedSid))
+        {
+            return new GuessDecisionResult(new GuessRejectedOutcome("MaxGuessesReached"));
+        }
+
+        if (state.IsPlayerDoneWithCurrentSong(normalizedSid))
         {
             return new GuessDecisionResult(new GuessRejectedOutcome("AlreadySolved"));
         }
@@ -55,35 +60,39 @@ internal static class GuessEvaluationDecisions
             return new GuessDecisionResult(new GuessRejectedOutcome("Cooldown", remainingCooldown));
         }
 
+        MatchingRulesDto matching = state.Options.Matching;
         bool solvedTitle = state.SolvedTitlePlayers.ContainsKey(normalizedSid);
         bool solvedArtist = state.SolvedArtistPlayers.ContainsKey(normalizedSid);
-        bool matchesTitle = GuessMatcher.IsMatch(guessText, round.CleanTitle);
-        bool matchesArtist = GuessMatcher.IsArtistMatch(guessText, round.ArtistName);
+        bool allowTitle = matching.RequiredTargets is RequiredTargets.TitleAndArtist or RequiredTargets.TitleOnly or RequiredTargets.TitleOrArtist;
+        bool allowArtist = matching.RequiredTargets is RequiredTargets.TitleAndArtist or RequiredTargets.ArtistOnly or RequiredTargets.TitleOrArtist;
+        bool matchesTitle = allowTitle && GuessMatcher.IsMatch(guessText, round.CleanTitle, matching);
+        bool matchesArtist = allowArtist && GuessMatcher.IsArtistMatch(guessText, round.ArtistName, matching);
 
         RevealTarget matchedTarget;
-        if (!solvedTitle && matchesTitle)
+        if (allowTitle && !solvedTitle && matchesTitle)
         {
             matchedTarget = RevealTarget.Title;
         }
-        else if (!solvedArtist && matchesArtist)
+        else if (allowArtist && !solvedArtist && matchesArtist)
         {
             matchedTarget = RevealTarget.Artist;
         }
-        else if (solvedTitle && matchesTitle)
+        else if (allowTitle && solvedTitle && matchesTitle)
         {
             return new GuessDecisionResult(new GuessRejectedOutcome("AlreadySolvedTitle"));
         }
-        else if (solvedArtist && matchesArtist)
+        else if (allowArtist && solvedArtist && matchesArtist)
         {
             return new GuessDecisionResult(new GuessRejectedOutcome("AlreadySolvedArtist"));
         }
         else
         {
+            int cooldownMs = Math.Max(0, matching.WrongGuessCooldownMs);
             int penalty = Math.Max(0, state.Options.Scoring.WrongGuessPenalty);
             state.RecordAndApplyEvent(
-                new GuessRejectedEvent(round.RoundId, normalizedSid, "WrongGuess", RoomRuntimeState.WrongGuessCooldownMs, penalty),
+                new GuessRejectedEvent(round.RoundId, normalizedSid, "WrongGuess", cooldownMs, penalty),
                 nowUtc);
-            return new GuessDecisionResult(new GuessRejectedOutcome("WrongGuess", RoomRuntimeState.WrongGuessCooldownMs));
+            return new GuessDecisionResult(new GuessRejectedOutcome("WrongGuess", cooldownMs));
         }
 
         int solveTimeMs = state.ComputeEffectiveElapsedMs(nowUtc);
@@ -92,7 +101,7 @@ internal static class GuessEvaluationDecisions
             round.DurationMs,
             matchedTarget,
             state.Options.Scoring,
-            state.Options.Matching.RequiredTargets);
+            matching.RequiredTargets);
 
         Dictionary<string, RoundSolveRecord> targetSolves = matchedTarget == RevealTarget.Artist
             ? state.SolvedArtistPlayers
@@ -101,7 +110,13 @@ internal static class GuessEvaluationDecisions
         int rankInRound = targetSolves.Count + 1;
         Guid publicPlayerId = player.PublicPlayerId;
         string displayName = player.DisplayName;
-        bool fullySolved = matchedTarget == RevealTarget.Title ? solvedArtist : solvedTitle;
+        bool fullySolved = matching.RequiredTargets switch
+        {
+            RequiredTargets.TitleOnly => matchedTarget == RevealTarget.Title,
+            RequiredTargets.ArtistOnly => matchedTarget == RevealTarget.Artist,
+            RequiredTargets.TitleOrArtist => true,
+            _ => matchedTarget == RevealTarget.Title ? solvedArtist : solvedTitle
+        };
 
         state.RecordAndApplyEvent(
             new PartSolvedEvent(
@@ -117,12 +132,10 @@ internal static class GuessEvaluationDecisions
                 rankInRound),
             nowUtc);
 
-        int totalScore = player.TotalScore;
-
         GuessAcceptedOutcome accepted = new(
             matchedTarget,
             pointsAwarded,
-            totalScore,
+            player.TotalScore,
             rankInRound,
             publicPlayerId,
             displayName,

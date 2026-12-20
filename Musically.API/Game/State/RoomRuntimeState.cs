@@ -217,6 +217,7 @@ public sealed class RoomRuntimeState
     public Dictionary<string, RoundSolveRecord> SolvedArtistPlayers { get; } = new(StringComparer.Ordinal);
     public Dictionary<string, RoundSolveRecord> SolvedPlayers => SolvedTitlePlayers;
     public Dictionary<string, DateTimeOffset> WrongGuessLastAttemptUtc { get; } = new(StringComparer.Ordinal);
+    public Dictionary<string, int> GuessAttemptsBySessionId { get; } = new(StringComparer.Ordinal);
     public HashSet<string> KickedSessionIds { get; } = new(StringComparer.Ordinal);
     public HashSet<Guid> KickedUserIds { get; } = [];
     public HashSet<string> HostConnectionIds { get; } = new(StringComparer.Ordinal);
@@ -239,15 +240,35 @@ public sealed class RoomRuntimeState
         return null;
     }
 
-    public string? GetCurrentTitleMask() =>
-        CurrentRound is null
-            ? null
-            : new string(_currentTitleMaskChars.Length > 0 ? _currentTitleMaskChars : _emptyMask);
+    public string? GetCurrentTitleMask()
+    {
+        if (CurrentRound is null)
+        {
+            return null;
+        }
 
-    public string? GetCurrentArtistMask() =>
-        CurrentRound is null
-            ? null
-            : new string(_currentArtistMaskChars.Length > 0 ? _currentArtistMaskChars : _emptyMask);
+        if (Options.Matching.RequiredTargets == RequiredTargets.ArtistOnly)
+        {
+            return string.Empty;
+        }
+
+        return new string(_currentTitleMaskChars.Length > 0 ? _currentTitleMaskChars : _emptyMask);
+    }
+
+    public string? GetCurrentArtistMask()
+    {
+        if (CurrentRound is null)
+        {
+            return null;
+        }
+
+        if (Options.Matching.RequiredTargets == RequiredTargets.TitleOnly)
+        {
+            return string.Empty;
+        }
+
+        return new string(_currentArtistMaskChars.Length > 0 ? _currentArtistMaskChars : _emptyMask);
+    }
 
     public RoomRoundPlanState? GetRoundPlan(int gameRoundNumber)
     {
@@ -391,6 +412,7 @@ public sealed class RoomRuntimeState
         SolvedTitlePlayers.Clear();
         SolvedArtistPlayers.Clear();
         WrongGuessLastAttemptUtc.Clear();
+        GuessAttemptsBySessionId.Clear();
 
         foreach (RoomPlayerState player in PlayersBySessionId.Values)
         {
@@ -427,6 +449,29 @@ public sealed class RoomRuntimeState
     public bool HasPlayerSolvedBoth(string normalizedPlayerSessionId) =>
         SolvedTitlePlayers.ContainsKey(normalizedPlayerSessionId) &&
         SolvedArtistPlayers.ContainsKey(normalizedPlayerSessionId);
+
+    public bool HasPlayerReachedMaxGuesses(string normalizedPlayerSessionId) =>
+        Options.Matching.MaxGuessesPerSong is int max &&
+        max > 0 &&
+        GuessAttemptsBySessionId.GetValueOrDefault(normalizedPlayerSessionId, 0) >= max;
+
+    public bool IsPlayerDoneWithCurrentSong(string normalizedPlayerSessionId)
+    {
+        if (HasPlayerReachedMaxGuesses(normalizedPlayerSessionId))
+        {
+            return true;
+        }
+
+        bool solvedTitle = SolvedTitlePlayers.ContainsKey(normalizedPlayerSessionId);
+        bool solvedArtist = SolvedArtistPlayers.ContainsKey(normalizedPlayerSessionId);
+        return Options.Matching.RequiredTargets switch
+        {
+            RequiredTargets.TitleOnly => solvedTitle,
+            RequiredTargets.ArtistOnly => solvedArtist,
+            RequiredTargets.TitleOrArtist => solvedTitle || solvedArtist,
+            _ => solvedTitle && solvedArtist
+        };
+    }
 
     public int ComputeEffectiveElapsedMs(DateTimeOffset nowUtc)
     {
@@ -475,13 +520,15 @@ public sealed class RoomRuntimeState
 
     public int GetRemainingWrongGuessCooldownMs(string normalizedPlayerSessionId, DateTimeOffset nowUtc)
     {
-        if (!WrongGuessLastAttemptUtc.TryGetValue(normalizedPlayerSessionId, out DateTimeOffset lastAttemptUtc))
+        int configuredCooldownMs = Math.Max(0, Options.Matching.WrongGuessCooldownMs);
+        if (configuredCooldownMs == 0 ||
+            !WrongGuessLastAttemptUtc.TryGetValue(normalizedPlayerSessionId, out DateTimeOffset lastAttemptUtc))
         {
             return 0;
         }
 
         double elapsedMs = (nowUtc - lastAttemptUtc).TotalMilliseconds;
-        int remainingMs = WrongGuessCooldownMs - (int)Math.Floor(elapsedMs);
+        int remainingMs = configuredCooldownMs - (int)Math.Floor(elapsedMs);
         return remainingMs > 0 ? remainingMs : 0;
     }
 
@@ -516,7 +563,7 @@ public sealed class RoomRuntimeState
             }
 
             activeCount++;
-            if (!HasPlayerSolvedBoth(player.PlayerSessionId))
+            if (!IsPlayerDoneWithCurrentSong(player.PlayerSessionId))
             {
                 return false;
             }

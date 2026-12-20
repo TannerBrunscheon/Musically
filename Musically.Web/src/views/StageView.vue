@@ -208,7 +208,7 @@ defineExpose({
           </div>
 
           <div class="d-flex flex-column gap-4">
-            <div>
+            <div v-if="stage.currentTitleMask.value.trim().length > 0">
               <div class="text-uppercase text-secondary fw-semibold mb-2">
                 <i class="bi bi-music-note me-1"></i>Song Title
               </div>
@@ -219,7 +219,7 @@ defineExpose({
               />
             </div>
 
-            <div>
+            <div v-if="stage.currentArtistMask.value.trim().length > 0">
               <div class="text-uppercase text-secondary fw-semibold mb-2">
                 <i class="bi bi-person-fill me-1"></i>Artist
               </div>
