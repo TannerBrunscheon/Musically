@@ -316,10 +316,10 @@ defineExpose({
               />
             </div>
 
-            <div class="col-12">
+            <div v-if="localOptions.scoring.scoringMode === ScoringMode.Relative" class="col-12">
               <label class="form-label small text-secondary mb-1">
-                Relative Round Target Points
-                <InfoTooltip label="Relative Round Target Points" text="Game points awarded to the round winner when Rollup Mode is Relative. Other players scale proportionally." />
+                Round Winner Points
+                <InfoTooltip label="Round Winner Points" text="In Relative mode, whoever wins a round earns this many Game points (default 1,000). Everyone else earns a proportional share." />
               </label>
               <input
                 type="number"
@@ -328,7 +328,7 @@ defineExpose({
                 max="10000"
                 step="100"
                 :value="localOptions.scoring.relativeRoundTargetPoints"
-                :disabled="isDisabled || localOptions.scoring.scoringMode !== ScoringMode.Relative"
+                :disabled="isDisabled"
                 @input="updateScoring({ relativeRoundTargetPoints: Number(($event.target as HTMLInputElement).value) })"
               />
             </div>
@@ -362,19 +362,58 @@ defineExpose({
             </div>
 
             <div class="col-6">
+              <div class="d-flex justify-content-between align-items-center mb-1 gap-2">
+                <label class="form-label small text-secondary mb-0">
+                  Start Delay (s)
+                  <InfoTooltip label="Start Delay" text="Seconds to wait after the song starts before revealing the first letter. Check Off to reveal letters immediately at 0s." />
+                </label>
+                <div class="form-check form-check-inline mb-0 me-0">
+                  <input
+                    id="ruleStartDelayOff"
+                    class="form-check-input"
+                    type="checkbox"
+                    :checked="localOptions.reveals.initialSilenceSeconds === 0"
+                    :disabled="isDisabled"
+                    @change="updateReveals({ initialSilenceSeconds: ($event.target as HTMLInputElement).checked ? 0 : 8 })"
+                  />
+                  <label class="form-check-label small text-secondary" for="ruleStartDelayOff">
+                    Off
+                  </label>
+                </div>
+              </div>
+              <input
+                v-if="localOptions.reveals.initialSilenceSeconds > 0"
+                type="number"
+                class="form-control form-control-sm bg-dark text-light border-secondary"
+                min="1"
+                max="60"
+                step="1"
+                :value="localOptions.reveals.initialSilenceSeconds"
+                :disabled="isDisabled"
+                @input="updateReveals({ initialSilenceSeconds: Math.max(1, Math.min(60, Number(($event.target as HTMLInputElement).value) || 1)) })"
+              />
+              <div
+                v-else
+                class="form-control form-control-sm bg-dark text-secondary border-secondary opacity-75"
+              >
+                0s &mdash; Reveal immediately
+              </div>
+            </div>
+
+            <div class="col-12">
               <label class="form-label small text-secondary mb-1">
-                Start Delay (s)
-                <InfoTooltip label="Start Delay" text="Seconds to wait after the song starts before revealing the first letter. Set to 0 to start revealing immediately." />
+                Final Reveal Buffer (s)
+                <InfoTooltip label="Final Reveal Buffer" text="Seconds before the song ends when the final scheduled letter finishes revealing." />
               </label>
               <input
                 type="number"
                 class="form-control form-control-sm bg-dark text-light border-secondary"
                 min="0"
-                max="60"
+                max="30"
                 step="1"
-                :value="localOptions.reveals.initialSilenceSeconds"
+                :value="localOptions.reveals.finalRevealBufferSeconds"
                 :disabled="isDisabled"
-                @input="updateReveals({ initialSilenceSeconds: Number(($event.target as HTMLInputElement).value) })"
+                @input="updateReveals({ finalRevealBufferSeconds: Number(($event.target as HTMLInputElement).value) })"
               />
             </div>
 

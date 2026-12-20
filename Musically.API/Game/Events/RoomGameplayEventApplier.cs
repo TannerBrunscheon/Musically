@@ -19,7 +19,8 @@ internal static class RoomGameplayEventApplier
             cleanTitle,
             evt.Track.ArtistName,
             evt.Track.DurationMs,
-            new Random(evt.RevealSeed));
+            new Random(evt.RevealSeed),
+            state.Options.Reveals);
 
         RoomRoundConfig roundConfig = new(
             evt.RoundId,
