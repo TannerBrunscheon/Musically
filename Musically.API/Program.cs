@@ -147,7 +147,7 @@ builder.Services.AddOptions<Microsoft.AspNetCore.Cors.Infrastructure.CorsOptions
 
 WebApplication app = builder.Build();
 
-if (dataSource is not null)
+if (dataSource is not null && usePostgresBackplane)
 {
     await app.InitializePostgresBackplanePayloadTableAsync();
 }
