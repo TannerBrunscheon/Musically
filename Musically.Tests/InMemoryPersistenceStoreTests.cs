@@ -133,7 +133,7 @@ public sealed class InMemoryPersistenceStoreTests
             created.DisplayToken!);
         Assert.Equal(ScoringMode.Relative, snap.ScoringMode);
         Assert.NotNull(snap.RoomOptions);
-        Assert.False(snap.RoomOptions!.EndSongEarlyEnabled);
+        Assert.Equal(EndSongEarlyMode.Off, snap.RoomOptions!.Pacing.EndSongEarlyMode);
         Assert.True(snap.RoomOptions.AutoAdvanceEnabled);
         Assert.Equal(RoomRuntimeState.MaxSummaryDurationMs, snap.RoomOptions.SummaryDurationMs);
         Assert.Equal(1000, snap.RoomOptions.ScoreboardRevealIntervalMs);

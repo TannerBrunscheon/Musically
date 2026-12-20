@@ -26,7 +26,8 @@ public sealed class GameplayCharacterizationTests
             "local",
             null,
             null,
-            ScoringMode.Absolute);
+            ScoringMode.Absolute,
+            (RoomOptionsDto?)null);
 
         Assert.False(string.IsNullOrWhiteSpace(room.RoomCode));
         Assert.False(string.IsNullOrWhiteSpace(room.HostToken));
@@ -193,7 +194,8 @@ public sealed class GameplayCharacterizationTests
             "local",
             null,
             null,
-            ScoringMode.Absolute);
+            ScoringMode.Absolute,
+            (RoomOptionsDto?)null);
 
         string playerSession = Guid.NewGuid().ToString("D");
         (HubConnection playerConn, RecordingHubClient playerEvents) = await CharacterizationHubFixture.ConnectAsync(factory);
@@ -250,7 +252,8 @@ public sealed class GameplayCharacterizationTests
             "local",
             null,
             null,
-            ScoringMode.Relative);
+            ScoringMode.Relative,
+            (RoomOptionsDto?)null);
 
         string fastSid = Guid.NewGuid().ToString("D");
         string slowSid = Guid.NewGuid().ToString("D");

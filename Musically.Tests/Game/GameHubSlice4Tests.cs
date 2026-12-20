@@ -93,7 +93,8 @@ public sealed class GameHubSlice4Tests
             "local",
             null,
             null,
-            ScoringMode.Absolute);
+            ScoringMode.Absolute,
+            (RoomOptionsDto?)null);
 
         userContext.IsAuthenticated = false;
         await using HubConnection playerConn = EngineTestUtilities.CreateWsConnection(factory);

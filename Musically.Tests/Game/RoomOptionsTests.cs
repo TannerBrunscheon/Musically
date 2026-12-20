@@ -64,8 +64,8 @@ public sealed class RoomOptionsTests(RoomEngineDatabaseFixture fixture) : IAsync
         // Snapshot exposes persisted room options in Lobby
         RoomSyncSnapshotDto lobbySnap = await node1.Membership.JoinRoomAsHostAsync(room.RoomCode, room.HostToken, hostId, "conn-host-opt2");
         Assert.NotNull(lobbySnap.RoomOptions);
-        Assert.Equal(ScoringMode.Absolute, lobbySnap.RoomOptions!.ScoringMode);
-        Assert.False(lobbySnap.RoomOptions.EndSongEarlyEnabled);
+        Assert.Equal(ScoringMode.Absolute, lobbySnap.RoomOptions!.Scoring.ScoringMode);
+        Assert.Equal(EndSongEarlyMode.Off, lobbySnap.RoomOptions.Pacing.EndSongEarlyMode);
         Assert.Equal(2000, lobbySnap.RoomOptions.ScoreboardRevealIntervalMs);
 
         // Invalid reveal speed preset rejected with ArgumentException
@@ -80,11 +80,11 @@ public sealed class RoomOptionsTests(RoomEngineDatabaseFixture fixture) : IAsync
             hostId,
             room.HostToken,
             new UpdateRoomOptionsInputDto(
-                ScoringMode: ScoringMode.Relative,
+                Scoring: new ScoringRulesDto(ScoringMode: ScoringMode.Relative),
                 AutoAdvanceEnabled: true,
                 SummaryDurationMs: 6000,
                 ScoreboardRevealIntervalMs: 0));
-        Assert.Equal(ScoringMode.Relative, lobbyUpdated.ScoringMode);
+        Assert.Equal(ScoringMode.Relative, lobbyUpdated.Scoring.ScoringMode);
         Assert.True(lobbyUpdated.AutoAdvanceEnabled);
         Assert.Equal(6000, lobbyUpdated.SummaryDurationMs);
         Assert.Equal(0, lobbyUpdated.ScoreboardRevealIntervalMs);
@@ -102,30 +102,36 @@ public sealed class RoomOptionsTests(RoomEngineDatabaseFixture fixture) : IAsync
         await node1.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, r1);
         Assert.True(node1.TryGetRoomState(room.RoomCode, out RoomRuntimeState? state));
 
-        // Changing ScoringMode after game started MUST throw InvalidOperationException
+        // Changing any Game Rules sub-record after game started MUST throw InvalidOperationException
         InvalidOperationException lockEx = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             node1.Grains.GetGrain<IRoomGrain>(room.RoomCode).UpdateRoomOptionsAsync(
                 hostId,
                 room.HostToken,
-                new UpdateRoomOptionsInputDto(ScoringMode: ScoringMode.Absolute)));
-        Assert.Contains("Scoring mode", lockEx.Message);
+                new UpdateRoomOptionsInputDto(Scoring: new ScoringRulesDto(ScoringMode: ScoringMode.Absolute))));
+        Assert.Contains("Game rules", lockEx.Message);
         Assert.Equal(ScoringMode.Relative, state!.ScoringMode);
 
         string song1Title = state!.CurrentRound!.CleanTitle;
         string song1Artist = state.CurrentRound.ArtistName;
 
-        // Alice solves both Title & Artist while EndSongEarlyEnabled == false -> next tick keeps Playing!
+        // Alice solves both Title & Artist while EndSongEarlyMode == Off -> next tick keeps Playing!
         await node1.Guessing.SubmitGuessAsync(room.RoomCode, aliceSid, r1, song1Title, caller: null, connectionId: "conn-alice-opt");
         await node1.Guessing.SubmitGuessAsync(room.RoomCode, aliceSid, r1, song1Artist, caller: null, connectionId: "conn-alice-opt");
         await node1.ProcessTickAsync();
         Assert.Equal(RoomStatus.Playing, state.Status);
 
-        // Host turns EndSongEarlyEnabled ON mid-song -> next tick completes Song 1 cleanly!
-        await node1.Grains.GetGrain<IRoomGrain>(room.RoomCode).UpdateRoomOptionsAsync(
+        // Changing Pacing mid-game is also Lobby-locked; live reveal interval stays editable.
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            node1.Grains.GetGrain<IRoomGrain>(room.RoomCode).UpdateRoomOptionsAsync(
+                hostId,
+                room.HostToken,
+                new UpdateRoomOptionsInputDto(Pacing: new PacingRulesDto(EndSongEarlyMode: EndSongEarlyMode.AllSolved))));
+        RoomOptionsDto liveUpdated = await node1.Grains.GetGrain<IRoomGrain>(room.RoomCode).UpdateRoomOptionsAsync(
             hostId,
             room.HostToken,
-            new UpdateRoomOptionsInputDto(EndSongEarlyEnabled: true, ScoreboardRevealIntervalMs: 1000));
-        await node1.ProcessTickAsync();
+            new UpdateRoomOptionsInputDto(ScoreboardRevealIntervalMs: 1000));
+        Assert.Equal(1000, liveUpdated.ScoreboardRevealIntervalMs);
+        await node1.Playback.SkipCurrentSongAsync(room.RoomCode, hostId, room.HostToken, r1);
         Assert.Equal(RoomStatus.SongSummary, state.Status);
         await node1.DrainEventSinkAsync();
 
@@ -137,7 +143,7 @@ public sealed class RoomOptionsTests(RoomEngineDatabaseFixture fixture) : IAsync
 
         Assert.True(node2.TryGetRoomState(room.RoomCode, out RoomRuntimeState? recovered));
         Assert.Equal(ScoringMode.Relative, recovered!.ScoringMode);
-        Assert.True(recovered.EndSongEarlyEnabled);
+        Assert.Equal(EndSongEarlyMode.Off, recovered.Options.Pacing.EndSongEarlyMode);
         Assert.True(recovered.AutoAdvanceEnabled);
         Assert.Equal(6000, recovered.SummaryDurationMs);
         Assert.Equal(1000, recovered.ScoreboardRevealIntervalMs);
@@ -155,14 +161,19 @@ public sealed class RoomOptionsTests(RoomEngineDatabaseFixture fixture) : IAsync
             "Host",
             SecurityGuards.HashHostToken(hostToken),
             2,
-            options: new RoomOptionsDto(ScoringMode.Absolute, AutoAdvanceEnabled: false))
+            options: new RoomOptionsDto(
+                Scoring: new ScoringRulesDto(ScoringMode: ScoringMode.Absolute),
+                Reveals: new RevealRulesDto(),
+                Matching: new MatchingRulesDto(),
+                Pacing: new PacingRulesDto(),
+                AutoAdvanceEnabled: false))
         {
             ScoreboardRevealCompleted = true
         };
         state.HydrateRecoveredStatus(RoomStatus.RoundSummary);
 
         Assert.Throws<InvalidOperationException>(() => RoomOptionsDecisions.DecideUpdateRoomOptions(
-            state, hostId, hostToken, new UpdateRoomOptionsInputDto(ScoringMode: ScoringMode.Relative), null, now));
+            state, hostId, hostToken, new UpdateRoomOptionsInputDto(Scoring: new ScoringRulesDto(ScoringMode: ScoringMode.Relative)), null, now));
 
         UpdatedRoomOptionsDispatch dispatch = RoomOptionsDecisions.DecideUpdateRoomOptions(
             state,

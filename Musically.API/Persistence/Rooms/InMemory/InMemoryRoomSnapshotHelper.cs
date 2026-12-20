@@ -62,10 +62,13 @@ internal static class InMemoryRoomSnapshotHelper
             ScoringMode: room.ScoringMode,
             RoundPlans: planDtos,
             RoomOptions: new RoomOptionsDto(
-                room.ScoringMode,
-                room.EndSongEarlyEnabled,
-                room.AutoAdvanceEnabled,
-                room.SummaryDurationMs,
-                room.ScoreboardRevealIntervalMs));
+                Scoring: new ScoringRulesDto(ScoringMode: room.ScoringMode),
+                Reveals: new RevealRulesDto(),
+                Matching: new MatchingRulesDto(),
+                Pacing: new PacingRulesDto(
+                    EndSongEarlyMode: room.EndSongEarlyEnabled ? EndSongEarlyMode.AllSolved : EndSongEarlyMode.Off),
+                AutoAdvanceEnabled: room.AutoAdvanceEnabled,
+                SummaryDurationMs: room.SummaryDurationMs,
+                ScoreboardRevealIntervalMs: room.ScoreboardRevealIntervalMs));
     }
 }

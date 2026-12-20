@@ -111,6 +111,12 @@ describe('HostView Spotify OAuth & playlist picker', () => {
       'pl-rock',
       null,
       ScoringMode.Absolute,
+      false,
+      expect.objectContaining({
+        autoAdvanceEnabled: false,
+        summaryDurationMs: 10000,
+        scoreboardRevealIntervalMs: 1500,
+      }),
     );
   });
 

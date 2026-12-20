@@ -133,7 +133,8 @@ describe('LeaderboardPanel.vue & shared lobby/setup components', () => {
     setupApp.use(r);
     const setupHtml = await renderToString(setupApp);
     expect(setupHtml).toContain('ms-choice-card');
-    expect(setupHtml).toContain('End Song Early When All Solve');
+    expect(setupHtml).toContain('Game Rules');
+    expect(setupHtml).toContain('Classic');
     expect(setupHtml).toContain('Stage Leaderboard Reveal Speed');
     expect(setupHtml).toContain('Instant');
     expect(setupHtml).toContain('Fast (1s)');

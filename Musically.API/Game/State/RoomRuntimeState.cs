@@ -27,8 +27,60 @@ public sealed class RoomRuntimeState
         ArgumentNullException.ThrowIfNull(options);
         return options with
         {
+            Scoring = NormalizeScoringRules(options.Scoring ?? new ScoringRulesDto()),
+            Reveals = NormalizeRevealRules(options.Reveals ?? new RevealRulesDto()),
+            Matching = NormalizeMatchingRules(options.Matching ?? new MatchingRulesDto()),
+            Pacing = NormalizePacingRules(options.Pacing ?? new PacingRulesDto()),
             SummaryDurationMs = ClampSummaryDurationMs(options.SummaryDurationMs),
             ScoreboardRevealIntervalMs = ScoreCalculator.ValidateRevealStepIntervalMs(options.ScoreboardRevealIntervalMs)
+        };
+    }
+
+    public static ScoringRulesDto NormalizeScoringRules(ScoringRulesDto scoring)
+    {
+        int maxPoints = Math.Clamp(scoring.MaxSongPoints, 100, 10000);
+        int minFloor = Math.Clamp(scoring.MinFloorPoints, 0, maxPoints);
+        int titleShare = Math.Clamp(scoring.TitlePointSharePercent, 0, 100);
+        int penalty = Math.Clamp(scoring.WrongGuessPenalty, 0, maxPoints);
+        int relativeTarget = Math.Clamp(scoring.RelativeRoundTargetPoints, 100, 10000);
+        return scoring with
+        {
+            MaxSongPoints = maxPoints,
+            MinFloorPoints = minFloor,
+            TitlePointSharePercent = titleShare,
+            WrongGuessPenalty = penalty,
+            RelativeRoundTargetPoints = relativeTarget
+        };
+    }
+
+    public static RevealRulesDto NormalizeRevealRules(RevealRulesDto reveals) =>
+        reveals with
+        {
+            MaxRevealPercent = Math.Clamp(reveals.MaxRevealPercent, 0, 100),
+            InitialSilenceSeconds = Math.Clamp(reveals.InitialSilenceSeconds, 0, 60),
+            FinalRevealBufferSeconds = Math.Clamp(reveals.FinalRevealBufferSeconds, 0, 30)
+        };
+
+    public static MatchingRulesDto NormalizeMatchingRules(MatchingRulesDto matching) =>
+        matching with
+        {
+            WrongGuessCooldownMs = Math.Clamp(matching.WrongGuessCooldownMs, 0, 10000),
+            MaxGuessesPerSong = matching.MaxGuessesPerSong.HasValue
+                ? Math.Clamp(matching.MaxGuessesPerSong.Value, 1, 50)
+                : null
+        };
+
+    public static PacingRulesDto NormalizePacingRules(PacingRulesDto pacing)
+    {
+        int threshold = pacing.EndSongEarlyMode switch
+        {
+            EndSongEarlyMode.PercentSolved => Math.Clamp(pacing.EndSongEarlyThreshold, 1, 100),
+            EndSongEarlyMode.FirstNSolvers => Math.Clamp(pacing.EndSongEarlyThreshold, 1, 100),
+            _ => Math.Clamp(pacing.EndSongEarlyThreshold, 0, 100)
+        };
+        return pacing with
+        {
+            EndSongEarlyThreshold = threshold
         };
     }
 
@@ -53,7 +105,11 @@ public sealed class RoomRuntimeState
         HostTokenHash = hostTokenHash;
         TotalRounds = totalRounds;
         SongsPerRound = Math.Max(1, songsPerRound);
-        Options = NormalizeOptions(options ?? new RoomOptionsDto(ScoringMode: scoringMode));
+        Options = NormalizeOptions(options ?? new RoomOptionsDto(
+            Scoring: new ScoringRulesDto(ScoringMode: scoringMode),
+            Reveals: new RevealRulesDto(),
+            Matching: new MatchingRulesDto(),
+            Pacing: new PacingRulesDto()));
         CreatedAtUtc = createdAtUtc ?? DateTimeOffset.UtcNow;
         LastActivityUtc = CreatedAtUtc;
         LastHeartbeatPersistedUtc = CreatedAtUtc;
@@ -102,7 +158,7 @@ public sealed class RoomRuntimeState
     public int TotalRounds { get; }
     public int SongsPerRound { get; internal set; }
     public RoomOptionsDto Options { get; internal set; }
-    public ScoringMode ScoringMode => Options.ScoringMode;
+    public ScoringMode ScoringMode => Options.Scoring.ScoringMode;
     public string ProviderType { get; internal set; } = "local";
     public string? ExternalPlaylistId { get; internal set; }
     public IReadOnlyList<Guid>? PlaylistTrackIds { get; internal set; }
@@ -144,7 +200,7 @@ public sealed class RoomRuntimeState
     public bool IsStartingRound { get; internal set; }
     public bool AutoAdvanceEnabled => Options.AutoAdvanceEnabled;
     public int SummaryDurationMs => Options.SummaryDurationMs;
-    public bool EndSongEarlyEnabled => Options.EndSongEarlyEnabled;
+    public bool EndSongEarlyEnabled => Options.Pacing.EndSongEarlyMode != EndSongEarlyMode.Off;
     public int ScoreboardRevealIntervalMs => Options.ScoreboardRevealIntervalMs;
     public DateTimeOffset? RoundSummaryEnteredAtUtc { get; internal set; }
     public bool ScoreboardRevealCompleted { get; internal set; }

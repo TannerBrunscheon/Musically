@@ -62,7 +62,8 @@ public sealed class RoomLifecycleService(
         CancellationToken cancellationToken = default,
         bool endSongEarlyEnabled = true,
         int scoreboardRevealIntervalMs = ScoreCalculator.DefaultRevealStepIntervalMs,
-        bool replaceExistingRoom = false)
+        bool replaceExistingRoom = false,
+        RoomOptionsDto? roomOptions = null)
     {
         IReadOnlyList<string> priorOpenCodes = await ProbePriorHostRoomsAsync(
             hostUserId,
@@ -71,8 +72,21 @@ public sealed class RoomLifecycleService(
 
         int clampedRounds = RoomDomainRules.ClampTotalRounds(totalRounds);
         int clampedSongsPerRound = RoomDomainRules.ClampSongsPerRound(songsPerRound);
-        int clampedSummaryDurationMs = RoomRuntimeState.ClampSummaryDurationMs(summaryDurationMs);
-        int validatedRevealIntervalMs = ScoreCalculator.ValidateRevealStepIntervalMs(scoreboardRevealIntervalMs);
+        RoomOptionsDto initialOptions = RoomRuntimeState.NormalizeOptions(
+            roomOptions ?? new RoomOptionsDto(
+                Scoring: new ScoringRulesDto(ScoringMode: scoringMode),
+                Reveals: new RevealRulesDto(),
+                Matching: new MatchingRulesDto(),
+                Pacing: new PacingRulesDto(
+                    EndSongEarlyMode: endSongEarlyEnabled ? EndSongEarlyMode.AllSolved : EndSongEarlyMode.Off),
+                AutoAdvanceEnabled: autoAdvance,
+                SummaryDurationMs: summaryDurationMs,
+                ScoreboardRevealIntervalMs: scoreboardRevealIntervalMs));
+        int clampedSummaryDurationMs = initialOptions.SummaryDurationMs;
+        int validatedRevealIntervalMs = initialOptions.ScoreboardRevealIntervalMs;
+        ScoringMode effectiveScoringMode = initialOptions.Scoring.ScoringMode;
+        bool effectiveAutoAdvance = initialOptions.AutoAdvanceEnabled;
+        bool effectiveEndSongEarly = initialOptions.Pacing.EndSongEarlyMode != EndSongEarlyMode.Off;
 
         BuiltRoomPlanResult built = await RoomCreationPlanner.BuildAsync(
             providerRegistry,
@@ -81,12 +95,12 @@ public sealed class RoomLifecycleService(
             clampedSongsPerRound,
             clampedSummaryDurationMs,
             validatedRevealIntervalMs,
-            autoAdvance,
-            endSongEarlyEnabled,
+            effectiveAutoAdvance,
+            effectiveEndSongEarly,
             providerType,
             externalPlaylistId,
             roundConfigs,
-            scoringMode,
+            effectiveScoringMode,
             cancellationToken);
 
         await FinishPriorHostRoomsAsync(hostUserId, priorOpenCodes, cancellationToken);
@@ -128,12 +142,7 @@ public sealed class RoomLifecycleService(
             hostTokenHash,
             clampedRounds,
             clampedSongsPerRound,
-            new RoomOptionsDto(
-                scoringMode,
-                endSongEarlyEnabled,
-                autoAdvance,
-                clampedSummaryDurationMs,
-                validatedRevealIntervalMs),
+            initialOptions,
             displayToken,
             displayTokenHash,
             built.NormalizedDefaultProvider,

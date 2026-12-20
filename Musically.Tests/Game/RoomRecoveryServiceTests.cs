@@ -109,11 +109,13 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
             0,
             30000);
         RoomOptionsDto eventOptions = new(
-            ScoringMode.Absolute,
-            EndSongEarlyEnabled: true,
+            new ScoringRulesDto(ScoringMode: ScoringMode.Absolute),
+            new RevealRulesDto(),
+            new MatchingRulesDto(),
+            new PacingRulesDto(EndSongEarlyMode: EndSongEarlyMode.AllSolved),
             AutoAdvanceEnabled: false,
-            RoomRuntimeState.DefaultSummaryDurationMs,
-            ScoreCalculator.DefaultRevealStepIntervalMs);
+            SummaryDurationMs: RoomRuntimeState.DefaultSummaryDurationMs,
+            ScoreboardRevealIntervalMs: ScoreCalculator.DefaultRevealStepIntervalMs);
         RoomRoundPlanSpec eventPlan = new(1, "local", null, null, 1, 1, false, [trackId], [trackId]);
 
         PostgresStoreBundle pgStores = new(fixture.DataSource);
@@ -221,11 +223,13 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
             0,
             60000);
         RoomOptionsDto eventOptions = new(
-            ScoringMode.Absolute,
-            EndSongEarlyEnabled: true,
+            new ScoringRulesDto(ScoringMode: ScoringMode.Absolute),
+            new RevealRulesDto(),
+            new MatchingRulesDto(),
+            new PacingRulesDto(EndSongEarlyMode: EndSongEarlyMode.AllSolved),
             AutoAdvanceEnabled: false,
-            RoomRuntimeState.DefaultSummaryDurationMs,
-            ScoreCalculator.DefaultRevealStepIntervalMs);
+            SummaryDurationMs: RoomRuntimeState.DefaultSummaryDurationMs,
+            ScoreboardRevealIntervalMs: ScoreCalculator.DefaultRevealStepIntervalMs);
         RoomRoundPlanSpec eventPlan = new(1, "local", null, null, 1, 1, false, [trackId], [trackId]);
 
         PostgresStoreBundle pgStores = new(fixture.DataSource);
@@ -324,11 +328,13 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
                 2,
                 2,
                 new RoomOptionsDto(
-                    ScoringMode.Relative,
-                    EndSongEarlyEnabled: true,
+                    new ScoringRulesDto(ScoringMode: ScoringMode.Relative),
+                    new RevealRulesDto(),
+                    new MatchingRulesDto(),
+                    new PacingRulesDto(EndSongEarlyMode: EndSongEarlyMode.AllSolved),
                     AutoAdvanceEnabled: false,
-                    RoomRuntimeState.DefaultSummaryDurationMs,
-                    ScoreCalculator.DefaultRevealStepIntervalMs),
+                    SummaryDurationMs: RoomRuntimeState.DefaultSummaryDurationMs,
+                    ScoreboardRevealIntervalMs: ScoreCalculator.DefaultRevealStepIntervalMs),
                 room.DisplayToken!,
                 SecurityGuards.HashHostToken(room.DisplayToken!),
                 "local",

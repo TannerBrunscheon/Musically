@@ -1,10 +1,12 @@
-import { computed, shallowRef, type Ref } from 'vue';
+import { computed, ref, shallowRef, type Ref } from 'vue';
 import type { GameHubClient } from '@/services/gameHubClient';
-import type {
-  RoomOptionsDto,
-  ScoringMode,
-  UpdateRoomOptionsInputDto,
+import {
+  EndSongEarlyMode,
+  type RoomOptionsDto,
+  type ScoringMode,
+  type UpdateRoomOptionsInputDto,
 } from '@/types/game';
+import { cloneRoomOptions, createDefaultRoomOptions } from '@/utils/gameRulePresets';
 import {
   clampSummaryDurationMs,
   DEFAULT_SUMMARY_DURATION_MS,
@@ -23,25 +25,30 @@ export interface UseHostRoomOptionsParams {
 }
 
 /**
- * Owns Host-configurable Room & Round Options state (auto-advance pacing, summary delay,
- * early-song-end toggle, reveal speed) and option mutation RPCs.
+ * Owns Host-configurable Room & Round Options state (nested Game Rules sub-records plus
+ * live AV/pacing controls) and option mutation RPCs.
  */
 export function useHostRoomOptions(params: UseHostRoomOptionsParams) {
+  const roomOptions = ref<RoomOptionsDto>(createDefaultRoomOptions());
   const autoAdvanceEnabled = shallowRef(false);
   const summaryDelaySeconds = shallowRef(DEFAULT_SUMMARY_DURATION_MS / 1000);
-  const endSongEarlyEnabled = shallowRef(true);
   const scoreboardRevealIntervalMs = shallowRef(DEFAULT_REVEAL_INTERVAL_MS);
+
+  const endSongEarlyEnabled = computed(
+    () => roomOptions.value.pacing.endSongEarlyMode !== EndSongEarlyMode.Off,
+  );
 
   const summaryDurationMs = computed(() =>
     clampSummaryDurationMs(summaryDelaySeconds.value * 1000),
   );
 
   function applyRoomOptions(options: RoomOptionsDto): void {
-    params.scoringMode.value = options.scoringMode;
-    endSongEarlyEnabled.value = options.endSongEarlyEnabled;
-    autoAdvanceEnabled.value = options.autoAdvanceEnabled;
-    summaryDelaySeconds.value = Math.round(clampSummaryDurationMs(options.summaryDurationMs) / 1000);
-    scoreboardRevealIntervalMs.value = clampRevealIntervalMs(options.scoreboardRevealIntervalMs);
+    const cloned = cloneRoomOptions(options);
+    roomOptions.value = cloned;
+    params.scoringMode.value = cloned.scoring.scoringMode;
+    autoAdvanceEnabled.value = cloned.autoAdvanceEnabled;
+    summaryDelaySeconds.value = Math.round(clampSummaryDurationMs(cloned.summaryDurationMs) / 1000);
+    scoreboardRevealIntervalMs.value = clampRevealIntervalMs(cloned.scoreboardRevealIntervalMs);
   }
 
   function initializeCreatedOptions(
@@ -49,11 +56,27 @@ export function useHostRoomOptions(params: UseHostRoomOptionsParams) {
     clampedSummaryMs: number,
     endSongEarly: boolean,
     revealIntervalMs: number,
+    fullOptions?: RoomOptionsDto,
   ): void {
-    autoAdvanceEnabled.value = autoAdvance;
-    summaryDelaySeconds.value = Math.round(clampedSummaryMs / 1000);
-    endSongEarlyEnabled.value = endSongEarly;
-    scoreboardRevealIntervalMs.value = revealIntervalMs;
+    if (fullOptions) {
+      applyRoomOptions({
+        ...cloneRoomOptions(fullOptions),
+        autoAdvanceEnabled: autoAdvance,
+        summaryDurationMs: clampedSummaryMs,
+        scoreboardRevealIntervalMs: revealIntervalMs,
+      });
+      return;
+    }
+
+    const base = createDefaultRoomOptions();
+    base.scoring.scoringMode = params.scoringMode.value;
+    base.pacing.endSongEarlyMode = endSongEarly
+      ? EndSongEarlyMode.AllSolved
+      : EndSongEarlyMode.Off;
+    base.autoAdvanceEnabled = autoAdvance;
+    base.summaryDurationMs = clampedSummaryMs;
+    base.scoreboardRevealIntervalMs = revealIntervalMs;
+    applyRoomOptions(base);
   }
 
   async function handleUpdateRoomOptions(patch: UpdateRoomOptionsInputDto): Promise<boolean> {
@@ -90,6 +113,7 @@ export function useHostRoomOptions(params: UseHostRoomOptionsParams) {
   }
 
   return {
+    roomOptions,
     autoAdvanceEnabled,
     summaryDelaySeconds,
     endSongEarlyEnabled,

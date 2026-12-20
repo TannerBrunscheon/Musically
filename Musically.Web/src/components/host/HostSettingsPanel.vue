@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef } from 'vue';
+import InfoTooltip from '@/components/shared/InfoTooltip.vue';
 import { useOptionalHostSession } from '@/composables/host/hostSessionContext';
 import {
   type HostSettingsSavePayload,
@@ -10,7 +11,6 @@ import {
   type HostAudioStatus,
   type MusicProviderType,
   RoomStatus,
-  ScoringMode,
 } from '@/types/game';
 import {
   DEFAULT_SUMMARY_DURATION_MS,
@@ -24,8 +24,6 @@ export type { HostSettingsSavePayload };
 const props = defineProps<{
   status?: RoomStatus;
   busyAction?: boolean;
-  scoringMode?: ScoringMode;
-  endSongEarlyEnabled?: boolean;
   autoAdvanceEnabled?: boolean;
   summaryDelaySeconds?: number;
   scoreboardRevealIntervalMs?: number;
@@ -51,12 +49,6 @@ const resolvedBusyAction = computed(() =>
   session
     ? session.ui.busyAction.value || savingSettings.value
     : Boolean(props.busyAction) || savingSettings.value,
-);
-const resolvedScoringMode = computed(() =>
-  session ? session.live.scoringMode.value : (props.scoringMode ?? ScoringMode.Absolute),
-);
-const resolvedEndSongEarly = computed(() =>
-  session ? session.options.endSongEarlyEnabled.value : (props.endSongEarlyEnabled ?? true),
 );
 const resolvedAutoAdvance = computed(() =>
   session ? session.options.autoAdvanceEnabled.value : Boolean(props.autoAdvanceEnabled),
@@ -115,8 +107,6 @@ const draft = useHostSettingsDraft(
   {
     status: () => resolvedStatus.value,
     busyAction: () => resolvedBusyAction.value,
-    scoringMode: () => resolvedScoringMode.value,
-    endSongEarlyEnabled: () => resolvedEndSongEarly.value,
     autoAdvanceEnabled: () => resolvedAutoAdvance.value,
     summaryDelaySeconds: () => resolvedSummaryDelaySeconds.value,
     scoreboardRevealIntervalMs: () => resolvedRevealIntervalMs.value,
@@ -129,13 +119,10 @@ const draft = useHostSettingsDraft(
 );
 
 const {
-  isLobby,
   draftSpeakerDeviceId,
-  draftEndSongEarly,
   draftAutoAdvance,
   draftSummaryDelaySeconds,
   draftRevealIntervalMs,
-  draftScoringMode,
   dirtyChangeCount,
   hasUnsavedChanges,
   handleCustomSummaryInput: handleSummaryDelayInput,
@@ -164,11 +151,9 @@ onMounted(() => {
 
 defineExpose({
   draftSpeakerDeviceId,
-  draftEndSongEarly,
   draftAutoAdvance,
   draftSummaryDelaySeconds,
   draftRevealIntervalMs,
-  draftScoringMode,
   hasUnsavedChanges,
   dirtyChangeCount,
   discardChanges,
@@ -178,7 +163,7 @@ defineExpose({
 
 <template>
   <div class="d-flex flex-column gap-4 pb-5">
-    <!-- Section 1: Live Audio & Pacing (mutable Lobby through Live Play) -->
+    <!-- Live Audio & Pacing (mutable Lobby through Live Play) -->
     <section class="ms-card p-4" aria-labelledby="settings-live-heading">
       <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
         <div>
@@ -187,6 +172,7 @@ defineExpose({
           </h2>
           <p class="small text-secondary mb-0">
             Safe to adjust in Lobby or during live gameplay; save changes below when ready.
+            Lobby-locked gameplay rules live in the <strong>Game Rules</strong> tab.
           </p>
         </div>
         <span class="badge text-bg-dark border border-secondary px-2 py-1 text-light">
@@ -195,13 +181,14 @@ defineExpose({
       </div>
 
       <div class="row g-3">
-        <!-- Relocated Speaker / Audio Output selector -->
+        <!-- Speaker / Audio Output selector -->
         <div class="col-12 col-lg-6">
           <div class="ms-subcard p-3 h-100 d-flex flex-column justify-content-between gap-2">
             <div>
               <div class="d-flex justify-content-between align-items-center mb-1">
                 <span class="fw-semibold small text-light">
                   <i class="bi bi-speaker me-1 text-info"></i>Speaker Output Device
+                  <InfoTooltip label="Speaker Output Device" text="Chooses which physical speaker or audio output plays room audio on Chromium browsers." />
                 </span>
                 <span class="small text-secondary text-capitalize">
                   {{ resolvedPlaybackProvider }}
@@ -249,29 +236,6 @@ defineExpose({
           </div>
         </div>
 
-        <!-- End Song Early When All Solved -->
-        <div class="col-12 col-lg-6">
-          <div class="ms-subcard p-3 h-100 d-flex flex-column justify-content-between gap-2">
-            <div class="form-check form-switch mb-0">
-              <input
-                id="settingsEndSongEarly"
-                v-model="draftEndSongEarly"
-                class="form-check-input"
-                type="checkbox"
-                role="switch"
-                :disabled="resolvedBusyAction || isFinished"
-              />
-              <label class="form-check-label fw-semibold text-light" for="settingsEndSongEarly">
-                End Song Early When All Solved
-              </label>
-            </div>
-            <p class="small text-secondary mb-0">
-              Automatically complete the active song as soon as every connected player solves both
-              title and artist. Turning this on mid-song finishes immediately if everyone is done.
-            </p>
-          </div>
-        </div>
-
         <!-- Auto-Advance Summary + Hold Duration -->
         <div class="col-12 col-lg-6">
           <div class="ms-subcard p-3 h-100 d-flex flex-column justify-content-between gap-2">
@@ -287,6 +251,7 @@ defineExpose({
                 />
                 <label class="form-check-label fw-semibold text-light" for="settingsAutoAdvance">
                   Auto-Advance Summary
+                  <InfoTooltip label="Auto-Advance Summary" text="Automatically moves to the next song or round after the summary screen finishes holding." />
                 </label>
               </div>
               <p class="small text-secondary mb-2">
@@ -300,7 +265,10 @@ defineExpose({
                 for="settingsSummaryDelay"
                 class="small text-secondary d-flex justify-content-between mb-1"
               >
-                <span>Summary Hold Duration</span>
+                <span>
+                  Summary Hold Duration
+                  <InfoTooltip label="Summary Hold Duration" text="How many seconds to stay on the summary screen after the Stage leaderboard finishes revealing before advancing." />
+                </span>
                 <span class="text-light fw-semibold">{{ draftSummaryDelaySeconds }}s</span>
               </label>
               <input
@@ -322,15 +290,16 @@ defineExpose({
         </div>
 
         <!-- Stage Leaderboard Reveal Speed -->
-        <div class="col-12 col-lg-6">
-          <div class="ms-subcard p-3 h-100">
+        <div class="col-12">
+          <div class="ms-subcard p-3">
             <div class="fw-semibold small text-light mb-1">
               <i class="bi bi-display me-1 text-warning"></i>Stage Leaderboard Reveal Speed
+              <InfoTooltip label="Stage Leaderboard Reveal Speed" text="Controls how fast rankings animate in from bottom to top on the Stage Display during summaries." />
             </div>
             <p class="small text-secondary mb-2">
               Controls bottom-up reveal cadence on <code>/stage</code> for upcoming summaries.
             </p>
-            <div class="d-grid gap-2" style="grid-template-columns: repeat(2, minmax(0, 1fr))">
+            <div class="d-grid gap-2" style="grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr))">
               <button
                 v-for="preset in REVEAL_SPEED_PRESETS"
                 :key="preset.intervalMs"
@@ -358,84 +327,6 @@ defineExpose({
               </button>
             </div>
           </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Section 2: Game Rules (Lobby Only) -->
-    <section class="ms-card p-4" aria-labelledby="settings-rules-heading">
-      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-        <div>
-          <h2 id="settings-rules-heading" class="h5 fw-bold mb-1">
-            <i class="bi bi-shield-lock me-2 text-info"></i>Game Rules
-          </h2>
-          <p class="small text-secondary mb-0">
-            Scoring rules apply room-wide and can only be changed before Round 1 begins.
-          </p>
-        </div>
-        <span
-          class="badge px-2 py-1"
-          :class="
-            isLobby
-              ? 'bg-success bg-opacity-25 text-light border border-success'
-              : 'bg-secondary bg-opacity-25 text-light border border-secondary'
-          "
-        >
-          <i class="bi me-1" :class="isLobby ? 'bi-unlock-fill text-success' : 'bi-lock-fill'"></i>
-          {{ isLobby ? 'Editable in Lobby' : 'Locked once Round 1 begins' }}
-        </span>
-      </div>
-
-      <div class="row g-2" :class="{ 'opacity-50': !isLobby }">
-        <div class="col-12 col-md-6">
-          <button
-            type="button"
-            class="ms-choice-card w-100 h-100 text-start"
-            :class="{ 'ms-choice-card--active': draftScoringMode === ScoringMode.Absolute }"
-            :aria-pressed="draftScoringMode === ScoringMode.Absolute"
-            :disabled="!isLobby || resolvedBusyAction"
-            @click="draftScoringMode = ScoringMode.Absolute"
-          >
-            <span class="d-flex justify-content-between align-items-center gap-2 mb-1">
-              <span class="fw-semibold">Absolute Points</span>
-              <i
-                class="bi"
-                :class="
-                  draftScoringMode === ScoringMode.Absolute
-                    ? 'bi-check-circle-fill text-warning'
-                    : 'bi-circle text-secondary'
-                "
-              ></i>
-            </span>
-            <span class="small text-secondary d-block">
-              Speed-weighted title + artist scoring fixed against the song timer.
-            </span>
-          </button>
-        </div>
-        <div class="col-12 col-md-6">
-          <button
-            type="button"
-            class="ms-choice-card w-100 h-100 text-start"
-            :class="{ 'ms-choice-card--active': draftScoringMode === ScoringMode.Relative }"
-            :aria-pressed="draftScoringMode === ScoringMode.Relative"
-            :disabled="!isLobby || resolvedBusyAction"
-            @click="draftScoringMode = ScoringMode.Relative"
-          >
-            <span class="d-flex justify-content-between align-items-center gap-2 mb-1">
-              <span class="fw-semibold">Relative Placement</span>
-              <i
-                class="bi"
-                :class="
-                  draftScoringMode === ScoringMode.Relative
-                    ? 'bi-check-circle-fill text-warning'
-                    : 'bi-circle text-secondary'
-                "
-              ></i>
-            </span>
-            <span class="small text-secondary d-block">
-              Placement points ranked directly against fellow room players per song.
-            </span>
-          </button>
         </div>
       </div>
     </section>

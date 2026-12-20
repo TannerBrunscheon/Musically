@@ -49,7 +49,13 @@
 - **Definition**: `TannerBrunscheon/Musically`'s built-in repository Issue Board (`PlanningStatus`: `Todo`, `In progress`, `In review`, `Done`) synced with `status:*` labels.
 
 ### Room Options (`RoomOptionsDto`)
-- **Definition**: The extensible room configuration contract grouping Lobby-locked rules (`ScoringMode`), live pacing controls (`EndSongEarlyEnabled`, `AutoAdvanceEnabled`, `SummaryDurationMs`, `ScoreboardRevealIntervalMs`), and per-round source/song-count settings (`GameRound` playlist & `songsPerRound`), plus client-side Host Speaker routing.
+- **Definition**: The room configuration contract grouping four Lobby-locked gameplay sub-records (`ScoringRulesDto`, `RevealRulesDto`, `MatchingRulesDto`, `PacingRulesDto` — edited in the `Game Rules` tab via 4 built-in presets or `Custom`), live AV/pacing controls (`AutoAdvanceEnabled`, `SummaryDurationMs`, `ScoreboardRevealIntervalMs` — edited in `Settings`), and client-side Host Speaker routing.
+
+### Game Rules Preset (`Classic` | `PartyCasual` | `HardcorePurist` | `SpeedBlitz` | `Custom`)
+- **Definition**: Named template populating the full game-wide `Game Rules` ruleset (and initial `Settings` pacing defaults); editing any individual rule after picking a preset switches the active preset indicator to `Custom`.
+
+### Player Pass (`PlayerPassedEvent`)
+- **Definition**: Optional player action (enabled via `AllowPlayerPass`) allowing a player to forfeit remaining guesses on the active `Song` while keeping any already-earned partial points (`TitleAndArtist`) and counting as done toward `EndSongEarlyMode`.
 
 ### Room Event (`RoomEvent` / `room_events`)
 - **Definition**: An immutable, sequence-ordered (`seq = 1..N`) domain fact emitted by a `Decide*` state transition on a `Game` and folded deterministically into `RoomRuntimeState` via `Apply(state, event)`.

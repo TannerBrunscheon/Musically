@@ -54,7 +54,8 @@ public sealed class GameHubAndWebSocketIntegrationTests : ApiIntegrationTestBase
             "local",
             null,
             null,
-            ScoringMode.Absolute);
+            ScoringMode.Absolute,
+            (RoomOptionsDto?)null);
         Assert.False(string.IsNullOrWhiteSpace(room.RoomCode));
         Assert.False(string.IsNullOrWhiteSpace(room.HostToken));
 
@@ -82,7 +83,8 @@ public sealed class GameHubAndWebSocketIntegrationTests : ApiIntegrationTestBase
                 "local",
                 null,
                 null,
-                ScoringMode.Absolute));
+                ScoringMode.Absolute,
+            (RoomOptionsDto?)null));
         await Assert.ThrowsAsync<HubException>(() =>
             guestConnection.InvokeAsync("StartNextRound", room.RoomCode, room.HostToken));
 

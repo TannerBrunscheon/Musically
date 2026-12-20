@@ -2,17 +2,25 @@
 import { computed, onMounted, onServerPrefetch, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import HostActiveRoomConflictBanner from '@/components/host/HostActiveRoomConflictBanner.vue';
+import HostGameRulesPanel from '@/components/host/HostGameRulesPanel.vue';
 import HostPerRoundPlaylists from '@/components/host/HostPerRoundPlaylists.vue';
 import HostSpotifySection from '@/components/host/HostSpotifySection.vue';
 import type { ActiveHostConflict, CreateGameRoomPayload } from '@/composables/useHostGame';
 import { useSpotifySetup } from '@/composables/useSpotifySetup';
 import { useAuthStore } from '@/stores/useAuthStore';
 import {
+  EndSongEarlyMode,
   type MusicProviderType,
   type PerRoundSourceConfig,
+  type RoomOptionsDto,
   type RoundConfigInputDto,
   ScoringMode,
 } from '@/types/game';
+import {
+  createDefaultRoomOptions,
+  detectGameRulesPreset,
+  getGameRulesPresetLabel,
+} from '@/utils/gameRulePresets';
 import {
   clampGameRounds,
   clampSongsPerRound,
@@ -54,14 +62,35 @@ const authStore = useAuthStore();
 const hostDisplayName = ref(props.authDisplayName || 'Host');
 const totalRoundsInput = ref(DEFAULT_GAME_ROUNDS);
 const songsPerRoundInput = ref(DEFAULT_SONGS_PER_ROUND);
-const scoringModeInput = ref<ScoringMode>(ScoringMode.Absolute);
+const activeSetupTab = ref<'setup' | 'rules'>('setup');
+const gameRulesOptions = ref<RoomOptionsDto>(createDefaultRoomOptions());
+const activePresetLabel = computed(() =>
+  getGameRulesPresetLabel(detectGameRulesPreset(gameRulesOptions.value)),
+);
+const scoringModeInput = computed<ScoringMode>({
+  get: () => gameRulesOptions.value.scoring.scoringMode,
+  set: (value) => {
+    gameRulesOptions.value = {
+      ...gameRulesOptions.value,
+      scoring: { ...gameRulesOptions.value.scoring, scoringMode: value },
+    };
+  },
+});
 const providerTypeInput = ref<MusicProviderType>('local');
 const customizePerRound = ref(false);
 const perRoundOverrides = ref<Record<number, PerRoundSourceConfig>>({});
 const autoAdvanceEnabled = ref(false);
 const summaryDelaySeconds = ref(DEFAULT_SUMMARY_DURATION_MS / 1000);
-const endSongEarlyEnabled = ref(true);
 const scoreboardRevealIntervalMs = ref(DEFAULT_REVEAL_INTERVAL_MS);
+const endSongEarlyEnabled = computed(
+  () => gameRulesOptions.value.pacing.endSongEarlyMode !== EndSongEarlyMode.Off,
+);
+
+function handleApplyPreset(nextOptions: RoomOptionsDto): void {
+  autoAdvanceEnabled.value = nextOptions.autoAdvanceEnabled;
+  summaryDelaySeconds.value = Math.round(clampSummaryDurationMs(nextOptions.summaryDurationMs) / 1000);
+  scoreboardRevealIntervalMs.value = nextOptions.scoreboardRevealIntervalMs;
+}
 const rejoinCodeInput = ref('');
 const validationError = ref<string | null>(null);
 
@@ -174,6 +203,12 @@ function handleCreateRoom(): void {
     summaryDurationMs: clampSummaryDurationMs(summaryDelaySeconds.value * 1000),
     endSongEarlyEnabled: endSongEarlyEnabled.value,
     scoreboardRevealIntervalMs: scoreboardRevealIntervalMs.value,
+    roomOptions: {
+      ...gameRulesOptions.value,
+      autoAdvanceEnabled: autoAdvanceEnabled.value,
+      summaryDurationMs: clampSummaryDurationMs(summaryDelaySeconds.value * 1000),
+      scoreboardRevealIntervalMs: scoreboardRevealIntervalMs.value,
+    },
   });
 }
 
@@ -186,13 +221,46 @@ defineExpose({
   handleConnectSpotify: spotify.handleConnectSpotify,
   handleDisconnectSpotify: spotify.handleDisconnectSpotify,
   handleCreateRoom,
+  activeSetupTab,
+  gameRulesOptions,
 });
 </script>
 
 <template>
-  <div class="row g-4 align-items-start">
-    <div class="col-12 col-lg-7">
-      <section class="ms-card p-4">
+  <div class="d-flex flex-column gap-4">
+    <section class="ms-card p-3 px-4 w-100">
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+        <div>
+          <h2 class="h6 fw-bold mb-0">Rejoin Existing Room</h2>
+          <p class="text-secondary small mb-0">
+            Lost your tab or refreshed? Enter your room code to recover host control.
+          </p>
+        </div>
+
+        <form
+          class="d-flex align-items-center gap-2 flex-grow-1 flex-sm-grow-0"
+          style="min-width: 18rem"
+          @submit.prevent="emit('rejoin-room', rejoinCodeInput)"
+        >
+          <input
+            v-model="rejoinCodeInput"
+            type="text"
+            maxlength="12"
+            placeholder="Room Code (e.g. ABCD)"
+            class="form-control form-control-sm bg-dark text-light border-secondary ms-room-code text-uppercase"
+          />
+          <button
+            type="submit"
+            class="btn btn-sm ms-btn-ghost fw-semibold text-nowrap"
+            :disabled="busyAction || !rejoinCodeInput.trim()"
+          >
+            Rejoin / Recover
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <section class="ms-card p-4 w-100">
         <div class="d-flex justify-content-between align-items-baseline mb-3">
           <h1 class="h4 fw-bold mb-0">Create a Game Room</h1>
           <span class="small text-secondary">{{ authDisplayName || 'Host' }}</span>
@@ -221,7 +289,40 @@ defineExpose({
           <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ displayedError }}
         </div>
 
-        <form class="d-flex flex-column gap-3" @submit.prevent="handleCreateRoom">
+        <div class="ms-tab-bar mb-3" role="tablist" aria-label="Game Setup Sections">
+          <button
+            type="button"
+            role="tab"
+            class="ms-tab-btn"
+            :class="{ 'ms-tab-btn--active': activeSetupTab === 'setup' }"
+            :aria-selected="activeSetupTab === 'setup'"
+            @click="activeSetupTab = 'setup'"
+          >
+            Room Setup
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="ms-tab-btn"
+            :class="{ 'ms-tab-btn--active': activeSetupTab === 'rules' }"
+            :aria-selected="activeSetupTab === 'rules'"
+            @click="activeSetupTab = 'rules'"
+          >
+            <i class="bi bi-sliders2-vertical me-1"></i>Game Rules
+            <span class="badge bg-dark border border-secondary text-warning ms-1">
+              {{ activePresetLabel }}
+            </span>
+          </button>
+        </div>
+
+        <HostGameRulesPanel
+          v-if="activeSetupTab === 'rules'"
+          v-model="gameRulesOptions"
+          :busy="busyAction"
+          @apply-preset="handleApplyPreset"
+        />
+
+        <form v-else class="d-flex flex-column gap-3" @submit.prevent="handleCreateRoom">
           <div>
             <label for="hostDisplayNameInput" class="form-label small text-secondary fw-semibold">
               Host Display Name
@@ -383,24 +484,6 @@ defineExpose({
 
             <div class="border-top border-secondary-subtle mt-3 pt-3 d-flex flex-column gap-3">
               <div>
-                <div class="form-check form-switch">
-                  <input
-                    id="setupEndSongEarly"
-                    v-model="endSongEarlyEnabled"
-                    class="form-check-input"
-                    type="checkbox"
-                    role="switch"
-                  />
-                  <label class="form-check-label fw-semibold" for="setupEndSongEarly">
-                    End Song Early When All Solve
-                  </label>
-                </div>
-                <div class="small text-secondary mt-1">
-                  Advance immediately once all connected players solve Title &amp; Artist.
-                </div>
-              </div>
-
-              <div>
                 <label
                   for="setupRevealSpeedSelect"
                   class="form-label small text-secondary fw-semibold mb-1"
@@ -434,33 +517,5 @@ defineExpose({
           </button>
         </form>
       </section>
-    </div>
-
-    <div class="col-12 col-lg-5">
-      <section class="ms-card p-4">
-        <h2 class="h5 fw-bold mb-2">Rejoin Existing Room</h2>
-        <p class="text-secondary small mb-3">
-          Lost your tab or refreshed? Enter your room code to recover host control using your
-          authenticated account.
-        </p>
-
-        <form class="d-flex flex-column gap-2" @submit.prevent="emit('rejoin-room', rejoinCodeInput)">
-          <input
-            v-model="rejoinCodeInput"
-            type="text"
-            maxlength="12"
-            placeholder="Room Code (e.g. ABCD)"
-            class="form-control bg-dark text-light border-secondary ms-room-code text-uppercase"
-          />
-          <button
-            type="submit"
-            class="btn ms-btn-ghost fw-semibold"
-            :disabled="busyAction || !rejoinCodeInput.trim()"
-          >
-            Rejoin / Recover Host
-          </button>
-        </form>
-      </section>
-    </div>
   </div>
 </template>

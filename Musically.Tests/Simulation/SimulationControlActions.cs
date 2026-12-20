@@ -95,12 +95,21 @@ internal static class SimulationControlActions
         bool allowScoringModeChange,
         DateTimeOffset nowUtc)
     {
-        ScoringMode? mode = allowScoringModeChange && rng.Next(2) == 0
-            ? (state.ScoringMode == ScoringMode.Absolute ? ScoringMode.Relative : ScoringMode.Absolute)
+        ScoringRulesDto? scoring = allowScoringModeChange && rng.Next(2) == 0
+            ? state.Options.Scoring with
+            {
+                ScoringMode = state.ScoringMode == ScoringMode.Absolute ? ScoringMode.Relative : ScoringMode.Absolute
+            }
+            : null;
+        PacingRulesDto? pacing = allowScoringModeChange
+            ? state.Options.Pacing with
+            {
+                EndSongEarlyMode = rng.Next(2) == 0 ? EndSongEarlyMode.AllSolved : EndSongEarlyMode.Off
+            }
             : null;
         UpdateRoomOptionsInputDto input = new(
-            ScoringMode: mode,
-            EndSongEarlyEnabled: rng.Next(2) == 0,
+            Scoring: scoring,
+            Pacing: pacing,
             AutoAdvanceEnabled: rng.Next(2) == 0,
             SummaryDurationMs: rng.Next(3500, 10000),
             ScoreboardRevealIntervalMs: ScoreCalculator.AllowedRevealStepIntervalsMs[rng.Next(ScoreCalculator.AllowedRevealStepIntervalsMs.Length)]);

@@ -63,7 +63,8 @@ public sealed class MusicProviderHubAndPostgresTests(MusicProvidersDatabaseFixtu
             "mock_r2",
             "playlist-xyz",
             null,
-            ScoringMode.Absolute);
+            ScoringMode.Absolute,
+            (RoomOptionsDto?)null);
 
         userContext.IsAuthenticated = false;
         await using HubConnection playerConn = EngineTestUtilities.CreateWsConnection(factory);
@@ -133,7 +134,8 @@ public sealed class MusicProviderHubAndPostgresTests(MusicProvidersDatabaseFixtu
             "spotify",
             "pl_trivia_90s",
             null,
-            ScoringMode.Absolute);
+            ScoringMode.Absolute,
+            (RoomOptionsDto?)null);
         await spotifyHostConn.InvokeAsync("StartNextRound", spRoom.RoomCode, spRoom.HostToken);
 
         (string spProvider, string spUri, int spOffset, int spDuration) =
@@ -174,7 +176,8 @@ public sealed class MusicProviderHubAndPostgresTests(MusicProvidersDatabaseFixtu
             "local",
             null,
             configs,
-            ScoringMode.Relative);
+            ScoringMode.Relative,
+            (RoomOptionsDto?)null);
 
         await hostConn.InvokeAsync("JoinRoomAsHost", room.RoomCode, room.HostToken);
         RoomSyncSnapshotDto snapshot = await hostSyncTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));

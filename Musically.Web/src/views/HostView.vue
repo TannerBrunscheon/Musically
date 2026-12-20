@@ -2,6 +2,7 @@
 import { onMounted, onScopeDispose, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import HostAdminMonitorPanel from '@/components/host/HostAdminMonitorPanel.vue';
+import HostGameRulesPanel from '@/components/host/HostGameRulesPanel.vue';
 import HostLobbyPanel from '@/components/host/HostLobbyPanel.vue';
 import HostModerationPanel from '@/components/host/HostModerationPanel.vue';
 import HostQueueEditorPanel from '@/components/host/HostQueueEditorPanel.vue';
@@ -21,7 +22,7 @@ const authStore = useAuthStore();
 const host = useHostGame(route, router, authStore);
 provideHostSession(host.sessionContext);
 
-const activeConsoleTab = shallowRef<'console' | 'queue' | 'players' | 'settings'>('console');
+const activeConsoleTab = shallowRef<'console' | 'rules' | 'queue' | 'players' | 'settings'>('console');
 const upcomingSongCount = shallowRef(0);
 const confirmingEndGame = shallowRef(false);
 
@@ -107,6 +108,7 @@ defineExpose({
   lobbyTotalPages: host.lobbyTotalPages,
   loadLobbyPlayersPage: host.loadLobbyPlayersPage,
   scoringMode: host.scoringMode,
+  roomOptions: host.roomOptions,
   activeHostConflict: host.activeHostConflict,
   endSongEarlyEnabled: host.endSongEarlyEnabled,
   autoAdvanceEnabled: host.autoAdvanceEnabled,
@@ -342,6 +344,16 @@ defineExpose({
             type="button"
             role="tab"
             class="ms-tab-btn"
+            :class="{ 'ms-tab-btn--active': activeConsoleTab === 'rules' }"
+            :aria-selected="activeConsoleTab === 'rules'"
+            @click="activeConsoleTab = 'rules'"
+          >
+            <i class="bi bi-sliders2-vertical me-1"></i>Game Rules
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="ms-tab-btn"
             :class="{ 'ms-tab-btn--active': activeConsoleTab === 'queue' }"
             :aria-selected="activeConsoleTab === 'queue'"
             @click="activeConsoleTab = 'queue'"
@@ -377,7 +389,16 @@ defineExpose({
         </div>
       </div>
 
-      <HostQueueEditorPanel v-if="activeConsoleTab === 'queue'" />
+      <HostGameRulesPanel
+        v-if="activeConsoleTab === 'rules'"
+        :model-value="host.roomOptions.value"
+        :locked="host.status.value !== RoomStatus.Lobby"
+        :busy="host.busyAction.value"
+        :show-save-button="true"
+        @save="host.sessionContext.options.updateRoomOptions"
+      />
+
+      <HostQueueEditorPanel v-else-if="activeConsoleTab === 'queue'" />
 
       <HostModerationPanel v-else-if="activeConsoleTab === 'players'" />
 

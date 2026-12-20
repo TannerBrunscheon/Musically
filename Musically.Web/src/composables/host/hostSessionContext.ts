@@ -7,6 +7,7 @@ import type {
   LiveSolveFeedEntry,
   MusicProviderType,
   PlayerSummaryDto,
+  RoomOptionsDto,
   RoomStatus,
   ScoringMode,
   UpdateRoomOptionsInputDto,
@@ -63,6 +64,7 @@ export interface HostSessionContext {
   };
 
   options: {
+    roomOptions: ReadonlyRef<RoomOptionsDto>;
     endSongEarlyEnabled: ReadonlyRef<boolean>;
     autoAdvanceEnabled: ReadonlyRef<boolean>;
     summaryDelaySeconds: ReadonlyRef<number>;
