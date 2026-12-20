@@ -154,12 +154,13 @@ internal static class RoomInvariantChecker
                 }
             }
 
-            if (state.ScoringMode == ScoringMode.Relative && player.TotalScore > state.TotalRounds * 1000)
+            int maxRelativeTotal = state.TotalRounds * state.Options.Scoring.RelativeRoundTargetPoints;
+            if (state.ScoringMode == ScoringMode.Relative && player.TotalScore > maxRelativeTotal)
             {
                 throw new SimulationInvariantException(
                     seed,
                     step,
-                    $"Relative TotalScore={player.TotalScore} exceeds max possible {state.TotalRounds * 1000} for '{sid}'.");
+                    $"Relative TotalScore={player.TotalScore} exceeds max possible {maxRelativeTotal} for '{sid}'.");
             }
         }
 

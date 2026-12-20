@@ -73,9 +73,27 @@ internal static class RoomGameplayEventApplier
 
     public static void ApplyGuessRejected(RoomRuntimeState state, RoomEventEnvelope env, GuessRejectedEvent evt)
     {
-        if (string.Equals(evt.Reason, "WrongGuess", StringComparison.Ordinal))
+        if (!string.Equals(evt.Reason, "WrongGuess", StringComparison.Ordinal))
         {
-            state.RecordWrongGuessAttempt(evt.PlayerSessionId, env.OccurredAtUtc);
+            return;
+        }
+
+        state.RecordWrongGuessAttempt(evt.PlayerSessionId, env.OccurredAtUtc);
+
+        if (evt.PenaltyApplied > 0 && state.PlayersBySessionId.TryGetValue(evt.PlayerSessionId, out RoomPlayerState? player))
+        {
+            player.CurrentSongScore = Math.Max(0, player.CurrentSongScore - evt.PenaltyApplied);
+            player.CurrentRoundScore = Math.Max(0, player.CurrentRoundScore - evt.PenaltyApplied);
+            int roundKey = Math.Max(1, state.CurrentGameRoundNumber);
+            if (state.ScoringMode == ScoringMode.Absolute)
+            {
+                player.RoundScoresByRound[roundKey] = player.CurrentRoundScore;
+                state.RecomputeAllGameScores();
+            }
+            else
+            {
+                player.TotalScore = Math.Max(0, player.TotalScore - evt.PenaltyApplied);
+            }
         }
     }
 

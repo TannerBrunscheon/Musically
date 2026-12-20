@@ -107,7 +107,7 @@ public static class RoomLeaderboardProjections
             {
                 int roundPts = activeRoundNumber > 0 ? GetPlayerRoundScore(state, p, activeRoundNumber) : 0;
                 int gameContrib = state.ScoringMode == ScoringMode.Relative && activeRoundNumber > 0
-                    ? ScoreCalculator.CalculateRelativeGameScore(roundPts, maxRound)
+                    ? ScoreCalculator.CalculateRelativeGameScore(roundPts, maxRound, state.Options.Scoring.RelativeRoundTargetPoints)
                     : roundPts;
 
                 return (Player: p, GameContrib: gameContrib);

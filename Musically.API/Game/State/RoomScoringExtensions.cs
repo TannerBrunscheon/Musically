@@ -44,6 +44,7 @@ public static class RoomScoringExtensions
             totals[sid] = 0;
         }
 
+        int targetPoints = state.Options.Scoring.RelativeRoundTargetPoints;
         foreach (int roundNumber in rounds)
         {
             int maxRoundScore = 0;
@@ -58,7 +59,7 @@ public static class RoomScoringExtensions
             foreach (RoomPlayerState player in state.PlayersBySessionId.Values)
             {
                 int pts = player.RoundScoresByRound.GetValueOrDefault(roundNumber, 0);
-                totals[player.PlayerSessionId] += ScoreCalculator.CalculateRelativeGameScore(pts, maxRoundScore);
+                totals[player.PlayerSessionId] += ScoreCalculator.CalculateRelativeGameScore(pts, maxRoundScore, targetPoints);
             }
         }
 

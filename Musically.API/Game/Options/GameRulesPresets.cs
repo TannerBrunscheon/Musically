@@ -156,9 +156,7 @@ public static class GameRulesPresets
     ];
 
     public static string GetDecayCurveDescription(DecayCurve curve) =>
-        DecayCurveDescriptions.TryGetValue(curve, out string? desc)
-            ? desc
-            : DecayCurveDescriptions[DecayCurve.Linear];
+        ScoreCalculator.GetDecayCurveDescription(curve);
 
     /// <summary>
     /// Detects which built-in preset matches the Lobby-locked rule groups of <paramref name="options"/>,

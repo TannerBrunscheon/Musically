@@ -315,6 +315,23 @@ defineExpose({
                 @input="updateScoring({ wrongGuessPenalty: Number(($event.target as HTMLInputElement).value) })"
               />
             </div>
+
+            <div class="col-12">
+              <label class="form-label small text-secondary mb-1">
+                Relative Round Target Points
+                <InfoTooltip label="Relative Round Target Points" text="Game points awarded to the round winner when Rollup Mode is Relative. Other players scale proportionally." />
+              </label>
+              <input
+                type="number"
+                class="form-control form-control-sm bg-dark text-light border-secondary"
+                min="100"
+                max="10000"
+                step="100"
+                :value="localOptions.scoring.relativeRoundTargetPoints"
+                :disabled="isDisabled || localOptions.scoring.scoringMode !== ScoringMode.Relative"
+                @input="updateScoring({ relativeRoundTargetPoints: Number(($event.target as HTMLInputElement).value) })"
+              />
+            </div>
           </div>
         </section>
       </div>

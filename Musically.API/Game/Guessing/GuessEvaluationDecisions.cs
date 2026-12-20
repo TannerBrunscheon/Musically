@@ -79,14 +79,20 @@ internal static class GuessEvaluationDecisions
         }
         else
         {
+            int penalty = Math.Max(0, state.Options.Scoring.WrongGuessPenalty);
             state.RecordAndApplyEvent(
-                new GuessRejectedEvent(round.RoundId, normalizedSid, "WrongGuess", RoomRuntimeState.WrongGuessCooldownMs),
+                new GuessRejectedEvent(round.RoundId, normalizedSid, "WrongGuess", RoomRuntimeState.WrongGuessCooldownMs, penalty),
                 nowUtc);
             return new GuessDecisionResult(new GuessRejectedOutcome("WrongGuess", RoomRuntimeState.WrongGuessCooldownMs));
         }
 
         int solveTimeMs = state.ComputeEffectiveElapsedMs(nowUtc);
-        int pointsAwarded = ScoreCalculator.CalculatePartPoints(solveTimeMs, round.DurationMs);
+        int pointsAwarded = ScoreCalculator.CalculatePartPoints(
+            solveTimeMs,
+            round.DurationMs,
+            matchedTarget,
+            state.Options.Scoring,
+            state.Options.Matching.RequiredTargets);
 
         Dictionary<string, RoundSolveRecord> targetSolves = matchedTarget == RevealTarget.Artist
             ? state.SolvedArtistPlayers
