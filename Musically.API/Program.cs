@@ -74,7 +74,8 @@ if (dataSource is not null)
 
 ISignalRServerBuilder signalRBuilder = builder.Services.AddSignalR()
     .AddHubOptions<GameHub>(options => options.AddFilter<GameHubExceptionFilter>());
-if (dataSource is not null)
+bool usePostgresBackplane = builder.Configuration.GetValue("SignalR:UsePostgresBackplane", defaultValue: false);
+if (dataSource is not null && usePostgresBackplane)
 {
     signalRBuilder
         .AddPostgresBackplane(dataSource, options =>
