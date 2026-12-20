@@ -74,7 +74,8 @@ if (dataSource is not null)
 
 ISignalRServerBuilder signalRBuilder = builder.Services.AddSignalR()
     .AddHubOptions<GameHub>(options => options.AddFilter<GameHubExceptionFilter>());
-if (dataSource is not null)
+bool usePostgresBackplane = builder.Configuration.GetValue("SignalR:UsePostgresBackplane", defaultValue: false);
+if (dataSource is not null && usePostgresBackplane)
 {
     signalRBuilder
         .AddPostgresBackplane(dataSource, options =>
@@ -146,7 +147,7 @@ builder.Services.AddOptions<Microsoft.AspNetCore.Cors.Infrastructure.CorsOptions
 
 WebApplication app = builder.Build();
 
-if (dataSource is not null)
+if (dataSource is not null && usePostgresBackplane)
 {
     await app.InitializePostgresBackplanePayloadTableAsync();
 }
