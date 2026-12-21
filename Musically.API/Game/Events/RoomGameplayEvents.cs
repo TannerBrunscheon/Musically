@@ -105,6 +105,14 @@ public sealed record RoundCompletedEvent(
     bool CountAsPlayedSong = true);
 
 /// <summary>
+/// [Layer 0] Causal event recorded when the server tick advances bottom-up scoreboard reveal progress by one step.
+/// </summary>
+[EngineLayer(EngineTier.Kernel)]
+public sealed record ScoreboardRevealStepAdvancedEvent(
+    int RevealedStepIndex,
+    int TotalRevealSteps);
+
+/// <summary>
 /// [Layer 0] Causal event recorded when the scoreboard reveal animation finishes.
 /// </summary>
 [EngineLayer(EngineTier.Kernel)]

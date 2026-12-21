@@ -134,6 +134,10 @@ public sealed class GameHubSlice4Tests
         string playerSid = Guid.NewGuid().ToString("D");
         await playerConn.InvokeAsync("JoinRoomAsPlayer", room.RoomCode, playerSid, "Guest Listener");
 
+        await using HubConnection stageConn = EngineTestUtilities.CreateWsConnection(factory);
+        await stageConn.StartAsync();
+        await stageConn.InvokeAsync("JoinRoomAsDisplay", room.RoomCode, room.DisplayToken!);
+
         userContext.IsAuthenticated = true;
         await hostConn.InvokeAsync("StartNextRound", room.RoomCode, room.HostToken);
         (Guid roundId, string provider, string uri) = await loadTrackTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));

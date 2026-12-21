@@ -56,7 +56,7 @@ public sealed class RoomLifecycleServiceTests
         await harness.Membership.JoinRoomAsHostAsync(created.RoomCode, created.HostToken, hostId, "conn-host-1");
         Assert.Equal(hostId, state.HostUserId);
 
-        await harness.Flow.StartNextRoundAsync(created.RoomCode, hostId, created.HostToken);
+        await harness.StartNextRoundWithStageAsync(created.RoomCode, hostId, created.HostToken);
         Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
         await harness.Playback.ConfirmPlaybackStartedAsync(created.RoomCode, hostId, created.HostToken, roundId);
         await harness.Guessing.SubmitGuessAsync(created.RoomCode, playerSid, roundId, "Paper Lanterns", connectionId: "conn-p1");

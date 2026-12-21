@@ -16,6 +16,7 @@ const props = defineProps<{
   page?: number;
   totalPages?: number;
   pageSize?: number;
+  displayConnectionCount?: number;
 }>();
 
 const emit = defineEmits<{
@@ -64,6 +65,10 @@ const resolvedTotalPages = computed(() =>
   session ? session.lobby.lobbyTotalPages.value : (props.totalPages ?? 1),
 );
 const resolvedPageSize = computed(() => props.pageSize ?? LOBBY_PAGE_SIZE);
+const resolvedDisplayConnectionCount = computed(() =>
+  session ? session.summary.displayConnectionCount.value : (props.displayConnectionCount ?? 0),
+);
+const isStageConnected = computed(() => resolvedDisplayConnectionCount.value > 0);
 
 const qrCodeDataUrl = ref<string | null>(null);
 
@@ -140,10 +145,15 @@ function handlePageUpdate(nextPage: number): void {
           <strong>Settings</strong>.
         </p>
 
+        <div v-if="!isStageConnected" class="alert alert-warning py-2 px-3 small mb-0" data-testid="stage-required-alert">
+          <i class="bi bi-display me-1"></i>Open the <strong>Stage Display</strong> before starting Round 1.
+        </div>
+
         <button
           type="button"
           class="btn btn-warning btn-lg fw-bold text-dark w-100"
-          :disabled="resolvedBusyAction"
+          :disabled="resolvedBusyAction || !isStageConnected"
+          data-testid="start-round-one-btn"
           @click="handleStartRoundOne"
         >
           <span v-if="resolvedBusyAction" class="spinner-border spinner-border-sm me-2"></span>

@@ -24,7 +24,7 @@ public sealed class RoomGrainGuessEvaluationTests
             string sid = Guid.NewGuid().ToString("D");
             await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, sid, null, "Alice", "conn-p1");
 
-            await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+            await harness.StartNextRoundWithStageAsync(room.RoomCode, hostId, room.HostToken);
             RecordedBroadcast loadTrack = Assert.Single(hub.GetByMethod("LoadTrack"));
             Guid roundId = (Guid)loadTrack.Args[0]!;
             Assert.Equal(RoomDomainRules.HostGroup(room.RoomCode), loadTrack.Target);
@@ -134,7 +134,7 @@ public sealed class RoomGrainGuessEvaluationTests
                 await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, sid, null, $"Player {i:D2}", connId);
             }
 
-            await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+            await harness.StartNextRoundWithStageAsync(room.RoomCode, hostId, room.HostToken);
             Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
             await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
 
@@ -201,7 +201,7 @@ public sealed class RoomGrainGuessEvaluationTests
                 await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, sid, Guid.NewGuid(), $"{maxNamePrefix}{i:D5}", $"conn-p-{i}");
             }
 
-            await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+            await harness.StartNextRoundWithStageAsync(room.RoomCode, hostId, room.HostToken);
             Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
             await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
 

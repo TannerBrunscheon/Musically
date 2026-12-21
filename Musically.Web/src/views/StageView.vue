@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { onMounted, shallowRef, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import ChunkedLeaderboardReveal from '@/components/ChunkedLeaderboardReveal.vue';
+import StageJoinQrOverlay from '@/components/stage/StageJoinQrOverlay.vue';
 import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
 import PaginatedLobbyRoster from '@/components/PaginatedLobbyRoster.vue';
 import RevealBoard from '@/components/RevealBoard.vue';
@@ -63,6 +64,9 @@ defineExpose({
   revoked: stage.revoked,
   status: stage.status,
   scoreboardRevealed: stage.scoreboardRevealed,
+  revealedStepIndex: stage.revealedStepIndex,
+  totalRevealSteps: stage.totalRevealSteps,
+  showJoinQrOverlay: stage.showJoinQrOverlay,
   scoreboardRevealIntervalMs: stage.scoreboardRevealIntervalMs,
   currentTitleMask: stage.currentTitleMask,
   currentArtistMask: stage.currentArtistMask,
@@ -307,9 +311,8 @@ defineExpose({
               :key="`summary-${stage.gameRoundNumber.value}-${stage.songNumber.value}-${stage.status.value}`"
               :players="stage.secondaryBoardPlayers.value"
               :title="stage.secondaryBoardTitle.value"
-              :step-interval-ms="stage.scoreboardRevealIntervalMs.value"
+              :revealed-step-index="stage.revealedStepIndex.value"
               :immediate="stage.scoreboardRevealed.value || stage.scoreboardRevealIntervalMs.value === 0"
-              @reveal-complete="stage.notifyRevealCompleted"
             />
           </section>
         </div>
@@ -346,17 +349,22 @@ defineExpose({
                 :key="`finished-${stage.totalRounds.value}`"
                 :players="stage.secondaryBoardPlayers.value"
                 :title="stage.secondaryBoardTitle.value"
-                :step-interval-ms="stage.scoreboardRevealIntervalMs.value"
+                :revealed-step-index="stage.revealedStepIndex.value"
                 :immediate="stage.scoreboardRevealed.value || stage.scoreboardRevealIntervalMs.value === 0"
                 show-podium-on-complete
                 empty-text="No players scored in this game."
-                @reveal-complete="stage.notifyRevealCompleted"
               />
             </div>
           </div>
         </div>
       </section>
     </template>
+
+    <StageJoinQrOverlay
+      v-if="stage.showJoinQrOverlay.value && stage.roomCode.value"
+      :room-code="stage.roomCode.value"
+      :join-url="stage.joinUrl.value"
+    />
   </div>
 </template>
 

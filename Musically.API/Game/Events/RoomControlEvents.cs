@@ -101,3 +101,10 @@ public sealed record RoundPlanRemovedEvent(
     int RemovedGameRoundNumber,
     int NewTotalRounds,
     RoomStatus? TransitionToStatus = null);
+
+/// <summary>
+/// [Layer 0] Causal event recorded when the host toggles the break-time Stage Join QR overlay.
+/// </summary>
+[EngineLayer(EngineTier.Kernel)]
+public sealed record StageJoinQrOverlaySetEvent(
+    bool ShowJoinQrOverlay);

@@ -95,7 +95,7 @@ public sealed class RoundQueueServiceTests(RoomEngineDatabaseFixture fixture) : 
         Assert.Equal(r1First, reordered.Rounds[0].Songs[1].TrackId);
 
         // 3. Starting Round 1 Song 1 consumes exact queued track #1 (r1Second) and locks slot #1
-        await harness.Flow.StartNextRoundAsync(created.RoomCode, hostId, created.HostToken);
+        await harness.StartNextRoundWithStageAsync(created.RoomCode, hostId, created.HostToken);
         Assert.True(harness.TryGetRoomState(created.RoomCode, out RoomRuntimeState? state));
         Assert.Equal(r1Second, state!.CurrentRound!.TrackId);
 
@@ -317,7 +317,7 @@ public sealed class RoundQueueServiceTests(RoomEngineDatabaseFixture fixture) : 
             expectedRound2Second = before.Rounds[1].Songs[0].TrackId;
             await nodeA.RoundQueue.ReorderRoundQueueAsync(roomCode, hostId, hostToken, 2, [expectedRound2First, expectedRound2Second]);
 
-            await nodeA.Flow.StartNextRoundAsync(roomCode, hostId, hostToken);
+            await nodeA.StartNextRoundWithStageAsync(roomCode, hostId, hostToken);
             await nodeA.DrainEventSinkAsync();
         }
 
@@ -466,7 +466,7 @@ public sealed class RoundQueueServiceTests(RoomEngineDatabaseFixture fixture) : 
 
         string playerSid = Guid.NewGuid().ToString("D");
         await harness.Membership.JoinRoomAsPlayerAsync(created.RoomCode, playerSid, null, "Tester", "conn-p1");
-        await harness.Flow.StartNextRoundAsync(created.RoomCode, hostId, created.HostToken);
+        await harness.StartNextRoundWithStageAsync(created.RoomCode, hostId, created.HostToken);
         Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
         await harness.Playback.ConfirmPlaybackStartedAsync(created.RoomCode, hostId, created.HostToken, roundId);
 

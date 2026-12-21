@@ -71,7 +71,7 @@ public sealed class RoomEventReplayTests
             new UpdateRoomOptionsInputDto(SummaryDurationMs: 4000, ScoreboardRevealIntervalMs: 0));
 
         // Round 1 Song 1
-        await harness.Flow.StartNextRoundAsync(created.RoomCode, hostId, created.HostToken);
+        await harness.StartNextRoundWithStageAsync(created.RoomCode, hostId, created.HostToken);
         Assert.True(harness.TryGetRoomState(created.RoomCode, out RoomRuntimeState? liveState));
         Guid round1Song1Id = liveState!.CurrentRound!.RoundId;
         await harness.Playback.ConfirmPlaybackStartedAsync(created.RoomCode, hostId, created.HostToken, round1Song1Id);
@@ -105,8 +105,8 @@ public sealed class RoomEventReplayTests
         await harness.ProcessTickAsync();
         Assert.Equal(RoomStatus.SongSummary, liveState.Status);
 
-        // Stage notifies reveal completion
-        await harness.Flow.NotifyStageRevealCompletedAsync(created.RoomCode, rotatedDisplay.DisplayToken);
+        // Instant reveal mode (ScoreboardRevealIntervalMs == 0) completes reveal immediately on entering SongSummary
+        Assert.True(liveState.ScoreboardRevealCompleted);
 
         // Host disconnects during summary -> Summary tick emits SummaryAutoAdvanceResetEvent, then host recovers token
         await harness.Presence.HandleDisconnectAsync("conn-host-1");
@@ -139,7 +139,7 @@ public sealed class RoomEventReplayTests
         await harness.RoundQueue.ReorderRoundQueueAsync(created.RoomCode, hostId, recovered.HostToken, 2, round2Ids);
 
         // Play Round 2 Song 1 and test QueueShrunkSummaryCompleted on SongSummary -> Finished!
-        await harness.Flow.StartNextRoundAsync(created.RoomCode, hostId, recovered.HostToken);
+        await harness.StartNextRoundWithStageAsync(created.RoomCode, hostId, recovered.HostToken);
         Guid round2Song1Id = liveState.CurrentRound!.RoundId;
         await harness.Playback.ConfirmPlaybackStartedAsync(created.RoomCode, hostId, recovered.HostToken, round2Song1Id);
         await harness.Playback.SkipCurrentSongAsync(created.RoomCode, hostId, recovered.HostToken, round2Song1Id);
@@ -210,7 +210,7 @@ public sealed class RoomEventReplayTests
         await harness.Membership.JoinRoomAsPlayerAsync(created.RoomCode, p2Sid, null, "Second", "conn-p2");
 
         // Play Round 1 Song 1, host disconnects mid-song so 250ms tick auto-pauses (HostOrDisplayDisconnected + PlaybackPaused)
-        await harness.Flow.StartNextRoundAsync(created.RoomCode, hostId, created.HostToken);
+        await harness.StartNextRoundWithStageAsync(created.RoomCode, hostId, created.HostToken);
         Guid round1Id = liveState.CurrentRound!.RoundId;
         await harness.Playback.ConfirmPlaybackStartedAsync(created.RoomCode, hostId, created.HostToken, round1Id);
 

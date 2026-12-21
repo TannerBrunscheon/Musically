@@ -82,6 +82,10 @@ public sealed class MusicProviderHubAndPostgresTests(MusicProvidersDatabaseFixtu
         await playerConn.InvokeAsync("JoinRoomAsPlayer", r2Room.RoomCode, playerSid, "Guest Listener");
         await playerSyncTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
+        await using HubConnection r2StageConn = EngineTestUtilities.CreateWsConnection(factory);
+        await r2StageConn.StartAsync();
+        await r2StageConn.InvokeAsync("JoinRoomAsDisplay", r2Room.RoomCode, r2Room.DisplayToken!);
+
         userContext.IsAuthenticated = true;
         await hostConn.InvokeAsync("StartNextRound", r2Room.RoomCode, r2Room.HostToken);
         (Guid r2RoundId, string r2Provider, string r2Uri, int r2StartOffset, int r2Duration) =
@@ -136,6 +140,9 @@ public sealed class MusicProviderHubAndPostgresTests(MusicProvidersDatabaseFixtu
             null,
             ScoringMode.Absolute,
             (RoomOptionsDto?)null);
+        await using HubConnection spStageConn = EngineTestUtilities.CreateWsConnection(factory);
+        await spStageConn.StartAsync();
+        await spStageConn.InvokeAsync("JoinRoomAsDisplay", spRoom.RoomCode, spRoom.DisplayToken!);
         await spotifyHostConn.InvokeAsync("StartNextRound", spRoom.RoomCode, spRoom.HostToken);
 
         (string spProvider, string spUri, int spOffset, int spDuration) =

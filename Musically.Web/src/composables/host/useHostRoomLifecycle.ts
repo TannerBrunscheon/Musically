@@ -124,6 +124,8 @@ export interface HostRoomLifecycleDeps {
   summary: {
     hostActiveSong: Ref<import('@/types/game').HostActiveSongDto | null>;
     scoreboardRevealed: Ref<boolean>;
+    showJoinQrOverlay: Ref<boolean>;
+    displayConnectionCount: Ref<number>;
     startSummaryCountdown: (elapsedMs?: number) => void;
     stopSummaryTimer: () => void;
     resetSummaryState: () => void;
@@ -193,6 +195,8 @@ export function useHostRoomLifecycle(deps: HostRoomLifecycleDeps) {
       snapshot.topPlayers.length,
     );
     deps.summary.scoreboardRevealed.value = Boolean(snapshot.scoreboardRevealCompleted);
+    deps.summary.showJoinQrOverlay.value = Boolean(snapshot.showJoinQrOverlay);
+    deps.summary.displayConnectionCount.value = snapshot.displayConnectionCount ?? 0;
     if (snapshot.roomOptions) {
       deps.roomOptions.applyRoomOptions(snapshot.roomOptions);
     }

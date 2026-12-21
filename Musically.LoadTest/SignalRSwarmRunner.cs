@@ -356,6 +356,7 @@ internal sealed class SimulatedHostClient : IAsyncDisposable
     private readonly bool _samplePayloads;
 
     private HubConnection? _connection;
+    private HubConnection? _stageConnection;
     private readonly object _tcsLock = new();
     private TaskCompletionSource<(Guid RoundId, string PlaybackUri, int StartOffsetMs, int DurationMs)>? _loadTrackTcs;
     private TaskCompletionSource<(Guid RoundId, string TitleMask, string ArtistMask)>? _roundStartedTcs;
@@ -426,6 +427,12 @@ internal sealed class SimulatedHostClient : IAsyncDisposable
                     cts.Token);
                 RoomCode = result.RoomCode;
                 HostToken = result.HostToken;
+                if (!string.IsNullOrWhiteSpace(result.DisplayToken))
+                {
+                    _stageConnection = BuildConnection(hubUrl);
+                    await _stageConnection.StartAsync(cts.Token);
+                    await _stageConnection.InvokeAsync("JoinRoomAsDisplay", result.RoomCode, result.DisplayToken, cts.Token);
+                }
                 long endTs = Stopwatch.GetTimestamp();
                 createRec.RecordSuccess(Stopwatch.GetElapsedTime(createTs, endTs).TotalMilliseconds, createTs, endTs);
             }

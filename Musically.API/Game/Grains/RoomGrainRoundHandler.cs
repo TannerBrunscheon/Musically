@@ -95,23 +95,22 @@ internal sealed class RoomGrainRoundHandler(
         HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
         GameFlowDecisions.DecideCompleteScoreboardReveal(state, hostUserId, hostToken, now);
         syncTickTimer();
-        await broadcaster.Room(state.RoomCode).ScoreboardRevealCompleted();
+        IGameClient room = broadcaster.Room(state.RoomCode);
+        await room.ScoreboardStepUpdated(state.RevealedStepIndex, state.TotalRevealSteps);
+        await room.ScoreboardRevealCompleted();
     }
 
-    public async Task NotifyStageRevealCompletedAsync(RoomRuntimeState state, string displayToken)
+    public async Task SetStageJoinQrOverlayAsync(
+        RoomRuntimeState state,
+        Guid hostUserId,
+        string hostToken,
+        bool showJoinQrOverlay)
     {
-        if (string.IsNullOrWhiteSpace(displayToken))
+        DateTimeOffset now = timeProvider.GetUtcNow();
+        HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
+        if (GameFlowDecisions.DecideSetStageJoinQrOverlay(state, hostUserId, hostToken, showJoinQrOverlay, now))
         {
-            throw new InvalidOperationException("Invalid or revoked stage display link.");
-        }
-
-        bool shouldBroadcast = GameFlowDecisions.DecideNotifyStageRevealCompleted(
-            state,
-            displayToken,
-            timeProvider.GetUtcNow());
-        if (shouldBroadcast)
-        {
-            await broadcaster.Room(state.RoomCode).ScoreboardRevealCompleted();
+            await broadcaster.Room(state.RoomCode).StageJoinQrOverlayUpdated(state.ShowJoinQrOverlay);
         }
     }
 
@@ -137,6 +136,21 @@ internal sealed class RoomGrainRoundHandler(
             }
 
             return new GrainTickStepResult(false);
+        }
+
+        if (state.IsSummaryOrFinishedPhase && !state.ScoreboardRevealCompleted)
+        {
+            RevealStepTickOutcome revealOutcome = SummaryTickDecisions.EvaluateRevealStepTick(state, now);
+            syncTickTimer();
+            if (revealOutcome is RevealStepAdvancedAction step)
+            {
+                IGameClient room = broadcaster.Room(state.RoomCode);
+                await room.ScoreboardStepUpdated(step.RevealedStepIndex, step.TotalRevealSteps);
+                if (step.Completed)
+                {
+                    await room.ScoreboardRevealCompleted();
+                }
+            }
         }
 
         if (state.IsSummaryPhase && state.AutoAdvanceEnabled)

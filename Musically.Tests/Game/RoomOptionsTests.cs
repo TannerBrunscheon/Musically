@@ -97,7 +97,7 @@ public sealed class RoomOptionsTests(RoomEngineDatabaseFixture fixture) : IAsync
         await node1.Membership.JoinRoomAsPlayerAsync(room.RoomCode, aliceSid, null, "AliceOpt", "conn-alice-opt");
 
         // Start Song 1 (with EndSongEarlyEnabled == false)
-        await node1.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+        await node1.StartNextRoundWithStageAsync(room.RoomCode, hostId, room.HostToken);
         Guid r1 = (Guid)hub1.GetByMethod("LoadTrack")[^1].Args[0]!;
         await node1.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, r1);
         Assert.True(node1.TryGetRoomState(room.RoomCode, out RoomRuntimeState? state));
@@ -202,7 +202,7 @@ public sealed class RoomOptionsTests(RoomEngineDatabaseFixture fixture) : IAsync
             string sid = Guid.NewGuid().ToString("D");
             await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, sid, null, "Player", "conn-p1");
 
-            await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+            await harness.StartNextRoundWithStageAsync(room.RoomCode, hostId, room.HostToken);
             Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
             await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
             await harness.Playback.SkipCurrentSongAsync(room.RoomCode, hostId, room.HostToken, roundId);

@@ -203,8 +203,12 @@ public sealed class RoomRuntimeState
     public bool EndSongEarlyEnabled => Options.Pacing.EndSongEarlyMode != EndSongEarlyMode.Off;
     public int ScoreboardRevealIntervalMs => Options.ScoreboardRevealIntervalMs;
     public DateTimeOffset? RoundSummaryEnteredAtUtc { get; internal set; }
+    public int RevealedStepIndex { get; internal set; }
+    public int TotalRevealSteps { get; internal set; }
+    public DateTimeOffset? LastRevealStepAdvancedAtUtc { get; internal set; }
     public bool ScoreboardRevealCompleted { get; internal set; }
     public DateTimeOffset? ScoreboardRevealCompletedAtUtc { get; internal set; }
+    public bool ShowJoinQrOverlay { get; internal set; }
     public bool IsAutoAdvancing { get; internal set; }
 
     // Reveal tracking (dedupes backward drift so characters never un-reveal or re-emit)
@@ -353,6 +357,27 @@ public sealed class RoomRuntimeState
         RoundSummaryEnteredAtUtc = summaryEnteredAtUtc;
     }
 
+    public void InitializeRevealProgress(DateTimeOffset nowUtc)
+    {
+        int totalSteps = ScoreCalculator.ComputeScoreboardRevealStepCount(PlayersBySessionId.Count);
+        TotalRevealSteps = totalSteps;
+        LastRevealStepAdvancedAtUtc = nowUtc;
+        ShowJoinQrOverlay = false;
+
+        if (totalSteps <= 1 || ScoreboardRevealIntervalMs <= 0)
+        {
+            RevealedStepIndex = totalSteps;
+            ScoreboardRevealCompleted = true;
+            ScoreboardRevealCompletedAtUtc = nowUtc;
+        }
+        else
+        {
+            RevealedStepIndex = 1;
+            ScoreboardRevealCompleted = false;
+            ScoreboardRevealCompletedAtUtc = null;
+        }
+    }
+
     public void CompleteSummaryOnShrink(RoomStatus targetStatus, DateTimeOffset? summaryEnteredAtUtc)
     {
         if (targetStatus is not (RoomStatus.RoundSummary or RoomStatus.Finished))
@@ -362,8 +387,7 @@ public sealed class RoomRuntimeState
 
         TransitionTo(targetStatus, "finalize summary on queue shrink");
         RoundSummaryEnteredAtUtc = summaryEnteredAtUtc;
-        ScoreboardRevealCompleted = false;
-        ScoreboardRevealCompletedAtUtc = null;
+        InitializeRevealProgress(summaryEnteredAtUtc ?? LastActivityUtc);
     }
 
     public void FinishGame()
@@ -373,9 +397,8 @@ public sealed class RoomRuntimeState
         RoundEndDispatched = false;
         IsStartingRound = false;
         RoundSummaryEnteredAtUtc = null;
-        ScoreboardRevealCompleted = false;
-        ScoreboardRevealCompletedAtUtc = null;
         IsAutoAdvancing = false;
+        InitializeRevealProgress(LastActivityUtc);
     }
 
     private void TransitionTo(RoomStatus targetStatus, string operation)
@@ -401,8 +424,12 @@ public sealed class RoomRuntimeState
         HostDisconnectedAtUtc = null;
         RoundEndDispatched = false;
         RoundSummaryEnteredAtUtc = null;
+        RevealedStepIndex = 0;
+        TotalRevealSteps = 0;
+        LastRevealStepAdvancedAtUtc = null;
         ScoreboardRevealCompleted = false;
         ScoreboardRevealCompletedAtUtc = null;
+        ShowJoinQrOverlay = false;
         IsAutoAdvancing = false;
         LastSummaryDetails = null;
 

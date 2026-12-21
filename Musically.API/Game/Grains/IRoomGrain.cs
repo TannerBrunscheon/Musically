@@ -49,7 +49,7 @@ public interface IRoomGrain : IGrainWithStringKey
 
     Task CompleteScoreboardRevealAsync(Guid hostUserId, string hostToken);
 
-    Task NotifyStageRevealCompletedAsync(string displayToken);
+    Task SetStageJoinQrOverlayAsync(Guid hostUserId, string hostToken, bool showJoinQrOverlay);
 
     Task<RoomScoreboardsDto> GetRoomScoreboardsAsync();
 

@@ -101,7 +101,11 @@ public sealed record RoomRuntimeSnapshot(
     int SongsPlayed = 0,
     DateTimeOffset? LastHostConnectionLostUtc = null,
     Dictionary<string, int>? GuessAttemptsBySessionId = null,
-    string[]? PassedSessionIds = null)
+    string[]? PassedSessionIds = null,
+    int? RevealedStepIndex = null,
+    int? TotalRevealSteps = null,
+    DateTimeOffset? LastRevealStepAdvancedAtUtc = null,
+    bool? ShowJoinQrOverlay = null)
 {
     public const int CurrentSchemaVersion = 2;
 }
@@ -203,7 +207,11 @@ public static class RoomSnapshotMapper
             state.SongsPlayed,
             state.LastHostConnectionLostUtc,
             new Dictionary<string, int>(state.GuessAttemptsBySessionId, StringComparer.Ordinal),
-            [.. state.PassedSessionIds]);
+            [.. state.PassedSessionIds],
+            state.RevealedStepIndex,
+            state.TotalRevealSteps,
+            state.LastRevealStepAdvancedAtUtc,
+            state.ShowJoinQrOverlay);
     }
 
     public static string Serialize(RoomRuntimeSnapshot snapshot) =>
@@ -465,6 +473,14 @@ public static class RoomSnapshotMapper
         state.RoundSummaryEnteredAtUtc = snapshot.RoundSummaryEnteredAtUtc;
         state.ScoreboardRevealCompleted = snapshot.ScoreboardRevealCompleted;
         state.ScoreboardRevealCompletedAtUtc = snapshot.ScoreboardRevealCompletedAtUtc;
+        int fallbackTotalSteps = state.IsSummaryOrFinishedPhase
+            ? ScoreCalculator.ComputeScoreboardRevealStepCount(snapshot.Players.Length)
+            : 0;
+        state.TotalRevealSteps = snapshot.TotalRevealSteps ?? fallbackTotalSteps;
+        state.RevealedStepIndex = snapshot.RevealedStepIndex
+            ?? (snapshot.ScoreboardRevealCompleted ? state.TotalRevealSteps : Math.Min(1, state.TotalRevealSteps));
+        state.LastRevealStepAdvancedAtUtc = snapshot.LastRevealStepAdvancedAtUtc ?? snapshot.RoundSummaryEnteredAtUtc;
+        state.ShowJoinQrOverlay = snapshot.ShowJoinQrOverlay ?? false;
         state.LastActivityUtc = snapshot.LastActivityUtc ?? snapshot.LastHeartbeatPersistedUtc;
         state.SongsPlayed = snapshot.SongsPlayed;
         state.LastHostConnectionLostUtc = snapshot.LastHostConnectionLostUtc;

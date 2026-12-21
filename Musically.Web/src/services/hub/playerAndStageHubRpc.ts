@@ -21,9 +21,6 @@ export function createPlayerAndStageHubRpc(invoke: HubInvokeFn) {
     ): Promise<void> =>
       invoke<void>('JoinRoomAsPlayer', roomCode, playerSessionId, displayName),
 
-    notifyStageRevealCompleted: (roomCode: string, displayToken: string): Promise<void> =>
-      invoke<void>('NotifyStageRevealCompleted', roomCode, displayToken),
-
     getRoomScoreboards: (roomCode: string): Promise<RoomScoreboardsDto> =>
       invoke<RoomScoreboardsDto>('GetRoomScoreboards', roomCode),
 

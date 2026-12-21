@@ -27,6 +27,7 @@ public union RoomEvent(
     PlaybackResumedEvent,
     PlaybackDriftAdjustedEvent,
     RoundCompletedEvent,
+    ScoreboardRevealStepAdvancedEvent,
     ScoreboardRevealCompletedEvent,
     SummaryAutoAdvanceStartedEvent,
     SummaryAutoAdvanceResetEvent,
@@ -37,4 +38,5 @@ public union RoomEvent(
     RoundPlaylistUpdatedEvent,
     QueueShrunkSummaryCompletedEvent,
     RoundPlanAddedEvent,
-    RoundPlanRemovedEvent);
+    RoundPlanRemovedEvent,
+    StageJoinQrOverlaySetEvent);

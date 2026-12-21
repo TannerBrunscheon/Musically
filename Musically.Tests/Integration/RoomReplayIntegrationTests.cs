@@ -59,6 +59,10 @@ public sealed class RoomReplayIntegrationTests : ApiIntegrationTestBase
         await guestConn.StartAsync();
         await guestConn.InvokeAsync("JoinRoomAsPlayer", room.RoomCode, guestSessionId, "Anon Guest");
 
+        await using HubConnection stageConn = CreateHubConnection(factory);
+        await stageConn.StartAsync();
+        await stageConn.InvokeAsync("JoinRoomAsDisplay", room.RoomCode, room.DisplayToken!);
+
         userContext.IsAuthenticated = true;
         await hostConn.InvokeAsync("StartNextRound", room.RoomCode, room.HostToken);
         Guid round1Id = await loadTrackTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));

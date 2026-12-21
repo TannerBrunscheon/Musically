@@ -18,6 +18,7 @@ public interface IGameClient
     Task RoomRosterUpdated(int activePlayerCount, IReadOnlyList<PlayerSummaryDto> topPlayers);
     Task HostSongMetadataUpdated(HostActiveSongDto song) => Task.CompletedTask;
     Task RoomQueueUpdated(RoomQueueDto queue) => Task.CompletedTask;
+    Task DisplayConnectionCountUpdated(int displayConnectionCount) => Task.CompletedTask;
 
     // Shared Host + Stage + Player delta events
     Task RoundStarted(
@@ -33,7 +34,9 @@ public interface IGameClient
     Task RoundResumed(Guid roundId, int elapsedMs);
     Task StageSummaryUpdated(SummaryDetailsDto summary) => Task.CompletedTask;
     Task StandingsUpdated(SummaryDetailsDto? summary, IReadOnlyList<PlayerSummaryDto> topPlayers) => Task.CompletedTask;
+    Task ScoreboardStepUpdated(int revealedStepIndex, int totalRevealSteps) => Task.CompletedTask;
     Task ScoreboardRevealCompleted() => Task.CompletedTask;
+    Task StageJoinQrOverlayUpdated(bool showJoinQrOverlay) => Task.CompletedTask;
     Task RoomOptionsUpdated(RoomOptionsDto options) => Task.CompletedTask;
     Task GameEnded(int totalRounds, IReadOnlyList<PlayerSummaryDto> finalLeaderboard);
 

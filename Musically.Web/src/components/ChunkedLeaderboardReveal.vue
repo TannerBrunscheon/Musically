@@ -1,48 +1,50 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed } from 'vue';
 import type { PlayerSummaryDto } from '@/types/game';
 import {
   buildBottomUpRevealSteps,
-  DEFAULT_REVEAL_INTERVAL_MS,
   type RankedPlayerEntry,
 } from '@/utils/scoreboardReveal';
 
-const props = withDefaults(
-  defineProps<{
-    players: PlayerSummaryDto[];
-    title?: string;
-    emptyText?: string;
-    stepIntervalMs?: number;
-    immediate?: boolean;
-    showDeltaPoints?: boolean;
-    showPodiumOnComplete?: boolean;
-    highlightDisplayName?: string | null;
-  }>(),
-  {
-    title: 'Standings',
-    emptyText: 'No players scored yet.',
-    stepIntervalMs: DEFAULT_REVEAL_INTERVAL_MS,
-    immediate: false,
-    showDeltaPoints: true,
-    showPodiumOnComplete: false,
-    highlightDisplayName: null,
-  },
-);
-
-const emit = defineEmits<{
-  (e: 'reveal-complete'): void;
+const {
+  players,
+  title = 'Standings',
+  emptyText = 'No players scored yet.',
+  revealedStepIndex,
+  immediate = false,
+  showDeltaPoints = true,
+  showPodiumOnComplete = false,
+  highlightDisplayName = null,
+} = defineProps<{
+  players: PlayerSummaryDto[];
+  title?: string;
+  emptyText?: string;
+  revealedStepIndex?: number;
+  immediate?: boolean;
+  showDeltaPoints?: boolean;
+  showPodiumOnComplete?: boolean;
+  highlightDisplayName?: string | null;
 }>();
 
-const steps = computed(() => buildBottomUpRevealSteps(props.players));
-const isInstantMode = computed(() => props.immediate || props.stepIntervalMs <= 0);
-const revealedStepCount = ref(
-  isInstantMode.value ? steps.value.length : Math.min(1, steps.value.length),
-);
-const hasEmittedComplete = ref(false);
-let revealTimerId: ReturnType<typeof setInterval> | null = null;
+const steps = computed(() => buildBottomUpRevealSteps(players));
+
+const revealedStepCount = computed(() => {
+  const total = steps.value.length;
+  if (total === 0) {
+    return 0;
+  }
+  if (immediate || revealedStepIndex === undefined) {
+    return total;
+  }
+  return Math.max(0, Math.min(total, revealedStepIndex));
+});
 
 const isRevealComplete = computed(
   () => steps.value.length === 0 || revealedStepCount.value >= steps.value.length,
+);
+
+const playerCountLabel = computed(
+  () => `${players.length} player${players.length === 1 ? '' : 's'}`,
 );
 
 const revealedRankSet = computed(() => {
@@ -58,76 +60,23 @@ const revealedRankSet = computed(() => {
 
 const visibleEntries = computed<RankedPlayerEntry[]>(() => {
   const result: RankedPlayerEntry[] = [];
-  for (let i = 0; i < props.players.length; i += 1) {
+  for (let i = 0; i < players.length; i += 1) {
     const rank = i + 1;
     if (revealedRankSet.value.has(rank)) {
-      result.push({ rank, player: props.players[i]! });
+      result.push({ rank, player: players[i]! });
     }
   }
   return result;
 });
 
 const podiumEntries = computed<RankedPlayerEntry[]>(() => {
-  if (!props.showPodiumOnComplete || !isRevealComplete.value) {
+  if (!showPodiumOnComplete || !isRevealComplete.value) {
     return [];
   }
-  return props.players.slice(0, 3).map((player, idx) => ({ rank: idx + 1, player }));
+  return players.slice(0, 3).map((player, idx) => ({ rank: idx + 1, player }));
 });
 
-function clearRevealTimer(): void {
-  if (revealTimerId !== null) {
-    clearInterval(revealTimerId);
-    revealTimerId = null;
-  }
-}
-
-function emitCompleteOnce(): void {
-  if (!hasEmittedComplete.value) {
-    hasEmittedComplete.value = true;
-    emit('reveal-complete');
-  }
-}
-
-function scheduleStepTimer(): void {
-  clearRevealTimer();
-  if (steps.value.length <= 1 || isInstantMode.value || isRevealComplete.value) {
-    return;
-  }
-
-  const interval = Math.max(300, props.stepIntervalMs);
-  revealTimerId = setInterval(() => {
-    if (revealedStepCount.value >= steps.value.length) {
-      clearRevealTimer();
-      emitCompleteOnce();
-      return;
-    }
-
-    revealedStepCount.value += 1;
-    if (revealedStepCount.value >= steps.value.length) {
-      clearRevealTimer();
-      emitCompleteOnce();
-    }
-  }, interval);
-}
-
-function startRevealSequence(): void {
-  clearRevealTimer();
-  hasEmittedComplete.value = false;
-
-  if (steps.value.length === 0 || isInstantMode.value) {
-    revealedStepCount.value = steps.value.length;
-    emitCompleteOnce();
-    return;
-  }
-
-  revealedStepCount.value = 1;
-  if (steps.value.length <= 1) {
-    emitCompleteOnce();
-    return;
-  }
-
-  scheduleStepTimer();
-}
+const normalizedHighlight = computed(() => highlightDisplayName?.trim().toLowerCase() ?? null);
 
 function isFreshEntry(rank: number): boolean {
   if (isRevealComplete.value) {
@@ -138,10 +87,10 @@ function isFreshEntry(rank: number): boolean {
 }
 
 function isHighlighted(player: PlayerSummaryDto): boolean {
-  if (!props.highlightDisplayName) {
+  if (!normalizedHighlight.value) {
     return false;
   }
-  return player.displayName.trim().toLowerCase() === props.highlightDisplayName.trim().toLowerCase();
+  return player.displayName.trim().toLowerCase() === normalizedHighlight.value;
 }
 
 function podiumIconColor(rank: number): string {
@@ -149,35 +98,6 @@ function podiumIconColor(rank: number): string {
   if (rank === 2) return 'text-light';
   return 'text-warning-emphasis';
 }
-
-watch(
-  () => [props.players, props.immediate, props.stepIntervalMs] as const,
-  ([nextPlayers], [prevPlayers]) => {
-    if (nextPlayers !== prevPlayers) {
-      startRevealSequence();
-      return;
-    }
-
-    if (isInstantMode.value) {
-      clearRevealTimer();
-      revealedStepCount.value = steps.value.length;
-      emitCompleteOnce();
-      return;
-    }
-
-    if (!isRevealComplete.value) {
-      scheduleStepTimer();
-    }
-  },
-);
-
-onMounted(() => {
-  startRevealSequence();
-});
-
-onUnmounted(() => {
-  clearRevealTimer();
-});
 
 defineExpose({
   revealedStepCount,
@@ -189,9 +109,7 @@ defineExpose({
   <div class="d-flex flex-column gap-3">
     <div class="d-flex justify-content-between align-items-baseline flex-wrap gap-2">
       <h3 class="h6 text-secondary fw-semibold mb-0">{{ title }}</h3>
-      <span class="small text-secondary font-monospace">
-        {{ players.length }} player{{ players.length === 1 ? '' : 's' }}
-      </span>
+      <span class="small text-secondary font-monospace">{{ playerCountLabel }}</span>
     </div>
 
     <div v-if="podiumEntries.length > 0" class="row g-2">
@@ -228,9 +146,8 @@ defineExpose({
       >
         <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">
           <span
-            class="small font-monospace fw-bold flex-shrink-0"
+            class="small font-monospace fw-bold flex-shrink-0 rank-badge"
             :class="entry.rank === 1 ? 'text-warning' : 'text-secondary'"
-            style="min-width: 1.75rem"
           >
             #{{ entry.rank }}
           </span>
@@ -252,3 +169,9 @@ defineExpose({
     </div>
   </div>
 </template>
+
+<style scoped>
+.rank-badge {
+  min-width: 1.75rem;
+}
+</style>

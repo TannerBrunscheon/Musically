@@ -420,6 +420,10 @@ public static class DemoGameRunner
             (RoomOptionsDto?)null,
             cancellationToken);
 
+        await using HubConnection stageConn = BuildHubConnection(hubUrl, options.Origin, null);
+        await stageConn.StartAsync(cancellationToken);
+        await stageConn.InvokeAsync("JoinRoomAsDisplay", room.RoomCode, room.DisplayToken!, cancellationToken);
+
         List<DemoBotClient> bots = new(profiles.Count);
         try
         {

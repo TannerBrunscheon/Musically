@@ -40,6 +40,7 @@ public static class RoomEventSerializer
             PlaybackResumedEvent e => (nameof(PlaybackResumedEvent), JsonSerializer.Serialize(e, JsonOptions)),
             PlaybackDriftAdjustedEvent e => (nameof(PlaybackDriftAdjustedEvent), JsonSerializer.Serialize(e, JsonOptions)),
             RoundCompletedEvent e => (nameof(RoundCompletedEvent), JsonSerializer.Serialize(e, JsonOptions)),
+            ScoreboardRevealStepAdvancedEvent e => (nameof(ScoreboardRevealStepAdvancedEvent), JsonSerializer.Serialize(e, JsonOptions)),
             ScoreboardRevealCompletedEvent e => (nameof(ScoreboardRevealCompletedEvent), JsonSerializer.Serialize(e, JsonOptions)),
             SummaryAutoAdvanceStartedEvent e => (nameof(SummaryAutoAdvanceStartedEvent), JsonSerializer.Serialize(e, JsonOptions)),
             SummaryAutoAdvanceResetEvent e => (nameof(SummaryAutoAdvanceResetEvent), JsonSerializer.Serialize(e, JsonOptions)),
@@ -51,6 +52,7 @@ public static class RoomEventSerializer
             QueueShrunkSummaryCompletedEvent e => (nameof(QueueShrunkSummaryCompletedEvent), JsonSerializer.Serialize(e, JsonOptions)),
             RoundPlanAddedEvent e => (nameof(RoundPlanAddedEvent), JsonSerializer.Serialize(e, JsonOptions)),
             RoundPlanRemovedEvent e => (nameof(RoundPlanRemovedEvent), JsonSerializer.Serialize(e, JsonOptions)),
+            StageJoinQrOverlaySetEvent e => (nameof(StageJoinQrOverlaySetEvent), JsonSerializer.Serialize(e, JsonOptions)),
             _ => throw new InvalidOperationException($"Unsupported room event type '{payload.Value?.GetType().Name}'.")
         };
     }
@@ -87,6 +89,7 @@ public static class RoomEventSerializer
             nameof(PlaybackResumedEvent) => Deserialize<PlaybackResumedEvent>(upgradedJson),
             nameof(PlaybackDriftAdjustedEvent) => Deserialize<PlaybackDriftAdjustedEvent>(upgradedJson),
             nameof(RoundCompletedEvent) => Deserialize<RoundCompletedEvent>(upgradedJson),
+            nameof(ScoreboardRevealStepAdvancedEvent) => Deserialize<ScoreboardRevealStepAdvancedEvent>(upgradedJson),
             nameof(ScoreboardRevealCompletedEvent) => Deserialize<ScoreboardRevealCompletedEvent>(upgradedJson),
             nameof(SummaryAutoAdvanceStartedEvent) => Deserialize<SummaryAutoAdvanceStartedEvent>(upgradedJson),
             nameof(SummaryAutoAdvanceResetEvent) => Deserialize<SummaryAutoAdvanceResetEvent>(upgradedJson),
@@ -98,6 +101,7 @@ public static class RoomEventSerializer
             nameof(QueueShrunkSummaryCompletedEvent) => Deserialize<QueueShrunkSummaryCompletedEvent>(upgradedJson),
             nameof(RoundPlanAddedEvent) => Deserialize<RoundPlanAddedEvent>(upgradedJson),
             nameof(RoundPlanRemovedEvent) => Deserialize<RoundPlanRemovedEvent>(upgradedJson),
+            nameof(StageJoinQrOverlaySetEvent) => Deserialize<StageJoinQrOverlaySetEvent>(upgradedJson),
             _ => throw new InvalidOperationException($"Unknown persisted room event type '{eventType}'.")
         };
     }

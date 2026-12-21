@@ -143,6 +143,10 @@ public sealed class HostAdminAndStageCharacterizationTests(CharacterizationDatab
         (HubConnection bobConn, RecordingHubClient bobEvents) = await CharacterizationHubFixture.ConnectAsync(factory);
         await using HubConnection _bobConn = bobConn;
 
+        (HubConnection stageConn, _) = await CharacterizationHubFixture.ConnectAsync(factory);
+        await using HubConnection _stageConn = stageConn;
+        await stageConn.InvokeAsync("JoinRoomAsDisplay", room.RoomCode, room.DisplayToken!);
+
         await aliceConn.InvokeAsync("JoinRoomAsPlayer", room.RoomCode, aliceSid, "Alice");
         await bobConn.InvokeAsync("JoinRoomAsPlayer", room.RoomCode, bobSid, "Bob");
 
@@ -288,6 +292,10 @@ public sealed class HostAdminAndStageCharacterizationTests(CharacterizationDatab
             new UpdateRoomOptionsInputDto(AutoAdvanceEnabled: true, SummaryDurationMs: 5000));
         await RecordingHubClient.WaitUntilAsync(() => hostEvents.RoomOptionsUpdates.Count >= 2);
         Assert.True(hostEvents.RoomOptionsUpdates.Last().AutoAdvanceEnabled);
+
+        (HubConnection stageConn, _) = await CharacterizationHubFixture.ConnectAsync(factory);
+        await using HubConnection _stageConn = stageConn;
+        await stageConn.InvokeAsync("JoinRoomAsDisplay", room.RoomCode, room.DisplayToken!);
 
         // Once the game starts, Game Rules become locked.
         await hostConn.InvokeAsync("StartNextRound", room.RoomCode, room.HostToken);

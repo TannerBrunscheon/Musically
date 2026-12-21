@@ -55,7 +55,7 @@ public sealed class RoomModerationServiceTests(RoomEngineDatabaseFixture fixture
             harness.RoomModeration.AdjustPlayerScoreAsync(created.RoomCode, hostId, created.HostToken, aliceJoin.CallerPublicPlayerId, 1, 100));
 
         // Play Round 1: Alice solves quickly, Bob solves later -> Alice wins 1000 Relative pts, Bob gets scaled pts
-        await harness.Flow.StartNextRoundAsync(created.RoomCode, hostId, created.HostToken);
+        await harness.StartNextRoundWithStageAsync(created.RoomCode, hostId, created.HostToken);
         Assert.True(harness.TryGetRoomState(created.RoomCode, out RoomRuntimeState? state));
         Guid roundId = state!.CurrentRound!.RoundId;
         await harness.Playback.ConfirmPlaybackStartedAsync(created.RoomCode, hostId, created.HostToken, roundId);
@@ -140,7 +140,7 @@ public sealed class RoomModerationServiceTests(RoomEngineDatabaseFixture fixture
         await harness.Membership.JoinRoomAsPlayerAsync(created.RoomCode, aliceSid, null, "AliceStay", "conn-alice");
         PlayerJoinResult bobJoin = await harness.Membership.JoinRoomAsPlayerAsync(created.RoomCode, bobSid, bobUserId, "BobKick", "conn-bob");
 
-        await harness.Flow.StartNextRoundAsync(created.RoomCode, hostId, created.HostToken);
+        await harness.StartNextRoundWithStageAsync(created.RoomCode, hostId, created.HostToken);
         Assert.True(harness.TryGetRoomState(created.RoomCode, out RoomRuntimeState? state));
         Guid roundId = state!.CurrentRound!.RoundId;
         await harness.Playback.ConfirmPlaybackStartedAsync(created.RoomCode, hostId, created.HostToken, roundId);
@@ -249,7 +249,7 @@ public sealed class RoomModerationServiceTests(RoomEngineDatabaseFixture fixture
             alicePublicId = aliceJoin.CallerPublicPlayerId;
             PlayerJoinResult bobJoin = await nodeA.Membership.JoinRoomAsPlayerAsync(roomCode, bobSid, bobUserId, "PG Bob Kicked", "conn-b");
 
-            await nodeA.Flow.StartNextRoundAsync(roomCode, hostId, hostToken);
+            await nodeA.StartNextRoundWithStageAsync(roomCode, hostId, hostToken);
             Guid roundId = (Guid)hub1.GetByMethod("LoadTrack")[^1].Args[0]!;
             await nodeA.Playback.ConfirmPlaybackStartedAsync(roomCode, hostId, hostToken, roundId);
 

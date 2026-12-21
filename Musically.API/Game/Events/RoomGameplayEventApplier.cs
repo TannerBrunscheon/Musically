@@ -198,12 +198,37 @@ internal static class RoomGameplayEventApplier
             evt.NextStatus,
             evt.NextStatus == RoomStatus.Finished ? null : env.OccurredAtUtc,
             evt.CountAsPlayedSong);
+        state.InitializeRevealProgress(env.OccurredAtUtc);
         (SummaryDetailsDto summary, _) = state.BuildDualScoreboards(summaryKind, evt.NextStatus, state.CurrentRound);
         state.LastSummaryDetails = summary;
     }
 
+    public static void ApplyScoreboardRevealStepAdvanced(
+        RoomRuntimeState state,
+        RoomEventEnvelope env,
+        ScoreboardRevealStepAdvancedEvent evt)
+    {
+        state.TotalRevealSteps = Math.Max(0, evt.TotalRevealSteps);
+        state.RevealedStepIndex = Math.Clamp(evt.RevealedStepIndex, 0, Math.Max(0, evt.TotalRevealSteps));
+        state.LastRevealStepAdvancedAtUtc = env.OccurredAtUtc;
+
+        if (state.RevealedStepIndex >= state.TotalRevealSteps && !state.ScoreboardRevealCompleted)
+        {
+            state.ScoreboardRevealCompleted = true;
+            state.ScoreboardRevealCompletedAtUtc = env.OccurredAtUtc;
+        }
+    }
+
     public static void ApplyScoreboardRevealCompleted(RoomRuntimeState state, RoomEventEnvelope env)
     {
+        if (state.TotalRevealSteps <= 0)
+        {
+            state.TotalRevealSteps = ScoreCalculator.ComputeScoreboardRevealStepCount(state.PlayersBySessionId.Count);
+        }
+
+        state.RevealedStepIndex = state.TotalRevealSteps;
+        state.LastRevealStepAdvancedAtUtc = env.OccurredAtUtc;
+
         if (!state.ScoreboardRevealCompleted)
         {
             state.ScoreboardRevealCompleted = true;

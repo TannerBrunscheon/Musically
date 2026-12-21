@@ -350,7 +350,7 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
         // Play Round 1 (2 songs) on Node 1 -> completes Round 1 & persists game_round_player_scores
         for (int s = 1; s <= 2; s++)
         {
-            await node1Harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+            await node1Harness.StartNextRoundWithStageAsync(room.RoomCode, hostId, room.HostToken);
             Guid roundId = (Guid)hub1.GetByMethod("LoadTrack")[^1].Args[0]!;
             await node1Harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
             Assert.True(node1Harness.TryGetRoomState(room.RoomCode, out RoomRuntimeState? s1));
@@ -362,7 +362,7 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
         }
 
         // Start Round 2 Song 1 on Node 1, then simulate Node 1 crash (> 6s stale heartbeat)
-        await node1Harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+        await node1Harness.StartNextRoundWithStageAsync(room.RoomCode, hostId, room.HostToken);
         Guid r2s1 = (Guid)hub1.GetByMethod("LoadTrack")[^1].Args[0]!;
         await node1Harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, r2s1);
         await node1Harness.DrainEventSinkAsync();
@@ -418,7 +418,7 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
         string playerSid = Guid.NewGuid().ToString("D");
         await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, playerSid, null, "Alice", "conn-p1");
 
-        await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+        await harness.StartNextRoundWithStageAsync(room.RoomCode, hostId, room.HostToken);
         Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
         await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
         await harness.Playback.SkipCurrentSongAsync(room.RoomCode, hostId, room.HostToken, roundId);
@@ -429,6 +429,12 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
         // Disconnect all connections -> grain requests DeactivateOnIdle and unregisters cleanly
         await harness.Presence.HandleDisconnectAsync("conn-p1");
         await harness.Presence.HandleDisconnectAsync("conn-host");
+        if (harness.TryGetRoomState(room.RoomCode, out RoomRuntimeState? finishedState) && finishedState is not null)
+        {
+            finishedState.DisplayConnectionIds.Remove("conn-stage-test");
+        }
+        await harness.Grains.GetGrain<IRoomGrain>(room.RoomCode)
+            .HandleDisconnectAsync(ConnectionRole.Display, null, "conn-stage-test");
 
         await EngineTestUtilities.WaitUntilAsync(() => !harness.ActiveRooms.IsActive(room.RoomCode), TimeSpan.FromSeconds(5));
         Assert.False(harness.TryGetRoomState(room.RoomCode, out _));
@@ -495,7 +501,7 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
         Assert.False(heartbeatObserved.Task.IsCompleted);
 
         // Once Playing, per-grain heartbeat persists heartbeat_utc for this room cleanly.
-        await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+        await harness.StartNextRoundWithStageAsync(room.RoomCode, hostId, room.HostToken);
         Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
         await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
 

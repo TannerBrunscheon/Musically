@@ -76,6 +76,9 @@ public static class RoomEventReducer
             case RoundCompletedEvent roundCompleted:
                 RoomGameplayEventApplier.ApplyRoundCompleted(state, envelope, roundCompleted);
                 break;
+            case ScoreboardRevealStepAdvancedEvent stepAdvanced:
+                RoomGameplayEventApplier.ApplyScoreboardRevealStepAdvanced(state, envelope, stepAdvanced);
+                break;
             case ScoreboardRevealCompletedEvent:
                 RoomGameplayEventApplier.ApplyScoreboardRevealCompleted(state, envelope);
                 break;
@@ -109,6 +112,9 @@ public static class RoomEventReducer
             case RoundPlanRemovedEvent planRemoved:
                 RoomControlEventApplier.ApplyRoundPlanRemoved(state, envelope, planRemoved);
                 break;
+            case StageJoinQrOverlaySetEvent qrOverlaySet:
+                RoomControlEventApplier.ApplyStageJoinQrOverlaySet(state, qrOverlaySet);
+                break;
             default:
                 throw new InvalidOperationException($"Unsupported room event payload: {envelope.Payload.GetType().Name}.");
         }
@@ -133,6 +139,7 @@ public static class RoomEventReducer
             or PartSolvedEvent
             or PlayerPassedEvent
             or RoundCompletedEvent
+            or ScoreboardRevealStepAdvancedEvent
             or ScoreboardRevealCompletedEvent
             or RoomOptionsUpdatedEvent
             or ScoreAdjustedEvent
@@ -141,5 +148,6 @@ public static class RoomEventReducer
             or RoundPlaylistUpdatedEvent
             or QueueShrunkSummaryCompletedEvent
             or RoundPlanAddedEvent
-            or RoundPlanRemovedEvent;
+            or RoundPlanRemovedEvent
+            or StageJoinQrOverlaySetEvent;
 }

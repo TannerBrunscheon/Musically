@@ -73,14 +73,16 @@ public sealed class GameFlowService(
             .CompleteScoreboardRevealAsync(hostUserId, hostToken);
     }
 
-    public Task NotifyStageRevealCompletedAsync(
+    public Task SetStageJoinQrOverlayAsync(
         string roomCode,
-        string displayToken,
+        Guid hostUserId,
+        string hostToken,
+        bool showJoinQrOverlay,
         CancellationToken cancellationToken = default)
     {
         _ = cancellationToken;
         return grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode))
-            .NotifyStageRevealCompletedAsync(displayToken);
+            .SetStageJoinQrOverlayAsync(hostUserId, hostToken, showJoinQrOverlay);
     }
 
     public Task<RoomScoreboardsDto> GetRoomScoreboardsAsync(

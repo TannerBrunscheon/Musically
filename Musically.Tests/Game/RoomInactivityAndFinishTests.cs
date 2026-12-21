@@ -66,6 +66,7 @@ public sealed class RoomInactivityAndFinishTests
 
     private static void StartBufferingRound(RoomRuntimeState state, Guid hostId, string rawHostToken, SelectedTrack track, DateTimeOffset atUtc)
     {
+        state.DisplayConnectionIds.Add("conn-stage-test");
         StartRoundPreparation prep = GameFlowDecisions.PrepareStartNextRound(state, hostId, rawHostToken, allowAutoAdvance: false);
         StartedRoundRecord started = new(Guid.NewGuid(), state.RoomCode, 1, 1, 777, string.Empty, track, 1, 1);
         GameFlowDecisions.DecideCommitStartedRound(state, hostId, rawHostToken, started, track, prep, atUtc);

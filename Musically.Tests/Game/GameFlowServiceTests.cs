@@ -21,7 +21,7 @@ public sealed class GameFlowServiceTests
         {
             Guid hostId = Guid.NewGuid();
             CreateRoomResultDto room = await harness.Lifecycle.CreateRoomAsync(hostId, "Host", 5, "conn-host");
-            await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+            await harness.StartNextRoundWithStageAsync(room.RoomCode, hostId, room.HostToken);
             Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
             await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
 
@@ -85,7 +85,7 @@ public sealed class GameFlowServiceTests
         Guid hostId = Guid.NewGuid();
         CreateRoomResultDto room = await harness.Lifecycle.CreateRoomAsync(hostId, "Host", 5, "conn-host");
 
-        await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken, cts.Token);
+        await harness.StartNextRoundWithStageAsync(room.RoomCode, hostId, room.HostToken, cts.Token);
 
         Assert.True(harness.TryGetRoomState(room.RoomCode, out RoomRuntimeState? state));
         Assert.False(state!.IsStartingRound);
@@ -135,7 +135,7 @@ public sealed class GameFlowServiceTests
             {
                 if (step % 2 == 1)
                 {
-                    await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+                    await harness.StartNextRoundWithStageAsync(room.RoomCode, hostId, room.HostToken);
                 }
                 else
                 {
@@ -224,7 +224,7 @@ public sealed class GameFlowServiceTests
             Dictionary<Guid, SelectedTrack> byId = tracks.ToDictionary(t => t.TrackId);
 
             // Round 1: Alice solves at 0s (1000 round pts -> 1000 game pts), Bob at ~17.6s (500 round pts -> 500 game pts), Carol misses (0 pts)
-            await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+            await harness.StartNextRoundWithStageAsync(room.RoomCode, hostId, room.HostToken);
             Guid r1 = (Guid)hub.GetByMethod("LoadTrack")[^1].Args[0]!;
             await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, r1);
             SelectedTrack t1 = byId[state!.CurrentRound!.TrackId];
@@ -247,7 +247,7 @@ public sealed class GameFlowServiceTests
             Assert.Equal(0, state.PlayersBySessionId[carolSid].TotalScore);
 
             // Round 2: Bob and Carol tie for 1st at 0s -> BOTH earn 1000 game pts!
-            await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+            await harness.StartNextRoundWithStageAsync(room.RoomCode, hostId, room.HostToken);
             Guid r2 = (Guid)hub.GetByMethod("LoadTrack")[^1].Args[0]!;
             await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, r2);
             SelectedTrack t2 = byId[state.CurrentRound!.TrackId];
@@ -297,6 +297,11 @@ public sealed class GameFlowServiceTests
             EffectiveSongsCount = 1
         });
 
+        // Round 1 requires at least one connected Stage Display
+        Assert.Throws<InvalidOperationException>(() =>
+            GameFlowDecisions.PrepareStartNextRound(state, hostId, "host-tok", allowAutoAdvance: false));
+
+        state.DisplayConnectionIds.Add("disp-conn-1");
         StartRoundPreparation prep = GameFlowDecisions.PrepareStartNextRound(state, hostId, "host-tok", allowAutoAdvance: false);
         Assert.Equal((1, 1, 1), (prep.NextRoundNumber, prep.NextGameRoundNumber, prep.NextSongNumber));
         Assert.Equal("spotify", prep.ProviderType);
@@ -309,11 +314,17 @@ public sealed class GameFlowServiceTests
         state.BeginBufferingRound(round1Song1);
         state.StartPlaying(now);
 
+        // QR overlay rejected during Playing
+        Assert.Throws<InvalidOperationException>(() =>
+            GameFlowDecisions.DecideSetStageJoinQrOverlay(state, hostId, "host-tok", showJoinQrOverlay: true, now.AddSeconds(5)));
+
         EndRoundTickAction songSummary = GameFlowDecisions.TransitionToRoundSummary(state, round1Song1, now.AddSeconds(10));
         Assert.False(songSummary.IsGameFinished);
         Assert.Equal(RoomStatus.SongSummary, state.Status);
-        Assert.True(GameFlowDecisions.DecideNotifyStageRevealCompleted(state, "disp-tok", now.AddSeconds(11)));
-        Assert.False(GameFlowDecisions.DecideNotifyStageRevealCompleted(state, "disp-tok", now.AddSeconds(12)));
-        Assert.Throws<InvalidOperationException>(() => GameFlowDecisions.DecideNotifyStageRevealCompleted(state, "bad-tok", now.AddSeconds(12)));
+        Assert.True(GameFlowDecisions.DecideSetStageJoinQrOverlay(state, hostId, "host-tok", showJoinQrOverlay: true, now.AddSeconds(11)));
+        Assert.True(state.ShowJoinQrOverlay);
+        Assert.False(GameFlowDecisions.DecideSetStageJoinQrOverlay(state, hostId, "host-tok", showJoinQrOverlay: true, now.AddSeconds(12)));
+        Assert.True(GameFlowDecisions.DecideSetStageJoinQrOverlay(state, hostId, "host-tok", showJoinQrOverlay: false, now.AddSeconds(13)));
+        Assert.False(state.ShowJoinQrOverlay);
     }
 }

@@ -59,11 +59,11 @@ public sealed class RoomGrainTickTests
         string playerSidA = Guid.NewGuid().ToString("D");
         await harness.Membership.JoinRoomAsPlayerAsync(roomA.RoomCode, playerSidA, null, "Solver A", "conn-pa");
 
-        await harness.Flow.StartNextRoundAsync(roomA.RoomCode, hostIdA, roomA.HostToken);
+        await harness.StartNextRoundWithStageAsync(roomA.RoomCode, hostIdA, roomA.HostToken);
         Guid roundIdA = (Guid)hub.GetByMethod("LoadTrack").Single(b => b.Target == RoomDomainRules.HostGroup(roomA.RoomCode)).Args[0]!;
         await harness.Playback.ConfirmPlaybackStartedAsync(roomA.RoomCode, hostIdA, roomA.HostToken, roundIdA);
 
-        await harness.Flow.StartNextRoundAsync(roomB.RoomCode, hostIdB, roomB.HostToken);
+        await harness.StartNextRoundWithStageAsync(roomB.RoomCode, hostIdB, roomB.HostToken);
         Guid roundIdB = (Guid)hub.GetByMethod("LoadTrack").Single(b => b.Target == RoomDomainRules.HostGroup(roomB.RoomCode)).Args[0]!;
         await harness.Playback.ConfirmPlaybackStartedAsync(roomB.RoomCode, hostIdB, roomB.HostToken, roundIdB);
 
@@ -136,11 +136,11 @@ public sealed class RoomGrainTickTests
         string playerA = Guid.NewGuid().ToString("D");
         await harness.Membership.JoinRoomAsPlayerAsync(roomA.RoomCode, playerA, null, "Player A", "conn-pa");
 
-        await harness.Flow.StartNextRoundAsync(roomA.RoomCode, hostIdA, roomA.HostToken);
+        await harness.StartNextRoundWithStageAsync(roomA.RoomCode, hostIdA, roomA.HostToken);
         Guid roundIdA = (Guid)hub.GetByMethod("LoadTrack").Single(b => b.Target == RoomDomainRules.HostGroup(roomA.RoomCode)).Args[0]!;
         await harness.Playback.ConfirmPlaybackStartedAsync(roomA.RoomCode, hostIdA, roomA.HostToken, roundIdA);
 
-        await harness.Flow.StartNextRoundAsync(roomB.RoomCode, hostIdB, roomB.HostToken);
+        await harness.StartNextRoundWithStageAsync(roomB.RoomCode, hostIdB, roomB.HostToken);
         Guid roundIdB = (Guid)hub.GetByMethod("LoadTrack").Single(b => b.Target == RoomDomainRules.HostGroup(roomB.RoomCode)).Args[0]!;
         await harness.Playback.ConfirmPlaybackStartedAsync(roomB.RoomCode, hostIdB, roomB.HostToken, roundIdB);
 
@@ -194,7 +194,7 @@ public sealed class RoomGrainTickTests
 
         Guid hostId = Guid.NewGuid();
         CreateRoomResultDto room = await harness.Lifecycle.CreateRoomAsync(hostId, "Host", 5, "conn-host");
-        await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+        await harness.StartNextRoundWithStageAsync(room.RoomCode, hostId, room.HostToken);
         Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
         await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
 
@@ -270,7 +270,7 @@ public sealed class RoomGrainTickTests
         // No RoomTickHostedService running: per-grain IGrainTimer inside RoomGrain drives 250ms reveals on its own.
         Guid hostId = Guid.NewGuid();
         CreateRoomResultDto room = await harness.Lifecycle.CreateRoomAsync(hostId, "Host", 5, "conn-host");
-        await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+        await harness.StartNextRoundWithStageAsync(room.RoomCode, hostId, room.HostToken);
         Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
         await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
 
@@ -322,7 +322,7 @@ public sealed class RoomGrainTickTests
         await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, playerSid, null, "Alice", "conn-alice");
         await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, secondPlayerSid, null, "Bob", "conn-bob");
 
-        await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+        await harness.StartNextRoundWithStageAsync(room.RoomCode, hostId, room.HostToken);
         Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
         await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
 

@@ -23,7 +23,7 @@ public sealed class RoomGrainSummaryAdvanceTests
             string sid = Guid.NewGuid().ToString("D");
             await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, sid, null, "Player", "conn-p1");
 
-            await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+            await harness.StartNextRoundWithStageAsync(room.RoomCode, hostId, room.HostToken);
             Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
             await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
             await harness.Guessing.SubmitGuessAsync(room.RoomCode, sid, roundId, "Midnight Skyline", connectionId: "conn-p1");
@@ -67,7 +67,7 @@ public sealed class RoomGrainSummaryAdvanceTests
             await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, sid, null, "Player", "conn-p1");
 
             // Round 1 -> RoundSummary
-            await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+            await harness.StartNextRoundWithStageAsync(room.RoomCode, hostId, room.HostToken);
             Guid round1 = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
             await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, round1);
             await harness.Guessing.SubmitGuessAsync(room.RoomCode, sid, round1, "Midnight Skyline", connectionId: "conn-p1");
@@ -162,7 +162,7 @@ public sealed class RoomGrainSummaryAdvanceTests
             string sid = Guid.NewGuid().ToString("D");
             await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, sid, null, "Player", "conn-p1");
 
-            await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+            await harness.StartNextRoundWithStageAsync(room.RoomCode, hostId, room.HostToken);
             Guid round1 = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
             await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, round1);
             await harness.Guessing.SubmitGuessAsync(room.RoomCode, sid, round1, "Midnight Skyline", connectionId: "conn-p1");
@@ -174,7 +174,7 @@ public sealed class RoomGrainSummaryAdvanceTests
 
             // Host manually advances at 4000ms (before 5000ms auto-advance fires)
             time.Advance(TimeSpan.FromMilliseconds(4000));
-            await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+            await harness.StartNextRoundWithStageAsync(room.RoomCode, hostId, room.HostToken);
             Assert.Equal(RoomStatus.Buffering, state.Status);
             Assert.Equal(2, state.CurrentRoundNumber);
             Assert.Null(state.RoundSummaryEnteredAtUtc);
@@ -220,7 +220,7 @@ public sealed class RoomGrainSummaryAdvanceTests
                 await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, Guid.NewGuid().ToString("D"), null, $"Player_{i:D2}", $"conn-{i}");
             }
 
-            await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+            await harness.StartNextRoundWithStageAsync(room.RoomCode, hostId, room.HostToken);
             Guid r1 = (Guid)hub.GetByMethod("LoadTrack")[^1].Args[0]!;
             await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, r1);
             Assert.True(harness.TryGetRoomState(room.RoomCode, out RoomRuntimeState? state));
@@ -295,7 +295,7 @@ public sealed class RoomGrainSummaryAdvanceTests
                 await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, Guid.NewGuid().ToString("D"), null, $"Player_{i:D2}", $"conn-{i}");
             }
 
-            await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+            await harness.StartNextRoundWithStageAsync(room.RoomCode, hostId, room.HostToken);
             Guid r1 = (Guid)hub.GetByMethod("LoadTrack")[^1].Args[0]!;
             await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, r1);
             Assert.True(harness.TryGetRoomState(room.RoomCode, out RoomRuntimeState? state));
@@ -307,10 +307,15 @@ public sealed class RoomGrainSummaryAdvanceTests
             // 12 players => 7 reveal steps => 6 * 1500ms = 9000ms reveal lead time + 5000ms hold = 14000ms total.
             Assert.Equal(9000, ScoreCalculator.ComputeScoreboardRevealHoldMs(12));
 
-            // At 9s (right when full board finishes revealing): STILL holding for summaryDurationMs
-            time.Advance(TimeSpan.FromSeconds(9));
-            await harness.ProcessTickAsync();
-            Assert.Equal(RoomStatus.SongSummary, state.Status);
+            // Step through all 6 reveal intervals (1500ms each) to finish the 7-step bottom-up reveal (9000ms total)
+            for (int step = 2; step <= 7; step++)
+            {
+                time.Advance(TimeSpan.FromMilliseconds(1500));
+                await harness.ProcessTickAsync();
+                Assert.Equal(step, state.RevealedStepIndex);
+                Assert.Equal(RoomStatus.SongSummary, state.Status);
+            }
+            Assert.True(state.ScoreboardRevealCompleted);
 
             // At 13s (4s of 5s post-reveal hold elapsed): STILL holding
             time.Advance(TimeSpan.FromSeconds(4));
@@ -361,7 +366,7 @@ public sealed class RoomGrainSummaryAdvanceTests
                 await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, Guid.NewGuid().ToString("D"), null, $"Player_{i:D2}", $"conn-{i}");
             }
 
-            await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+            await harness.StartNextRoundWithStageAsync(room.RoomCode, hostId, room.HostToken);
             Guid r1 = (Guid)hub.GetByMethod("LoadTrack")[^1].Args[0]!;
             await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, r1);
             Assert.True(harness.TryGetRoomState(room.RoomCode, out RoomRuntimeState? state));
@@ -369,23 +374,29 @@ public sealed class RoomGrainSummaryAdvanceTests
             await harness.Playback.SkipCurrentSongAsync(room.RoomCode, hostId, room.HostToken, r1);
             Assert.Equal(RoomStatus.SongSummary, state!.Status);
 
-            // Even after 20s (> fallback reveal estimate + hold), Stage is connected and has not said "I'm done" yet -> STILL holds!
-            time.Advance(TimeSpan.FromSeconds(20));
-            await harness.ProcessTickAsync();
-            Assert.Equal(RoomStatus.SongSummary, state.Status);
+            // Server starts at step 1 of 7 (12 players: #11-12, #6-10, #5, #4, #3, #2, #1)
+            Assert.Equal(1, state.RevealedStepIndex);
+            Assert.Equal(7, state.TotalRevealSteps);
             Assert.False(state.ScoreboardRevealCompleted);
 
-            // Stage reports reveal finished -> broadcasts ScoreboardRevealCompleted so Host grays out Reveal All & starts hold countdown
-            await harness.Flow.NotifyStageRevealCompletedAsync(room.RoomCode, display.DisplayToken);
+            // Advance 6 reveal steps at 1500ms each -> step 7 completes reveal & broadcasts ScoreboardRevealCompleted
+            for (int expectedStep = 2; expectedStep <= 7; expectedStep++)
+            {
+                time.Advance(TimeSpan.FromMilliseconds(1500));
+                await harness.ProcessTickAsync();
+                Assert.Equal(expectedStep, state.RevealedStepIndex);
+            }
+
             Assert.True(state.ScoreboardRevealCompleted);
             Assert.Single(hub.GetByMethod("ScoreboardRevealCompleted"));
+            Assert.Equal(6, hub.GetByMethod("ScoreboardStepUpdated").Count);
 
             // Holding for summaryDurationMs (4s < 5s -> STILL SongSummary)
             time.Advance(TimeSpan.FromSeconds(4));
             await harness.ProcessTickAsync();
             Assert.Equal(RoomStatus.SongSummary, state.Status);
 
-            // 5s hold elapsed since Stage finished revealing -> advances cleanly to Song 2
+            // 5s hold elapsed since server finished revealing -> advances cleanly to Song 2
             time.Advance(TimeSpan.FromSeconds(1));
             await harness.ProcessTickAsync();
             Assert.Equal(RoomStatus.Buffering, state.Status);
@@ -451,7 +462,7 @@ public sealed class RoomGrainSummaryAdvanceTests
             string sid = Guid.NewGuid().ToString("D");
             await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, sid, null, "Player", "conn-p1");
 
-            await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+            await harness.StartNextRoundWithStageAsync(room.RoomCode, hostId, room.HostToken);
             Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
             await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
             await harness.Guessing.SubmitGuessAsync(room.RoomCode, sid, roundId, "Midnight Skyline", connectionId: "conn-p1");
