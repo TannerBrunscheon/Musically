@@ -1,0 +1,152 @@
+import type { RoomOptionsDto } from '@/types/game';
+import type {
+  CreatedLeagueHostInviteDto,
+  LeagueDetailDto,
+  LeagueHostInviteDto,
+  LeagueHostLookupDto,
+  LeagueMemberDto,
+  LeagueSettingsDto,
+  LeagueSummaryDto,
+} from '@/types/leagues';
+
+const JSON_HEADERS: Record<string, string> = {
+  'Content-Type': 'application/json',
+  'X-Requested-With': 'XMLHttpRequest',
+};
+
+async function readJson<T>(response: Response): Promise<T> {
+  if (!response.ok) {
+    let message = `Request failed (${response.status})`;
+    try {
+      const payload = (await response.json()) as { message?: string; error?: string };
+      message = payload.message ?? payload.error ?? message;
+    } catch {
+      // Keep default status message
+    }
+    throw new Error(message);
+  }
+  return (await response.json()) as T;
+}
+
+export const leaguesApi = {
+  async listMine(): Promise<LeagueSummaryDto[]> {
+    const res = await fetch('/api/leagues', { credentials: 'include' });
+    return readJson<LeagueSummaryDto[]>(res);
+  },
+
+  async getBySlug(slug: string): Promise<LeagueDetailDto> {
+    const res = await fetch(`/api/leagues/${encodeURIComponent(slug)}`, { credentials: 'include' });
+    return readJson<LeagueDetailDto>(res);
+  },
+
+  async create(input: {
+    name: string;
+    slug?: string;
+    settings?: LeagueSettingsDto;
+    defaultRules?: RoomOptionsDto;
+  }): Promise<LeagueDetailDto> {
+    const res = await fetch('/api/leagues', {
+      method: 'POST',
+      credentials: 'include',
+      headers: JSON_HEADERS,
+      body: JSON.stringify(input),
+    });
+    return readJson<LeagueDetailDto>(res);
+  },
+
+  async updateSettings(slug: string, name: string, settings: LeagueSettingsDto): Promise<LeagueDetailDto> {
+    const res = await fetch(`/api/leagues/${encodeURIComponent(slug)}/settings`, {
+      method: 'PATCH',
+      credentials: 'include',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ name, settings }),
+    });
+    return readJson<LeagueDetailDto>(res);
+  },
+
+  async updateDefaultRules(slug: string, defaultRules: RoomOptionsDto): Promise<LeagueDetailDto> {
+    const res = await fetch(`/api/leagues/${encodeURIComponent(slug)}/default-rules`, {
+      method: 'PUT',
+      credentials: 'include',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ defaultRules }),
+    });
+    return readJson<LeagueDetailDto>(res);
+  },
+
+  async listMembers(slug: string): Promise<LeagueMemberDto[]> {
+    const res = await fetch(`/api/leagues/${encodeURIComponent(slug)}/members`, { credentials: 'include' });
+    return readJson<LeagueMemberDto[]>(res);
+  },
+
+  async lookupUserExact(slug: string, query: string): Promise<LeagueHostLookupDto> {
+    const res = await fetch(
+      `/api/leagues/${encodeURIComponent(slug)}/members/lookup?q=${encodeURIComponent(query)}`,
+      { credentials: 'include' },
+    );
+    return readJson<LeagueHostLookupDto>(res);
+  },
+
+  async connectHost(slug: string, userId: string): Promise<LeagueMemberDto[]> {
+    const res = await fetch(`/api/leagues/${encodeURIComponent(slug)}/members`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ userId }),
+    });
+    return readJson<LeagueMemberDto[]>(res);
+  },
+
+  async removeHost(slug: string, userId: string): Promise<void> {
+    const res = await fetch(
+      `/api/leagues/${encodeURIComponent(slug)}/members/${encodeURIComponent(userId)}`,
+      {
+        method: 'DELETE',
+        credentials: 'include',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      },
+    );
+    if (!res.ok) {
+      await readJson(res);
+    }
+  },
+
+  async listInvites(slug: string): Promise<LeagueHostInviteDto[]> {
+    const res = await fetch(`/api/leagues/${encodeURIComponent(slug)}/invites`, { credentials: 'include' });
+    return readJson<LeagueHostInviteDto[]>(res);
+  },
+
+  async createInvite(slug: string, email?: string, expiresInDays = 7): Promise<CreatedLeagueHostInviteDto> {
+    const res = await fetch(`/api/leagues/${encodeURIComponent(slug)}/invites`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ email: email?.trim() || null, expiresInDays }),
+    });
+    return readJson<CreatedLeagueHostInviteDto>(res);
+  },
+
+  async revokeInvite(slug: string, inviteId: string): Promise<void> {
+    const res = await fetch(
+      `/api/leagues/${encodeURIComponent(slug)}/invites/${encodeURIComponent(inviteId)}`,
+      {
+        method: 'DELETE',
+        credentials: 'include',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      },
+    );
+    if (!res.ok) {
+      await readJson(res);
+    }
+  },
+
+  async acceptInvite(token: string): Promise<{ leagueSlug: string; leagueId: string }> {
+    const res = await fetch('/api/leagues/invites/accept', {
+      method: 'POST',
+      credentials: 'include',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ token }),
+    });
+    return readJson<{ leagueSlug: string; leagueId: string }>(res);
+  },
+};

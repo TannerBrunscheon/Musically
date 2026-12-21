@@ -126,6 +126,25 @@ builder.Services.AddRateLimiter(options =>
                 AutoReplenishment = true
             });
     });
+
+    options.AddPolicy("league-lookup", httpContext =>
+    {
+        string? userId = httpContext.User.FindFirstValue(MusicallyClaimTypes.UserId);
+        string partitionKey = !string.IsNullOrWhiteSpace(userId)
+            ? $"league-lookup:{userId}"
+            : $"league-lookup-ip:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey,
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 15,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
 });
 
 builder.Services.AddCors();

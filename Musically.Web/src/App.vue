@@ -65,6 +65,11 @@ function closeNav(): void {
               </RouterLink>
             </li>
             <li class="nav-item">
+              <RouterLink class="nav-link" active-class="active text-warning fw-semibold" to="/leagues" @click="closeNav">
+                Leagues
+              </RouterLink>
+            </li>
+            <li class="nav-item">
               <RouterLink class="nav-link" active-class="active text-warning fw-semibold" to="/profile" @click="closeNav">
                 Profile
               </RouterLink>
