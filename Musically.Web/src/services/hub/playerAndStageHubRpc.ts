@@ -4,6 +4,7 @@ import type {
   RoomPlayersPageDto,
   RoomScoreboardsDto,
   RoomTeamDto,
+  ThemeGuessDto,
 } from '@/types/game';
 
 export function createPlayerAndStageHubRpc(invoke: HubInvokeFn) {
@@ -74,5 +75,12 @@ export function createPlayerAndStageHubRpc(invoke: HubInvokeFn) {
 
     leaveTeam: (roomCode: string, playerSessionId: string): Promise<void> =>
       invoke<void>('LeaveTeam', roomCode, playerSessionId),
+
+    submitThemeGuess: (
+      roomCode: string,
+      playerSessionId: string,
+      guessText: string,
+    ): Promise<ThemeGuessDto> =>
+      invoke<ThemeGuessDto>('SubmitThemeGuess', roomCode, playerSessionId, guessText),
   };
 }

@@ -5,6 +5,7 @@ import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
 import PlayerJoinForm from '@/components/player/PlayerJoinForm.vue';
 import PlayerRaffleDrawer from '@/components/player/PlayerRaffleDrawer.vue';
 import PlayerTeamLobbyCard from '@/components/player/PlayerTeamLobbyCard.vue';
+import PlayerThemeGuessCard from '@/components/player/PlayerThemeGuessCard.vue';
 import PlayerPlayingPanel from '@/components/player/PlayerPlayingPanel.vue';
 import PlayerSummaryPanel from '@/components/player/PlayerSummaryPanel.vue';
 import { PENDING_GUEST_CLAIM_KEY } from '@/composables/useGuestClaim';
@@ -161,6 +162,13 @@ defineExpose({
           </button>
         </div>
       </section>
+
+      <PlayerThemeGuessCard
+        v-if="player.roundTheme.value?.isThemeRound"
+        :theme-state="player.roundTheme.value"
+        :busy="player.reconnecting.value"
+        @submit-guess="player.submitThemeGuess"
+      />
 
       <PlayerRaffleDrawer
         :tickets="player.raffleTickets.value"

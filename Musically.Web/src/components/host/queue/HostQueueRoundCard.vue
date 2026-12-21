@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import HostQueueTrackPickerModal from '@/components/host/queue/HostQueueTrackPickerModal.vue';
+import RoundThemeGearDropdown from '@/components/host/queue/RoundThemeGearDropdown.vue';
 import type {
   MusicProviderType,
   PlaylistTrackOptionDto,
   QueuedSongSlotDto,
   RoundQueueGroupDto,
+  RoundThemeConfigDto,
   SpotifyPlaylistSummary,
 } from '@/types/game';
 import { MAX_SONGS_PER_ROUND } from '@/utils/maskUtils';
@@ -26,6 +28,7 @@ const props = defineProps<{
   pickerLoading: boolean;
   canRemoveRound?: boolean;
   inlineMode?: boolean;
+  rafflesEnabled?: boolean;
   isSlotLocked: (slot: QueuedSongSlotDto) => boolean;
   isDropTarget: (gameRoundNumber: number, songNumber: number) => boolean;
 }>();
@@ -42,6 +45,7 @@ const emit = defineEmits<{
     playlistName: string | null,
   ];
   'remove-round': [gameRoundNumber: number];
+  'update-theme-config': [gameRoundNumber: number, config: RoundThemeConfigDto];
   'open-swap-picker': [gameRoundNumber: number, songNumber: number];
   'open-add-picker': [gameRoundNumber: number];
   'close-picker': [];
@@ -200,77 +204,136 @@ function slotStatusLabel(slot: QueuedSongSlotDto): string {
         </span>
       </div>
 
-      <!-- Round Header Controls: Song Count, Shuffle, and Unstarted Playlist Switcher -->
+      <!-- Round Header Controls: Gear Dropdown (full tab) or compact inline controls (#57) -->
       <div v-if="!round.isCompleted" class="d-flex align-items-center flex-wrap gap-2">
-        <div class="d-flex align-items-center gap-1">
-          <label :for="`queue-count-r${round.gameRoundNumber}`" class="small text-secondary mb-0">
-            Songs
-          </label>
-          <select
-            :id="`queue-count-r${round.gameRoundNumber}`"
-            class="form-select form-select-sm bg-dark text-light border-secondary font-monospace"
-            style="width: auto"
-            :value="round.effectiveSongsCount"
-            :disabled="busy || getSongCountOptions(round).length <= 1"
-            :aria-label="`Song count for Round ${round.gameRoundNumber}`"
-            @change="handleSongCountChange(round, $event)"
-          >
-            <option v-for="count in getSongCountOptions(round)" :key="count" :value="count">
-              {{ count }}
-            </option>
-          </select>
-        </div>
-
-        <button
-          type="button"
-          class="btn btn-sm ms-btn-ghost py-1 px-2"
-          :disabled="busy || !canShuffleRound(round)"
-          :title="`Shuffle new songs from Round ${round.gameRoundNumber}'s playlist`"
-          :aria-label="`Shuffle songs in Round ${round.gameRoundNumber}`"
-          @click="handleShuffleRound(round)"
-        >
-          <i class="bi bi-shuffle"></i>
-        </button>
-
-        <div v-if="!round.isStarted && !inlineMode" class="d-flex align-items-center gap-1">
-          <label
-            :for="`queue-playlist-r${round.gameRoundNumber}`"
-            class="small text-secondary mb-0"
-          >
-            Playlist
-          </label>
-          <select
-            :id="`queue-playlist-r${round.gameRoundNumber}`"
-            class="form-select form-select-sm bg-dark text-light border-secondary"
-            style="width: auto; max-width: 16rem"
-            :value="playlistSelectValue(round)"
-            :disabled="busy"
-            @change="handlePlaylistChange(round, $event)"
-          >
-            <option value="local:">Built-in Demo Pack</option>
-            <optgroup
-              v-if="spotifyConnected && spotifyPlaylists.length > 0"
-              label="Spotify Playlists"
-            >
-              <option v-for="pl in spotifyPlaylists" :key="pl.id" :value="`spotify:${pl.id}`">
-                {{ pl.name }} ({{ pl.trackCount }})
-              </option>
-            </optgroup>
-          </select>
-        </div>
-
-        <button
-          v-if="!round.isStarted && canRemoveRound"
-          type="button"
-          class="btn btn-sm btn-outline-danger py-1 px-2 d-inline-flex align-items-center gap-1"
+        <RoundThemeGearDropdown
+          v-if="!inlineMode"
+          :game-round-number="round.gameRoundNumber"
+          :playlist-name="round.playlistName"
+          :is-theme-round="round.isThemeRound ?? false"
+          :secret-theme-answer="round.secretThemeAnswer ?? null"
+          :reveal-timing-override="round.themeRevealTimingOverride ?? null"
+          :reward-type-override="round.themeRewardTypeOverride ?? null"
+          :raffles-enabled="rafflesEnabled !== false"
+          :theme-locked="round.isStarted || round.isCompleted"
           :disabled="busy"
-          :aria-label="`Remove Round ${round.gameRoundNumber}`"
-          :data-testid="`remove-round-${round.gameRoundNumber}`"
-          @click="emit('remove-round', round.gameRoundNumber)"
+          @update-theme-config="(r, cfg) => emit('update-theme-config', r, cfg)"
         >
-          <i class="bi bi-trash3"></i>
-          <span>Remove Round</span>
-        </button>
+          <template #round-controls="{ close }">
+            <div class="d-flex flex-column gap-2">
+              <div v-if="!round.isStarted">
+                <label
+                  :for="`queue-playlist-r${round.gameRoundNumber}`"
+                  class="small text-secondary d-block mb-1"
+                >
+                  Playlist
+                </label>
+                <select
+                  :id="`queue-playlist-r${round.gameRoundNumber}`"
+                  class="form-select form-select-sm bg-dark text-light border-secondary"
+                  :value="playlistSelectValue(round)"
+                  :disabled="busy"
+                  @change="handlePlaylistChange(round, $event)"
+                >
+                  <option value="local:">Built-in Demo Pack</option>
+                  <optgroup
+                    v-if="spotifyConnected && spotifyPlaylists.length > 0"
+                    label="Spotify Playlists"
+                  >
+                    <option v-for="pl in spotifyPlaylists" :key="pl.id" :value="`spotify:${pl.id}`">
+                      {{ pl.name }} ({{ pl.trackCount }})
+                    </option>
+                  </optgroup>
+                </select>
+              </div>
+
+              <div class="d-flex align-items-end gap-2">
+                <div class="flex-grow-1">
+                  <label :for="`queue-count-r${round.gameRoundNumber}`" class="small text-secondary d-block mb-1">
+                    Songs
+                  </label>
+                  <select
+                    :id="`queue-count-r${round.gameRoundNumber}`"
+                    class="form-select form-select-sm bg-dark text-light border-secondary font-monospace"
+                    :value="round.effectiveSongsCount"
+                    :disabled="busy || getSongCountOptions(round).length <= 1"
+                    :aria-label="`Song count for Round ${round.gameRoundNumber}`"
+                    @change="handleSongCountChange(round, $event)"
+                  >
+                    <option v-for="count in getSongCountOptions(round)" :key="count" :value="count">
+                      {{ count }}
+                    </option>
+                  </select>
+                </div>
+
+                <button
+                  type="button"
+                  class="btn btn-sm ms-btn-ghost py-1 px-2 d-inline-flex align-items-center gap-1"
+                  :disabled="busy || !canShuffleRound(round)"
+                  :title="`Shuffle new songs from Round ${round.gameRoundNumber}'s playlist`"
+                  :aria-label="`Shuffle songs in Round ${round.gameRoundNumber}`"
+                  @click="
+                    handleShuffleRound(round);
+                    close();
+                  "
+                >
+                  <i class="bi bi-shuffle"></i>
+                  <span>Shuffle</span>
+                </button>
+              </div>
+            </div>
+          </template>
+
+          <template v-if="!round.isStarted && canRemoveRound" #footer-actions="{ close }">
+            <hr class="border-secondary-subtle my-1" />
+            <button
+              type="button"
+              class="btn btn-sm btn-outline-danger w-100 py-1 px-2 d-inline-flex align-items-center justify-content-center gap-1"
+              :disabled="busy"
+              :aria-label="`Remove Round ${round.gameRoundNumber}`"
+              :data-testid="`remove-round-${round.gameRoundNumber}`"
+              @click="
+                emit('remove-round', round.gameRoundNumber);
+                close();
+              "
+            >
+              <i class="bi bi-trash3"></i>
+              <span>Remove Round</span>
+            </button>
+          </template>
+        </RoundThemeGearDropdown>
+
+        <template v-else>
+          <div class="d-flex align-items-center gap-1">
+            <label :for="`queue-count-r${round.gameRoundNumber}`" class="small text-secondary mb-0">
+              Songs
+            </label>
+            <select
+              :id="`queue-count-r${round.gameRoundNumber}`"
+              class="form-select form-select-sm bg-dark text-light border-secondary font-monospace"
+              style="width: auto"
+              :value="round.effectiveSongsCount"
+              :disabled="busy || getSongCountOptions(round).length <= 1"
+              :aria-label="`Song count for Round ${round.gameRoundNumber}`"
+              @change="handleSongCountChange(round, $event)"
+            >
+              <option v-for="count in getSongCountOptions(round)" :key="count" :value="count">
+                {{ count }}
+              </option>
+            </select>
+          </div>
+
+          <button
+            type="button"
+            class="btn btn-sm ms-btn-ghost py-1 px-2"
+            :disabled="busy || !canShuffleRound(round)"
+            :title="`Shuffle new songs from Round ${round.gameRoundNumber}'s playlist`"
+            :aria-label="`Shuffle songs in Round ${round.gameRoundNumber}`"
+            @click="handleShuffleRound(round)"
+          >
+            <i class="bi bi-shuffle"></i>
+          </button>
+        </template>
       </div>
     </div>
 

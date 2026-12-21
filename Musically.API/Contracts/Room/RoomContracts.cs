@@ -120,4 +120,5 @@ public sealed record RoomSyncSnapshotDto(
     [property: Id(36)] IReadOnlyList<RaffleTicketDto>? CallerRaffleTickets = null,
     [property: Id(37)] MatchEventSettingsDto? MatchSettings = null,
     [property: Id(38)] IReadOnlyList<RoomTeamDto>? Teams = null,
-    [property: Id(39)] Guid? CallerTeamId = null);
+    [property: Id(39)] Guid? CallerTeamId = null,
+    [property: Id(40)] RoundThemeStateDto? RoundTheme = null);

@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import HostRaffleRulesSection from '@/components/host/rules/HostRaffleRulesSection.vue';
+import HostThemeRulesSection from '@/components/host/rules/HostThemeRulesSection.vue';
 import InfoTooltip from '@/components/shared/InfoTooltip.vue';
 import {
+  DEFAULT_THEME_RULES,
   EndSongEarlyMode,
   GameRulesPreset,
   RequiredTargets,
@@ -69,7 +71,8 @@ const isDirty = computed(() => {
     JSON.stringify(a.reveals) !== JSON.stringify(b.reveals) ||
     JSON.stringify(a.matching) !== JSON.stringify(b.matching) ||
     JSON.stringify(a.pacing) !== JSON.stringify(b.pacing) ||
-    JSON.stringify(a.raffles) !== JSON.stringify(b.raffles)
+    JSON.stringify(a.raffles) !== JSON.stringify(b.raffles) ||
+    JSON.stringify(a.theme) !== JSON.stringify(b.theme)
   );
 });
 
@@ -139,6 +142,7 @@ function handleSave(): void {
           rules: (localOptions.value.raffles.rules ?? []).map((r) => ({ ...r })),
         }
       : null,
+    theme: localOptions.value.theme ? { ...localOptions.value.theme } : null,
   });
 }
 
@@ -763,6 +767,14 @@ defineExpose({
       :model-value="localOptions.raffles"
       :disabled="isDisabled"
       @update:model-value="emitDraft({ ...localOptions, raffles: $event })"
+    />
+
+    <HostThemeRulesSection
+      :model-value="localOptions.theme ?? DEFAULT_THEME_RULES"
+      :locked="locked"
+      :disabled="busy"
+      :raffles-enabled="localOptions.raffles?.enabled !== false"
+      @update:model-value="emitDraft({ ...localOptions, theme: $event })"
     />
 
     <div v-if="showSaveButton && !locked && isDirty" class="d-flex justify-content-end">

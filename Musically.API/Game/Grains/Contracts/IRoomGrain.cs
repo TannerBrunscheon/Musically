@@ -101,6 +101,18 @@ public interface IRoomGrain : IGrainWithStringKey
     Task<RoomTeamDto> RenameTeamAsync(string normalizedPlayerSessionId, string newTeamName);
     Task LeaveTeamAsync(string normalizedPlayerSessionId);
 
+    // Theme Round & Playlist Privacy RPCs (#69)
+    Task<RoundThemeConfigDto> UpdateRoundThemeConfigAsync(
+        Guid hostUserId,
+        string hostToken,
+        int gameRoundNumber,
+        RoundThemeConfigDto config);
+
+    Task<ThemeGuessDto> SubmitThemeGuessAsync(string normalizedPlayerSessionId, string guessText);
+    Task<IReadOnlyList<ThemeGuessDto>> GetHostThemeGuessesAsync(Guid hostUserId, string hostToken, int gameRoundNumber);
+    Task<ThemeGuessDto> SelectThemeWinnerAsync(Guid hostUserId, string hostToken, Guid guessId);
+    Task<ThemeGuessDto> UnselectThemeWinnerAsync(Guid hostUserId, string hostToken, Guid guessId);
+
     // Moderation RPCs
     Task<ModerationRosterPageDto> GetModerationRosterAsync(
         Guid hostUserId,

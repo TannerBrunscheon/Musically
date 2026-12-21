@@ -28,6 +28,7 @@ public sealed class RoomTeamState
     /// Finalized round total scores (sum of per-song maxes + adjustments, clamped &gt;= 0).
     /// </summary>
     public Dictionary<int, int> RoundTotalsByRound { get; } = [];
+    public Dictionary<int, int> ThemeBonusByRound { get; } = [];
 
     public static string SongKey(int gameRoundNumber, int songNumber) =>
         $"{Math.Max(1, gameRoundNumber)}:{Math.Max(1, songNumber)}";

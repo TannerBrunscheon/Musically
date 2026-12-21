@@ -50,4 +50,8 @@ public union RoomEvent(
     TeamCreatedEvent,
     PlayerJoinedTeamEvent,
     PlayerLeftTeamEvent,
-    TeamRenamedEvent);
+    TeamRenamedEvent,
+    RoundThemeConfigUpdatedEvent,
+    ThemeGuessSubmittedEvent,
+    ThemeWinnerSelectedEvent,
+    ThemeWinnerUnselectedEvent);

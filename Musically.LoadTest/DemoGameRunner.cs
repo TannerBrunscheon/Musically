@@ -154,7 +154,23 @@ internal sealed class DemoBotClient : IAsyncDisposable
     private volatile bool _isKicked;
     private Guid? _publicPlayerId;
     private volatile bool _allowPlayerPass;
+    private volatile bool _isThemeRoundOpen;
+    private int _lastThemeGuessRound;
     private MatchEventSettingsDto? _lastMatchSettings;
+
+    private static readonly string[] SampleThemeGuesses =
+    [
+        "90s Throwbacks",
+        "Movie Soundtracks",
+        "One-Hit Wonders",
+        "Road Trip Anthems",
+        "Colors in the Title",
+        "Animals in the Band Name",
+        "Breakup Songs",
+        "Summer Hits",
+        "Demo Pack Classics",
+        "Songs with Numbers",
+    ];
 
     public string PlayerSessionId { get; } = Guid.NewGuid().ToString("D").ToLowerInvariant();
     public string DisplayName => _profile.DisplayName;
@@ -186,6 +202,11 @@ internal sealed class DemoBotClient : IAsyncDisposable
         {
             _lastMatchSettings = snap.MatchSettings;
             _allowPlayerPass = snap.RoomOptions?.Pacing.AllowPlayerPass ?? false;
+            _isThemeRoundOpen = snap.RoundTheme is { IsThemeRound: true, GuessesOpen: true };
+            if (_isThemeRoundOpen && snap.RoundTheme is not null)
+            {
+                MaybeScheduleThemeGuess(snap.RoundTheme.GameRoundNumber, cancellationToken);
+            }
             if (snap.CallerRaffleTickets is { Count: > 0 } tickets)
             {
                 _publicPlayerId ??= tickets[0].PlayerId;
@@ -200,6 +221,14 @@ internal sealed class DemoBotClient : IAsyncDisposable
         conn.On<RoomOptionsDto>("RoomOptionsUpdated", options =>
         {
             _allowPlayerPass = options.Pacing.AllowPlayerPass;
+        });
+        conn.On<RoundThemeStateDto?>("RoundThemeUpdated", theme =>
+        {
+            _isThemeRoundOpen = theme is { IsThemeRound: true, GuessesOpen: true };
+            if (_isThemeRoundOpen && theme is not null)
+            {
+                MaybeScheduleThemeGuess(theme.GameRoundNumber, cancellationToken);
+            }
         });
         conn.On<RaffleTicketAwardNotificationDto>("RaffleTicketsAwarded", award =>
         {
@@ -270,6 +299,50 @@ internal sealed class DemoBotClient : IAsyncDisposable
         await conn.InvokeAsync("JoinRoomAsPlayer", _roomCode, PlayerSessionId, _profile.DisplayName, cts.Token);
         await syncedTcs.Task.WaitAsync(cts.Token);
         _connection = conn;
+    }
+
+    private void MaybeScheduleThemeGuess(int gameRoundNumber, CancellationToken cancellationToken)
+    {
+        if (gameRoundNumber <= 0 || _lastThemeGuessRound == gameRoundNumber || _isKicked)
+        {
+            return;
+        }
+
+        // Roughly 60% of bots submit a theme guess so Host gets a lively FIFO list.
+        if ((_profile.DisplayName.GetHashCode(StringComparison.Ordinal) & 0x7FFF) % 10 >= 6)
+        {
+            return;
+        }
+
+        _lastThemeGuessRound = gameRoundNumber;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                int delayMs = Random.Shared.Next(1000, 6000);
+                await Task.Delay(delayMs, cancellationToken);
+                if (_connection is null || _isKicked || !_isThemeRoundOpen)
+                {
+                    return;
+                }
+
+                string guess = SampleThemeGuesses[Random.Shared.Next(SampleThemeGuesses.Length)];
+                await _connection.InvokeAsync<ThemeGuessDto>(
+                    "SubmitThemeGuess",
+                    _roomCode,
+                    PlayerSessionId,
+                    guess,
+                    cancellationToken);
+                if (_logActivity)
+                {
+                    Console.WriteLine($"  [?] {_profile.DisplayName,-14} guessed theme: \"{guess}\"");
+                }
+            }
+            catch
+            {
+                // Ignore if host already closed guesses or player already guessed this song.
+            }
+        }, cancellationToken);
     }
 
     public async Task<RoomTeamDto?> CreateTeamAsync(string teamName, CancellationToken cancellationToken)

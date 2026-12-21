@@ -111,11 +111,13 @@ public sealed class PostgresRoundStore(NpgsqlDataSource dataSource) : IRoundStor
             INSERT INTO game_round_configs (
                 room_code, game_round_number, provider_type, external_playlist_id,
                 playlist_name, configured_songs_count, effective_songs_count,
-                is_capped_to_playlist, playlist_track_ids, queued_track_ids
+                is_capped_to_playlist, playlist_track_ids, queued_track_ids,
+                is_theme_round, secret_theme_answer, theme_reveal_timing, theme_reward_type
             ) VALUES (
                 @RoomCode, @GameRoundNumber, @ProviderType, @ExternalPlaylistId,
                 @PlaylistName, @ConfiguredSongsCount, @EffectiveSongsCount,
-                @IsCappedToPlaylist, @PlaylistTrackIds, @QueuedTrackIds
+                @IsCappedToPlaylist, @PlaylistTrackIds, @QueuedTrackIds,
+                @IsThemeRound, @SecretThemeAnswer, @ThemeRevealTiming, @ThemeRewardType
             )
             ON CONFLICT (room_code, game_round_number) DO UPDATE
             SET provider_type = EXCLUDED.provider_type,
@@ -125,7 +127,11 @@ public sealed class PostgresRoundStore(NpgsqlDataSource dataSource) : IRoundStor
                 effective_songs_count = EXCLUDED.effective_songs_count,
                 is_capped_to_playlist = EXCLUDED.is_capped_to_playlist,
                 playlist_track_ids = EXCLUDED.playlist_track_ids,
-                queued_track_ids = EXCLUDED.queued_track_ids;
+                queued_track_ids = EXCLUDED.queued_track_ids,
+                is_theme_round = EXCLUDED.is_theme_round,
+                secret_theme_answer = EXCLUDED.secret_theme_answer,
+                theme_reveal_timing = EXCLUDED.theme_reveal_timing,
+                theme_reward_type = EXCLUDED.theme_reward_type;
             """;
 
         await PostgresPersistenceHelpers.ExecuteInTransactionAsync(
@@ -152,7 +158,17 @@ public sealed class PostgresRoundStore(NpgsqlDataSource dataSource) : IRoundStor
                     : null,
                 QueuedTrackIds = updatedPlan.QueuedTrackIds is { Count: > 0 }
                     ? updatedPlan.QueuedTrackIds.ToArray()
-                    : null
+                    : null,
+                updatedPlan.IsThemeRound,
+                SecretThemeAnswer = string.IsNullOrWhiteSpace(updatedPlan.SecretThemeAnswer)
+                    ? null
+                    : updatedPlan.SecretThemeAnswer.Trim(),
+                ThemeRevealTiming = updatedPlan.ThemeRevealTimingOverride.HasValue
+                    ? (int)updatedPlan.ThemeRevealTimingOverride.Value
+                    : (int?)null,
+                ThemeRewardType = updatedPlan.ThemeRewardTypeOverride.HasValue
+                    ? (int)updatedPlan.ThemeRewardTypeOverride.Value
+                    : (int?)null
             },
             cancellationToken);
     }
@@ -187,11 +203,13 @@ public sealed class PostgresRoundStore(NpgsqlDataSource dataSource) : IRoundStor
             INSERT INTO game_round_configs (
                 room_code, game_round_number, provider_type, external_playlist_id,
                 playlist_name, configured_songs_count, effective_songs_count,
-                is_capped_to_playlist, playlist_track_ids, queued_track_ids
+                is_capped_to_playlist, playlist_track_ids, queued_track_ids,
+                is_theme_round, secret_theme_answer, theme_reveal_timing, theme_reward_type
             ) VALUES (
                 @RoomCode, @GameRoundNumber, @ProviderType, @ExternalPlaylistId,
                 @PlaylistName, @ConfiguredSongsCount, @EffectiveSongsCount,
-                @IsCappedToPlaylist, @PlaylistTrackIds, @QueuedTrackIds
+                @IsCappedToPlaylist, @PlaylistTrackIds, @QueuedTrackIds,
+                @IsThemeRound, @SecretThemeAnswer, @ThemeRevealTiming, @ThemeRewardType
             );
             """;
 
@@ -221,7 +239,17 @@ public sealed class PostgresRoundStore(NpgsqlDataSource dataSource) : IRoundStor
                             : null,
                         QueuedTrackIds = plan.QueuedTrackIds is { Count: > 0 }
                             ? plan.QueuedTrackIds.ToArray()
-                            : null
+                            : null,
+                        plan.IsThemeRound,
+                        SecretThemeAnswer = string.IsNullOrWhiteSpace(plan.SecretThemeAnswer)
+                            ? null
+                            : plan.SecretThemeAnswer.Trim(),
+                        ThemeRevealTiming = plan.ThemeRevealTimingOverride.HasValue
+                            ? (int)plan.ThemeRevealTimingOverride.Value
+                            : (int?)null,
+                        ThemeRewardType = plan.ThemeRewardTypeOverride.HasValue
+                            ? (int)plan.ThemeRewardTypeOverride.Value
+                            : (int?)null
                     },
                     transaction: transaction,
                     cancellationToken: cancellationToken));

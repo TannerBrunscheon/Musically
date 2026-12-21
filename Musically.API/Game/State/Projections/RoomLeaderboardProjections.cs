@@ -145,7 +145,8 @@ public static class RoomLeaderboardProjections
         return state.PlayersBySessionId.Values
             .Select(p =>
             {
-                int roundScore = GetPlayerRoundScore(state, p, gameRoundNumber);
+                int roundScore = GetPlayerRoundScore(state, p, gameRoundNumber) +
+                                 p.ThemeBonusByRound.GetValueOrDefault(gameRoundNumber, 0);
                 int? delta = p.CurrentSongScore > 0 ? p.CurrentSongScore : null;
                 return (Player: p, RoundScore: roundScore, Delta: delta);
             })
@@ -207,7 +208,8 @@ public static class RoomLeaderboardProjections
     {
         int activeRound = Math.Max(1, state.CurrentGameRoundNumber);
         int effectiveSongs = state.GetEffectiveSongsInRound(activeRound);
-        string? playlistName = state.GetRoundPlan(activeRound)?.PlaylistName;
+        bool hidePlaylistNames = state.Options.Theme?.HidePlaylistNames ?? true;
+        string? playlistName = hidePlaylistNames ? null : state.GetRoundPlan(activeRound)?.PlaylistName;
 
         string primaryTitle;
         string secondaryTitle;

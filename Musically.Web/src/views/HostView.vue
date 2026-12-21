@@ -5,6 +5,7 @@ import HostAdminMonitorPanel from '@/components/host/live/HostAdminMonitorPanel.
 import HostGameRulesPanel from '@/components/host/rules/HostGameRulesPanel.vue';
 import HostLobbyPanel from '@/components/host/live/HostLobbyPanel.vue';
 import HostModerationPanel from '@/components/host/live/HostModerationPanel.vue';
+import HostThemeGuessesPanel from '@/components/host/live/HostThemeGuessesPanel.vue';
 import HostQueueEditorPanel from '@/components/host/queue/HostQueueEditorPanel.vue';
 import HostSettingsPanel from '@/components/host/rules/HostSettingsPanel.vue';
 import HostSetupPanel from '@/components/host/setup/HostSetupPanel.vue';
@@ -398,7 +399,11 @@ defineExpose({
         @save="host.sessionContext.options.updateRoomOptions"
       />
 
-      <HostQueueEditorPanel v-else-if="activeConsoleTab === 'queue'" />
+      <HostQueueEditorPanel
+        v-else-if="activeConsoleTab === 'queue'"
+        :raffles-enabled="host.roomOptions.value?.raffles?.enabled !== false"
+        @update-theme-config="host.handleUpdateRoundThemeConfig"
+      />
 
       <HostModerationPanel
         v-else-if="activeConsoleTab === 'players'"
@@ -414,7 +419,18 @@ defineExpose({
 
       <HostLobbyPanel v-else-if="host.status.value === RoomStatus.Lobby" />
 
-      <HostAdminMonitorPanel v-else />
+      <template v-else>
+        <HostAdminMonitorPanel />
+        <HostThemeGuessesPanel
+          v-if="host.roundTheme.value?.isThemeRound"
+          class="mt-3"
+          :guesses="host.themeGuesses.value"
+          :theme-state="host.roundTheme.value"
+          :busy="host.themeBusy.value"
+          @select-winner="host.handleSelectThemeWinner"
+          @unselect-winner="host.handleUnselectThemeWinner"
+        />
+      </template>
     </template>
   </div>
 </template>

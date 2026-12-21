@@ -70,11 +70,13 @@ public sealed class PostgresRoomCreationStore(NpgsqlDataSource dataSource) : IRo
             INSERT INTO game_round_configs (
                 room_code, game_round_number, provider_type, external_playlist_id,
                 playlist_name, configured_songs_count, effective_songs_count,
-                is_capped_to_playlist, playlist_track_ids, queued_track_ids
+                is_capped_to_playlist, playlist_track_ids, queued_track_ids,
+                is_theme_round, secret_theme_answer, theme_reveal_timing, theme_reward_type
             ) VALUES (
                 @RoomCode, @GameRoundNumber, @ProviderType, @ExternalPlaylistId,
                 @PlaylistName, @ConfiguredSongsCount, @EffectiveSongsCount,
-                @IsCappedToPlaylist, @PlaylistTrackIds, @QueuedTrackIds
+                @IsCappedToPlaylist, @PlaylistTrackIds, @QueuedTrackIds,
+                @IsThemeRound, @SecretThemeAnswer, @ThemeRevealTiming, @ThemeRewardType
             );
             """;
 
@@ -142,7 +144,17 @@ public sealed class PostgresRoomCreationStore(NpgsqlDataSource dataSource) : IRo
                                     plan.EffectiveSongsCount,
                                     plan.IsCappedToPlaylist,
                                     PlaylistTrackIds = planTracks,
-                                    QueuedTrackIds = queuedTracks
+                                    QueuedTrackIds = queuedTracks,
+                                    plan.IsThemeRound,
+                                    SecretThemeAnswer = string.IsNullOrWhiteSpace(plan.SecretThemeAnswer)
+                                        ? null
+                                        : plan.SecretThemeAnswer.Trim(),
+                                    ThemeRevealTiming = plan.ThemeRevealTimingOverride.HasValue
+                                        ? (int)plan.ThemeRevealTimingOverride.Value
+                                        : (int?)null,
+                                    ThemeRewardType = plan.ThemeRewardTypeOverride.HasValue
+                                        ? (int)plan.ThemeRewardTypeOverride.Value
+                                        : (int?)null
                                 },
                                 transaction: transaction,
                                 cancellationToken: cancellationToken));

@@ -138,6 +138,29 @@ defineExpose({
           <span v-if="stage.roundPlaylistName.value" class="fs-6 text-light">
             &middot; {{ stage.roundPlaylistName.value }}
           </span>
+          <span
+            v-if="stage.roundTheme.value?.isThemeRound"
+            class="badge"
+            :class="
+              stage.roundTheme.value.revealedThemeAnswer
+                ? 'text-bg-warning text-dark'
+                : stage.roundTheme.value.hasAnyWinner
+                  ? 'text-bg-success'
+                  : 'bg-dark border border-warning text-warning'
+            "
+            data-testid="stage-theme-badge"
+          >
+            <i class="bi bi-question-diamond-fill me-1"></i>
+            <template v-if="stage.roundTheme.value.revealedThemeAnswer">
+              Theme: {{ stage.roundTheme.value.revealedThemeAnswer }}
+            </template>
+            <template v-else-if="stage.roundTheme.value.hasAnyWinner">
+              Theme Solved!
+            </template>
+            <template v-else>
+              Theme Round
+            </template>
+          </span>
           <span class="fs-6">{{ stage.activePlayerCount.value }} players</span>
           <span v-if="stage.reconnecting.value" class="text-warning small">Reconnecting...</span>
         </div>

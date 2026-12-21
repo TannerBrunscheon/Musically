@@ -28,9 +28,23 @@ public static class RoomOptionsNormalizer
             Pacing = NormalizePacingRules(options.Pacing ?? new PacingRulesDto()),
             SummaryDurationMs = ClampSummaryDurationMs(options.SummaryDurationMs),
             ScoreboardRevealIntervalMs = ScoreCalculator.ValidateRevealStepIntervalMs(options.ScoreboardRevealIntervalMs),
-            Raffles = options.Raffles ?? RaffleOptionsDto.CreateDefault(enabled: true)
+            Raffles = options.Raffles ?? RaffleOptionsDto.CreateDefault(enabled: true),
+            Theme = NormalizeThemeRules(options.Theme ?? ThemeRulesDto.Default)
         };
     }
+
+    public static ThemeRulesDto NormalizeThemeRules(ThemeRulesDto theme) =>
+        theme with
+        {
+            DefaultRewardType = Enum.IsDefined(theme.DefaultRewardType)
+                ? theme.DefaultRewardType
+                : ThemeRewardType.BonusPoints,
+            DefaultBonusPoints = Math.Clamp(theme.DefaultBonusPoints, ThemeRulesDto.MinBonusPoints, ThemeRulesDto.MaxBonusPoints),
+            DefaultRaffleTickets = Math.Clamp(theme.DefaultRaffleTickets, ThemeRulesDto.MinRaffleTickets, ThemeRulesDto.MaxRaffleTickets),
+            RevealTiming = Enum.IsDefined(theme.RevealTiming)
+                ? theme.RevealTiming
+                : ThemeRevealTiming.EndOfRound
+        };
 
     public static ScoringRulesDto NormalizeScoringRules(ScoringRulesDto scoring)
     {

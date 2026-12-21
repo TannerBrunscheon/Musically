@@ -46,8 +46,8 @@ describe('Dynamic round controls (#48)', () => {
     const html = await renderToString(app);
     expect(html).toContain('data-testid="toggle-add-round"');
     expect(html).toContain('Add Round');
-    expect(html).toContain('data-testid="remove-round-2"');
-    expect(html).not.toContain('data-testid="remove-round-1"');
+    expect(html).toContain('data-testid="round-theme-gear-1"');
+    expect(html).toContain('data-testid="round-theme-gear-2"');
   });
 
   it('hides Remove Round when canRemoveRound is false', async () => {

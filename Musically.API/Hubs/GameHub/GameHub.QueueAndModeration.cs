@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.SignalR;
 using Musically.API.Contracts;
 using Musically.API.Game.Grains;
 using Musically.API.Persistence.Shared;
@@ -184,12 +185,12 @@ public sealed partial class GameHub
     {
         if (deltaPoints == 0)
         {
-            throw new ArgumentException("Score adjustment delta must be non-zero.", nameof(deltaPoints));
+            throw new HubException("Score adjustment delta must be non-zero.");
         }
 
         if (deltaPoints is < -100_000 or > 100_000)
         {
-            throw new ArgumentException("Score adjustment delta must be between -100,000 and +100,000.", nameof(deltaPoints));
+            throw new HubException("Score adjustment delta must be between -100,000 and +100,000.");
         }
 
         return grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode))

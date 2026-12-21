@@ -52,13 +52,19 @@ internal static class RoomOptionsDecisions
             }
             : currentRaffles;
 
+        ThemeRulesDto currentTheme = state.Options.Theme ?? ThemeRulesDto.Default;
+        ThemeRulesDto nextTheme = options.Theme is not null
+            ? RoomOptionsNormalizer.NormalizeThemeRules(options.Theme)
+            : currentTheme;
+
         bool gameRulesChanged =
             nextScoring != state.Options.Scoring ||
             nextReveals != state.Options.Reveals ||
             nextMatching != state.Options.Matching ||
             nextPacing != state.Options.Pacing ||
             nextRaffles.Enabled != currentRaffles.Enabled ||
-            !(nextRaffles.Rules ?? []).SequenceEqual(currentRaffles.Rules ?? []);
+            !(nextRaffles.Rules ?? []).SequenceEqual(currentRaffles.Rules ?? []) ||
+            nextTheme != currentTheme;
 
         if (gameRulesChanged && !state.IsLobby)
         {
@@ -82,7 +88,8 @@ internal static class RoomOptionsDecisions
             nextAutoAdvance,
             nextSummaryDurationMs,
             nextRevealIntervalMs,
-            nextRaffles);
+            nextRaffles,
+            nextTheme);
 
         state.RecordAndApplyEvent(
             new RoomOptionsUpdatedEvent(

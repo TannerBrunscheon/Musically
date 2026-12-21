@@ -19,6 +19,7 @@ public interface IGameClient
     Task HostSongMetadataUpdated(HostActiveSongDto song) => Task.CompletedTask;
     Task HostUpNextUpdated(HostUpNextSongDto? song) => Task.CompletedTask;
     Task RaffleHostLedgerUpdated(RaffleHostLedgerDto ledger) => Task.CompletedTask;
+    Task HostThemeGuessesUpdated(int gameRoundNumber, IReadOnlyList<ThemeGuessDto> guesses) => Task.CompletedTask;
     Task RoomQueueUpdated(RoomQueueDto queue) => Task.CompletedTask;
     Task DisplayConnectionCountUpdated(int displayConnectionCount) => Task.CompletedTask;
 
@@ -40,6 +41,7 @@ public interface IGameClient
     Task ScoreboardRevealCompleted() => Task.CompletedTask;
     Task StageJoinQrOverlayUpdated(bool showJoinQrOverlay) => Task.CompletedTask;
     Task RaffleDrawUpdated(RaffleDrawPublicDto? draw) => Task.CompletedTask;
+    Task RoundThemeUpdated(RoundThemeStateDto? theme) => Task.CompletedTask;
     Task MatchSettingsUpdated(MatchEventSettingsDto settings) => Task.CompletedTask;
     Task RoomTeamsUpdated(IReadOnlyList<RoomTeamDto> teams) => Task.CompletedTask;
     Task RoomOptionsUpdated(RoomOptionsDto options) => Task.CompletedTask;

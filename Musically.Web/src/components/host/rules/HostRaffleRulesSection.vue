@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import InfoTooltip from '@/components/shared/InfoTooltip.vue';
 import type { RaffleOptionsDto, RaffleRuleConfigDto } from '@/types/game';
 import {
@@ -20,6 +20,8 @@ const emit = defineEmits<{
 
 const current = computed<RaffleOptionsDto>(() => modelValue ?? createDefaultRaffleOptions(true));
 const rules = computed<readonly RaffleRuleConfigDto[]>(() => current.value.rules ?? []);
+
+const addMenuOpen = ref(false);
 
 const addableDescriptors = computed<readonly RaffleRuleDescriptor[]>(() =>
   RAFFLE_RULE_DESCRIPTORS.filter(
@@ -189,24 +191,31 @@ function ruleTooltip(rule: RaffleRuleConfigDto): string {
         </div>
       </div>
 
-      <div v-if="addableDescriptors.length > 0" class="dropdown">
+      <div v-if="addableDescriptors.length > 0" class="dropdown position-relative">
         <button
           type="button"
           class="btn btn-sm ms-btn-ghost dropdown-toggle"
-          data-bs-toggle="dropdown"
-          aria-expanded="false"
+          :aria-expanded="addMenuOpen"
           :disabled="disabled"
           data-testid="add-raffle-rule-btn"
+          @click="addMenuOpen = !addMenuOpen"
         >
           <i class="bi bi-plus-lg me-1"></i>Add Rule
         </button>
-        <ul class="dropdown-menu dropdown-menu-dark" data-testid="add-raffle-rule-menu">
+        <ul
+          v-if="addMenuOpen"
+          class="dropdown-menu dropdown-menu-dark show position-absolute start-0 mt-1"
+          data-testid="add-raffle-rule-menu"
+        >
           <li v-for="descriptor in addableDescriptors" :key="descriptor.ruleKey">
             <button
               type="button"
               class="dropdown-item small"
               :disabled="disabled"
-              @click="addRule(descriptor)"
+              @click="
+                addRule(descriptor);
+                addMenuOpen = false;
+              "
             >
               <i class="bi me-2" :class="[descriptor.icon, descriptor.iconClass]"></i>
               {{ descriptor.label }}

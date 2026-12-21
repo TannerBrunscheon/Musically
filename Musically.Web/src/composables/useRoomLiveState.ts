@@ -5,6 +5,7 @@ import type {
   RoomOptionsDto,
   RoomStatus,
   RoomSyncSnapshotDto,
+  RoundThemeStateDto,
   ScoringMode,
   SongContextDto,
   SummaryDetailsDto,
@@ -66,6 +67,7 @@ export function useRoomLiveState(options: UseRoomLiveStateOptions = {}) {
   const topPlayers = shallowRef<PlayerSummaryDto[]>([]);
   const finalStandings = shallowRef<PlayerSummaryDto[]>([]);
   const roomOptions = shallowRef<RoomOptionsDto | null>(null);
+  const roundTheme = shallowRef<RoundThemeStateDto | null>(null);
   const reconnecting = shallowRef(false);
 
   const allowPlayerPass = computed(() => roomOptions.value?.pacing.allowPlayerPass ?? false);
@@ -122,6 +124,7 @@ export function useRoomLiveState(options: UseRoomLiveStateOptions = {}) {
     if (snapshot.roomOptions) {
       roomOptions.value = snapshot.roomOptions;
     }
+    roundTheme.value = snapshot.roundTheme ?? null;
     scoreboards?.applySummaryDetails(snapshot.summaryDetails);
 
     if (snapshot.status === RoomStatusValues.Finished) {
@@ -238,6 +241,11 @@ export function useRoomLiveState(options: UseRoomLiveStateOptions = {}) {
     topPlayers.value = [];
     finalStandings.value = [];
     roomOptions.value = null;
+    roundTheme.value = null;
+  }
+
+  function applyRoundThemeUpdated(theme: RoundThemeStateDto | null): void {
+    roundTheme.value = theme;
   }
 
   return {
@@ -260,6 +268,7 @@ export function useRoomLiveState(options: UseRoomLiveStateOptions = {}) {
     topPlayers,
     finalStandings,
     roomOptions,
+    roundTheme,
     allowPlayerPass,
     hideLiveScoresUntilSummary,
     showStageSolvers,
@@ -278,6 +287,7 @@ export function useRoomLiveState(options: UseRoomLiveStateOptions = {}) {
     applyStageSummaryUpdated,
     applyGameEnded,
     applyRoomOptions,
+    applyRoundThemeUpdated,
     resetLiveState,
   };
 }

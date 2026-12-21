@@ -254,6 +254,7 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
           }
         },
         RevealCharacters: live.applyRevealCharacters,
+        RoundThemeUpdated: live.applyRoundThemeUpdated,
         MatchSettingsUpdated: (settings) => {
           matchSettings.value = settings;
         },
@@ -504,6 +505,21 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
     matchSettings,
     teams,
     myTeamId,
+    roundTheme: live.roundTheme,
+    submitThemeGuess: async (guessText: string) => {
+      if (!live.roomCode.value) return;
+      await gameHubClient.player.submitThemeGuess(
+        live.roomCode.value,
+        playerSessionId,
+        guessText,
+      );
+      if (live.roundTheme.value) {
+        live.applyRoundThemeUpdated({
+          ...live.roundTheme.value,
+          hasCallerGuessedCurrentSong: true,
+        });
+      }
+    },
     teamBusy,
     teamError,
     createTeam: async (teamName: string) => {

@@ -79,3 +79,9 @@
 
 ### Team (`RoomTeamState` / `CompetitionFormat.Teams`)
 - **Definition**: An ephemeral per-room team entity identified by `teamId` (`Guid`), display `name`, and unique 4-character alphanumeric `teamCode`. Teammates guess independently; the team's song score is `max(member song score)`, round score sums those per-song maxes (plus any member `AdjustPlayerScore` deltas, clamped `>= 0`), and teams compete as **1 ranked entity** alongside solo entries in `Absolute` and `Relative` scoring. In `#55` Drink Raffles, teammates earn individual activity tickets while `song_winner` mints once per winning team and any raffle win excludes the whole team from further draws.
+
+### Theme Round (`IsThemeRound` / `SecretThemeAnswer`)
+- **Definition**: A `GameRound` where players try to identify the round's hidden theme (defaulting to the round's `playlistName` or a custom Host override) for Host-selected **Bonus Points** or **Raffle Tickets** (`#55`). Guesses arrive in a FIFO list with **no automatic matching**; the Host may select **multiple winning guesses**, and `/stage` reveals the theme according to `ThemeRevealTiming` (`OnSolve`, `EndOfRound`, `Never`). In `ScoringMode.Relative`, Theme Bonus points add **on top of** the normalized `RelativeRoundTargetPoints` rollup.
+
+### Playlist Privacy (`HidePlaylistNames`)
+- **Definition**: Game-wide rule (default **ON**) that keeps `roundPlaylistName` strictly **Host-only** on non-Theme rounds across `SongContextDto`, `SummaryDetailsDto`, and non-host `RoomSyncSnapshotDto` (never emitted to `/play` or `/stage`).
