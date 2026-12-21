@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import HostQueueEditorPanel from '@/components/host/HostQueueEditorPanel.vue';
 import HostRevealPreviewCard from '@/components/host/HostRevealPreviewCard.vue';
 import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
 import { useOptionalHostSession } from '@/composables/host/hostSessionContext';
@@ -7,6 +8,7 @@ import { useHostTransport } from '@/composables/host/useHostTransport';
 import { useReplayNavigation } from '@/composables/useReplayNavigation';
 import {
   type HostActiveSongDto,
+  type HostUpNextSongDto,
   type HostAudioStatus,
   type LiveSolveFeedEntry,
   type PlayerSummaryDto,
@@ -36,6 +38,7 @@ const props = defineProps<{
   currentArtistMask?: string;
   audioStatus?: HostAudioStatus;
   hostActiveSong?: HostActiveSongDto | null;
+  hostUpNextSong?: HostUpNextSongDto | null;
   liveSolveFeed?: LiveSolveFeedEntry[];
   roundSummary?: RoundSummaryInfo | null;
   primaryBoardTitle?: string;
@@ -126,6 +129,9 @@ const resolvedAudioStatus = computed(() =>
 const resolvedHostActiveSong = computed(() =>
   session ? session.summary.hostActiveSong.value : (props.hostActiveSong ?? null),
 );
+const resolvedHostUpNextSong = computed(() =>
+  session ? session.summary.hostUpNextSong.value : (props.hostUpNextSong ?? null),
+);
 const resolvedLiveSolveFeed = computed(() =>
   session ? session.summary.liveSolveFeed.value : (props.liveSolveFeed ?? []),
 );
@@ -200,6 +206,32 @@ const displayArtist = computed(
   () => resolvedHostActiveSong.value?.artistName ?? resolvedRoundSummary.value?.artist ?? '',
 );
 
+function formatArtistWithYear(artist: string, releaseYear?: number | null): string {
+  if (!releaseYear) {
+    return artist;
+  }
+  return artist ? `${artist} · ${releaseYear}` : String(releaseYear);
+}
+
+const displayArtistWithYear = computed(() =>
+  formatArtistWithYear(displayArtist.value, resolvedHostActiveSong.value?.releaseYear),
+);
+
+const upNextArtistWithYear = computed(() => {
+  const next = resolvedHostUpNextSong.value;
+  return next ? formatArtistWithYear(next.artistName, next.releaseYear) : '';
+});
+
+const isRoundSummaryStage = computed(() => resolvedStatus.value === RoomStatus.RoundSummary);
+
+const isInlineNextRoundQueueVisible = computed(
+  () => isRoundSummaryStage.value && !resolvedIsFinalRound.value && Boolean(session),
+);
+
+const inlineNextRoundNumber = computed(
+  () => (resolvedGameRoundNumber.value || resolvedRoundNumber.value) + 1,
+);
+
 const displayAlbumArtUrl = computed(
   () =>
     resolvedHostActiveSong.value?.albumArtUrl ?? resolvedRoundSummary.value?.albumArtUrl ?? null,
@@ -225,14 +257,37 @@ function dispatchAction(
   <div class="row g-3">
     <!-- Left Column: Private Live Song Monitor & Transport Controls -->
     <div class="col-12 col-lg-7 d-flex flex-column gap-3">
-      <section v-if="resolvedStatus !== RoomStatus.Finished" class="ms-card p-4">
+      <section
+        v-if="resolvedStatus !== RoomStatus.Finished"
+        class="ms-card p-4"
+        :class="isRoundSummaryStage ? 'border-warning' : ''"
+        :data-testid="
+          isRoundSummaryStage
+            ? 'host-round-summary-banner'
+            : resolvedStatus === RoomStatus.SongSummary
+              ? 'host-song-summary-banner'
+              : 'host-active-song-card'
+        "
+      >
         <div class="d-flex justify-content-between align-items-center mb-3 gap-2 flex-wrap">
-          <span class="small text-secondary fw-semibold">Now Playing</span>
+          <div class="d-flex align-items-center gap-2">
+            <span
+              class="small text-uppercase fw-semibold"
+              :class="isRoundSummaryStage ? 'text-warning' : 'text-secondary'"
+            >
+              {{
+                isRoundSummaryStage
+                  ? resolvedIsFinalRound
+                    ? 'Final Round Complete'
+                    : `Round ${resolvedGameRoundNumber || resolvedRoundNumber || 1} Complete`
+                  : resolvedStatus === RoomStatus.SongSummary
+                    ? 'Song Summary'
+                    : 'Now Playing'
+              }}
+            </span>
+          </div>
           <span v-if="isActivePlay" class="fw-bold font-monospace">
             {{ formatDurationMs(resolvedTimeRemainingMs) }} left
-          </span>
-          <span v-else class="small text-secondary">
-            {{ resolvedStatus === RoomStatus.SongSummary ? 'Song Summary' : 'Round Summary' }}
           </span>
         </div>
 
@@ -253,7 +308,9 @@ function dispatchAction(
               {{ resolvedEffectiveSongsInRound }}
             </div>
             <h2 class="h4 fw-bold mb-1 text-truncate">{{ displayTitle }}</h2>
-            <div class="text-secondary text-truncate">{{ displayArtist }}</div>
+            <div class="text-secondary text-truncate" data-testid="host-active-artist">
+              {{ displayArtistWithYear }}
+            </div>
           </div>
         </div>
 
@@ -350,9 +407,10 @@ function dispatchAction(
               class="btn fw-semibold"
               :class="resolvedIsFinalRound ? 'btn-warning text-dark' : 'ms-btn-ghost'"
               :disabled="resolvedBusyAction"
+              data-testid="host-finish-or-standings-btn"
               @click="dispatchAction(sessionTransport?.handleFinishGame, () => emit('finish-game'))"
             >
-              Finish Game
+              {{ resolvedIsFinalRound ? 'Show Final Standings' : 'Finish Game' }}
             </button>
             <button
               type="button"
@@ -408,11 +466,82 @@ function dispatchAction(
         </div>
       </section>
 
+      <!-- Host-Only Up Next Preview (visible during SongSummary / RoundSummary) -->
+      <section
+        v-if="isSummaryStage"
+        class="ms-card p-4"
+        data-testid="host-up-next-card"
+      >
+        <div class="d-flex justify-content-between align-items-center mb-2 gap-2 flex-wrap">
+          <span class="small text-uppercase text-info fw-semibold">
+            <i class="bi bi-skip-end-fill me-1"></i>Up Next
+          </span>
+          <span v-if="resolvedHostUpNextSong" class="small text-secondary font-monospace">
+            {{
+              resolvedHostUpNextSong.isNextRound
+                ? `Next Round ${resolvedHostUpNextSong.gameRoundNumber} · Song ${resolvedHostUpNextSong.songNumber}`
+                : `Round ${resolvedHostUpNextSong.gameRoundNumber} · Song ${resolvedHostUpNextSong.songNumber}`
+            }}
+          </span>
+        </div>
+
+        <div
+          v-if="resolvedHostUpNextSong"
+          class="d-flex align-items-center gap-3"
+        >
+          <img
+            v-if="resolvedHostUpNextSong.albumArtUrl"
+            :src="resolvedHostUpNextSong.albumArtUrl"
+            :alt="resolvedHostUpNextSong.cleanTitle"
+            class="ms-album-art"
+          />
+          <div v-else class="ms-album-placeholder">
+            <i class="bi bi-music-note-list fs-2 text-info"></i>
+          </div>
+          <div class="min-w-0 flex-grow-1">
+            <div class="h5 fw-bold mb-1 text-truncate">
+              {{ resolvedHostUpNextSong.cleanTitle }}
+            </div>
+            <div class="text-secondary text-truncate" data-testid="host-up-next-artist">
+              {{ upNextArtistWithYear }}
+            </div>
+          </div>
+        </div>
+        <div
+          v-else-if="resolvedIsFinalRound"
+          class="text-warning fw-semibold small py-2"
+          data-testid="host-final-round-complete-notice"
+        >
+          <i class="bi bi-trophy-fill me-2"></i>Final Round Complete &mdash; Next Shows Final Standings
+        </div>
+        <div v-else class="text-secondary small py-2">
+          Next track will be selected when advancing.
+        </div>
+      </section>
+
+      <!-- Inline Next-Round Queue Controls during non-final RoundSummary -->
+      <section
+        v-if="isInlineNextRoundQueueVisible"
+        class="ms-card p-4"
+        data-testid="host-inline-next-round-queue"
+      >
+        <div class="d-flex justify-content-between align-items-center mb-3 gap-2 flex-wrap">
+          <h3 class="h6 fw-bold mb-0">
+            <i class="bi bi-list-ol me-2 text-warning"></i>Next Round Queue (Round
+            {{ inlineNextRoundNumber }})
+          </h3>
+          <span class="small text-secondary">Adjust songs before starting Round {{ inlineNextRoundNumber }}</span>
+        </div>
+        <HostQueueEditorPanel :only-game-round-number="inlineNextRoundNumber" />
+      </section>
+
       <!-- Finished Header Card -->
-      <section v-else class="ms-card p-4">
+      <section v-if="resolvedStatus === RoomStatus.Finished" class="ms-card border-warning p-4">
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
           <div>
-            <div class="small text-secondary mb-1">Game Complete</div>
+            <div class="small text-uppercase text-warning fw-semibold mb-1">
+              Game Ended
+            </div>
             <h2 class="h4 fw-bold mb-0">
               Final Standings ({{ resolvedTotalRounds }} Round{{
                 resolvedTotalRounds === 1 ? '' : 's'
@@ -448,8 +577,8 @@ function dispatchAction(
         </div>
       </section>
 
-      <!-- Compact Standings Overview on Summary / Finished -->
-      <section v-if="isSummaryStage || resolvedStatus === RoomStatus.Finished" class="ms-card p-4">
+      <!-- Compact Standings Overview on Summary / Finished (Finished shows Overall only) -->
+      <section v-if="isSummaryStage" class="ms-card p-4">
         <div class="row g-3">
           <div class="col-12 col-md-6">
             <LeaderboardPanel
@@ -468,6 +597,14 @@ function dispatchAction(
             />
           </div>
         </div>
+      </section>
+      <section v-else-if="resolvedStatus === RoomStatus.Finished" class="ms-card p-4">
+        <LeaderboardPanel
+          :players="resolvedSecondaryBoardPlayers"
+          :title="resolvedSecondaryBoardTitle"
+          :max-entries="Math.max(15, resolvedSecondaryBoardPlayers.length)"
+          show-last-song-points
+        />
       </section>
     </div>
 

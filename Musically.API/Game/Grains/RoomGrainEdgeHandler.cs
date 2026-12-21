@@ -271,7 +271,7 @@ internal sealed class RoomGrainEdgeHandler(
         CachePrefetchedTracks(state, prefetchedTracks);
         QueueMutationDispatch dispatch = decide(timeProvider.GetUtcNow());
         syncTickTimer();
-        return DispatchQueueMutationAsync(dispatch);
+        return DispatchQueueMutationAsync(state, dispatch);
     }
 
     public static void EnsureHostAndUnstartedRound(
@@ -340,7 +340,9 @@ internal sealed class RoomGrainEdgeHandler(
         RoomRuntimeState state,
         RoundPlanMutationDispatch dispatch)
     {
-        await broadcaster.Host(dispatch.RoomCode).RoomQueueUpdated(dispatch.Queue);
+        IGameClient host = broadcaster.Host(dispatch.RoomCode);
+        await host.RoomQueueUpdated(dispatch.Queue);
+        await host.HostUpNextUpdated(state.BuildHostUpNextSong());
 
         IGameClient clients = broadcaster.Room(dispatch.RoomCode);
         if (dispatch.UpdatedContext is not null)
@@ -384,7 +386,7 @@ internal sealed class RoomGrainEdgeHandler(
             timeProvider.GetUtcNow());
 
         syncTickTimer();
-        return DispatchQueueMutationAsync(dispatch);
+        return DispatchQueueMutationAsync(state, dispatch);
     }
 
     private static void CachePrefetchedTracks(RoomRuntimeState state, IReadOnlyList<SelectedTrack>? prefetchedTracks)
@@ -400,9 +402,11 @@ internal sealed class RoomGrainEdgeHandler(
         }
     }
 
-    private async Task<RoomQueueDto> DispatchQueueMutationAsync(QueueMutationDispatch dispatch)
+    private async Task<RoomQueueDto> DispatchQueueMutationAsync(RoomRuntimeState state, QueueMutationDispatch dispatch)
     {
-        await broadcaster.Host(dispatch.RoomCode).RoomQueueUpdated(dispatch.UpdatedQueue);
+        IGameClient host = broadcaster.Host(dispatch.RoomCode);
+        await host.RoomQueueUpdated(dispatch.UpdatedQueue);
+        await host.HostUpNextUpdated(state.BuildHostUpNextSong());
 
         IGameClient clients = broadcaster.Room(dispatch.RoomCode);
         if (dispatch.UpdatedSongContext is not null)

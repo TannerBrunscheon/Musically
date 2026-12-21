@@ -2,6 +2,7 @@ using Musically.API.Contracts;
 using Musically.API.Game;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Flow;
+using Musically.API.Game.Grains;
 using Musically.API.Game.Shared;
 using Musically.API.Gateways;
 using Musically.API.Persistence.RoomState;
@@ -176,14 +177,16 @@ public sealed class GameFlowServiceTests
                 }
                 else
                 {
-                    Assert.Equal(RoomStatus.Finished, state.Status);
-                    Assert.Equal(SummaryKind.Game, summary.SummaryKind);
+                    Assert.Equal(RoomStatus.RoundSummary, state.Status);
+                    Assert.Equal(SummaryKind.Round, summary.SummaryKind);
                 }
             }
 
-            Assert.Equal([RoomStatus.SongSummary, RoomStatus.RoundSummary, RoomStatus.SongSummary, RoomStatus.Finished], observedStatuses);
+            Assert.Equal([RoomStatus.SongSummary, RoomStatus.RoundSummary, RoomStatus.SongSummary, RoomStatus.RoundSummary], observedStatuses);
+            await harness.Grains.GetGrain<IRoomGrain>(room.RoomCode).FinishGameAsync(hostId, room.HostToken, allowAutoAdvance: false);
+            Assert.Equal(RoomStatus.Finished, state!.Status);
             Assert.Single(hub.GetByMethod("GameEnded"));
-            Assert.True(state!.PlayersBySessionId[aliceSid].TotalScore > state.PlayersBySessionId[bobSid].TotalScore);
+            Assert.True(state.PlayersBySessionId[aliceSid].TotalScore > state.PlayersBySessionId[bobSid].TotalScore);
         }
     }
 
@@ -262,6 +265,8 @@ public sealed class GameFlowServiceTests
             }
             await harness.ProcessTickAsync();
 
+            Assert.Equal(RoomStatus.RoundSummary, state.Status);
+            await harness.Grains.GetGrain<IRoomGrain>(room.RoomCode).FinishGameAsync(hostId, room.HostToken, allowAutoAdvance: false);
             Assert.Equal(RoomStatus.Finished, state.Status);
             Assert.Equal(1000, state.PlayersBySessionId[aliceSid].TotalScore);
             Assert.Equal(expectedBobR1Game + 1000, state.PlayersBySessionId[bobSid].TotalScore);

@@ -3,6 +3,7 @@ import type { GameHubClient } from '@/services/gameHubClient';
 import type {
   AudioOutputDeviceOption,
   HostActiveSongDto,
+  HostUpNextSongDto,
   HostAudioStatus,
   LiveSolveFeedEntry,
   MusicProviderType,
@@ -74,6 +75,7 @@ export interface HostSessionContext {
 
   summary: {
     hostActiveSong: ReadonlyRef<HostActiveSongDto | null>;
+    hostUpNextSong: ReadonlyRef<HostUpNextSongDto | null>;
     liveSolveFeed: ReadonlyRef<readonly Readonly<LiveSolveFeedEntry>[]>;
     scoreboardRevealed: ReadonlyRef<boolean>;
     showJoinQrOverlay: ReadonlyRef<boolean>;

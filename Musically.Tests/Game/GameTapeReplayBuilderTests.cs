@@ -116,6 +116,8 @@ public sealed class GameTapeReplayBuilderTests
             bobJoin.CallerPublicPlayerId,
             reason: "AFK");
         await harness.Playback.SkipCurrentSongAsync(created.RoomCode, hostUserId, created.HostToken, round2Id);
+        Assert.Equal(RoomStatus.RoundSummary, liveState.Status);
+        await harness.Grains.GetGrain<IRoomGrain>(created.RoomCode).FinishGameAsync(hostUserId, created.HostToken, allowAutoAdvance: false);
 
         Assert.Equal(RoomStatus.Finished, liveState.Status);
 
@@ -214,6 +216,8 @@ public sealed class GameTapeReplayBuilderTests
         Assert.True(takeover.TryGetRoomState(roomCode, out RoomRuntimeState? recovered));
         Assert.NotNull(recovered!.CurrentRound);
         await takeover.Playback.SkipCurrentSongAsync(roomCode, hostId, hostToken, recovered.CurrentRound!.RoundId);
+        Assert.Equal(RoomStatus.RoundSummary, recovered.Status);
+        await takeover.Grains.GetGrain<IRoomGrain>(roomCode).FinishGameAsync(hostId, hostToken, allowAutoAdvance: false);
         await sink.DrainAsync();
 
         RoomReplayLookupOutcome outcome = await takeover.Replay.GetReplayAsync(roomCode);
@@ -223,7 +227,7 @@ public sealed class GameTapeReplayBuilderTests
         Assert.Equal(RoomStatus.Finished, replay.Status);
         Assert.Single(replay.Rounds);
         Assert.Contains(replay.Events, e => e.Kind == GameTapeEventKind.PartSolved);
-        Assert.Contains(replay.Events, e => e.Kind == GameTapeEventKind.RoundCompleted && e.NextStatus == RoomStatus.Finished);
+        Assert.Contains(replay.Events, e => e.Kind == GameTapeEventKind.RoundCompleted && e.NextStatus == RoomStatus.RoundSummary);
     }
 
     [Fact]

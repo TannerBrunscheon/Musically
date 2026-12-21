@@ -149,10 +149,10 @@ public static class RoomLeaderboardProjections
         }
         else if (kind == SummaryKind.Round)
         {
-            primaryTitle = $"Round {activeRound} Final Results";
-            secondaryTitle = $"Overall Game Standings (Round {activeRound}/{state.TotalRounds})";
-            primaryFull = state.BuildFullRoundLeaderboard(activeRound);
-            secondaryFull = state.BuildFullGameLeaderboard(activeRound);
+            primaryTitle = $"Song {Math.Max(1, state.CurrentSongNumber)} Results";
+            secondaryTitle = $"Round {activeRound} Final Results";
+            primaryFull = state.BuildFullSongLeaderboard();
+            secondaryFull = state.BuildFullRoundLeaderboard(activeRound);
         }
         else
         {

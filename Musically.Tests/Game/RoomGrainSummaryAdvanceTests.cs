@@ -134,6 +134,9 @@ public sealed class RoomGrainSummaryAdvanceTests
                 }
                 else
                 {
+                    Assert.Equal(RoomStatus.RoundSummary, state.Status);
+                    time.Advance(TimeSpan.FromMilliseconds(30000));
+                    await harness.ProcessTickAsync();
                     Assert.Equal(RoomStatus.Finished, state.Status);
                 }
             }

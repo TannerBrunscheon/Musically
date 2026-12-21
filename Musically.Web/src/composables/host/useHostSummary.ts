@@ -3,6 +3,7 @@ import { useSummaryCountdown } from '@/composables/useGameTimers';
 import type { GameHubClient } from '@/services/gameHubClient';
 import {
   type HostActiveSongDto,
+  type HostUpNextSongDto,
   type LiveSolveFeedEntry,
   RoomStatus,
 } from '@/types/game';
@@ -27,6 +28,7 @@ export interface UseHostSummaryOptions {
  */
 export function useHostSummary(options: UseHostSummaryOptions) {
   const hostActiveSong = shallowRef<HostActiveSongDto | null>(null);
+  const hostUpNextSong = shallowRef<HostUpNextSongDto | null>(null);
   const liveSolveFeed = shallowRef<LiveSolveFeedEntry[]>([]);
   const scoreboardRevealed = shallowRef(false);
   const showJoinQrOverlay = shallowRef(false);
@@ -134,6 +136,7 @@ export function useHostSummary(options: UseHostSummaryOptions) {
 
   function resetSummaryState(): void {
     hostActiveSong.value = null;
+    hostUpNextSong.value = null;
     liveSolveFeed.value = [];
     scoreboardRevealed.value = false;
     showJoinQrOverlay.value = false;
@@ -143,6 +146,7 @@ export function useHostSummary(options: UseHostSummaryOptions) {
 
   return {
     hostActiveSong,
+    hostUpNextSong,
     liveSolveFeed,
     scoreboardRevealed,
     showJoinQrOverlay,

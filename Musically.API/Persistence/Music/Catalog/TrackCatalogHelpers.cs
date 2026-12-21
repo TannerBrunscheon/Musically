@@ -95,6 +95,7 @@ internal static class TrackCatalogHelpers
             track.AudioUrl,
             playbackUri,
             track.StartOffsetMs,
-            track.DurationMs);
+            track.DurationMs,
+            track.ReleaseYear);
     }
 }

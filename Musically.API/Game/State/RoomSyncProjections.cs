@@ -100,7 +100,8 @@ public static class RoomSyncProjections
             state.RevealedStepIndex,
             state.TotalRevealSteps,
             state.ShowJoinQrOverlay,
-            state.DisplayConnectionIds.Count);
+            state.DisplayConnectionIds.Count,
+            includeHostPlayback ? state.BuildHostUpNextSong() : null);
     }
 
     public static IReadOnlyList<PlayerScoreSnapshotRecord> FinalizeRoundScores(
@@ -261,6 +262,68 @@ public static class RoomSyncProjections
             state.CurrentRound.ProviderType,
             activeGameRound,
             Math.Max(1, state.CurrentRound.SongNumber),
-            state.GetEffectiveSongsInRound(activeGameRound));
+            state.GetEffectiveSongsInRound(activeGameRound),
+            state.CurrentRound.ReleaseYear);
+    }
+
+    public static HostUpNextSongDto? BuildHostUpNextSong(this RoomRuntimeState state)
+    {
+        if (state.Status == RoomStatus.Finished)
+        {
+            return null;
+        }
+
+        int nextGameRound;
+        int nextSong;
+        bool isNextRound;
+        if (state.CurrentGameRoundNumber == 0)
+        {
+            nextGameRound = 1;
+            nextSong = 1;
+            isNextRound = false;
+        }
+        else
+        {
+            int effectiveSongs = state.GetEffectiveSongsInRound(state.CurrentGameRoundNumber);
+            if (state.CurrentSongNumber < effectiveSongs)
+            {
+                nextGameRound = state.CurrentGameRoundNumber;
+                nextSong = state.CurrentSongNumber + 1;
+                isNextRound = false;
+            }
+            else if (state.CurrentGameRoundNumber < state.TotalRounds)
+            {
+                nextGameRound = state.CurrentGameRoundNumber + 1;
+                nextSong = 1;
+                isNextRound = true;
+            }
+            else
+            {
+                return null;
+            }
+        }
+
+        RoomRoundPlanState? plan = state.GetRoundPlan(nextGameRound);
+        if (plan is null || nextSong < 1 || nextSong > plan.QueuedTrackIds.Count)
+        {
+            return null;
+        }
+
+        Guid trackId = plan.QueuedTrackIds[nextSong - 1];
+        if (!state.TrackMetadataById.TryGetValue(trackId, out SelectedTrack? track))
+        {
+            return null;
+        }
+
+        return new HostUpNextSongDto(
+            track.TrackId,
+            track.CleanTitle,
+            track.ArtistName,
+            track.AlbumArtUrl,
+            track.ReleaseYear,
+            track.ProviderType,
+            nextGameRound,
+            nextSong,
+            isNextRound);
     }
 }

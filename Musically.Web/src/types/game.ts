@@ -180,6 +180,19 @@ export interface HostActiveSongDto {
   gameRoundNumber: number;
   songNumber: number;
   effectiveSongsInRound: number;
+  releaseYear?: number | null;
+}
+
+export interface HostUpNextSongDto {
+  trackId: string;
+  cleanTitle: string;
+  artistName: string;
+  albumArtUrl: string | null;
+  releaseYear?: number | null;
+  providerType: MusicProviderType;
+  gameRoundNumber: number;
+  songNumber: number;
+  isNextRound: boolean;
 }
 
 export type QueuedSongSlotStatus = 'played' | 'playing' | 'upcoming';
@@ -364,6 +377,7 @@ export interface RoomSyncSnapshotDto {
   roundPlans?: RoomRoundPlanDto[] | null;
   summaryDetails?: SummaryDetailsDto | null;
   hostActiveSong?: HostActiveSongDto | null;
+  hostUpNextSong?: HostUpNextSongDto | null;
   scoreboardRevealCompleted?: boolean;
   roomOptions?: RoomOptionsDto | null;
   revealedStepIndex?: number;

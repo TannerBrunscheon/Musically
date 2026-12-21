@@ -16,4 +16,5 @@ public sealed record SelectedTrack(
     [property: Id(5)] string ProviderType,
     [property: Id(6)] string PlaybackUri,
     [property: Id(7)] int StartOffsetMs,
-    [property: Id(8)] int DurationMs);
+    [property: Id(8)] int DurationMs,
+    [property: Id(9)] int? ReleaseYear = null);

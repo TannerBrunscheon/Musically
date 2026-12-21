@@ -22,6 +22,7 @@ const props = defineProps<{
   errorMessage?: string | null;
   spotifyConnected?: boolean;
   spotifyPlaylists?: SpotifyPlaylistSummary[];
+  onlyGameRoundNumber?: number;
   searchRoundTracks?: (
     gameRoundNumber: number,
     query: string,
@@ -81,6 +82,14 @@ const resolvedSpotifyConnected = computed(() =>
 const resolvedSpotifyPlaylists = computed(() =>
   queueSpotify ? queueSpotify.spotifyPlaylistsForQueue.value : (props.spotifyPlaylists ?? []),
 );
+
+const visibleRounds = computed(() => {
+  const rounds = resolvedQueue.value?.rounds ?? [];
+  if (props.onlyGameRoundNumber !== undefined) {
+    return rounds.filter((r) => r.gameRoundNumber === props.onlyGameRoundNumber);
+  }
+  return rounds;
+});
 
 const activePicker = shallowRef<ActivePickerState | null>(null);
 const pickerQuery = shallowRef('');
@@ -354,8 +363,17 @@ onScopeDispose(() => {
 </script>
 
 <template>
-  <section class="ms-card p-4 d-flex flex-column gap-3">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+  <section
+    :class="
+      onlyGameRoundNumber !== undefined
+        ? 'd-flex flex-column gap-2'
+        : 'ms-card p-4 d-flex flex-column gap-3'
+    "
+  >
+    <div
+      v-if="onlyGameRoundNumber === undefined"
+      class="d-flex justify-content-between align-items-center flex-wrap gap-2"
+    >
       <div>
         <h2 class="h5 fw-bold mb-1">Upcoming Song Queue</h2>
         <div class="small text-secondary">
@@ -387,7 +405,7 @@ onScopeDispose(() => {
     </div>
 
     <form
-      v-if="showAddRoundForm"
+      v-if="showAddRoundForm && onlyGameRoundNumber === undefined"
       class="ms-subcard p-3 d-flex flex-wrap align-items-end gap-2"
       data-testid="add-round-form"
       @submit.prevent="submitAddRound"
@@ -463,7 +481,7 @@ onScopeDispose(() => {
 
     <div v-else class="d-flex flex-column gap-3">
       <HostQueueRoundCard
-        v-for="round in resolvedQueue.rounds"
+        v-for="round in visibleRounds"
         :key="round.gameRoundNumber"
         :round="round"
         :busy="resolvedBusy"
@@ -473,7 +491,8 @@ onScopeDispose(() => {
         :picker-query="pickerQuery"
         :picker-results="pickerResults"
         :picker-loading="pickerLoading"
-        :can-remove-round="canRemoveRounds"
+        :can-remove-round="onlyGameRoundNumber === undefined && canRemoveRounds"
+        :inline-mode="onlyGameRoundNumber !== undefined"
         :is-slot-locked="dragDrop.isSlotLocked"
         :is-drop-target="dragDrop.isDropTarget"
         @move-song="dispatchMoveSong"

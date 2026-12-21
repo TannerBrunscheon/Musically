@@ -41,7 +41,8 @@ internal static class RoomGameplayEventApplier
             schedule.InitialArtistMask,
             schedule,
             evt.GameRoundNumber,
-            evt.SongNumber);
+            evt.SongNumber,
+            evt.Track.ReleaseYear);
 
         state.IsStartingRound = false;
         state.TrackMetadataById[evt.Track.TrackId] = evt.Track;

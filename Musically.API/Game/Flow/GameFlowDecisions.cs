@@ -43,8 +43,9 @@ internal static class GameFlowDecisions
             nowUtc);
 
         HostActiveSongDto? hostActiveSong = state.BuildHostActiveSong();
+        HostUpNextSongDto? hostUpNextSong = state.BuildHostUpNextSong();
         RoomQueueDto? updatedQueue = state.RoundPlans.Count > 0 ? state.BuildRoomQueue() : null;
-        return new CommitStartedRoundDispatch(roundConfig, hostActiveSong, updatedQueue);
+        return new CommitStartedRoundDispatch(roundConfig, hostActiveSong, updatedQueue, hostUpNextSong);
     }
 
     public static void DecideCompleteScoreboardReveal(
@@ -235,7 +236,8 @@ internal static class GameFlowDecisions
             schedule.InitialArtistMask,
             schedule,
             effectiveGameRound,
-            effectiveSongNum);
+            effectiveSongNum,
+            resolvedTrack.ReleaseYear);
     }
 }
 
@@ -246,4 +248,5 @@ internal static class GameFlowDecisions
 internal sealed record CommitStartedRoundDispatch(
     RoomRoundConfig RoundConfig,
     HostActiveSongDto? HostActiveSong,
-    RoomQueueDto? UpdatedQueue);
+    RoomQueueDto? UpdatedQueue,
+    HostUpNextSongDto? HostUpNextSong = null);

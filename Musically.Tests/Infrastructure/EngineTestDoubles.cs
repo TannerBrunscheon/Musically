@@ -122,6 +122,9 @@ internal sealed class RecordingGameClient(
     public Task HostSongMetadataUpdated(HostActiveSongDto song)
         => Record("HostSongMetadataUpdated", song);
 
+    public Task HostUpNextUpdated(HostUpNextSongDto? song)
+        => Record("HostUpNextUpdated", song);
+
     public Task RoomQueueUpdated(RoomQueueDto queue)
         => Record("RoomQueueUpdated", queue);
 

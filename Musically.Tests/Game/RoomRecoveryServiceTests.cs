@@ -422,6 +422,7 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
         Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
         await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
         await harness.Playback.SkipCurrentSongAsync(room.RoomCode, hostId, room.HostToken, roundId);
+        await harness.Grains.GetGrain<IRoomGrain>(room.RoomCode).FinishGameAsync(hostId, room.HostToken, allowAutoAdvance: false);
         await eventSink.DrainAsync(CancellationToken.None);
 
         Assert.True(harness.ActiveRooms.IsActive(room.RoomCode));

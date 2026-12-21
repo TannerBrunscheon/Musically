@@ -8,9 +8,9 @@
 | **Mission State** | [MISSION COMPLETE] |
 | **Active Persona** | Archivist |
 | **Active Mission** | `(none)` |
-| **Pipeline Phase** | Idle — `#92` complete (`feat/92-podium-213-reveal`, PR targeting `develop`) |
+| **Pipeline Phase** | Idle — `#57` complete (`feat/57-up-next-round-summary`, PR targeting `develop`) |
 | **Coordination Files** | 01 ⬜  02 ⬜  03 ⬜  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
-| **Session Count** | 28 |
+| **Session Count** | 29 |
 | **Last Architecture Sweep** | 25 (2026-12-17) |
 | **Authorized Scope** | `(none)` |
 
@@ -27,9 +27,9 @@
 5. **Skill Authority:** Brain types `/lfe-boot`, `/lfe-whats-next`, `/lfe-scout`, `/lfe-extract-domain`, or `LFE-FORCE`.
 
 ## 📜 Recent Missions (max 3 — full history: [.docs/quality/CHANGELOG.md](.docs/quality/CHANGELOG.md) → [.docs/archive/changelog-history.md](.docs/archive/changelog-history.md))
+- `#57` — Host 'Up Next' Preview, Distinct Round Summary & Inline Next-Round Queue (`tracks.release_year` V12 + Spotify year parse, Host-only `HostUpNextSongDto` + `HostUpNextUpdated`, final-round `RoundSummary` → `Finished` with Song+Round pairing, clean `Finished` standings, inline `HostQueueEditorPanel`, `Game Rules` tab moved last; `395/395` xUnit, `85/85` Vitest, `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#57` 2026-12-20)
 - `#92` — Top-3 Podium Leaderboard Rework (2-1-3 layout, 3→2→1 reveal, chunk-by-10s `#4–#10`, `#11–#20`, ... + `#3/#2/#1`, server/client parity, `#57` final-round summary follow-up; `385/385` xUnit, `81/81` Vitest, `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#92` 2026-12-20)
 - `#49` — Passive Receiver Stage Display & Server-Driven Reveal State (Slices 1–3 complete; `ScoreboardRevealStepAdvancedEvent`, `StageJoinQrOverlaySetEvent`, `NotifyStageRevealCompleted` + 60s hack removed, passive `ChunkedLeaderboardReveal.vue` + `StageJoinQrOverlay.vue`, Round 1 Stage-connected gate + live `DisplayConnectionCountUpdated`, Icebox `#135`; `385/385` xUnit, `81/81` Vitest, `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#49` 2026-12-20)
-- `#48` — Dynamic Live Game Round Controls & Snapshot Lockout Parity (Slices 1–3 complete; `RoundPlanAddedEvent`/`RoundPlanRemovedEvent`, `QueueRoundPlanDecisions`, atomic Postgres `SyncRoundPlansAndTotalRoundsAsync`, `FinishGame` co-located in `GameFlowService`, `AddGameRound`/`RemoveGameRound` RPCs + Host Song Queue UI, `RoomSnapshot` `GuessAttempts`/`PassedSessionIds` parity; `385/385` xUnit, `78/78` Vitest, `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#48` 2026-12-20)
 
 ---
 

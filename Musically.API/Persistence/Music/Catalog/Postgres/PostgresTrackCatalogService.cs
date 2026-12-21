@@ -23,7 +23,8 @@ public sealed class PostgresTrackCatalogService(NpgsqlDataSource dataSource) : I
         int StartOffsetMs,
         int DurationMs,
         bool IsActive,
-        DateTime CreatedAtUtc)
+        DateTime CreatedAtUtc,
+        int? ReleaseYear = null)
     {
         public CatalogTrackRecord ToRecord() =>
             new(
@@ -38,7 +39,8 @@ public sealed class PostgresTrackCatalogService(NpgsqlDataSource dataSource) : I
                 StartOffsetMs,
                 DurationMs,
                 IsActive,
-                new DateTimeOffset(DateTime.SpecifyKind(CreatedAtUtc, DateTimeKind.Utc)));
+                new DateTimeOffset(DateTime.SpecifyKind(CreatedAtUtc, DateTimeKind.Utc)),
+                ReleaseYear);
     }
 
     private const string TrackColumns = """
@@ -53,7 +55,8 @@ public sealed class PostgresTrackCatalogService(NpgsqlDataSource dataSource) : I
         start_offset_ms AS StartOffsetMs,
         duration_ms AS DurationMs,
         is_active AS IsActive,
-        created_at_utc AS CreatedAtUtc
+        created_at_utc AS CreatedAtUtc,
+        release_year AS ReleaseYear
         """;
 
     public async Task<IReadOnlyList<CatalogTrackRecord>> ListTracksAsync(
@@ -294,6 +297,7 @@ public sealed class PostgresTrackCatalogService(NpgsqlDataSource dataSource) : I
                 clean_title,
                 artist_name,
                 album_art_url,
+                release_year,
                 audio_url,
                 start_offset_ms,
                 duration_ms,
@@ -305,6 +309,7 @@ public sealed class PostgresTrackCatalogService(NpgsqlDataSource dataSource) : I
                 @CleanTitle,
                 @ArtistName,
                 @AlbumArtUrl,
+                @ReleaseYear,
                 NULL,
                 @StartOffsetMs,
                 @DurationMs,
@@ -315,6 +320,7 @@ public sealed class PostgresTrackCatalogService(NpgsqlDataSource dataSource) : I
                 clean_title = EXCLUDED.clean_title,
                 artist_name = EXCLUDED.artist_name,
                 album_art_url = EXCLUDED.album_art_url,
+                release_year = COALESCE(EXCLUDED.release_year, tracks.release_year),
                 audio_url = NULL,
                 start_offset_ms = EXCLUDED.start_offset_ms,
                 duration_ms = EXCLUDED.duration_ms,
@@ -339,6 +345,7 @@ public sealed class PostgresTrackCatalogService(NpgsqlDataSource dataSource) : I
                         CleanTitle = TrackCatalogHelpers.SanitizeCleanTitle(item.RawTitle, item.CleanTitle),
                         ArtistName = item.ArtistName.Trim(),
                         AlbumArtUrl = TrackCatalogHelpers.NormalizeOptional(item.AlbumArtUrl),
+                        item.ReleaseYear,
                         StartOffsetMs = Math.Max(0, item.StartOffsetMs),
                         DurationMs = Math.Max(1, item.DurationMs)
                     },

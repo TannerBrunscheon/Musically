@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using Musically.API.Contracts;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
 
@@ -83,7 +84,7 @@ internal static class SummaryTickDecisions
 
         int activeRound = Math.Max(1, state.CurrentGameRoundNumber);
         bool hasMoreSongsInRound = state.CurrentSongNumber < state.GetEffectiveSongsInRound(activeRound);
-        bool shouldFinishGame = !hasMoreSongsInRound && activeRound >= state.TotalRounds;
+        bool shouldFinishGame = state.Status == RoomStatus.RoundSummary && !hasMoreSongsInRound && activeRound >= state.TotalRounds;
         if (!shouldFinishGame && state.HostConnectionIds.Count == 0)
         {
             state.RecordAndApplyEvent(new SummaryAutoAdvanceResetEvent(ResetSummaryTimer: true), nowUtc);

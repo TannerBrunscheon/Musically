@@ -56,7 +56,25 @@ const { replayHref, openReplay } = useReplayNavigation(
   <section
     v-if="status === RoomStatus.SongSummary || status === RoomStatus.RoundSummary"
     class="ms-card p-4 d-flex flex-column gap-4"
+    :class="status === RoomStatus.RoundSummary ? 'border-warning' : ''"
+    :data-testid="
+      status === RoomStatus.RoundSummary
+        ? 'player-round-summary-banner'
+        : 'player-song-summary-banner'
+    "
   >
+    <div>
+      <span
+        class="small text-uppercase fw-semibold"
+        :class="status === RoomStatus.RoundSummary ? 'text-warning' : 'text-info'"
+      >
+        {{
+          status === RoomStatus.SongSummary
+            ? `Round ${gameRoundNumber || 1} · Song ${songNumber || 1} Answer`
+            : `Round ${gameRoundNumber || roundNumber} Complete`
+        }}
+      </span>
+    </div>
     <div class="d-flex align-items-center gap-3">
       <img
         v-if="roundSummary?.albumArtUrl"
@@ -68,13 +86,6 @@ const { replayHref, openReplay } = useReplayNavigation(
         <i class="bi bi-music-note-beamed fs-2 text-warning"></i>
       </div>
       <div class="min-w-0">
-        <div class="small text-uppercase text-warning fw-semibold">
-          {{
-            status === RoomStatus.SongSummary
-              ? `Round ${gameRoundNumber || 1} · Song ${songNumber || 1} Answer`
-              : `Round ${gameRoundNumber || roundNumber} Final Song`
-          }}
-        </div>
         <h2 class="h4 fw-bold mb-1 text-truncate">{{ roundSummary?.title || 'Round Complete' }}</h2>
         <div class="text-secondary text-truncate">{{ roundSummary?.artist || '' }}</div>
       </div>
@@ -212,14 +223,6 @@ const { replayHref, openReplay } = useReplayNavigation(
     <div v-if="guestClaim.claimErrorMessage.value" class="alert alert-warning py-2 small mb-0">
       {{ guestClaim.claimErrorMessage.value }}
     </div>
-
-    <LeaderboardPanel
-      :players="primaryBoardPlayers"
-      :title="primaryBoardTitle"
-      :max-entries="Math.max(15, primaryBoardPlayers.length)"
-      show-last-song-points
-      :highlight-display-name="joinedDisplayName"
-    />
 
     <LeaderboardPanel
       :players="secondaryBoardPlayers"

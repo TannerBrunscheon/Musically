@@ -123,6 +123,7 @@ export interface HostRoomLifecycleDeps {
   };
   summary: {
     hostActiveSong: Ref<import('@/types/game').HostActiveSongDto | null>;
+    hostUpNextSong: Ref<import('@/types/game').HostUpNextSongDto | null>;
     scoreboardRevealed: Ref<boolean>;
     showJoinQrOverlay: Ref<boolean>;
     displayConnectionCount: Ref<number>;
@@ -190,6 +191,10 @@ export function useHostRoomLifecycle(deps: HostRoomLifecycleDeps) {
       snapshot.status === RoomStatus.Lobby || snapshot.status === RoomStatus.Finished
         ? null
         : (snapshot.hostActiveSong ?? deps.summary.hostActiveSong.value);
+    deps.summary.hostUpNextSong.value =
+      snapshot.status === RoomStatus.Finished
+        ? null
+        : (snapshot.hostUpNextSong ?? null);
     deps.live.activePlayerCount.value = Math.max(
       deps.live.activePlayerCount.value,
       snapshot.topPlayers.length,
