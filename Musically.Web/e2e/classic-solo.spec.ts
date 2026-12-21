@@ -57,8 +57,9 @@ test.describe('Classic Solo game, full leaderboards, controls, reconnect & repla
     await stage.page.reload({ waitUntil: 'networkidle' });
     await expect(stage.page.locator('#app')).toContainText(roomCode);
 
-    // Finish Game explicitly and wait for finished state (no waitForTimeout)
-    await host.page.getByRole('button', { name: /End Game|Finish Game/i }).first().click();
+    // Finish Game explicitly via confirmation dialog and wait for finished state (no waitForTimeout)
+    await host.page.getByRole('button', { name: /^End Game$/i }).click();
+    await host.page.getByRole('button', { name: /Confirm End Game/i }).click();
     await expect(stage.page.locator('#app')).toContainText(/Final|Game Over|Finished|Podium/i, {
       timeout: 15_000,
     });
