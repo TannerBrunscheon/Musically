@@ -18,34 +18,59 @@ function makePlayers(count: number): PlayerSummaryDto[] {
 }
 
 describe('passive Stage Display & Host #49 components', () => {
-  it('ChunkedLeaderboardReveal renders only up to revealedStepIndex when non-immediate', async () => {
-    const players = makePlayers(7); // 7 players -> steps: [#6-#7], #5, #4, #3, #2, #1 (6 total)
+  it('ChunkedLeaderboardReveal renders 2-1-3 podium order and reveals 3 -> 2 -> 1 progressively', async () => {
+    const players = makePlayers(7); // 7 players -> steps: [#4-#7], #3, #2, #1 (4 total)
     const appStep1 = createSSRApp({
       render: () =>
         h(ChunkedLeaderboardReveal, {
           players,
           revealedStepIndex: 1,
           immediate: false,
-          showPodiumOnComplete: true,
+          showPodium: true,
         }),
     });
     const htmlStep1 = await renderToString(appStep1);
-    expect(htmlStep1).toContain('Player 6');
+    expect(htmlStep1).toContain('Player 4');
     expect(htmlStep1).toContain('Player 7');
+    expect(htmlStep1).not.toContain('Player 3');
+    expect(htmlStep1).not.toContain('Player 2');
     expect(htmlStep1).not.toContain('Player 1');
-    expect(htmlStep1).not.toContain('#1 Winner');
+
+    // Verify DOM visual order is 2 - 1 - 3
+    const idx2 = htmlStep1.indexOf('data-testid="podium-slot-2"');
+    const idx1 = htmlStep1.indexOf('data-testid="podium-slot-1"');
+    const idx3 = htmlStep1.indexOf('data-testid="podium-slot-3"');
+    expect(idx2).toBeGreaterThan(-1);
+    expect(idx2).toBeLessThan(idx1);
+    expect(idx1).toBeLessThan(idx3);
+
+    const appStep2 = createSSRApp({
+      render: () =>
+        h(ChunkedLeaderboardReveal, {
+          players,
+          revealedStepIndex: 2,
+          immediate: false,
+          showPodium: true,
+        }),
+    });
+    const htmlStep2 = await renderToString(appStep2);
+    expect(htmlStep2).toContain('Player 3');
+    expect(htmlStep2).not.toContain('Player 2');
+    expect(htmlStep2).not.toContain('Player 1');
 
     const appComplete = createSSRApp({
       render: () =>
         h(ChunkedLeaderboardReveal, {
           players,
-          revealedStepIndex: 6,
+          revealedStepIndex: 4,
           immediate: false,
-          showPodiumOnComplete: true,
+          showPodium: true,
         }),
     });
     const htmlComplete = await renderToString(appComplete);
     expect(htmlComplete).toContain('Player 1');
+    expect(htmlComplete).toContain('Player 2');
+    expect(htmlComplete).toContain('Player 3');
     expect(htmlComplete).toContain('#1 Winner');
   });
 

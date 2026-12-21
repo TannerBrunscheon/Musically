@@ -139,7 +139,9 @@ public static class ScoreCalculator
 
     /// <summary>
     /// Computes the total number of bottom-up chunked scoreboard reveal steps for <paramref name="playerCount"/> players
-    /// (chunks of 5 for #6..#N plus #5..#1 one-by-one).
+    /// (ranks #4..#10, then #11..#20, #21..#30, ... reversed, followed by top-3 solo steps #3, #2, #1).
+    /// Example: N=50 -> 8 steps ([#41-#50], [#31-#40], [#21-#30], [#11-#20], [#4-#10], #3, #2, #1);
+    /// N=51 -> 9 steps ([#51], [#41-#50], ..., [#4-#10], #3, #2, #1).
     /// </summary>
     public static int ComputeScoreboardRevealStepCount(int playerCount)
     {
@@ -148,9 +150,15 @@ public static class ScoreCalculator
             return 0;
         }
 
-        int chunksBelowTop5 = playerCount > 5 ? (int)Math.Ceiling((playerCount - 5) / 5.0) : 0;
-        int topSteps = Math.Min(playerCount, 5);
-        return chunksBelowTop5 + topSteps;
+        int soloSteps = Math.Min(playerCount, 3);
+        if (playerCount <= 3)
+        {
+            return soloSteps;
+        }
+
+        int firstChunk = 1; // #4..#10
+        int aboveTenChunks = playerCount > 10 ? (int)Math.Ceiling((playerCount - 10) / 10.0) : 0;
+        return firstChunk + aboveTenChunks + soloSteps;
     }
 
     /// <summary>
