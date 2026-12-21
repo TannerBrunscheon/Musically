@@ -6,6 +6,16 @@
 
 > **Shelf Index — rolling-window exemption:** This retention-managed chronological shelf is intentionally capped at the **7 most recent milestones**; older entries roll to [`archive/changelog-history.md`](../archive/changelog-history.md). Do not split this file into atomic docs — the 7-milestone rolling window is its shelf structure.
 
+## [#92] Top-3 Podium Leaderboard Rework (2-1-3 Layout & Chunk-by-10s Reveal) — 2026-12-20
+### Changed
+- **Chunk-by-10s + Top-3 Reveal Math (`ScoreCalculator.cs`, `scoreboardReveal.ts`):** Updated bottom-up reveal stepping to `#4–#10`, `#11–#20`, `#21–#30`, ... reversed, followed by Top-3 solo steps `#3 → #2 → #1` (e.g., `N = 50` → 8 steps, `N = 51` → 9 steps, `N = 12` → 5 steps) with exact server/client parity.
+- **2-1-3 Podium UI (`ChunkedLeaderboardReveal.vue`, `StageView.vue`):** Rendered Top-3 podium slots visually left-to-right as **`#2 | #1 (elevated gold center) | #3`** revealing slot-by-slot **`3rd → 2nd → 1st`** via `#49` server-driven `RevealedStepIndex`, with ranks `#4..#N` listed cleanly underneath. Enabled podium on `SongSummary`, `RoundSummary`, and `Finished` dramatic secondary boards (kept smaller primary board compact; omitted extra QR widget per user feedback — existing Host **Show Join QR** button suffices).
+- **Follow-up Scope Added to `#57`:** Added comment documenting final-round `RoundSummary` before `Finished` and stripping duplicate final-round results from the `Finished` game-end scoreboard.
+### Verified
+- Backend: `dotnet test Musically.Tests` (**`385/385` passed**, `0` failed, `0` skipped).
+- Frontend: `oxlint` (**0 warnings / 0 errors**), `vue-tsc` + `vite build` (**clean**, `712ms`), Vitest (**`19/19` files, `81/81` tests passed**).
+- Visual Sign-off: `VISUAL-OK 2026-12-20T19:38:13-06:00 — "approve"`.
+
 ## [#49] Passive Receiver Stage Display & Server-Driven Reveal State — 2026-12-20
 ### Changed
 - **Server-Driven `RevealedStepIndex` (`Game/Rules/`, `Game/Events/`, `Game/Tick/`, `Game/Grains/`):** Added `ScoreCalculator.ComputeScoreboardRevealStepCount` (shared by `ComputeScoreboardRevealHoldMs`), event-sourced `ScoreboardRevealStepAdvancedEvent`, backward-compatible `RoomRuntimeSnapshot` fields (`RevealedStepIndex`, `TotalRevealSteps`, `LastRevealStepAdvancedAtUtc`, `ShowJoinQrOverlay`), and `RoomSyncSnapshotDto` fields (`RevealedStepIndex`, `TotalRevealSteps`, `ShowJoinQrOverlay`, `DisplayConnectionCount`). `RoomGrain`'s 250ms tick advances `RevealedStepIndex` during `SongSummary`, `RoundSummary`, and `Finished` (including `AutoAdvanceEnabled == false`), broadcasting compact `ScoreboardStepUpdated` deltas and completing immediately on Instant mode (`0ms`) or `<= 1` step. Removed `NotifyStageRevealCompleted` completely across backend/frontend/tests and dropped the `Math.Max(60_000, ...)` fallback hack from `SummaryTickDecisions`.

@@ -8,9 +8,9 @@
 | **Mission State** | [MISSION COMPLETE] |
 | **Active Persona** | Archivist |
 | **Active Mission** | `(none)` |
-| **Pipeline Phase** | Idle — `#49` complete (`refactor/49-passive-stage-display`, PR targeting `develop`) |
+| **Pipeline Phase** | Idle — `#92` complete (`feat/92-podium-213-reveal`, PR targeting `develop`) |
 | **Coordination Files** | 01 ⬜  02 ⬜  03 ⬜  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
-| **Session Count** | 27 |
+| **Session Count** | 28 |
 | **Last Architecture Sweep** | 25 (2026-12-17) |
 | **Authorized Scope** | `(none)` |
 
@@ -27,9 +27,9 @@
 5. **Skill Authority:** Brain types `/lfe-boot`, `/lfe-whats-next`, `/lfe-scout`, `/lfe-extract-domain`, or `LFE-FORCE`.
 
 ## 📜 Recent Missions (max 3 — full history: [.docs/quality/CHANGELOG.md](.docs/quality/CHANGELOG.md) → [.docs/archive/changelog-history.md](.docs/archive/changelog-history.md))
+- `#92` — Top-3 Podium Leaderboard Rework (2-1-3 layout, 3→2→1 reveal, chunk-by-10s `#4–#10`, `#11–#20`, ... + `#3/#2/#1`, server/client parity, `#57` final-round summary follow-up; `385/385` xUnit, `81/81` Vitest, `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#92` 2026-12-20)
 - `#49` — Passive Receiver Stage Display & Server-Driven Reveal State (Slices 1–3 complete; `ScoreboardRevealStepAdvancedEvent`, `StageJoinQrOverlaySetEvent`, `NotifyStageRevealCompleted` + 60s hack removed, passive `ChunkedLeaderboardReveal.vue` + `StageJoinQrOverlay.vue`, Round 1 Stage-connected gate + live `DisplayConnectionCountUpdated`, Icebox `#135`; `385/385` xUnit, `81/81` Vitest, `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#49` 2026-12-20)
 - `#48` — Dynamic Live Game Round Controls & Snapshot Lockout Parity (Slices 1–3 complete; `RoundPlanAddedEvent`/`RoundPlanRemovedEvent`, `QueueRoundPlanDecisions`, atomic Postgres `SyncRoundPlansAndTotalRoundsAsync`, `FinishGame` co-located in `GameFlowService`, `AddGameRound`/`RemoveGameRound` RPCs + Host Song Queue UI, `RoomSnapshot` `GuessAttempts`/`PassedSessionIds` parity; `385/385` xUnit, `78/78` Vitest, `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#48` 2026-12-20)
-- `#121` — Game-Wide Rules Configuration, Presets, 'Game Rules' Tab & Give Up (Slices 1–5 complete; nested `RoomOptionsDto`, 4 presets + `Custom`, `<InfoTooltip>` standard, configurable scoring/reveals/matching/`RequireFeaturedArtist`, `PlayerPassedEvent` + Give Up, `EndSongEarlyMode` thresholds, `LockRoomAfterStart`, `HideLiveScoresUntilSummary`, replay parity; `380/380` xUnit, `76/76` Vitest, Visual Sign-off `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#121` 2026-12-20)
 
 ---
 

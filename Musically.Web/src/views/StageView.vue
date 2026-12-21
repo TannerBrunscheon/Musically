@@ -313,6 +313,7 @@ defineExpose({
               :title="stage.secondaryBoardTitle.value"
               :revealed-step-index="stage.revealedStepIndex.value"
               :immediate="stage.scoreboardRevealed.value || stage.scoreboardRevealIntervalMs.value === 0"
+              show-podium
             />
           </section>
         </div>
@@ -351,7 +352,7 @@ defineExpose({
                 :title="stage.secondaryBoardTitle.value"
                 :revealed-step-index="stage.revealedStepIndex.value"
                 :immediate="stage.scoreboardRevealed.value || stage.scoreboardRevealIntervalMs.value === 0"
-                show-podium-on-complete
+                show-podium
                 empty-text="No players scored in this game."
               />
             </div>

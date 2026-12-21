@@ -304,11 +304,11 @@ public sealed class RoomGrainSummaryAdvanceTests
             await harness.Playback.SkipCurrentSongAsync(room.RoomCode, hostId, room.HostToken, r1);
             Assert.Equal(RoomStatus.SongSummary, state!.Status);
 
-            // 12 players => 7 reveal steps => 6 * 1500ms = 9000ms reveal lead time + 5000ms hold = 14000ms total.
-            Assert.Equal(9000, ScoreCalculator.ComputeScoreboardRevealHoldMs(12));
+            // 12 players => 5 reveal steps ([#11-#12], [#4-#10], #3, #2, #1) => 4 * 1500ms = 6000ms reveal lead time + 5000ms hold = 11000ms total.
+            Assert.Equal(6000, ScoreCalculator.ComputeScoreboardRevealHoldMs(12));
 
-            // Step through all 6 reveal intervals (1500ms each) to finish the 7-step bottom-up reveal (9000ms total)
-            for (int step = 2; step <= 7; step++)
+            // Step through all 4 reveal intervals (1500ms each) to finish the 5-step bottom-up reveal (6000ms total)
+            for (int step = 2; step <= 5; step++)
             {
                 time.Advance(TimeSpan.FromMilliseconds(1500));
                 await harness.ProcessTickAsync();
@@ -374,13 +374,13 @@ public sealed class RoomGrainSummaryAdvanceTests
             await harness.Playback.SkipCurrentSongAsync(room.RoomCode, hostId, room.HostToken, r1);
             Assert.Equal(RoomStatus.SongSummary, state!.Status);
 
-            // Server starts at step 1 of 7 (12 players: #11-12, #6-10, #5, #4, #3, #2, #1)
+            // Server starts at step 1 of 5 (12 players: #11-#12, #4-#10, #3, #2, #1)
             Assert.Equal(1, state.RevealedStepIndex);
-            Assert.Equal(7, state.TotalRevealSteps);
+            Assert.Equal(5, state.TotalRevealSteps);
             Assert.False(state.ScoreboardRevealCompleted);
 
-            // Advance 6 reveal steps at 1500ms each -> step 7 completes reveal & broadcasts ScoreboardRevealCompleted
-            for (int expectedStep = 2; expectedStep <= 7; expectedStep++)
+            // Advance 4 reveal steps at 1500ms each -> step 5 completes reveal & broadcasts ScoreboardRevealCompleted
+            for (int expectedStep = 2; expectedStep <= 5; expectedStep++)
             {
                 time.Advance(TimeSpan.FromMilliseconds(1500));
                 await harness.ProcessTickAsync();
@@ -389,7 +389,7 @@ public sealed class RoomGrainSummaryAdvanceTests
 
             Assert.True(state.ScoreboardRevealCompleted);
             Assert.Single(hub.GetByMethod("ScoreboardRevealCompleted"));
-            Assert.Equal(6, hub.GetByMethod("ScoreboardStepUpdated").Count);
+            Assert.Equal(4, hub.GetByMethod("ScoreboardStepUpdated").Count);
 
             // Holding for summaryDurationMs (4s < 5s -> STILL SongSummary)
             time.Advance(TimeSpan.FromSeconds(4));
