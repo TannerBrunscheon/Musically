@@ -21,7 +21,7 @@ internal static class RoomTickDecisions
 
         int elapsedMs = state.ComputeEffectiveElapsedMs(nowUtc);
 
-        if (state.EndSongEarlyEnabled && !state.RoundEndDispatched && state.HaveAllActivePlayersSolved())
+        if (state.EndSongEarlyEnabled && !state.RoundEndDispatched && state.ShouldEndSongEarly())
         {
             return RoundEndTransition.TransitionToRoundSummary(state, round, nowUtc);
         }

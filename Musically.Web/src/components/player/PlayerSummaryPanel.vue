@@ -33,6 +33,7 @@ const props = defineProps<{
   primaryBoardPlayers: PlayerSummaryDto[];
   secondaryBoardPlayers: PlayerSummaryDto[];
   joinedDisplayName: string;
+  hideLiveScoresUntilSummary?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -123,21 +124,30 @@ const { replayHref, openReplay } = useReplayNavigation(
       </div>
     </div>
 
-    <LeaderboardPanel
-      :players="primaryBoardPlayers"
-      :title="primaryBoardTitle"
-      :max-entries="Math.max(15, primaryBoardPlayers.length)"
-      show-last-song-points
-      :highlight-display-name="joinedDisplayName"
-    />
+    <div
+      v-if="status === RoomStatus.SongSummary && hideLiveScoresUntilSummary"
+      class="ms-subcard p-3 text-center text-secondary small"
+      data-testid="player-hidden-standings-notice"
+    >
+      <i class="bi bi-eye-slash me-1"></i>Standings will be revealed at the end of the round.
+    </div>
+    <template v-else>
+      <LeaderboardPanel
+        :players="primaryBoardPlayers"
+        :title="primaryBoardTitle"
+        :max-entries="Math.max(15, primaryBoardPlayers.length)"
+        show-last-song-points
+        :highlight-display-name="joinedDisplayName"
+      />
 
-    <LeaderboardPanel
-      :players="secondaryBoardPlayers"
-      :title="secondaryBoardTitle"
-      :max-entries="Math.max(15, secondaryBoardPlayers.length)"
-      show-last-song-points
-      :highlight-display-name="joinedDisplayName"
-    />
+      <LeaderboardPanel
+        :players="secondaryBoardPlayers"
+        :title="secondaryBoardTitle"
+        :max-entries="Math.max(15, secondaryBoardPlayers.length)"
+        show-last-song-points
+        :highlight-display-name="joinedDisplayName"
+      />
+    </template>
   </section>
 
   <!-- FINISHED -->

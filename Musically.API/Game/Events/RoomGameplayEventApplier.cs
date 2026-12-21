@@ -136,6 +136,17 @@ internal static class RoomGameplayEventApplier
             env.OccurredAtUtc);
     }
 
+    public static void ApplyPlayerPassed(RoomRuntimeState state, RoomEventEnvelope env, PlayerPassedEvent evt)
+    {
+        if (!state.PlayersBySessionId.TryGetValue(evt.PlayerSessionId, out RoomPlayerState? player))
+        {
+            return;
+        }
+
+        state.PassedSessionIds.Add(evt.PlayerSessionId);
+        player.LastSeenUtc = env.OccurredAtUtc;
+    }
+
     public static void ApplyPlaybackPaused(RoomRuntimeState state, RoomEventEnvelope env, PlaybackPausedEvent evt) =>
         state.PausePlayback(evt.LastKnownAudioOffsetMs, env.OccurredAtUtc);
 

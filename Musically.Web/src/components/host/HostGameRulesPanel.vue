@@ -696,8 +696,8 @@ defineExpose({
                   @change="updatePacing({ allowPlayerPass: ($event.target as HTMLInputElement).checked })"
                 />
                 <label class="form-check-label small" for="ruleAllowPlayerPass">
-                  Allow Give Up / Pass button
-                  <InfoTooltip label="Allow Give Up / Pass" text="Shows a Give Up / Pass button on player phones so stuck players can forfeit the rest of the song while keeping any partial points." />
+                  Allow Give Up button
+                  <InfoTooltip label="Allow Give Up" text="Shows a Give Up button on player phones so stuck players can forfeit the rest of the song while keeping any partial points." />
                 </label>
               </div>
               <div class="form-check form-switch mb-0">

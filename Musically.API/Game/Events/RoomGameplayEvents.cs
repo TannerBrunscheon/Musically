@@ -58,6 +58,16 @@ public sealed record PartSolvedEvent(
     int RankInRound);
 
 /// <summary>
+/// [Layer 0] Causal event recorded when a player chooses to give up on the active song.
+/// </summary>
+[EngineLayer(EngineTier.Kernel)]
+public sealed record PlayerPassedEvent(
+    Guid RoundId,
+    string PlayerSessionId,
+    Guid PublicPlayerId,
+    string DisplayName);
+
+/// <summary>
 /// [Layer 0] Causal event recorded when song playback pauses.
 /// </summary>
 [EngineLayer(EngineTier.Kernel)]

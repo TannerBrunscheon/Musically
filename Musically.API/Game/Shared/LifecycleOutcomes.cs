@@ -115,6 +115,12 @@ internal static class LifecycleDecisions
         string connectionId,
         DateTimeOffset nowUtc)
     {
+        bool isExistingPlayer = state.PlayersBySessionId.ContainsKey(normalizedPlayerSessionId);
+        if (!state.IsLobby && state.Options.Pacing.LockRoomAfterStart && !isExistingPlayer)
+        {
+            throw new InvalidOperationException("Room is locked to new players after the game has started.");
+        }
+
         bool duplicateInMemory = state.PlayersBySessionId.Values.Any(p =>
             !string.Equals(p.PlayerSessionId, normalizedPlayerSessionId, StringComparison.Ordinal) &&
             string.Equals(p.DisplayName, sanitizedName, StringComparison.OrdinalIgnoreCase));

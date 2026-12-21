@@ -44,6 +44,11 @@ internal static class GuessEvaluationDecisions
             return new GuessDecisionResult(new GuessRejectedOutcome("PlayerNotInRoom"));
         }
 
+        if (state.HasPlayerPassed(normalizedSid))
+        {
+            return new GuessDecisionResult(new GuessRejectedOutcome("PlayerPassed"));
+        }
+
         if (state.HasPlayerReachedMaxGuesses(normalizedSid))
         {
             return new GuessDecisionResult(new GuessRejectedOutcome("MaxGuessesReached"));
@@ -143,5 +148,38 @@ internal static class GuessEvaluationDecisions
             fullySolved);
 
         return new GuessDecisionResult(accepted);
+    }
+
+    public static bool DecidePassCurrentSong(
+        RoomRuntimeState state,
+        string normalizedSid,
+        Guid roundId,
+        DateTimeOffset nowUtc)
+    {
+        if (!state.Options.Pacing.AllowPlayerPass)
+        {
+            return false;
+        }
+
+        RoomRoundConfig? round = state.CurrentRound;
+        if (round is null || round.RoundId != roundId || !state.IsPlaying || state.IsPaused)
+        {
+            return false;
+        }
+
+        if (!state.PlayersBySessionId.TryGetValue(normalizedSid, out RoomPlayerState? player))
+        {
+            return false;
+        }
+
+        if (state.IsPlayerDoneWithCurrentSong(normalizedSid))
+        {
+            return false;
+        }
+
+        state.RecordAndApplyEvent(
+            new PlayerPassedEvent(round.RoundId, normalizedSid, player.PublicPlayerId, player.DisplayName),
+            nowUtc);
+        return true;
     }
 }

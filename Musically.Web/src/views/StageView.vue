@@ -271,18 +271,38 @@ defineExpose({
             </div>
           </section>
 
-          <section class="ms-card p-4 flex-grow-1">
+          <section
+            v-if="
+              !(
+                stage.status.value === RoomStatus.SongSummary &&
+                stage.hideLiveScoresUntilSummary.value
+              )
+            "
+            class="ms-card p-4 flex-grow-1"
+          >
             <LeaderboardPanel
               :players="stage.primaryBoardPlayers.value"
               :title="stage.primaryBoardTitle.value"
               :max-entries="Math.max(15, stage.primaryBoardPlayers.value.length)"
-                show-last-song-points
+              show-last-song-points
             />
           </section>
         </div>
 
         <div class="col-12 col-lg-7">
-          <section class="ms-card p-4 h-100">
+          <section
+            v-if="
+              stage.status.value === RoomStatus.SongSummary &&
+              stage.hideLiveScoresUntilSummary.value
+            "
+            class="ms-card p-5 h-100 d-flex flex-column justify-content-center align-items-center text-center text-secondary"
+            data-testid="stage-hidden-standings-notice"
+          >
+            <i class="bi bi-eye-slash display-5 mb-3 text-warning"></i>
+            <h3 class="h4 fw-bold text-light mb-2">Standings Hidden</h3>
+            <p class="mb-0">Scores will be revealed at the end of this round.</p>
+          </section>
+          <section v-else class="ms-card p-4 h-100">
             <ChunkedLeaderboardReveal
               :key="`summary-${stage.gameRoundNumber.value}-${stage.songNumber.value}-${stage.status.value}`"
               :players="stage.secondaryBoardPlayers.value"

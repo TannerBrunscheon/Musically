@@ -218,6 +218,7 @@ public sealed class RoomRuntimeState
     public Dictionary<string, RoundSolveRecord> SolvedPlayers => SolvedTitlePlayers;
     public Dictionary<string, DateTimeOffset> WrongGuessLastAttemptUtc { get; } = new(StringComparer.Ordinal);
     public Dictionary<string, int> GuessAttemptsBySessionId { get; } = new(StringComparer.Ordinal);
+    public HashSet<string> PassedSessionIds { get; } = new(StringComparer.Ordinal);
     public HashSet<string> KickedSessionIds { get; } = new(StringComparer.Ordinal);
     public HashSet<Guid> KickedUserIds { get; } = [];
     public HashSet<string> HostConnectionIds { get; } = new(StringComparer.Ordinal);
@@ -413,6 +414,7 @@ public sealed class RoomRuntimeState
         SolvedArtistPlayers.Clear();
         WrongGuessLastAttemptUtc.Clear();
         GuessAttemptsBySessionId.Clear();
+        PassedSessionIds.Clear();
 
         foreach (RoomPlayerState player in PlayersBySessionId.Values)
         {
@@ -455,9 +457,13 @@ public sealed class RoomRuntimeState
         max > 0 &&
         GuessAttemptsBySessionId.GetValueOrDefault(normalizedPlayerSessionId, 0) >= max;
 
+    public bool HasPlayerPassed(string normalizedPlayerSessionId) =>
+        PassedSessionIds.Contains(normalizedPlayerSessionId);
+
     public bool IsPlayerDoneWithCurrentSong(string normalizedPlayerSessionId)
     {
-        if (HasPlayerReachedMaxGuesses(normalizedPlayerSessionId))
+        if (HasPlayerReachedMaxGuesses(normalizedPlayerSessionId) ||
+            HasPlayerPassed(normalizedPlayerSessionId))
         {
             return true;
         }
@@ -570,5 +576,48 @@ public sealed class RoomRuntimeState
         }
 
         return activeCount > 0;
+    }
+
+    public bool ShouldEndSongEarly()
+    {
+        EndSongEarlyMode mode = Options.Pacing.EndSongEarlyMode;
+        if (mode == EndSongEarlyMode.Off)
+        {
+            return false;
+        }
+
+        if (mode == EndSongEarlyMode.AllSolved)
+        {
+            return HaveAllActivePlayersSolved();
+        }
+
+        int activeCount = 0;
+        int doneCount = 0;
+        foreach (RoomPlayerState player in PlayersBySessionId.Values)
+        {
+            if (!player.IsConnected)
+            {
+                continue;
+            }
+
+            activeCount++;
+            if (IsPlayerDoneWithCurrentSong(player.PlayerSessionId))
+            {
+                doneCount++;
+            }
+        }
+
+        if (activeCount == 0)
+        {
+            return false;
+        }
+
+        int threshold = Math.Max(1, Options.Pacing.EndSongEarlyThreshold);
+        return mode switch
+        {
+            EndSongEarlyMode.PercentSolved => doneCount * 100 >= activeCount * Math.Clamp(threshold, 1, 100),
+            EndSongEarlyMode.FirstNSolvers => doneCount >= threshold,
+            _ => false
+        };
     }
 }

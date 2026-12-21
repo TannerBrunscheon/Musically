@@ -2,6 +2,7 @@ import { computed, shallowRef, type Ref } from 'vue';
 import type {
   CharRevealDto,
   PlayerSummaryDto,
+  RoomOptionsDto,
   RoomStatus,
   RoomSyncSnapshotDto,
   ScoringMode,
@@ -64,7 +65,14 @@ export function useRoomLiveState(options: UseRoomLiveStateOptions = {}) {
   const activePlayerCount = shallowRef(0);
   const topPlayers = shallowRef<PlayerSummaryDto[]>([]);
   const finalStandings = shallowRef<PlayerSummaryDto[]>([]);
+  const roomOptions = shallowRef<RoomOptionsDto | null>(null);
   const reconnecting = shallowRef(false);
+
+  const allowPlayerPass = computed(() => roomOptions.value?.pacing.allowPlayerPass ?? false);
+  const hideLiveScoresUntilSummary = computed(
+    () => roomOptions.value?.pacing.hideLiveScoresUntilSummary ?? false,
+  );
+  const showStageSolvers = computed(() => roomOptions.value?.pacing.showStageSolvers ?? true);
 
   const timeRemainingMs = computed(() => Math.max(0, durationMs.value - elapsedMs.value));
   const progressPercent = computed(() => {
@@ -111,6 +119,9 @@ export function useRoomLiveState(options: UseRoomLiveStateOptions = {}) {
     elapsedMs.value = snapshot.elapsedMs;
     durationMs.value = snapshot.durationMs || DEFAULT_ROUND_DURATION_MS;
     topPlayers.value = snapshot.topPlayers;
+    if (snapshot.roomOptions) {
+      roomOptions.value = snapshot.roomOptions;
+    }
     scoreboards?.applySummaryDetails(snapshot.summaryDetails);
 
     if (snapshot.status === RoomStatusValues.Finished) {
@@ -203,6 +214,10 @@ export function useRoomLiveState(options: UseRoomLiveStateOptions = {}) {
     topPlayers.value = finalLeaderboard;
   }
 
+  function applyRoomOptions(options: RoomOptionsDto): void {
+    roomOptions.value = options;
+  }
+
   function resetLiveState(): void {
     roomCode.value = null;
     status.value = RoomStatusValues.Lobby;
@@ -222,6 +237,7 @@ export function useRoomLiveState(options: UseRoomLiveStateOptions = {}) {
     activePlayerCount.value = 0;
     topPlayers.value = [];
     finalStandings.value = [];
+    roomOptions.value = null;
   }
 
   return {
@@ -243,6 +259,10 @@ export function useRoomLiveState(options: UseRoomLiveStateOptions = {}) {
     activePlayerCount,
     topPlayers,
     finalStandings,
+    roomOptions,
+    allowPlayerPass,
+    hideLiveScoresUntilSummary,
+    showStageSolvers,
     reconnecting,
     timeRemainingMs,
     progressPercent,
@@ -257,6 +277,7 @@ export function useRoomLiveState(options: UseRoomLiveStateOptions = {}) {
     applyRoundResumed,
     applyStageSummaryUpdated,
     applyGameEnded,
+    applyRoomOptions,
     resetLiveState,
   };
 }

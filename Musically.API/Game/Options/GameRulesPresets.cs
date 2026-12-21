@@ -71,7 +71,7 @@ public static class GameRulesPresets
     public static readonly GameRulesPresetDefinition PartyCasual = new(
         GameRulesPreset.PartyCasual,
         "Party / Casual",
-        "Forgiving spelling, helpful common-first letters, zero cooldown, and a Give Up / Pass button.",
+        "Forgiving spelling, helpful common-first letters, zero cooldown, and a Give Up button.",
         Classic.Options with
         {
             Scoring = Classic.Options.Scoring with

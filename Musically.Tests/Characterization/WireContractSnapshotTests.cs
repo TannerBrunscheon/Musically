@@ -44,6 +44,7 @@ public sealed class WireContractSnapshotTests
             "JoinRoomAsPlayer(String roomCode, String playerSessionId, String displayName) -> Task [Authorize=False]",
             "KickPlayer(String roomCode, String hostToken, Guid playerId, String? reason) -> Task [Authorize=True]",
             "NotifyStageRevealCompleted(String roomCode, String displayToken) -> Task [Authorize=False]",
+            "PassCurrentSong(String roomCode, String playerSessionId, Guid roundId) -> Task<Boolean> [Authorize=False]",
             "PausePlayback(String roomCode, String hostToken, Guid roundId) -> Task [Authorize=True]",
             "RecoverHostToken(String roomCode) -> Task<CreateRoomResultDto> [Authorize=True]",
             "RegenerateDisplayToken(String roomCode, String hostToken) -> Task<DisplayTokenResultDto> [Authorize=True]",

@@ -125,7 +125,7 @@ export const GAME_RULES_PRESETS: readonly GameRulesPresetDefinition[] = [
     preset: GameRulesPreset.PartyCasual,
     label: 'Party / Casual',
     description:
-      'Forgiving spelling, helpful common-first letters, zero cooldown, and a Give Up / Pass button.',
+      'Forgiving spelling, helpful common-first letters, zero cooldown, and a Give Up button.',
     options: {
       ...cloneRoomOptions(CLASSIC_ROOM_OPTIONS),
       scoring: {

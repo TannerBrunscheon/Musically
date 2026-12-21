@@ -158,6 +158,19 @@ internal sealed class RoomGrainPlaybackHandler(
         }
     }
 
+    public bool PassCurrentSong(
+        RoomRuntimeState state,
+        string normalizedPlayerSessionId,
+        Guid roundId)
+    {
+        string normalizedSid = RoomDomainRules.ValidatePlayerSessionIdOrThrow(normalizedPlayerSessionId);
+        return GuessEvaluationDecisions.DecidePassCurrentSong(
+            state,
+            normalizedSid,
+            roundId,
+            timeProvider.GetUtcNow());
+    }
+
     public Task DispatchPauseAsync(
         string roomCode,
         Guid roundId,
