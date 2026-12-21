@@ -31,10 +31,10 @@ public sealed class PostgresLeagueTests(PostgresDatabaseFixture db) : IClassFixt
         {
             await conn.ExecuteAsync(
                 """
-                INSERT INTO users (user_id, external_provider, external_subject, display_name, email)
+                INSERT INTO users (user_id, logto_subject, display_name, email)
                 VALUES
-                    (@OwnerId, 'logto', @OwnerSub, @OwnerName, @OwnerEmail),
-                    (@HostId, 'logto', @HostSub, @HostName, @HostEmail);
+                    (@OwnerId, @OwnerSub, @OwnerName, @OwnerEmail),
+                    (@HostId, @HostSub, @HostName, @HostEmail);
                 """,
                 new
                 {

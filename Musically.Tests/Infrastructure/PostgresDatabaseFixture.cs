@@ -18,22 +18,27 @@ public sealed class PostgresDatabaseFixture : IAsyncLifetime
         DataSource = new NpgsqlDataSourceBuilder(connectionString).Build();
 
         await using NpgsqlConnection conn = await DataSource.OpenConnectionAsync();
-        bool alreadyMigrated = await TableExistsAsync(conn, "room_players");
-        if (!alreadyMigrated)
+        await using (NpgsqlCommand lockCmd = new("SELECT pg_advisory_lock(72638411);", conn))
         {
-            try
-            {
-                await TestMigrationRunner.ApplyMigrationFilesAsync(conn, "V1__bootstrap.sql");
-            }
-            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
-            {
-                // Another parallel test fixture initialized pgcrypto concurrently.
-            }
-
-            await TestMigrationRunner.ApplyMigrationFilesAsync(conn, "V2__core_game_tables.sql");
+            await lockCmd.ExecuteNonQueryAsync();
         }
 
-        await TestMigrationRunner.ApplyAllMigrationsAsync(conn, minVersion: 3);
+        try
+        {
+            bool alreadyMigrated = await TableExistsAsync(conn, "room_players");
+            if (!alreadyMigrated)
+            {
+                await TestMigrationRunner.ApplyMigrationFilesAsync(conn, "V1__bootstrap.sql");
+                await TestMigrationRunner.ApplyMigrationFilesAsync(conn, "V2__core_game_tables.sql");
+            }
+
+            await TestMigrationRunner.ApplyAllMigrationsAsync(conn, minVersion: 3);
+        }
+        finally
+        {
+            await using NpgsqlCommand unlockCmd = new("SELECT pg_advisory_unlock(72638411);", conn);
+            await unlockCmd.ExecuteNonQueryAsync();
+        }
     }
 
     public async Task DisposeAsync()
