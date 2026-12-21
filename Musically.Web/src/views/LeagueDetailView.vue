@@ -1,13 +1,17 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
+import LeagueRosterTab from '@/components/leagues/LeagueRosterTab.vue';
 import { leaguesApi } from '@/services/leaguesApi';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { CompetitionFormat } from '@/types/game';
-import { type LeagueDetailDto, LeagueMemberRole } from '@/types/leagues';
+import { type LeagueDetailDto, LeagueMemberRole, type LeagueTeamDto } from '@/types/leagues';
 
 const route = useRoute();
+const authStore = useAuthStore();
 const slug = computed(() => String(route.params.slug ?? ''));
 const league = ref<LeagueDetailDto | null>(null);
+const teams = ref<LeagueTeamDto[]>([]);
 const loading = ref(true);
 const error = ref('');
 const activeTab = ref<'standings' | 'roster' | 'matches'>('standings');
@@ -19,11 +23,20 @@ const canHost = computed(
 );
 const isAdmin = computed(() => league.value?.currentUserRole === LeagueMemberRole.Admin);
 
+async function loadTeams() {
+  if (!league.value || league.value.settings.competitionFormat !== CompetitionFormat.Teams) {
+    teams.value = [];
+    return;
+  }
+  teams.value = await leaguesApi.listTeams(slug.value);
+}
+
 async function load() {
   loading.value = true;
   error.value = '';
   try {
     league.value = await leaguesApi.getBySlug(slug.value);
+    await loadTeams();
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'League not found.';
   } finally {
@@ -102,12 +115,17 @@ onMounted(load);
         </li>
       </ul>
 
-      <div class="ms-card p-4 text-light opacity-75">
+      <LeagueRosterTab
+        v-if="activeTab === 'roster'"
+        :league="league"
+        :teams="teams"
+        :current-user-id="authStore.user?.userId ?? null"
+        @refresh="loadTeams"
+      />
+
+      <div v-else class="ms-card p-4 text-light opacity-75">
         <p v-if="activeTab === 'standings'" class="mb-0">
           League standings populate automatically after completed matches (Slice 4).
-        </p>
-        <p v-else-if="activeTab === 'roster'" class="mb-0">
-          Persistent League teams &amp; member rosters arrive in Slice 2.
         </p>
         <p v-else class="mb-0">
           Recent completed League matches will appear here after Slice 3.

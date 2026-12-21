@@ -8,7 +8,7 @@
 | **Mission State** | [IN-FLIGHT: architect] |
 | **Active Persona** | Architect |
 | **Active Mission** | #67 — Weekly Leagues, Multi-Host Management, Team Rosters & Regular Badges |
-| **Pipeline Phase** | Phase 1 — Architect (Slice 1 PR open; ready for Slice 2 planning) |
+| **Pipeline Phase** | Phase 1 — Architect (Slice 2 PR open; ready for Slice 3 planning) |
 | **Coordination Files** | 01 ✅  02 ✅  03 ✅  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
 | **Session Count** | 32 |
 | **Last Architecture Sweep** | 30 (2026-12-21) |
