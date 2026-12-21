@@ -3,13 +3,16 @@ import { computed, onMounted, onServerPrefetch, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import HostActiveRoomConflictBanner from '@/components/host/setup/HostActiveRoomConflictBanner.vue';
 import HostGameRulesPanel from '@/components/host/rules/HostGameRulesPanel.vue';
+import MatchEventSettingsSection from '@/components/host/setup/MatchEventSettingsSection.vue';
 import HostPerRoundPlaylists from '@/components/host/queue/HostPerRoundPlaylists.vue';
 import HostSpotifySection from '@/components/host/setup/HostSpotifySection.vue';
 import type { ActiveHostConflict, CreateGameRoomPayload } from '@/composables/host/useHostGame';
 import { useSpotifySetup } from '@/composables/useSpotifySetup';
 import { useAuthStore } from '@/stores/useAuthStore';
 import {
+  DEFAULT_MATCH_EVENT_SETTINGS,
   EndSongEarlyMode,
+  type MatchEventSettingsDto,
   type MusicProviderType,
   type PerRoundSourceConfig,
   type RoomOptionsDto,
@@ -63,6 +66,9 @@ const hostDisplayName = ref(props.authDisplayName || 'Host');
 const totalRoundsInput = ref(DEFAULT_GAME_ROUNDS);
 const songsPerRoundInput = ref(DEFAULT_SONGS_PER_ROUND);
 const activeSetupTab = ref<'setup' | 'rules'>('setup');
+const matchSettingsModel = defineModel<MatchEventSettingsDto>('matchSettings', {
+  default: () => ({ ...DEFAULT_MATCH_EVENT_SETTINGS }),
+});
 const gameRulesOptions = ref<RoomOptionsDto>(createDefaultRoomOptions());
 const activePresetLabel = computed(() =>
   getGameRulesPresetLabel(detectGameRulesPreset(gameRulesOptions.value)),
@@ -209,6 +215,7 @@ function handleCreateRoom(): void {
       summaryDurationMs: clampSummaryDurationMs(summaryDelaySeconds.value * 1000),
       scoreboardRevealIntervalMs: scoreboardRevealIntervalMs.value,
     },
+    matchSettings: { ...matchSettingsModel.value },
   });
 }
 
@@ -357,10 +364,6 @@ defineExpose({
                 step="1"
                 class="form-range"
               />
-              <div class="d-flex justify-content-between text-secondary small">
-                <span>{{ MIN_GAME_ROUNDS }}</span>
-                <span>{{ MAX_GAME_ROUNDS }}</span>
-              </div>
             </div>
 
             <div class="col-12 col-sm-6">
@@ -382,12 +385,14 @@ defineExpose({
                 step="1"
                 class="form-range"
               />
-              <div class="d-flex justify-content-between text-secondary small">
-                <span>{{ MIN_SONGS_PER_ROUND }}</span>
-                <span>{{ MAX_SONGS_PER_ROUND }}</span>
-              </div>
             </div>
           </div>
+
+          <MatchEventSettingsSection
+            v-model="matchSettingsModel"
+            :disabled="busyAction"
+            id-prefix="setupMatch"
+          />
 
           <div>
             <label class="form-label small text-secondary fw-semibold">Scoring Rollup Mode</label>

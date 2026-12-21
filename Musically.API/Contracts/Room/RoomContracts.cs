@@ -117,4 +117,7 @@ public sealed record RoomSyncSnapshotDto(
     [property: Id(33)] int DisplayConnectionCount = 0,
     [property: Id(34)] HostUpNextSongDto? HostUpNextSong = null,
     [property: Id(35)] RaffleDrawPublicDto? ActiveRaffleDraw = null,
-    [property: Id(36)] IReadOnlyList<RaffleTicketDto>? CallerRaffleTickets = null);
+    [property: Id(36)] IReadOnlyList<RaffleTicketDto>? CallerRaffleTickets = null,
+    [property: Id(37)] MatchEventSettingsDto? MatchSettings = null,
+    [property: Id(38)] IReadOnlyList<RoomTeamDto>? Teams = null,
+    [property: Id(39)] Guid? CallerTeamId = null);

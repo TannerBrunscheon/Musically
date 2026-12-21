@@ -221,8 +221,9 @@ describe('Host panel components SSR rendering', () => {
     expect(modHtml).toContain('AliceLive');
     expect(modHtml).toContain('Title + Artist solved');
     expect(modHtml).toContain('1,850');
-    expect(modHtml).toContain('BobGuest');
-    expect(modHtml).toContain('Offline');
+    expect(modHtml).toContain('Hide offline');
+    expect(modHtml).toContain('1 offline hidden');
+    expect(modHtml).not.toContain('BobGuest');
     expect(modHtml).toContain('Adjust Score');
     expect(modHtml).toContain('Kick AliceLive');
     expect(modHtml).not.toContain('playerSessionId');

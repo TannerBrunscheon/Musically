@@ -8,6 +8,7 @@ import type {
   CharRevealDto,
   HostActiveSongDto,
   HostUpNextSongDto,
+  MatchEventSettingsDto,
   PlayerSummaryDto,
   RaffleDrawPublicDto,
   RaffleHostLedgerDto,
@@ -15,6 +16,7 @@ import type {
   RoomOptionsDto,
   RoomQueueDto,
   RoomSyncSnapshotDto,
+  RoomTeamDto,
   SongContextDto,
   SummaryDetailsDto,
 } from '@/types/game';
@@ -45,6 +47,8 @@ export interface GameClientEvents {
   RaffleHostLedgerUpdated: (ledger: RaffleHostLedgerDto) => void;
   RaffleDrawUpdated: (draw: RaffleDrawPublicDto | null) => void;
   RaffleTicketsAwarded: (award: RaffleTicketAwardNotificationDto) => void;
+  MatchSettingsUpdated: (settings: MatchEventSettingsDto) => void;
+  RoomTeamsUpdated: (teams: RoomTeamDto[]) => void;
   RoomQueueUpdated: (queue: RoomQueueDto) => void;
   DisplayConnectionCountUpdated: (displayConnectionCount: number) => void;
   RoundStarted: (
@@ -99,6 +103,8 @@ export const SERVER_EVENT_NAMES: readonly GameClientEventName[] = [
   'RaffleHostLedgerUpdated',
   'RaffleDrawUpdated',
   'RaffleTicketsAwarded',
+  'MatchSettingsUpdated',
+  'RoomTeamsUpdated',
   'RoomQueueUpdated',
   'DisplayConnectionCountUpdated',
   'RoundStarted',

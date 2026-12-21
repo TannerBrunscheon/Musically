@@ -3,6 +3,7 @@ using Musically.API.Contracts;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
 using Musically.API.Game.Shared;
+using Musically.API.Game.Teams;
 using Musically.API.Hubs;
 using Musically.API.Security;
 
@@ -172,6 +173,10 @@ internal sealed class RoomGrainLifecycleHandler(
             request.CreatedAtUtc,
             activeRooms.EventSink);
         state.HostConnectionIds.Add(request.HostConnectionId);
+        if (request.MatchSettings is not null)
+        {
+            TeamDecisions.ApplyInitialMatchSettings(state, request.MatchSettings, request.CreatedAtUtc);
+        }
         connectionBindings.Set(
             request.HostConnectionId,
             new ConnectionBinding(state.RoomCode, ConnectionRole.Host, PlayerSessionId: null));

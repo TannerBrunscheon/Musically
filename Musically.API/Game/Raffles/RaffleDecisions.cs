@@ -86,7 +86,7 @@ public static class RaffleDecisions
                 player.CurrentSongScore,
                 submittedRealGuess,
                 isTopScorer,
-                TeamId: null));
+                TeamId: player.TeamId));
         }
 
         IReadOnlyList<RaffleTicketAwardCandidate> candidates =

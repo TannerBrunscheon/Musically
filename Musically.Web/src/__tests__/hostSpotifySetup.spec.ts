@@ -117,6 +117,10 @@ describe('HostView Spotify OAuth & playlist picker', () => {
         summaryDurationMs: 10000,
         scoreboardRevealIntervalMs: 1500,
       }),
+      expect.objectContaining({
+        competitionFormat: 0,
+        maxTeamSize: 6,
+      }),
     );
   });
 

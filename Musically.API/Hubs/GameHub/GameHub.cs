@@ -43,7 +43,8 @@ public sealed partial class GameHub(
         string? externalPlaylistId = null,
         IReadOnlyList<RoundConfigInputDto>? roundConfigs = null,
         ScoringMode scoringMode = ScoringMode.Absolute,
-        RoomOptionsDto? roomOptions = null) =>
+        RoomOptionsDto? roomOptions = null,
+        MatchEventSettingsDto? matchSettings = null) =>
         CreateRoomCoreAsync(
             hostName,
             totalRounds,
@@ -53,7 +54,8 @@ public sealed partial class GameHub(
             roundConfigs,
             scoringMode,
             replaceExistingRoom: false,
-            roomOptions);
+            roomOptions,
+            matchSettings);
 
     [Authorize]
     public Task<CreateRoomResultDto> ReplaceAndCreateGameRoom(
@@ -64,7 +66,8 @@ public sealed partial class GameHub(
         string? externalPlaylistId = null,
         IReadOnlyList<RoundConfigInputDto>? roundConfigs = null,
         ScoringMode scoringMode = ScoringMode.Absolute,
-        RoomOptionsDto? roomOptions = null) =>
+        RoomOptionsDto? roomOptions = null,
+        MatchEventSettingsDto? matchSettings = null) =>
         CreateRoomCoreAsync(
             hostName,
             totalRounds,
@@ -74,7 +77,8 @@ public sealed partial class GameHub(
             roundConfigs,
             scoringMode,
             replaceExistingRoom: true,
-            roomOptions);
+            roomOptions,
+            matchSettings);
 
     private async Task<CreateRoomResultDto> CreateRoomCoreAsync(
         string hostName,
@@ -85,7 +89,8 @@ public sealed partial class GameHub(
         IReadOnlyList<RoundConfigInputDto>? roundConfigs,
         ScoringMode scoringMode,
         bool replaceExistingRoom,
-        RoomOptionsDto? roomOptions)
+        RoomOptionsDto? roomOptions,
+        MatchEventSettingsDto? matchSettings)
     {
         Guid hostUserId = RequireUserId();
         CreateRoomResultDto result = await roomLifecycle.CreateRoomAsync(
@@ -102,7 +107,8 @@ public sealed partial class GameHub(
             scoringMode: roomOptions?.Scoring.ScoringMode ?? scoringMode,
             cancellationToken: Context.ConnectionAborted,
             replaceExistingRoom: replaceExistingRoom,
-            roomOptions: roomOptions);
+            roomOptions: roomOptions,
+            matchSettings: matchSettings);
 
         await Groups.AddToGroupAsync(
             Context.ConnectionId,

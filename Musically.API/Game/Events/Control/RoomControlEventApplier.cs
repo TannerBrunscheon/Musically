@@ -45,6 +45,14 @@ internal static class RoomControlEventApplier
             target.CurrentRoundScore = evt.NextRoundScore;
         }
 
+        if (target.TeamId.HasValue && state.TeamsById.TryGetValue(target.TeamId.Value, out RoomTeamState? team))
+        {
+            int roundNum = Math.Max(1, evt.GameRoundNumber);
+            int nextAdj = team.RoundAdjustmentsByRound.GetValueOrDefault(roundNum, 0) + evt.DeltaPoints;
+            team.RoundAdjustmentsByRound[roundNum] = nextAdj;
+            team.RoundTotalsByRound[roundNum] = TeamScoringHelper.ComputeTeamRoundTotal(state, team.TeamId, roundNum);
+        }
+
         if (evt.PersistRoundSummaryScores)
         {
             target.RoundScoresByRound[evt.GameRoundNumber] = evt.NextRoundScore;

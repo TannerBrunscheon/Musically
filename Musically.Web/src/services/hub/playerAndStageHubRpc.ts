@@ -3,6 +3,7 @@ import type {
   RaffleDrawPublicDto,
   RoomPlayersPageDto,
   RoomScoreboardsDto,
+  RoomTeamDto,
 } from '@/types/game';
 
 export function createPlayerAndStageHubRpc(invoke: HubInvokeFn) {
@@ -49,5 +50,29 @@ export function createPlayerAndStageHubRpc(invoke: HubInvokeFn) {
       ticketNumber: number,
     ): Promise<RaffleDrawPublicDto> =>
       invoke<RaffleDrawPublicDto>('ClaimRaffleTicket', roomCode, playerSessionId, ticketNumber),
+
+    createTeam: (
+      roomCode: string,
+      playerSessionId: string,
+      teamName: string,
+    ): Promise<RoomTeamDto> =>
+      invoke<RoomTeamDto>('CreateTeam', roomCode, playerSessionId, teamName),
+
+    joinTeam: (
+      roomCode: string,
+      playerSessionId: string,
+      teamCode: string,
+    ): Promise<RoomTeamDto> =>
+      invoke<RoomTeamDto>('JoinTeam', roomCode, playerSessionId, teamCode),
+
+    renameTeam: (
+      roomCode: string,
+      playerSessionId: string,
+      newTeamName: string,
+    ): Promise<RoomTeamDto> =>
+      invoke<RoomTeamDto>('RenameTeam', roomCode, playerSessionId, newTeamName),
+
+    leaveTeam: (roomCode: string, playerSessionId: string): Promise<void> =>
+      invoke<void>('LeaveTeam', roomCode, playerSessionId),
   };
 }

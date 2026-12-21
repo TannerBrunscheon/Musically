@@ -361,6 +361,14 @@ internal sealed record EngineTestHarness(
         return (harness, hub, strictStore, time);
     }
 
+    public async Task DisposeAndDrainAsync(CancellationToken cancellationToken = default)
+    {
+        // Stop Orleans silo & 250ms tick timer first so no post-drain event can enqueue
+        // and collide with a takeover silo's sequence numbers.
+        Dispose();
+        await DrainEventSinkAsync(cancellationToken);
+    }
+
     public void Dispose()
     {
         try

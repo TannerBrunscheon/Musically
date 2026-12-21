@@ -94,6 +94,9 @@ public sealed class RoomRuntimeState
     public int TotalRounds { get; internal set; }
     public int SongsPerRound { get; internal set; }
     public RoomOptionsDto Options { get; internal set; }
+    public MatchEventSettingsDto MatchSettings { get; internal set; } = MatchEventSettingsDto.Default;
+    public Dictionary<Guid, RoomTeamState> TeamsById { get; } = [];
+    public Dictionary<string, Guid> TeamIdByCode { get; } = new(StringComparer.OrdinalIgnoreCase);
     public ScoringMode ScoringMode => Options.Scoring.ScoringMode;
     public string ProviderType { get; internal set; } = "local";
     public string? ExternalPlaylistId { get; internal set; }

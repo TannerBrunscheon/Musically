@@ -40,6 +40,8 @@ public interface IGameClient
     Task ScoreboardRevealCompleted() => Task.CompletedTask;
     Task StageJoinQrOverlayUpdated(bool showJoinQrOverlay) => Task.CompletedTask;
     Task RaffleDrawUpdated(RaffleDrawPublicDto? draw) => Task.CompletedTask;
+    Task MatchSettingsUpdated(MatchEventSettingsDto settings) => Task.CompletedTask;
+    Task RoomTeamsUpdated(IReadOnlyList<RoomTeamDto> teams) => Task.CompletedTask;
     Task RoomOptionsUpdated(RoomOptionsDto options) => Task.CompletedTask;
     Task GameEnded(int totalRounds, IReadOnlyList<PlayerSummaryDto> finalLeaderboard);
 

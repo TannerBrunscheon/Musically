@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, shallowRef } from 'vue';
+import MatchEventSettingsSection from '@/components/host/setup/MatchEventSettingsSection.vue';
 import InfoTooltip from '@/components/shared/InfoTooltip.vue';
 import { useOptionalHostSession } from '@/composables/host/hostSessionContext';
 import {
@@ -8,7 +9,9 @@ import {
 } from '@/composables/host/useHostSettingsDraft';
 import {
   type AudioOutputDeviceOption,
+  DEFAULT_MATCH_EVENT_SETTINGS,
   type HostAudioStatus,
+  type MatchEventSettingsDto,
   type MusicProviderType,
   RoomStatus,
 } from '@/types/game';
@@ -32,10 +35,12 @@ const props = defineProps<{
   canSelectSpeaker?: boolean;
   outputDevices?: AudioOutputDeviceOption[];
   selectedOutputDeviceId?: string;
+  matchSettings?: MatchEventSettingsDto | null;
 }>();
 
 const emit = defineEmits<{
   'save-settings': [payload: HostSettingsSavePayload];
+  'update-match-settings': [payload: MatchEventSettingsDto];
   'refresh-speakers': [];
 }>();
 
@@ -80,6 +85,13 @@ const resolvedSelectedOutputDeviceId = computed(() =>
 );
 
 const isFinished = computed(() => resolvedStatus.value === RoomStatus.Finished);
+const isMatchSettingsLocked = computed(() => resolvedStatus.value !== RoomStatus.Lobby);
+const resolvedMatchSettings = computed<MatchEventSettingsDto>({
+  get: () => props.matchSettings ?? DEFAULT_MATCH_EVENT_SETTINGS,
+  set: (next: MatchEventSettingsDto) => {
+    emit('update-match-settings', next);
+  },
+});
 const hasDefaultSpeakerOption = computed(() =>
   resolvedOutputDevices.value.some((device) => device.deviceId === 'default'),
 );
@@ -327,6 +339,16 @@ defineExpose({
               </button>
             </div>
           </div>
+        </div>
+
+        <!-- Match / Event Settings (bottom of Settings panel — editable in Lobby, read-only after Round 1) -->
+        <div class="col-12" data-testid="settings-match-event-slot">
+          <MatchEventSettingsSection
+            v-model="resolvedMatchSettings"
+            :locked="isMatchSettingsLocked"
+            :disabled="resolvedBusyAction"
+            id-prefix="settingsMatch"
+          />
         </div>
       </div>
     </section>

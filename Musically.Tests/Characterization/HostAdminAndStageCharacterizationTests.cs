@@ -28,7 +28,8 @@ public sealed class HostAdminAndStageCharacterizationTests(CharacterizationDatab
             null,
             null,
             ScoringMode.Absolute,
-            (RoomOptionsDto?)null);
+            (RoomOptionsDto?)null,
+            (MatchEventSettingsDto?)null);
 
         RoomQueueDto initial = await hostConn.InvokeAsync<RoomQueueDto>("GetUpcomingQueue", room.RoomCode, room.HostToken);
         Assert.Equal(2, initial.Rounds.Count);
@@ -134,7 +135,8 @@ public sealed class HostAdminAndStageCharacterizationTests(CharacterizationDatab
             null,
             null,
             ScoringMode.Absolute,
-            (RoomOptionsDto?)null);
+            (RoomOptionsDto?)null,
+            (MatchEventSettingsDto?)null);
 
         string aliceSid = Guid.NewGuid().ToString("D");
         string bobSid = Guid.NewGuid().ToString("D");
@@ -215,7 +217,8 @@ public sealed class HostAdminAndStageCharacterizationTests(CharacterizationDatab
             null,
             null,
             ScoringMode.Absolute,
-            (RoomOptionsDto?)null);
+            (RoomOptionsDto?)null,
+            (MatchEventSettingsDto?)null);
         DisplayTokenResultDto tokenResult = await hostConn.InvokeAsync<DisplayTokenResultDto>("GetDisplayToken", room.RoomCode, room.HostToken);
         Assert.Equal(room.DisplayToken, tokenResult.DisplayToken);
 
@@ -269,7 +272,8 @@ public sealed class HostAdminAndStageCharacterizationTests(CharacterizationDatab
             null,
             null,
             ScoringMode.Absolute,
-            (RoomOptionsDto?)null);
+            (RoomOptionsDto?)null,
+            (MatchEventSettingsDto?)null);
 
         // Lobby allows changing Game Rules + live options via UpdateRoomOptions.
         RoomOptionsDto lobbyOptions = await hostConn.InvokeAsync<RoomOptionsDto>(
@@ -326,7 +330,8 @@ public sealed class HostAdminAndStageCharacterizationTests(CharacterizationDatab
                 null,
                 null,
                 ScoringMode.Absolute,
-            (RoomOptionsDto?)null));
+            (RoomOptionsDto?)null,
+            (MatchEventSettingsDto?)null));
 
         (HubConnection host1, _) = await CharacterizationHubFixture.ConnectAsync(factory, hostUserId, "AuthHost");
         CreateRoomResultDto created = await host1.InvokeAsync<CreateRoomResultDto>(
@@ -338,7 +343,8 @@ public sealed class HostAdminAndStageCharacterizationTests(CharacterizationDatab
             null,
             null,
             ScoringMode.Absolute,
-            (RoomOptionsDto?)null);
+            (RoomOptionsDto?)null,
+            (MatchEventSettingsDto?)null);
         await host1.DisposeAsync();
 
         (HubConnection host2, RecordingHubClient host2Events) =
@@ -402,7 +408,8 @@ public sealed class HostAdminAndStageCharacterizationTests(CharacterizationDatab
                 null,
                 null,
                 ScoringMode.Absolute,
-            (RoomOptionsDto?)null);
+            (RoomOptionsDto?)null,
+            (MatchEventSettingsDto?)null);
             roomCode = room.RoomCode;
             hostToken = room.HostToken;
 

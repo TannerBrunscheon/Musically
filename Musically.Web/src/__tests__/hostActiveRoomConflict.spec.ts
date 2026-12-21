@@ -150,6 +150,7 @@ describe('Host active room conflict prompt', () => {
       ScoringMode.Absolute,
       true,
       null,
+      null,
     );
     expect(lifecycle.activeHostConflict.value).toBeNull();
     expect(replace).toHaveBeenCalledWith({ name: 'host', params: { roomCode: 'WXYZ' } });

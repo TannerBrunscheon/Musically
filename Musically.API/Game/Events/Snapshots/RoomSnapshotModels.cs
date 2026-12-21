@@ -40,7 +40,8 @@ public sealed record RoomPlayerSnapshot(
     int? LastSongPoints,
     bool IsConnected,
     DateTimeOffset LastSeenUtc,
-    Dictionary<int, int> RoundScoresByRound);
+    Dictionary<int, int> RoundScoresByRound,
+    Guid? TeamId = null);
 
 /// <summary>
 /// [Layer 0] Serializable snapshot of a configured game round plan inside <see cref="RoomRuntimeSnapshot"/>.
@@ -105,10 +106,25 @@ public sealed record RoomRuntimeSnapshot(
     int? TotalRevealSteps = null,
     DateTimeOffset? LastRevealStepAdvancedAtUtc = null,
     bool? ShowJoinQrOverlay = null,
-    RoomRaffleSnapshot? Raffles = null)
+    RoomRaffleSnapshot? Raffles = null,
+    MatchEventSettingsDto? MatchSettings = null,
+    RoomTeamSnapshot[]? Teams = null)
 {
     public const int CurrentSchemaVersion = 2;
 }
+
+/// <summary>
+/// [Layer 0] Backward-compatible snapshot of an ephemeral room team and its per-song/round scores.
+/// </summary>
+[EngineLayer(EngineTier.Kernel, "Serializable room team snapshot")]
+public sealed record RoomTeamSnapshot(
+    Guid TeamId,
+    string Name,
+    string TeamCode,
+    DateTimeOffset CreatedAtUtc,
+    Dictionary<string, int> SongScoresByKey,
+    Dictionary<int, int> RoundAdjustmentsByRound,
+    Dictionary<int, int> RoundTotalsByRound);
 
 /// <summary>
 /// [Layer 0] Backward-compatible snapshot of event-sourced drink raffle tickets, exclusions, and active draw.

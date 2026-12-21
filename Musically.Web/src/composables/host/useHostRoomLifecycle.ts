@@ -3,6 +3,7 @@ import type { RouteLocationNormalizedLoaded, Router } from 'vue-router';
 import type { GameHubClient } from '@/services/gameHubClient';
 import type { useAuthStore } from '@/stores/useAuthStore';
 import {
+  type MatchEventSettingsDto,
   type MusicProviderType,
   type RoomOptionsDto,
   type RoomRoundPlanDto,
@@ -42,6 +43,7 @@ export interface CreateGameRoomPayload {
   scoreboardRevealIntervalMs?: number;
   replaceExistingRoom?: boolean;
   roomOptions?: RoomOptionsDto;
+  matchSettings?: MatchEventSettingsDto;
 }
 
 export interface ActiveHostConflict {
@@ -318,6 +320,7 @@ export function useHostRoomLifecycle(deps: HostRoomLifecycleDeps) {
             payload.scoringMode,
             true,
             optionsToSend,
+            payload.matchSettings ?? null,
           )
         : await deps.hub.host.createGameRoom(
             payload.hostName,
@@ -329,6 +332,7 @@ export function useHostRoomLifecycle(deps: HostRoomLifecycleDeps) {
             payload.scoringMode,
             false,
             optionsToSend,
+            payload.matchSettings ?? null,
           );
 
       setHostToken(created.roomCode, created.hostToken);

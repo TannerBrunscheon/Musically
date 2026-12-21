@@ -6,6 +6,7 @@ import {
   type ModerationPlayerDto,
   type ModerationRosterPageDto,
   RoomStatus,
+  type RoomTeamDto,
   ScoringMode,
 } from '@/types/game';
 
@@ -15,6 +16,8 @@ const props = defineProps<{
   loading?: boolean;
   busy?: boolean;
   errorMessage?: string | null;
+  teamsMode?: boolean;
+  teams?: readonly RoomTeamDto[];
 }>();
 
 const searchQuery = defineModel<string>('searchQuery', { default: '' });
@@ -71,7 +74,19 @@ const editingPlayerId = shallowRef<string | null>(null);
 const editRoundNumber = shallowRef(1);
 const editAmount = shallowRef(100);
 const confirmingKickPlayerId = shallowRef<string | null>(null);
+const hideOffline = shallowRef(true);
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
+
+const visiblePlayers = computed(() => {
+  const players = resolvedRoster.value?.players ?? [];
+  return hideOffline.value ? players.filter((p) => p.isConnected) : players;
+});
+
+const hiddenOfflineCount = computed(() => {
+  if (!hideOffline.value) return 0;
+  const players = resolvedRoster.value?.players ?? [];
+  return players.filter((p) => !p.isConnected).length;
+});
 
 const availableRounds = computed<number[]>(() => {
   const maxRound = resolvedRoster.value?.currentGameRoundNumber ?? 0;
@@ -87,6 +102,16 @@ const isActivePlay = computed(
     resolvedStatus.value === RoomStatus.Playing ||
     resolvedStatus.value === RoomStatus.Paused,
 );
+
+const teamByPlayerId = computed(() => {
+  const map = new Map<string, RoomTeamDto>();
+  for (const team of props.teams ?? []) {
+    for (const memberId of team.memberPlayerIds) {
+      map.set(memberId, team);
+    }
+  }
+  return map;
+});
 
 function dispatchSearch(query: string): void {
   if (sessionMod) {
@@ -231,9 +256,27 @@ onScopeDispose(() => {
         aria-label="Search players by display name"
         @input="handleSearchInput"
       />
-      <span v-if="resolvedRoster" class="small text-secondary font-monospace">
-        {{ resolvedRoster.totalCount }} player{{ resolvedRoster.totalCount === 1 ? '' : 's' }}
-      </span>
+      <div class="d-flex align-items-center gap-3 flex-wrap">
+        <div class="form-check form-switch mb-0">
+          <input
+            id="moderationHideOffline"
+            v-model="hideOffline"
+            type="checkbox"
+            role="switch"
+            class="form-check-input"
+            data-testid="moderation-hide-offline-toggle"
+          />
+          <label class="form-check-label small text-light" for="moderationHideOffline">
+            Hide offline
+          </label>
+        </div>
+        <span v-if="resolvedRoster" class="small text-secondary font-monospace">
+          {{ visiblePlayers.length }} shown
+          <template v-if="hiddenOfflineCount > 0">
+            &middot; {{ hiddenOfflineCount }} offline hidden
+          </template>
+        </span>
+      </div>
     </div>
 
     <div v-if="resolvedErrorMessage" class="alert alert-danger py-2 small mb-0">
@@ -244,17 +287,19 @@ onScopeDispose(() => {
       Loading player roster...
     </div>
 
-    <div v-else-if="!resolvedRoster || resolvedRoster.players.length === 0" class="text-secondary small py-3">
+    <div v-else-if="!resolvedRoster || visiblePlayers.length === 0" class="text-secondary small py-3">
       {{
         resolvedSearchValue.trim()
           ? 'No players match your search.'
-          : 'No players have joined this room yet.'
+          : hiddenOfflineCount > 0
+            ? 'All players on this page are offline. Toggle "Hide offline" off to view them.'
+            : 'No players have joined this room yet.'
       }}
     </div>
 
     <div v-else class="d-flex flex-column gap-2">
       <div
-        v-for="player in resolvedRoster.players"
+        v-for="player in visiblePlayers"
         :key="player.playerId"
         class="ms-subcard p-3 d-flex flex-column gap-2"
       >
@@ -270,6 +315,19 @@ onScopeDispose(() => {
                 {{ player.displayName }}
                 <span class="small fw-normal text-secondary ms-1">
                   &middot; {{ player.isRegistered ? 'Account' : 'Guest' }}
+                </span>
+                <span
+                  v-if="props.teamsMode && teamByPlayerId.get(player.playerId)"
+                  class="badge bg-dark border border-warning text-warning font-monospace ms-2"
+                  data-testid="moderation-player-team-badge"
+                >
+                  <i class="bi bi-people-fill me-1"></i>{{ teamByPlayerId.get(player.playerId)!.name }} ({{ teamByPlayerId.get(player.playerId)!.teamCode }})
+                </span>
+                <span
+                  v-else-if="props.teamsMode"
+                  class="badge bg-dark border border-secondary text-secondary ms-2"
+                >
+                  Solo
                 </span>
               </div>
               <div class="small text-secondary d-flex flex-wrap gap-2">
@@ -401,6 +459,14 @@ onScopeDispose(() => {
           >
             +
           </button>
+
+          <span
+            v-if="props.teamsMode"
+            class="small text-warning ms-1"
+            data-testid="teams-adjustment-hint"
+          >
+            <i class="bi bi-people-fill me-1"></i>Applies to the player's team total
+          </span>
         </div>
       </div>
 

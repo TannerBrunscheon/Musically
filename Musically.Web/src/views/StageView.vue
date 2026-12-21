@@ -120,6 +120,13 @@ defineExpose({
           <div>
             <span class="small text-uppercase text-secondary me-2">Room</span>
             <span class="ms-room-code text-warning fs-3">{{ stage.roomCode.value }}</span>
+            <span
+              v-if="stage.eventTitle.value"
+              class="ms-3 fs-5 fw-semibold text-light"
+              data-testid="stage-event-title"
+            >
+              {{ stage.eventTitle.value }}
+            </span>
           </div>
         </div>
 
@@ -140,7 +147,9 @@ defineExpose({
       <div v-if="stage.status.value === RoomStatus.Lobby" class="row g-4 flex-grow-1">
         <div class="col-12 col-lg-5">
           <section class="ms-card p-4 p-md-5 text-center h-100 d-flex flex-column justify-content-center align-items-center gap-3">
-            <div class="small text-uppercase text-secondary fw-semibold">Join the Game</div>
+            <div class="small text-uppercase text-secondary fw-semibold">
+              {{ stage.eventTitle.value || 'Join the Game' }}
+            </div>
             <div class="ms-stage-room-code text-warning fw-bold">{{ stage.roomCode.value }}</div>
             <div v-if="qrCodeDataUrl" class="ms-qr-frame">
               <img
@@ -165,6 +174,9 @@ defineExpose({
               :page="stage.lobbyPage.value"
               :total-pages="stage.lobbyTotalPages.value"
               :page-size="STAGE_LOBBY_PAGE_SIZE"
+              :teams-mode="stage.teamsMode.value"
+              :teams="stage.teams.value"
+              :show-team-members="stage.showTeamMembersOnStage.value"
               empty-text="Waiting for players to scan the QR code or enter the room code..."
               @update:page="stage.loadLobbyPlayersPage"
             />
@@ -327,6 +339,8 @@ defineExpose({
               :title="stage.secondaryBoardTitle.value"
               :revealed-step-index="stage.revealedStepIndex.value"
               :immediate="stage.scoreboardRevealed.value || stage.scoreboardRevealIntervalMs.value === 0"
+              :auto-paginate-after-complete="true"
+              :show-team-members="stage.showTeamMembersOnStage.value"
               show-podium
             />
           </section>
@@ -357,6 +371,8 @@ defineExpose({
             :title="stage.secondaryBoardTitle.value"
             :revealed-step-index="stage.revealedStepIndex.value"
             :immediate="stage.scoreboardRevealed.value || stage.scoreboardRevealIntervalMs.value === 0"
+            :auto-paginate-after-complete="true"
+            :show-team-members="stage.showTeamMembersOnStage.value"
             show-podium
             empty-text="No players scored in this game."
           />

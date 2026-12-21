@@ -33,6 +33,7 @@ public static class RoomSyncProjections
         int callerTotalScore = 0;
         int callerRoundScore = 0;
         int callerSongScore = 0;
+        Guid? callerTeamId = null;
         if (!string.IsNullOrEmpty(callerPlayerSessionId))
         {
             hasSolvedTitle = state.SolvedTitlePlayers.ContainsKey(callerPlayerSessionId);
@@ -42,6 +43,7 @@ public static class RoomSyncProjections
                 callerTotalScore = callerState.TotalScore;
                 callerRoundScore = callerState.CurrentRoundScore;
                 callerSongScore = callerState.CurrentSongScore;
+                callerTeamId = callerState.TeamId;
             }
         }
 
@@ -103,7 +105,33 @@ public static class RoomSyncProjections
             state.DisplayConnectionIds.Count,
             includeHostPlayback ? state.BuildHostUpNextSong() : null,
             state.Raffles.BuildPublicDraw(),
-            includeHostPlayback ? null : state.Raffles.BuildCallerTickets(callerPlayerSessionId));
+            includeHostPlayback ? null : state.Raffles.BuildCallerTickets(callerPlayerSessionId),
+            state.MatchSettings,
+            BuildTeamDtosForSnapshot(state),
+            callerTeamId);
+    }
+
+    private static IReadOnlyList<RoomTeamDto>? BuildTeamDtosForSnapshot(RoomRuntimeState state)
+    {
+        if (state.MatchSettings.CompetitionFormat != CompetitionFormat.Teams || state.TeamsById.Count == 0)
+        {
+            return null;
+        }
+
+        return state.TeamsById.Values
+            .OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(t => t.CreatedAtUtc)
+            .Select(t =>
+            {
+                Guid[] members = state.PlayersBySessionId.Values
+                    .Where(p => p.TeamId == t.TeamId)
+                    .OrderBy(p => p.DisplayName, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(p => p.PublicPlayerId)
+                    .Select(p => p.PublicPlayerId)
+                    .ToArray();
+                return t.ToDto(members);
+            })
+            .ToArray();
     }
 
     public static IReadOnlyList<PlayerScoreSnapshotRecord> FinalizeRoundScores(

@@ -27,7 +27,8 @@ public sealed class GameplayCharacterizationTests
             null,
             null,
             ScoringMode.Absolute,
-            (RoomOptionsDto?)null);
+            (RoomOptionsDto?)null,
+            (MatchEventSettingsDto?)null);
 
         Assert.False(string.IsNullOrWhiteSpace(room.RoomCode));
         Assert.False(string.IsNullOrWhiteSpace(room.HostToken));
@@ -194,7 +195,8 @@ public sealed class GameplayCharacterizationTests
             null,
             null,
             ScoringMode.Absolute,
-            (RoomOptionsDto?)null);
+            (RoomOptionsDto?)null,
+            (MatchEventSettingsDto?)null);
 
         (HubConnection stageConn, RecordingHubClient _) = await CharacterizationHubFixture.ConnectAsync(factory);
         await using HubConnection _stageConn = stageConn;
@@ -256,7 +258,8 @@ public sealed class GameplayCharacterizationTests
             null,
             null,
             ScoringMode.Relative,
-            (RoomOptionsDto?)null);
+            (RoomOptionsDto?)null,
+            (MatchEventSettingsDto?)null);
 
         (HubConnection stageConn, RecordingHubClient _) = await CharacterizationHubFixture.ConnectAsync(factory);
         await using HubConnection _stageConn = stageConn;

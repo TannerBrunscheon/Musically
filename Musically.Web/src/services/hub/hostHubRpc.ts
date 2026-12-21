@@ -3,6 +3,7 @@ import type {
   ActiveHostRoomDto,
   CreateRoomResultDto,
   DisplayTokenResultDto,
+  MatchEventSettingsDto,
   MusicProviderType,
   RaffleDrawPublicDto,
   RaffleHostLedgerDto,
@@ -33,6 +34,7 @@ export function createHostHubRpc(invoke: HubInvokeFn) {
       scoringMode: ScoringMode = 0,
       replaceExistingRoom = false,
       roomOptions: RoomOptionsDto | null = null,
+      matchSettings: MatchEventSettingsDto | null = null,
     ): Promise<CreateRoomResultDto> =>
       invoke<CreateRoomResultDto>(
         replaceExistingRoom ? 'ReplaceAndCreateGameRoom' : 'CreateGameRoom',
@@ -44,6 +46,7 @@ export function createHostHubRpc(invoke: HubInvokeFn) {
         roundConfigs,
         scoringMode,
         roomOptions,
+        matchSettings,
       ),
 
     joinRoomAsHost: (roomCode: string, hostToken: string): Promise<void> =>

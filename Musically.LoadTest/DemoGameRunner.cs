@@ -152,10 +152,15 @@ internal sealed class DemoBotClient : IAsyncDisposable
     private readonly bool _logActivity;
     private HubConnection? _connection;
     private volatile bool _isKicked;
+    private Guid? _publicPlayerId;
+    private volatile bool _allowPlayerPass;
+    private MatchEventSettingsDto? _lastMatchSettings;
 
     public string PlayerSessionId { get; } = Guid.NewGuid().ToString("D").ToLowerInvariant();
     public string DisplayName => _profile.DisplayName;
     public DemoBotProfile Profile => _profile;
+    public MatchEventSettingsDto? LastMatchSettings => _lastMatchSettings;
+    public bool AllowPlayerPass => _allowPlayerPass;
 
     public event Action<RoomSyncSnapshotDto>? OnFullStateSync;
     public event Action<Guid, int, string, string, int>? OnRoundStarted;
@@ -179,8 +184,65 @@ internal sealed class DemoBotClient : IAsyncDisposable
 
         conn.On<RoomSyncSnapshotDto>("FullStateSync", snap =>
         {
+            _lastMatchSettings = snap.MatchSettings;
+            _allowPlayerPass = snap.RoomOptions?.Pacing.AllowPlayerPass ?? false;
+            if (snap.CallerRaffleTickets is { Count: > 0 } tickets)
+            {
+                _publicPlayerId ??= tickets[0].PlayerId;
+            }
             syncedTcs.TrySetResult(true);
             OnFullStateSync?.Invoke(snap);
+        });
+        conn.On<MatchEventSettingsDto>("MatchSettingsUpdated", settings =>
+        {
+            _lastMatchSettings = settings;
+        });
+        conn.On<RoomOptionsDto>("RoomOptionsUpdated", options =>
+        {
+            _allowPlayerPass = options.Pacing.AllowPlayerPass;
+        });
+        conn.On<RaffleTicketAwardNotificationDto>("RaffleTicketsAwarded", award =>
+        {
+            if (award.Tickets.Count > 0)
+            {
+                _publicPlayerId ??= award.Tickets[0].PlayerId;
+                if (_logActivity)
+                {
+                    Console.WriteLine($"  [T] {_profile.DisplayName,-14} earned raffle tickets: {award.SummaryMessage}");
+                }
+            }
+        });
+        conn.On<RaffleDrawPublicDto?>("RaffleDrawUpdated", draw =>
+        {
+            if (draw is null ||
+                draw.Status != RaffleDrawStatus.PendingClaim ||
+                !draw.WinningTicketNumber.HasValue ||
+                !_publicPlayerId.HasValue ||
+                draw.WinnerPlayerId != _publicPlayerId.Value)
+            {
+                return;
+            }
+
+            int winningTicket = draw.WinningTicketNumber.Value;
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(1500), cancellationToken);
+                    if (_connection is not null && !_isKicked)
+                    {
+                        await _connection.InvokeAsync("ClaimRaffleTicket", _roomCode, PlayerSessionId, winningTicket, cancellationToken);
+                        if (_logActivity)
+                        {
+                            Console.WriteLine($"  [★] {_profile.DisplayName,-14} claimed winning raffle ticket #{winningTicket}!");
+                        }
+                    }
+                }
+                catch
+                {
+                    // Ignore cancellation or host void races.
+                }
+            }, cancellationToken);
         });
         conn.On<Guid, int, int, string, string, int>("RoundStarted", (roundId, roundNum, _, titleMask, artistMask, durationMs) =>
             OnRoundStarted?.Invoke(roundId, roundNum, titleMask, artistMask, durationMs));
@@ -208,6 +270,86 @@ internal sealed class DemoBotClient : IAsyncDisposable
         await conn.InvokeAsync("JoinRoomAsPlayer", _roomCode, PlayerSessionId, _profile.DisplayName, cts.Token);
         await syncedTcs.Task.WaitAsync(cts.Token);
         _connection = conn;
+    }
+
+    public async Task<RoomTeamDto?> CreateTeamAsync(string teamName, CancellationToken cancellationToken)
+    {
+        if (_connection is null || _isKicked)
+        {
+            return null;
+        }
+
+        try
+        {
+            RoomTeamDto created = await _connection.InvokeAsync<RoomTeamDto>(
+                "CreateTeam",
+                _roomCode,
+                PlayerSessionId,
+                teamName,
+                cancellationToken);
+            if (_logActivity)
+            {
+                Console.WriteLine($"  [TEAM] {_profile.DisplayName,-14} created team \"{created.Name}\" (code: {created.TeamCode})");
+            }
+            return created;
+        }
+        catch (Exception ex)
+        {
+            if (_logActivity)
+            {
+                Console.WriteLine($"  [!] {_profile.DisplayName} create team error: {ex.Message}");
+            }
+            return null;
+        }
+    }
+
+    public async Task<bool> JoinTeamAsync(string teamCode, CancellationToken cancellationToken)
+    {
+        if (_connection is null || _isKicked)
+        {
+            return false;
+        }
+
+        try
+        {
+            await _connection.InvokeAsync<RoomTeamDto>(
+                "JoinTeam",
+                _roomCode,
+                PlayerSessionId,
+                teamCode,
+                cancellationToken);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            if (_logActivity)
+            {
+                Console.WriteLine($"  [!] {_profile.DisplayName} join team error: {ex.Message}");
+            }
+            return false;
+        }
+    }
+
+    public async Task TryPassSongAsync(Guid roundId, CancellationToken cancellationToken)
+    {
+        if (_connection is null || _isKicked)
+        {
+            return;
+        }
+
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken);
+            await _connection.InvokeAsync<bool>("PassCurrentSong", _roomCode, PlayerSessionId, roundId, cancellationToken);
+            if (_logActivity)
+            {
+                Console.WriteLine($"  [~] {_profile.DisplayName,-14} passed on current song");
+            }
+        }
+        catch
+        {
+            // Ignore pass errors when AllowPlayerPass is disabled or song ended.
+        }
     }
 
     public async Task ExecuteRoundScheduleAsync(
@@ -418,6 +560,7 @@ public static class DemoGameRunner
             null,
             ScoringMode.Absolute,
             (RoomOptionsDto?)null,
+            (MatchEventSettingsDto?)null,
             cancellationToken);
 
         await using HubConnection stageConn = BuildHubConnection(hubUrl, options.Origin, null);
@@ -575,10 +718,13 @@ public static class DemoGameRunner
                 activeRoundCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 CancellationToken token = activeRoundCts.Token;
 
-                activeRoundTask = Task.WhenAll(bots.Select(b => b.ExecuteRoundScheduleAsync(
-                    roundId,
-                    DemoBotScheduleBuilder.BuildRoundSchedule(b.Profile, knownAnswer, roundNumber, durationMs, elapsedMs),
-                    token)));
+                activeRoundTask = Task.WhenAll(bots.Select((b, idx) =>
+                    b.AllowPlayerPass && idx % 10 == 9
+                        ? b.TryPassSongAsync(roundId, token)
+                        : b.ExecuteRoundScheduleAsync(
+                            roundId,
+                            DemoBotScheduleBuilder.BuildRoundSchedule(b.Profile, knownAnswer, roundNumber, durationMs, elapsedMs),
+                            token)));
             }
         }
 
@@ -628,6 +774,29 @@ public static class DemoGameRunner
             }
 
             await leadBot.ConnectAndJoinAsync(hubUrl, options.Origin, options.OperationTimeoutMs, cancellationToken);
+
+            if (leadBot.LastMatchSettings is { CompetitionFormat: CompetitionFormat.Teams, AllowTeamCreationInLobby: true } teamSettings)
+            {
+                int maxSize = Math.Clamp(teamSettings.MaxTeamSize, 2, 12);
+                int botsToAssign = Math.Max(0, bots.Count - Math.Min(2, Math.Max(0, bots.Count - 4)));
+                int teamIndex = 0;
+                int botCursor = 0;
+                while (botCursor < botsToAssign)
+                {
+                    teamIndex++;
+                    DemoBotClient captain = bots[botCursor++];
+                    RoomTeamDto? created = await captain.CreateTeamAsync($"Team {teamIndex}", cancellationToken);
+                    if (created is null)
+                    {
+                        continue;
+                    }
+
+                    for (int m = 1; m < maxSize && botCursor < botsToAssign; m++)
+                    {
+                        await bots[botCursor++].JoinTeamAsync(created.TeamCode, cancellationToken);
+                    }
+                }
+            }
 
             PrintBanner(
                 options.TargetUrl,

@@ -18,7 +18,13 @@ import { useRoomLiveState } from '@/composables/useRoomLiveState';
 import { useScoreboards } from '@/composables/useScoreboards';
 import { gameHubClient } from '@/services/gameHubClient';
 import type { useAuthStore } from '@/stores/useAuthStore';
-import { type RoomRoundPlanDto, RoomStatus } from '@/types/game';
+import {
+  DEFAULT_MATCH_EVENT_SETTINGS,
+  type MatchEventSettingsDto,
+  type RoomRoundPlanDto,
+  RoomStatus,
+  type RoomTeamDto,
+} from '@/types/game';
 import { getHostToken } from '@/utils/sessionStorage';
 
 export type { ActiveHostConflict, CreateGameRoomPayload };
@@ -38,6 +44,8 @@ export function useHostGame(
   const roundPlans = shallowRef<RoomRoundPlanDto[]>([]);
   const busyAction = shallowRef(false);
   const errorMessage = shallowRef<string | null>(null);
+  const matchSettings = shallowRef<MatchEventSettingsDto>({ ...DEFAULT_MATCH_EVENT_SETTINGS });
+  const teams = shallowRef<RoomTeamDto[]>([]);
   const unsubscribers: Array<() => void> = [];
 
   const live = useRoomLiveState();
@@ -173,8 +181,42 @@ export function useHostGame(
     stopAllTimers,
   });
 
+  async function handleUpdateMatchSettings(next: MatchEventSettingsDto): Promise<boolean> {
+    if (!live.roomCode.value) {
+      matchSettings.value = next;
+      return true;
+    }
+    const token = getHostToken(live.roomCode.value);
+    if (!token) {
+      errorMessage.value = 'Missing host credentials for this room.';
+      return false;
+    }
+    busyAction.value = true;
+    errorMessage.value = null;
+    try {
+      const updated = await gameHubClient.options.updateMatchSettings(
+        live.roomCode.value,
+        token,
+        next,
+      );
+      matchSettings.value = updated;
+      return true;
+    } catch (err) {
+      errorMessage.value = err instanceof Error ? err.message : 'Unable to update match settings.';
+      return false;
+    } finally {
+      busyAction.value = false;
+    }
+  }
+
   function registerHubListeners(): void {
     unsubscribers.push(
+      gameHubClient.on('MatchSettingsUpdated', (settings) => {
+        matchSettings.value = settings;
+      }),
+      gameHubClient.on('RoomTeamsUpdated', (nextTeams) => {
+        teams.value = [...nextTeams];
+      }),
       ...attachHostHubListeners({
         hub: gameHubClient,
         live,
@@ -183,7 +225,11 @@ export function useHostGame(
         scoreboards,
         summary,
         roomOptions,
-        applySnapshot: lifecycle.applySnapshot,
+        applySnapshot: (snapshot) => {
+          matchSettings.value = snapshot.matchSettings ?? { ...DEFAULT_MATCH_EVENT_SETTINGS };
+          teams.value = snapshot.teams ? [...snapshot.teams] : [];
+          lifecycle.applySnapshot(snapshot);
+        },
         rejoinOrRecoverRoom: lifecycle.rejoinOrRecoverRoom,
         startUiTimer,
         stopUiTimer,
@@ -376,6 +422,9 @@ export function useHostGame(
     rejoinOrRecoverRoom: lifecycle.rejoinOrRecoverRoom,
     handleAutoAdvanceChange: roomOptions.handleAutoAdvanceChange,
     handleUpdateRoomOptions: roomOptions.handleUpdateRoomOptions,
+    matchSettings,
+    teams,
+    handleUpdateMatchSettings,
     handleRevealScoreboard: summary.handleRevealScoreboard,
     openStageDisplay: stageLink.openStageDisplay,
     copyStageLink: stageLink.copyStageLink,

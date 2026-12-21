@@ -133,6 +133,21 @@ public static class RoomEventReducer
             case RaffleDrawVoidedEvent raffleVoided:
                 RoomRaffleEventApplier.ApplyDrawVoided(state, raffleVoided);
                 break;
+            case MatchSettingsUpdatedEvent matchSettingsUpdated:
+                RoomTeamEventApplier.ApplyMatchSettingsUpdated(state, matchSettingsUpdated);
+                break;
+            case TeamCreatedEvent teamCreated:
+                RoomTeamEventApplier.ApplyTeamCreated(state, envelope, teamCreated);
+                break;
+            case PlayerJoinedTeamEvent playerJoinedTeam:
+                RoomTeamEventApplier.ApplyPlayerJoinedTeam(state, playerJoinedTeam);
+                break;
+            case PlayerLeftTeamEvent playerLeftTeam:
+                RoomTeamEventApplier.ApplyPlayerLeftTeam(state, playerLeftTeam);
+                break;
+            case TeamRenamedEvent teamRenamed:
+                RoomTeamEventApplier.ApplyTeamRenamed(state, teamRenamed);
+                break;
             default:
                 throw new InvalidOperationException($"Unsupported room event payload: {envelope.Payload.GetType().Name}.");
         }
@@ -173,5 +188,10 @@ public static class RoomEventReducer
             or RaffleDrawWinnerRevealedEvent
             or RaffleTicketClaimedEvent
             or RaffleDrawResolvedEvent
-            or RaffleDrawVoidedEvent;
+            or RaffleDrawVoidedEvent
+            or MatchSettingsUpdatedEvent
+            or TeamCreatedEvent
+            or PlayerJoinedTeamEvent
+            or PlayerLeftTeamEvent
+            or TeamRenamedEvent;
 }

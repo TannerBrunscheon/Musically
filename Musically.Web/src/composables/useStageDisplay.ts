@@ -5,10 +5,12 @@ import { useRoomLiveState } from '@/composables/useRoomLiveState';
 import { useScoreboards } from '@/composables/useScoreboards';
 import { gameHubClient } from '@/services/gameHubClient';
 import {
+  CompetitionFormat,
   type PlayerSummaryDto,
   type RaffleDrawPublicDto,
   RoomStatus,
   type RoomSyncSnapshotDto,
+  type RoomTeamDto,
   type SummaryDetailsDto,
 } from '@/types/game';
 import { clampRevealIntervalMs, DEFAULT_REVEAL_INTERVAL_MS } from '@/utils/scoreboardReveal';
@@ -33,6 +35,10 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
   const totalRevealSteps = shallowRef(0);
   const showJoinQrOverlay = shallowRef(false);
   const activeRaffleDraw = shallowRef<RaffleDrawPublicDto | null>(null);
+  const eventTitle = shallowRef<string | null>(null);
+  const teams = shallowRef<RoomTeamDto[]>([]);
+  const teamsMode = shallowRef(false);
+  const showTeamMembersOnStage = shallowRef(true);
   const scoreboardRevealIntervalMs = shallowRef(DEFAULT_REVEAL_INTERVAL_MS);
   const lobbyPlayersPage = shallowRef<PlayerSummaryDto[]>([]);
   const lobbyPage = shallowRef(1);
@@ -142,6 +148,10 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
     totalRevealSteps.value = snapshot.totalRevealSteps ?? 0;
     showJoinQrOverlay.value = Boolean(snapshot.showJoinQrOverlay);
     activeRaffleDraw.value = snapshot.activeRaffleDraw ?? null;
+    eventTitle.value = snapshot.matchSettings?.eventTitle ?? null;
+    teamsMode.value = snapshot.matchSettings?.competitionFormat === CompetitionFormat.Teams;
+    showTeamMembersOnStage.value = snapshot.matchSettings?.showTeamMembersOnStage ?? true;
+    teams.value = snapshot.teams ? [...snapshot.teams] : [];
     if (snapshot.roomOptions) {
       scoreboardRevealIntervalMs.value = clampRevealIntervalMs(
         snapshot.roomOptions.scoreboardRevealIntervalMs,
@@ -232,6 +242,14 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
         RevealCharacters: live.applyRevealCharacters,
         RaffleDrawUpdated: (draw) => {
           activeRaffleDraw.value = draw;
+        },
+        MatchSettingsUpdated: (settings) => {
+          eventTitle.value = settings.eventTitle ?? null;
+          teamsMode.value = settings.competitionFormat === CompetitionFormat.Teams;
+          showTeamMembersOnStage.value = settings.showTeamMembersOnStage ?? true;
+        },
+        RoomTeamsUpdated: (nextTeams) => {
+          teams.value = [...nextTeams];
         },
         RoundPaused: (roundId, pausedElapsedMs) => {
           if (live.applyRoundPaused(roundId, pausedElapsedMs)) {
@@ -372,6 +390,10 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
     totalRevealSteps,
     showJoinQrOverlay,
     activeRaffleDraw,
+    eventTitle,
+    teams,
+    teamsMode,
+    showTeamMembersOnStage,
     scoreboardRevealIntervalMs,
     hideLiveScoresUntilSummary: live.hideLiveScoresUntilSummary,
     showStageSolvers: live.showStageSolvers,
