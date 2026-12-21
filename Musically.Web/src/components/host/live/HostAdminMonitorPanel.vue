@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import HostQueueEditorPanel from '@/components/host/HostQueueEditorPanel.vue';
-import HostRafflePanel from '@/components/host/HostRafflePanel.vue';
-import HostRevealPreviewCard from '@/components/host/HostRevealPreviewCard.vue';
+import HostQueueEditorPanel from '@/components/host/queue/HostQueueEditorPanel.vue';
+import HostRafflePanel from '@/components/host/live/HostRafflePanel.vue';
+import HostRevealPreviewCard from '@/components/host/rules/HostRevealPreviewCard.vue';
 import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
 import { useOptionalHostSession } from '@/composables/host/hostSessionContext';
 import { useHostTransport } from '@/composables/host/useHostTransport';
-import { useReplayNavigation } from '@/composables/useReplayNavigation';
+import { useReplayNavigation } from '@/composables/replay/useReplayNavigation';
 import {
   type HostActiveSongDto,
   type HostUpNextSongDto,

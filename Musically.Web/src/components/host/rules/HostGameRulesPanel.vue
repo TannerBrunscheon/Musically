@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import HostRaffleRulesSection from '@/components/host/HostRaffleRulesSection.vue';
+import HostRaffleRulesSection from '@/components/host/rules/HostRaffleRulesSection.vue';
 import InfoTooltip from '@/components/shared/InfoTooltip.vue';
 import {
   EndSongEarlyMode,

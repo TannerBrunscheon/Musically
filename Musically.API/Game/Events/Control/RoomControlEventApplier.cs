@@ -11,7 +11,7 @@ internal static class RoomControlEventApplier
 {
     public static void ApplyRoomOptionsUpdated(RoomRuntimeState state, RoomEventEnvelope env, RoomOptionsUpdatedEvent evt)
     {
-        state.Options = RoomRuntimeState.NormalizeOptions(evt.Options);
+        state.Options = RoomOptionsNormalizer.NormalizeOptions(evt.Options);
 
         if (state.Options.Pacing.LockRoomAfterStart)
         {

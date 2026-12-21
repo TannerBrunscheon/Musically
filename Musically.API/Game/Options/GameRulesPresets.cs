@@ -168,7 +168,7 @@ public static class GameRulesPresets
     public static GameRulesPreset DetectPreset(RoomOptionsDto options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        RoomOptionsDto normalized = RoomRuntimeState.NormalizeOptions(options);
+        RoomOptionsDto normalized = RoomOptionsNormalizer.NormalizeOptions(options);
 
         foreach (GameRulesPresetDefinition definition in All)
         {

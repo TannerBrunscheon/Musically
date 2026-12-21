@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
 import RevealBoard from '@/components/RevealBoard.vue';
-import { REPLAY_SPEED_OPTIONS, useRoomReplay } from '@/composables/useRoomReplay';
+import { REPLAY_SPEED_OPTIONS, useRoomReplay } from '@/composables/replay/useRoomReplay';
 import { ScoringMode } from '@/types/game';
 import {
   GameTapeEventKind,

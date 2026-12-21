@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, toRef } from 'vue';
 import RevealBoard from '@/components/RevealBoard.vue';
-import { usePlayerGuess } from '@/composables/usePlayerGuess';
+import { usePlayerGuess } from '@/composables/player/usePlayerGuess';
 import { type PlayerSolveOutcome, RoomStatus } from '@/types/game';
 import { formatDurationMs } from '@/utils/maskUtils';
 

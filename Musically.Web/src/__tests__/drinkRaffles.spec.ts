@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createSSRApp, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
-import HostRaffleRulesSection from '@/components/host/HostRaffleRulesSection.vue';
+import HostRaffleRulesSection from '@/components/host/rules/HostRaffleRulesSection.vue';
 import PlayerRaffleDrawer from '@/components/player/PlayerRaffleDrawer.vue';
 import StageRaffleDrawOverlay from '@/components/stage/StageRaffleDrawOverlay.vue';
 import {

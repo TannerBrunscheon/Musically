@@ -18,6 +18,7 @@ using Musically.API.Music;
 using Musically.API.Persistence.Projectors;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.RoomState;
+using Musically.API.Persistence.Shared;
 
 namespace Musically.Tests.Infrastructure;
 
@@ -31,11 +32,11 @@ internal sealed record EngineTestHarness(
     RoomLifecycleService Lifecycle,
     RoomMembershipService Membership,
     StageDisplayService StageDisplay,
-    RoomModerationService RoomModeration,
+    EngineTestHarness.TestModerationClient RoomModeration,
     RoundQueueService RoundQueue,
     GameFlowService Flow,
     PlaybackCoordinator Playback,
-    GuessEvaluationService Guessing,
+    EngineTestHarness.TestGuessingClient Guessing,
     RoomRecoveryService Recovery,
     RoomReplayService Replay,
     IRoundStore RoundStore,
@@ -45,6 +46,40 @@ internal sealed record EngineTestHarness(
 {
     private static int _nextPort = 41000;
     private static readonly Lock PortLock = new();
+
+    public sealed class TestModerationClient(IGrainFactory grains)
+    {
+        public Task<ModerationRosterPageDto> GetModerationRosterAsync(
+            string roomCode, Guid hostUserId, string hostToken, string? search = null, int page = 1, int pageSize = 20, CancellationToken cancellationToken = default) =>
+            grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode))
+                .GetModerationRosterAsync(hostUserId, hostToken, search, page, pageSize);
+
+        public Task<ModerationPlayerDto> AdjustPlayerScoreAsync(
+            string roomCode, Guid hostUserId, string hostToken, Guid playerId, int gameRoundNumber, int deltaPoints, string? reason = null, CancellationToken cancellationToken = default) =>
+            grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode))
+                .AdjustPlayerScoreAsync(hostUserId, hostToken, playerId, gameRoundNumber, deltaPoints, reason);
+
+        public Task KickPlayerAsync(
+            string roomCode, Guid hostUserId, string hostToken, Guid playerId, string? reason = null, CancellationToken cancellationToken = default) =>
+            grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode))
+                .KickPlayerAsync(hostUserId, hostToken, playerId, reason);
+    }
+
+    public sealed class TestGuessingClient(IGrainFactory grains)
+    {
+        public Task SubmitGuessAsync(
+            string roomCode, string playerSessionId, Guid roundId, string guessText, IGameClient? caller = null, string? connectionId = null, CancellationToken cancellationToken = default)
+        {
+            _ = caller;
+            _ = cancellationToken;
+            string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
+            string normalizedSid = RoomInputGuards.ValidatePlayerSessionIdOrThrow(playerSessionId);
+            string targetConnectionId = connectionId
+                ?? throw new ArgumentException("connectionId must be provided.", nameof(connectionId));
+            return grains.GetGrain<IRoomGrain>(normalizedCode)
+                .SubmitGuessAsync(normalizedSid, roundId, guessText, targetConnectionId);
+        }
+    }
 
     public sealed class TestRoomStateObserver : IRoomRuntimeObserver
     {
@@ -245,7 +280,7 @@ internal sealed record EngineTestHarness(
             grains,
             presence);
 
-        RoomModerationService roomModeration = new(grains);
+        TestModerationClient roomModeration = new(grains);
 
         RoundQueueService roundQueue = new(
             grains,
@@ -259,7 +294,7 @@ internal sealed record EngineTestHarness(
 
         PlaybackCoordinator playback = new(grains);
 
-        GuessEvaluationService guessing = new(grains);
+        TestGuessingClient guessing = new(grains);
 
         RoomRecoveryService recovery = new(
             grains,

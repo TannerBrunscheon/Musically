@@ -14,7 +14,7 @@ internal static class RoomLifecycleEventApplier
         state.HostUserId = evt.HostUserId;
         state.HostTokenHash = evt.HostTokenHash;
         state.SongsPerRound = Math.Max(1, evt.SongsPerRound);
-        state.Options = RoomRuntimeState.NormalizeOptions(evt.Options);
+        state.Options = RoomOptionsNormalizer.NormalizeOptions(evt.Options);
         state.DisplayToken = evt.DisplayToken;
         state.DisplayTokenHash = evt.DisplayTokenHash;
         state.ProviderType = string.IsNullOrWhiteSpace(evt.ProviderType) ? "local" : evt.ProviderType;

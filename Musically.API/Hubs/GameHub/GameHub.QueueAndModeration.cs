@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Musically.API.Contracts;
+using Musically.API.Game.Grains;
+using Musically.API.Persistence.Shared;
 
 namespace Musically.API.Hubs;
 
@@ -168,14 +170,8 @@ public sealed partial class GameHub
         string? search = null,
         int page = 1,
         int pageSize = 20) =>
-        roomModeration.GetModerationRosterAsync(
-            roomCode,
-            RequireUserId(),
-            hostToken,
-            search,
-            page,
-            pageSize,
-            Context.ConnectionAborted);
+        grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode))
+            .GetModerationRosterAsync(RequireUserId(), hostToken, search, page, pageSize);
 
     [Authorize]
     public Task<ModerationPlayerDto> AdjustPlayerScore(
@@ -184,16 +180,21 @@ public sealed partial class GameHub
         Guid playerId,
         int gameRoundNumber,
         int deltaPoints,
-        string? reason = null) =>
-        roomModeration.AdjustPlayerScoreAsync(
-            roomCode,
-            RequireUserId(),
-            hostToken,
-            playerId,
-            gameRoundNumber,
-            deltaPoints,
-            reason,
-            Context.ConnectionAborted);
+        string? reason = null)
+    {
+        if (deltaPoints == 0)
+        {
+            throw new ArgumentException("Score adjustment delta must be non-zero.", nameof(deltaPoints));
+        }
+
+        if (deltaPoints is < -100_000 or > 100_000)
+        {
+            throw new ArgumentException("Score adjustment delta must be between -100,000 and +100,000.", nameof(deltaPoints));
+        }
+
+        return grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode))
+            .AdjustPlayerScoreAsync(RequireUserId(), hostToken, playerId, gameRoundNumber, deltaPoints, reason);
+    }
 
     [Authorize]
     public Task KickPlayer(
@@ -201,11 +202,6 @@ public sealed partial class GameHub
         string hostToken,
         Guid playerId,
         string? reason = null) =>
-        roomModeration.KickPlayerAsync(
-            roomCode,
-            RequireUserId(),
-            hostToken,
-            playerId,
-            reason,
-            Context.ConnectionAborted);
+        grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode))
+            .KickPlayerAsync(RequireUserId(), hostToken, playerId, reason);
 }

@@ -144,7 +144,7 @@ public sealed class InMemoryRoomLifecycleStore(InMemoryRoomDatabase database) : 
                 room.ScoringMode = options.ScoringMode;
                 room.EndSongEarlyEnabled = options.EndSongEarlyEnabled;
                 room.AutoAdvanceEnabled = options.AutoAdvanceEnabled;
-                room.SummaryDurationMs = RoomRuntimeState.ClampSummaryDurationMs(options.SummaryDurationMs);
+                room.SummaryDurationMs = RoomOptionsNormalizer.ClampSummaryDurationMs(options.SummaryDurationMs);
                 room.ScoreboardRevealIntervalMs = ScoreCalculator.ValidateRevealStepIntervalMs(options.ScoreboardRevealIntervalMs);
                 room.HeartbeatUtc = DateTimeOffset.UtcNow;
             }

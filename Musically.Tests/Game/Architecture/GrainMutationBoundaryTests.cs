@@ -189,7 +189,7 @@ public sealed class GrainMutationBoundaryTests
             createdAt.AddSeconds(2)));
 
         LifecycleDecisions.DecideDisconnect(state, ConnectionRole.Player, playerOneSid, "conn-1", createdAt.AddSeconds(3));
-        Assert.Equal(0, state.ActiveConnectedPlayerCount);
+        Assert.Equal(0, state.ActiveConnectedPlayerCount());
 
         PlayerJoinResult reclaimed = LifecycleDecisions.DecideJoinPlayer(
             state,

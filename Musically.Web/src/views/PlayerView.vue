@@ -11,7 +11,7 @@ import {
   readSavedActiveRoom,
   type SavedActiveRoom,
   usePlayerGame,
-} from '@/composables/usePlayerGame';
+} from '@/composables/player/usePlayerGame';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { RoomStatus } from '@/types/game';
 import { normalizeRoomCode } from '@/utils/sessionStorage';

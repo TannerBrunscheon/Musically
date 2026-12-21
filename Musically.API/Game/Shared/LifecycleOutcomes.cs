@@ -146,7 +146,7 @@ internal static class LifecycleDecisions
             includeHostPlayback: false,
             nowUtc: nowUtc);
 
-        int activeCount = Math.Max(state.ActiveConnectedPlayerCount, directoryResult.ActivePlayerCount);
+        int activeCount = Math.Max(state.ActiveConnectedPlayerCount(), directoryResult.ActivePlayerCount);
         return new PlayerJoinResult(
             liveSnapshot,
             activeCount,
@@ -167,7 +167,7 @@ internal static class LifecycleDecisions
             {
                 return new ClaimedPlayerUpdated(
                     state.RoomCode,
-                    state.ActiveConnectedPlayerCount,
+                    state.ActiveConnectedPlayerCount(),
                     state.BuildTopLeaderboard(RoomDomainRules.MaxLeaderboardEntries));
             }
         }
@@ -329,7 +329,7 @@ internal static class LifecycleDecisions
                 return new DisconnectedPlayerPresence(
                     state.RoomCode,
                     player.PlayerSessionId,
-                    state.ActiveConnectedPlayerCount,
+                    state.ActiveConnectedPlayerCount(),
                     state.BuildTopLeaderboard(RoomDomainRules.MaxLeaderboardEntries));
             }
         }

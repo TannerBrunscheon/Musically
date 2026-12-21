@@ -214,7 +214,7 @@ internal static class PostgresRoomQueryHelpers
                 Pacing: new PacingRulesDto(
                     EndSongEarlyMode: room.EndSongEarlyEnabled ? EndSongEarlyMode.AllSolved : EndSongEarlyMode.Off),
                 AutoAdvanceEnabled: room.AutoAdvanceEnabled,
-                SummaryDurationMs: RoomRuntimeState.ClampSummaryDurationMs(room.SummaryDurationMs),
+                SummaryDurationMs: RoomOptionsNormalizer.ClampSummaryDurationMs(room.SummaryDurationMs),
                 ScoreboardRevealIntervalMs: ScoreCalculator.AllowedRevealStepIntervalsMs.Contains(room.ScoreboardRevealIntervalMs)
                     ? room.ScoreboardRevealIntervalMs
                     : ScoreCalculator.DefaultRevealStepIntervalMs));

@@ -31,16 +31,16 @@ internal static class RoomOptionsDecisions
         HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
 
         ScoringRulesDto nextScoring = options.Scoring is not null
-            ? RoomRuntimeState.NormalizeScoringRules(options.Scoring)
+            ? RoomOptionsNormalizer.NormalizeScoringRules(options.Scoring)
             : state.Options.Scoring;
         RevealRulesDto nextReveals = options.Reveals is not null
-            ? RoomRuntimeState.NormalizeRevealRules(options.Reveals)
+            ? RoomOptionsNormalizer.NormalizeRevealRules(options.Reveals)
             : state.Options.Reveals;
         MatchingRulesDto nextMatching = options.Matching is not null
-            ? RoomRuntimeState.NormalizeMatchingRules(options.Matching)
+            ? RoomOptionsNormalizer.NormalizeMatchingRules(options.Matching)
             : state.Options.Matching;
         PacingRulesDto nextPacing = options.Pacing is not null
-            ? RoomRuntimeState.NormalizePacingRules(options.Pacing)
+            ? RoomOptionsNormalizer.NormalizePacingRules(options.Pacing)
             : state.Options.Pacing;
         RaffleOptionsDto currentRaffles = state.Options.Raffles ?? RaffleOptionsDto.CreateDefault(enabled: true);
         RaffleOptionsDto nextRaffles = options.Raffles is not null
@@ -69,7 +69,7 @@ internal static class RoomOptionsDecisions
         bool wasAutoAdvance = state.AutoAdvanceEnabled;
         bool nextAutoAdvance = options.AutoAdvanceEnabled ?? state.AutoAdvanceEnabled;
         int nextSummaryDurationMs = options.SummaryDurationMs.HasValue
-            ? RoomRuntimeState.ClampSummaryDurationMs(options.SummaryDurationMs.Value)
+            ? RoomOptionsNormalizer.ClampSummaryDurationMs(options.SummaryDurationMs.Value)
             : state.SummaryDurationMs;
         bool resetAutoAdvancing = options.AutoAdvanceEnabled.HasValue || options.SummaryDurationMs.HasValue;
         bool resetSummaryHoldTimer = resetAutoAdvancing && nextAutoAdvance && !wasAutoAdvance && state.IsSummaryPhase;

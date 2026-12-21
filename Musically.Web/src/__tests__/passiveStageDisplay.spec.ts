@@ -2,7 +2,7 @@ import { createSSRApp, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { describe, expect, it } from 'vitest';
 import ChunkedLeaderboardReveal from '@/components/ChunkedLeaderboardReveal.vue';
-import HostLobbyPanel from '@/components/host/HostLobbyPanel.vue';
+import HostLobbyPanel from '@/components/host/live/HostLobbyPanel.vue';
 import StageJoinQrOverlay from '@/components/stage/StageJoinQrOverlay.vue';
 import type { PlayerSummaryDto } from '@/types/game';
 

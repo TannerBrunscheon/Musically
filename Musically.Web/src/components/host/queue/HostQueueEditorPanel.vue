@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, onScopeDispose, shallowRef } from 'vue';
-import HostQueueRoundCard, { type ActivePickerState } from '@/components/host/HostQueueRoundCard.vue';
+import HostQueueRoundCard, { type ActivePickerState } from '@/components/host/queue/HostQueueRoundCard.vue';
 import InfoTooltip from '@/components/shared/InfoTooltip.vue';
 import { useOptionalHostSession } from '@/composables/host/hostSessionContext';
 import { useQueueDragDrop } from '@/composables/host/useQueueDragDrop';
 import { useQueueSpotifyPlaylists } from '@/composables/host/useQueueSpotifyPlaylists';
-import { useHostQueue } from '@/composables/useHostQueue';
+import { useHostQueue } from '@/composables/host/useHostQueue';
 import { useAuthStore } from '@/stores/useAuthStore';
 import {
   type MusicProviderType,

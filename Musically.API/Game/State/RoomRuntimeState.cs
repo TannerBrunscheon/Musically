@@ -16,75 +16,9 @@ public sealed class RoomRuntimeState
     public const int DriftThresholdMs = 400;
     public const int HostDisconnectGraceMs = 3000;
     public const int HostHeartbeatTimeoutMs = 6000;
-    public const int DefaultSummaryDurationMs = 10000;
-    public const int MinSummaryDurationMs = 3000;
-    public const int MaxSummaryDurationMs = 30000;
-
-    public static int ClampSummaryDurationMs(int summaryDurationMs) =>
-        Math.Clamp(summaryDurationMs, MinSummaryDurationMs, MaxSummaryDurationMs);
-
-    public static RoomOptionsDto NormalizeOptions(RoomOptionsDto options)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-        return options with
-        {
-            Scoring = NormalizeScoringRules(options.Scoring ?? new ScoringRulesDto()),
-            Reveals = NormalizeRevealRules(options.Reveals ?? new RevealRulesDto()),
-            Matching = NormalizeMatchingRules(options.Matching ?? new MatchingRulesDto()),
-            Pacing = NormalizePacingRules(options.Pacing ?? new PacingRulesDto()),
-            SummaryDurationMs = ClampSummaryDurationMs(options.SummaryDurationMs),
-            ScoreboardRevealIntervalMs = ScoreCalculator.ValidateRevealStepIntervalMs(options.ScoreboardRevealIntervalMs),
-            Raffles = options.Raffles ?? RaffleOptionsDto.CreateDefault(enabled: true)
-        };
-    }
-
-    public static ScoringRulesDto NormalizeScoringRules(ScoringRulesDto scoring)
-    {
-        int maxPoints = Math.Clamp(scoring.MaxSongPoints, 100, 10000);
-        int minFloor = Math.Clamp(scoring.MinFloorPoints, 0, maxPoints);
-        int titleShare = Math.Clamp(scoring.TitlePointSharePercent, 0, 100);
-        int penalty = Math.Clamp(scoring.WrongGuessPenalty, 0, maxPoints);
-        int relativeTarget = Math.Clamp(scoring.RelativeRoundTargetPoints, 100, 10000);
-        return scoring with
-        {
-            MaxSongPoints = maxPoints,
-            MinFloorPoints = minFloor,
-            TitlePointSharePercent = titleShare,
-            WrongGuessPenalty = penalty,
-            RelativeRoundTargetPoints = relativeTarget
-        };
-    }
-
-    public static RevealRulesDto NormalizeRevealRules(RevealRulesDto reveals) =>
-        reveals with
-        {
-            MaxRevealPercent = Math.Clamp(reveals.MaxRevealPercent, 0, 100),
-            InitialSilenceSeconds = Math.Clamp(reveals.InitialSilenceSeconds, 0, 60),
-            FinalRevealBufferSeconds = Math.Clamp(reveals.FinalRevealBufferSeconds, 0, 30)
-        };
-
-    public static MatchingRulesDto NormalizeMatchingRules(MatchingRulesDto matching) =>
-        matching with
-        {
-            WrongGuessCooldownMs = Math.Clamp(matching.WrongGuessCooldownMs, 0, 10000),
-            MaxGuessesPerSong = matching.MaxGuessesPerSong.HasValue
-                ? Math.Clamp(matching.MaxGuessesPerSong.Value, 1, 50)
-                : null
-        };
-
-    public static PacingRulesDto NormalizePacingRules(PacingRulesDto pacing)
-    {
-        int threshold = pacing.EndSongEarlyMode switch
-        {
-            EndSongEarlyMode.PercentSolved => Math.Clamp(pacing.EndSongEarlyThreshold, 1, 100),
-            EndSongEarlyMode.FirstNSolvers => Math.Clamp(pacing.EndSongEarlyThreshold, 1, 100),
-            _ => Math.Clamp(pacing.EndSongEarlyThreshold, 0, 100)
-        };
-        return pacing with
-        {
-            EndSongEarlyThreshold = threshold
-        };
-    }
+    public const int DefaultSummaryDurationMs = RoomOptionsNormalizer.DefaultSummaryDurationMs;
+    public const int MinSummaryDurationMs = RoomOptionsNormalizer.MinSummaryDurationMs;
+    public const int MaxSummaryDurationMs = RoomOptionsNormalizer.MaxSummaryDurationMs;
 
     private readonly char[] _emptyMask = [];
     private char[] _currentTitleMaskChars = [];
@@ -107,7 +41,7 @@ public sealed class RoomRuntimeState
         HostTokenHash = hostTokenHash;
         TotalRounds = totalRounds;
         SongsPerRound = Math.Max(1, songsPerRound);
-        Options = NormalizeOptions(options ?? new RoomOptionsDto(
+        Options = RoomOptionsNormalizer.NormalizeOptions(options ?? new RoomOptionsDto(
             Scoring: new ScoringRulesDto(ScoringMode: scoringMode),
             Reveals: new RevealRulesDto(),
             Matching: new MatchingRulesDto(),
@@ -478,37 +412,6 @@ public sealed class RoomRuntimeState
         return true;
     }
 
-    public bool HasPlayerSolvedBoth(string normalizedPlayerSessionId) =>
-        SolvedTitlePlayers.ContainsKey(normalizedPlayerSessionId) &&
-        SolvedArtistPlayers.ContainsKey(normalizedPlayerSessionId);
-
-    public bool HasPlayerReachedMaxGuesses(string normalizedPlayerSessionId) =>
-        Options.Matching.MaxGuessesPerSong is int max &&
-        max > 0 &&
-        GuessAttemptsBySessionId.GetValueOrDefault(normalizedPlayerSessionId, 0) >= max;
-
-    public bool HasPlayerPassed(string normalizedPlayerSessionId) =>
-        PassedSessionIds.Contains(normalizedPlayerSessionId);
-
-    public bool IsPlayerDoneWithCurrentSong(string normalizedPlayerSessionId)
-    {
-        if (HasPlayerReachedMaxGuesses(normalizedPlayerSessionId) ||
-            HasPlayerPassed(normalizedPlayerSessionId))
-        {
-            return true;
-        }
-
-        bool solvedTitle = SolvedTitlePlayers.ContainsKey(normalizedPlayerSessionId);
-        bool solvedArtist = SolvedArtistPlayers.ContainsKey(normalizedPlayerSessionId);
-        return Options.Matching.RequiredTargets switch
-        {
-            RequiredTargets.TitleOnly => solvedTitle,
-            RequiredTargets.ArtistOnly => solvedArtist,
-            RequiredTargets.TitleOrArtist => solvedTitle || solvedArtist,
-            _ => solvedTitle && solvedArtist
-        };
-    }
-
     public int ComputeEffectiveElapsedMs(DateTimeOffset nowUtc)
     {
         if (CurrentRound is null || !StartedAtUtc.HasValue)
@@ -554,100 +457,6 @@ public sealed class RoomRuntimeState
         return false;
     }
 
-    public int GetRemainingWrongGuessCooldownMs(string normalizedPlayerSessionId, DateTimeOffset nowUtc)
-    {
-        int configuredCooldownMs = Math.Max(0, Options.Matching.WrongGuessCooldownMs);
-        if (configuredCooldownMs == 0 ||
-            !WrongGuessLastAttemptUtc.TryGetValue(normalizedPlayerSessionId, out DateTimeOffset lastAttemptUtc))
-        {
-            return 0;
-        }
-
-        double elapsedMs = (nowUtc - lastAttemptUtc).TotalMilliseconds;
-        int remainingMs = configuredCooldownMs - (int)Math.Floor(elapsedMs);
-        return remainingMs > 0 ? remainingMs : 0;
-    }
-
     public void RecordWrongGuessAttempt(string normalizedPlayerSessionId, DateTimeOffset nowUtc) =>
         WrongGuessLastAttemptUtc[normalizedPlayerSessionId] = nowUtc;
-
-    public int ActiveConnectedPlayerCount
-    {
-        get
-        {
-            int count = 0;
-            foreach (RoomPlayerState player in PlayersBySessionId.Values)
-            {
-                if (player.IsConnected)
-                {
-                    count++;
-                }
-            }
-
-            return count;
-        }
-    }
-
-    public bool HaveAllActivePlayersSolved()
-    {
-        int activeCount = 0;
-        foreach (RoomPlayerState player in PlayersBySessionId.Values)
-        {
-            if (!player.IsConnected)
-            {
-                continue;
-            }
-
-            activeCount++;
-            if (!IsPlayerDoneWithCurrentSong(player.PlayerSessionId))
-            {
-                return false;
-            }
-        }
-
-        return activeCount > 0;
-    }
-
-    public bool ShouldEndSongEarly()
-    {
-        EndSongEarlyMode mode = Options.Pacing.EndSongEarlyMode;
-        if (mode == EndSongEarlyMode.Off)
-        {
-            return false;
-        }
-
-        if (mode == EndSongEarlyMode.AllSolved)
-        {
-            return HaveAllActivePlayersSolved();
-        }
-
-        int activeCount = 0;
-        int doneCount = 0;
-        foreach (RoomPlayerState player in PlayersBySessionId.Values)
-        {
-            if (!player.IsConnected)
-            {
-                continue;
-            }
-
-            activeCount++;
-            if (IsPlayerDoneWithCurrentSong(player.PlayerSessionId))
-            {
-                doneCount++;
-            }
-        }
-
-        if (activeCount == 0)
-        {
-            return false;
-        }
-
-        int threshold = Math.Max(1, Options.Pacing.EndSongEarlyThreshold);
-        return mode switch
-        {
-            EndSongEarlyMode.PercentSolved => doneCount * 100 >= activeCount * Math.Clamp(threshold, 1, 100),
-            EndSongEarlyMode.FirstNSolvers => doneCount >= threshold,
-            _ => false
-        };
-    }
 }

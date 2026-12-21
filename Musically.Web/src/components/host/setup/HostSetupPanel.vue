@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, onServerPrefetch, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import HostActiveRoomConflictBanner from '@/components/host/HostActiveRoomConflictBanner.vue';
-import HostGameRulesPanel from '@/components/host/HostGameRulesPanel.vue';
-import HostPerRoundPlaylists from '@/components/host/HostPerRoundPlaylists.vue';
-import HostSpotifySection from '@/components/host/HostSpotifySection.vue';
-import type { ActiveHostConflict, CreateGameRoomPayload } from '@/composables/useHostGame';
+import HostActiveRoomConflictBanner from '@/components/host/setup/HostActiveRoomConflictBanner.vue';
+import HostGameRulesPanel from '@/components/host/rules/HostGameRulesPanel.vue';
+import HostPerRoundPlaylists from '@/components/host/queue/HostPerRoundPlaylists.vue';
+import HostSpotifySection from '@/components/host/setup/HostSpotifySection.vue';
+import type { ActiveHostConflict, CreateGameRoomPayload } from '@/composables/host/useHostGame';
 import { useSpotifySetup } from '@/composables/useSpotifySetup';
 import { useAuthStore } from '@/stores/useAuthStore';
 import {

@@ -28,7 +28,7 @@ public sealed class InMemoryRoomCreationStore(InMemoryRoomDatabase database) : I
         ScoringMode scoringMode = hierarchyOptions?.ScoringMode ?? ScoringMode.Absolute;
         bool endSongEarlyEnabled = hierarchyOptions?.EndSongEarlyEnabled ?? true;
         bool autoAdvanceEnabled = hierarchyOptions?.AutoAdvanceEnabled ?? false;
-        int summaryDurationMs = RoomRuntimeState.ClampSummaryDurationMs(
+        int summaryDurationMs = RoomOptionsNormalizer.ClampSummaryDurationMs(
             hierarchyOptions?.SummaryDurationMs ?? RoomRuntimeState.DefaultSummaryDurationMs);
         int scoreboardRevealIntervalMs = ScoreCalculator.ValidateRevealStepIntervalMs(
             hierarchyOptions?.ScoreboardRevealIntervalMs ?? ScoreCalculator.DefaultRevealStepIntervalMs);

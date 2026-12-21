@@ -2,8 +2,8 @@ import { createPinia } from 'pinia';
 import { describe, expect, it } from 'vitest';
 import { createSSRApp, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
-import HostQueueEditorPanel from '@/components/host/HostQueueEditorPanel.vue';
-import HostQueueRoundCard from '@/components/host/HostQueueRoundCard.vue';
+import HostQueueEditorPanel from '@/components/host/queue/HostQueueEditorPanel.vue';
+import HostQueueRoundCard from '@/components/host/queue/HostQueueRoundCard.vue';
 import type { RoomQueueDto, RoundQueueGroupDto } from '@/types/game';
 
 function makeRound(gameRoundNumber: number, isStarted: boolean, isCompleted = false): RoundQueueGroupDto {
