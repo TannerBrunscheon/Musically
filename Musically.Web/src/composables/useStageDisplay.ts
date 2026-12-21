@@ -6,6 +6,7 @@ import { useScoreboards } from '@/composables/useScoreboards';
 import { gameHubClient } from '@/services/gameHubClient';
 import {
   type PlayerSummaryDto,
+  type RaffleDrawPublicDto,
   RoomStatus,
   type RoomSyncSnapshotDto,
   type SummaryDetailsDto,
@@ -31,6 +32,7 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
   const revealedStepIndex = shallowRef(0);
   const totalRevealSteps = shallowRef(0);
   const showJoinQrOverlay = shallowRef(false);
+  const activeRaffleDraw = shallowRef<RaffleDrawPublicDto | null>(null);
   const scoreboardRevealIntervalMs = shallowRef(DEFAULT_REVEAL_INTERVAL_MS);
   const lobbyPlayersPage = shallowRef<PlayerSummaryDto[]>([]);
   const lobbyPage = shallowRef(1);
@@ -139,6 +141,7 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
     revealedStepIndex.value = snapshot.revealedStepIndex ?? (scoreboardRevealed.value ? (snapshot.totalRevealSteps ?? 0) : 0);
     totalRevealSteps.value = snapshot.totalRevealSteps ?? 0;
     showJoinQrOverlay.value = Boolean(snapshot.showJoinQrOverlay);
+    activeRaffleDraw.value = snapshot.activeRaffleDraw ?? null;
     if (snapshot.roomOptions) {
       scoreboardRevealIntervalMs.value = clampRevealIntervalMs(
         snapshot.roomOptions.scoreboardRevealIntervalMs,
@@ -227,6 +230,9 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
         },
         SongContextUpdated: live.applySongContextUpdated,
         RevealCharacters: live.applyRevealCharacters,
+        RaffleDrawUpdated: (draw) => {
+          activeRaffleDraw.value = draw;
+        },
         RoundPaused: (roundId, pausedElapsedMs) => {
           if (live.applyRoundPaused(roundId, pausedElapsedMs)) {
             stopUiTimer();
@@ -365,6 +371,7 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
     revealedStepIndex,
     totalRevealSteps,
     showJoinQrOverlay,
+    activeRaffleDraw,
     scoreboardRevealIntervalMs,
     hideLiveScoresUntilSummary: live.hideLiveScoresUntilSummary,
     showStageSolvers: live.showStageSolvers,

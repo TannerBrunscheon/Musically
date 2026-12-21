@@ -115,6 +115,24 @@ public static class RoomEventReducer
             case StageJoinQrOverlaySetEvent qrOverlaySet:
                 RoomControlEventApplier.ApplyStageJoinQrOverlaySet(state, qrOverlaySet);
                 break;
+            case RaffleTicketsMintedEvent raffleMinted:
+                RoomRaffleEventApplier.ApplyTicketsMinted(state, raffleMinted);
+                break;
+            case RaffleDrawStartedEvent raffleStarted:
+                RoomRaffleEventApplier.ApplyDrawStarted(state, envelope, raffleStarted);
+                break;
+            case RaffleDrawWinnerRevealedEvent raffleRevealed:
+                RoomRaffleEventApplier.ApplyDrawWinnerRevealed(state, raffleRevealed);
+                break;
+            case RaffleTicketClaimedEvent raffleClaimed:
+                RoomRaffleEventApplier.ApplyTicketClaimed(state, raffleClaimed);
+                break;
+            case RaffleDrawResolvedEvent raffleResolved:
+                RoomRaffleEventApplier.ApplyDrawResolved(state, raffleResolved);
+                break;
+            case RaffleDrawVoidedEvent raffleVoided:
+                RoomRaffleEventApplier.ApplyDrawVoided(state, raffleVoided);
+                break;
             default:
                 throw new InvalidOperationException($"Unsupported room event payload: {envelope.Payload.GetType().Name}.");
         }
@@ -149,5 +167,11 @@ public static class RoomEventReducer
             or QueueShrunkSummaryCompletedEvent
             or RoundPlanAddedEvent
             or RoundPlanRemovedEvent
-            or StageJoinQrOverlaySetEvent;
+            or StageJoinQrOverlaySetEvent
+            or RaffleTicketsMintedEvent
+            or RaffleDrawStartedEvent
+            or RaffleDrawWinnerRevealedEvent
+            or RaffleTicketClaimedEvent
+            or RaffleDrawResolvedEvent
+            or RaffleDrawVoidedEvent;
 }

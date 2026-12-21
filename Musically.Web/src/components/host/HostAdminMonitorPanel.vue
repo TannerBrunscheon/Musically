@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import HostQueueEditorPanel from '@/components/host/HostQueueEditorPanel.vue';
+import HostRafflePanel from '@/components/host/HostRafflePanel.vue';
 import HostRevealPreviewCard from '@/components/host/HostRevealPreviewCard.vue';
 import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
 import { useOptionalHostSession } from '@/composables/host/hostSessionContext';
@@ -576,6 +577,9 @@ function dispatchAction(
           </div>
         </div>
       </section>
+
+      <!-- Host Drink Raffle Draw & Ticket Ledger (summaries / finished) -->
+      <HostRafflePanel />
 
       <!-- Compact Standings Overview on Summary / Finished (Finished shows Overall only) -->
       <section v-if="isSummaryStage" class="ms-card p-4">

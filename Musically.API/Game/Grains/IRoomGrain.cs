@@ -83,6 +83,13 @@ public interface IRoomGrain : IGrainWithStringKey
     // Room options RPCs
     Task<RoomOptionsDto> UpdateRoomOptionsAsync(Guid hostUserId, string hostToken, UpdateRoomOptionsInputDto options);
 
+    // Drink raffle RPCs (#55)
+    Task<RaffleHostLedgerDto> GetHostRaffleStateAsync(Guid hostUserId, string hostToken);
+    Task<RaffleDrawPublicDto> DrawRaffleTicketAsync(Guid hostUserId, string hostToken);
+    Task<RaffleDrawPublicDto> ClaimRaffleTicketAsync(string normalizedPlayerSessionId, int ticketNumber);
+    Task<RaffleDrawPublicDto> MarkRaffleTokenHandedOutAsync(Guid hostUserId, string hostToken);
+    Task<RaffleDrawPublicDto> VoidRaffleDrawAsync(Guid hostUserId, string hostToken);
+
     // Moderation RPCs
     Task<ModerationRosterPageDto> GetModerationRosterAsync(
         Guid hostUserId,

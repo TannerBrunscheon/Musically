@@ -15,4 +15,5 @@ public sealed record EndRoundTickAction(
     SummaryDetailsDto Summary,
     bool IsGameFinished,
     int TotalRounds,
-    IReadOnlyList<PlayerScoreSnapshotRecord>? PlayerSnapshots = null);
+    IReadOnlyList<PlayerScoreSnapshotRecord>? PlayerSnapshots = null,
+    IReadOnlyList<Musically.API.Game.Events.MintedRaffleTicketRecord>? MintedRaffleTickets = null);

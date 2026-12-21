@@ -8,6 +8,8 @@ import { gameHubClient } from '@/services/gameHubClient';
 import {
   type PlayerSolveOutcome,
   type PlayerSummaryDto,
+  type RaffleDrawPublicDto,
+  type RaffleTicketDto,
   RoomStatus,
   type RoomSyncSnapshotDto,
   type SongContextDto,
@@ -83,6 +85,10 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
   const personalOutcome = shallowRef<PlayerSolveOutcome | null>(null);
   const roundsSolvedCount = shallowRef(0);
   const solvedRoundIds = new Set<string>();
+  const raffleTickets = shallowRef<RaffleTicketDto[]>([]);
+  const activeRaffleDraw = shallowRef<RaffleDrawPublicDto | null>(null);
+  const raffleToastMessage = shallowRef<string | null>(null);
+  const claimingRaffle = shallowRef(false);
 
   const unsubscribers: Array<() => void> = [];
   const live = useRoomLiveState();
@@ -129,6 +135,10 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
     callerTotalScore.value = snapshot.callerTotalScore;
     callerRoundScore.value = snapshot.callerRoundScore ?? snapshot.callerTotalScore;
     callerSongScore.value = snapshot.callerSongScore ?? 0;
+    activeRaffleDraw.value = snapshot.activeRaffleDraw ?? null;
+    if (snapshot.callerRaffleTickets) {
+      raffleTickets.value = snapshot.callerRaffleTickets;
+    }
 
     if ((hasSolvedTitle.value || hasSolvedArtist.value) && snapshot.currentRoundId) {
       solvedRoundIds.add(snapshot.currentRoundId);
@@ -219,6 +229,36 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
           }
         },
         RevealCharacters: live.applyRevealCharacters,
+        RaffleTicketsAwarded: (award) => {
+          const existing = new Map(raffleTickets.value.map((t) => [t.ticketNumber, t]));
+          for (const ticket of award.tickets) {
+            existing.set(ticket.ticketNumber, ticket);
+          }
+          raffleTickets.value = [...existing.values()].sort(
+            (a, b) => b.ticketNumber - a.ticketNumber,
+          );
+          raffleToastMessage.value = award.summaryMessage;
+        },
+        RaffleDrawUpdated: (draw) => {
+          activeRaffleDraw.value = draw;
+          if (draw?.winningTicketNumber) {
+            raffleTickets.value = raffleTickets.value.map((t) =>
+              t.ticketNumber === draw.winningTicketNumber
+                ? {
+                    ...t,
+                    status:
+                      draw.status === 3
+                        ? 2
+                        : draw.status === 4
+                          ? 3
+                          : draw.status === 5
+                            ? 4
+                            : 1,
+                  }
+                : t,
+            );
+          }
+        },
         RoundPaused: (roundId, pausedElapsedMs) => {
           if (live.applyRoundPaused(roundId, pausedElapsedMs)) {
             stopUiTimer();
@@ -410,6 +450,26 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
     callerRoundScore,
     personalOutcome,
     roundsSolvedCount,
+    raffleTickets,
+    activeRaffleDraw,
+    raffleToastMessage,
+    claimingRaffle,
+    claimRaffleTicket: async (ticketNumber: number) => {
+      if (!live.roomCode.value) return;
+      claimingRaffle.value = true;
+      try {
+        activeRaffleDraw.value = await gameHubClient.player.claimRaffleTicket(
+          live.roomCode.value,
+          playerSessionId,
+          ticketNumber,
+        );
+      } finally {
+        claimingRaffle.value = false;
+      }
+    },
+    dismissRaffleToast: () => {
+      raffleToastMessage.value = null;
+    },
     topPlayers: live.topPlayers,
     reconnecting: live.reconnecting,
     timeRemainingMs: live.timeRemainingMs,

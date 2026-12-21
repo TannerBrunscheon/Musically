@@ -39,4 +39,10 @@ public union RoomEvent(
     QueueShrunkSummaryCompletedEvent,
     RoundPlanAddedEvent,
     RoundPlanRemovedEvent,
-    StageJoinQrOverlaySetEvent);
+    StageJoinQrOverlaySetEvent,
+    RaffleTicketsMintedEvent,
+    RaffleDrawStartedEvent,
+    RaffleDrawWinnerRevealedEvent,
+    RaffleTicketClaimedEvent,
+    RaffleDrawResolvedEvent,
+    RaffleDrawVoidedEvent);

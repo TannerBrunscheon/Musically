@@ -4,6 +4,7 @@ import { onMounted, shallowRef, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import ChunkedLeaderboardReveal from '@/components/ChunkedLeaderboardReveal.vue';
 import StageJoinQrOverlay from '@/components/stage/StageJoinQrOverlay.vue';
+import StageRaffleDrawOverlay from '@/components/stage/StageRaffleDrawOverlay.vue';
 import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
 import PaginatedLobbyRoster from '@/components/PaginatedLobbyRoster.vue';
 import RevealBoard from '@/components/RevealBoard.vue';
@@ -368,6 +369,7 @@ defineExpose({
       :room-code="stage.roomCode.value"
       :join-url="stage.joinUrl.value"
     />
+    <StageRaffleDrawOverlay :draw="stage.activeRaffleDraw.value" />
   </div>
 </template>
 

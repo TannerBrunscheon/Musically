@@ -66,7 +66,8 @@ public static class GameRulesPresets
                 ShowStageSolvers: true),
             AutoAdvanceEnabled: false,
             SummaryDurationMs: RoomRuntimeState.DefaultSummaryDurationMs,
-            ScoreboardRevealIntervalMs: ScoreCalculator.DefaultRevealStepIntervalMs));
+            ScoreboardRevealIntervalMs: ScoreCalculator.DefaultRevealStepIntervalMs,
+            Raffles: RaffleOptionsDto.CreateDefault(enabled: true)));
 
     public static readonly GameRulesPresetDefinition PartyCasual = new(
         GameRulesPreset.PartyCasual,
@@ -115,7 +116,8 @@ public static class GameRulesPresets
             {
                 WrongGuessCooldownMs = 1500,
                 TypoTolerance = TypoTolerance.Strict
-            }
+            },
+            Raffles = RaffleOptionsDto.CreateDefault(enabled: false)
         });
 
     public static readonly GameRulesPresetDefinition SpeedBlitz = new(

@@ -65,6 +65,97 @@ export function cloneRoomOptions(options: RoomOptionsDto): RoomOptionsDto {
     autoAdvanceEnabled: options.autoAdvanceEnabled,
     summaryDurationMs: options.summaryDurationMs,
     scoreboardRevealIntervalMs: options.scoreboardRevealIntervalMs,
+    raffles: options.raffles
+      ? {
+          enabled: options.raffles.enabled,
+          rules: (options.raffles.rules ?? DEFAULT_RAFFLE_RULES).map((r) => ({ ...r })),
+        }
+      : createDefaultRaffleOptions(true),
+  };
+}
+
+export interface RaffleRuleDescriptor {
+  ruleKey: string;
+  label: string;
+  tooltip: string;
+  icon: string;
+  iconClass: string;
+  hasDigitPattern: boolean;
+  allowMultiple: boolean;
+  defaultTicketsAwarded: number;
+  defaultPattern: string | null;
+}
+
+/**
+ * Registry of drink raffle rule types driving the Game Rules builder and "+ Add Rule" menu.
+ * Add a new descriptor here when registering a matching backend IRaffleTicketRule.
+ */
+export const RAFFLE_RULE_DESCRIPTORS: readonly RaffleRuleDescriptor[] = [
+  {
+    ruleKey: 'song_participation',
+    label: 'Song Participation',
+    tooltip:
+      'Awards tickets once per song when a player submits at least one real guess. Passing without guessing awards 0.',
+    icon: 'bi-check2-circle',
+    iconClass: 'text-success',
+    hasDigitPattern: false,
+    allowMultiple: false,
+    defaultTicketsAwarded: 1,
+    defaultPattern: null,
+  },
+  {
+    ruleKey: 'song_winner',
+    label: 'Song Winner',
+    tooltip:
+      'Awards tickets to the highest-scoring player(s) on the song (ties included; once per winning team in Teams Mode).',
+    icon: 'bi-trophy',
+    iconClass: 'text-warning',
+    hasDigitPattern: false,
+    allowMultiple: false,
+    defaultTicketsAwarded: 1,
+    defaultPattern: null,
+  },
+  {
+    ruleKey: 'song_score_suffix',
+    label: 'Score Ends In',
+    tooltip:
+      'Awards tickets when a player’s song score ends in these digits. Longest matching suffix wins precedence (e.g., 111 replaces 11).',
+    icon: 'bi-hash',
+    iconClass: 'text-warning',
+    hasDigitPattern: true,
+    allowMultiple: true,
+    defaultTicketsAwarded: 2,
+    defaultPattern: '77',
+  },
+  {
+    ruleKey: 'song_score_contains',
+    label: 'Score Includes',
+    tooltip:
+      'Awards tickets when these digits appear anywhere in the player’s song score (e.g., 11 matches 1120 or 411). Longest match wins precedence.',
+    icon: 'bi-search',
+    iconClass: 'text-info',
+    hasDigitPattern: true,
+    allowMultiple: true,
+    defaultTicketsAwarded: 1,
+    defaultPattern: '11',
+  },
+];
+
+export function getRaffleRuleDescriptor(ruleKey: string): RaffleRuleDescriptor | undefined {
+  return RAFFLE_RULE_DESCRIPTORS.find((d) => d.ruleKey === ruleKey);
+}
+
+export const DEFAULT_RAFFLE_RULES = [
+  { ruleKey: 'song_participation', enabled: true, ticketsAwarded: 1, suffix: null, priority: 10 },
+  { ruleKey: 'song_winner', enabled: true, ticketsAwarded: 1, suffix: null, priority: 20 },
+  { ruleKey: 'song_score_contains', enabled: true, ticketsAwarded: 1, suffix: '11', priority: 30 },
+  { ruleKey: 'song_score_suffix', enabled: true, ticketsAwarded: 11, suffix: '111', priority: 40 },
+];
+
+export function createDefaultRaffleOptions(enabled = true) {
+  return {
+    enabled,
+    rules: DEFAULT_RAFFLE_RULES.map((r) => ({ ...r })),
   };
 }
 
@@ -107,6 +198,7 @@ export const CLASSIC_ROOM_OPTIONS: RoomOptionsDto = {
   autoAdvanceEnabled: false,
   summaryDurationMs: DEFAULT_SUMMARY_DURATION_MS,
   scoreboardRevealIntervalMs: DEFAULT_REVEAL_INTERVAL_MS,
+  raffles: createDefaultRaffleOptions(true),
 };
 
 export function createDefaultRoomOptions(): RoomOptionsDto {
@@ -171,6 +263,7 @@ export const GAME_RULES_PRESETS: readonly GameRulesPresetDefinition[] = [
         wrongGuessCooldownMs: 1500,
         typoTolerance: TypoTolerance.Strict,
       },
+      raffles: createDefaultRaffleOptions(false),
     },
   },
   {

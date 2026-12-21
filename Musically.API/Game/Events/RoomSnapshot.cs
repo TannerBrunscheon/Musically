@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
+using Musically.API.Game.Raffles;
 
 namespace Musically.API.Game.Events;
 
@@ -106,10 +107,23 @@ public sealed record RoomRuntimeSnapshot(
     int? RevealedStepIndex = null,
     int? TotalRevealSteps = null,
     DateTimeOffset? LastRevealStepAdvancedAtUtc = null,
-    bool? ShowJoinQrOverlay = null)
+    bool? ShowJoinQrOverlay = null,
+    RoomRaffleSnapshot? Raffles = null)
 {
     public const int CurrentSchemaVersion = 2;
 }
+
+/// <summary>
+/// [Layer 0] Backward-compatible snapshot of event-sourced drink raffle tickets, exclusions, and active draw.
+/// </summary>
+[EngineLayer(EngineTier.Kernel, "Serializable room raffle snapshot")]
+public sealed record RoomRaffleSnapshot(
+    RaffleTicketEntry[] Tickets,
+    int NextTicketNumber,
+    Guid[] ExcludedPlayerIds,
+    Guid[] ExcludedTeamIds,
+    string[] MintedSongKeys,
+    RaffleActiveDrawState? ActiveDraw);
 
 /// <summary>
 /// [Layer 0] Snapshot serializer, capturer, and restorer mapping between <see cref="RoomRuntimeState"/> and <see cref="RoomRuntimeSnapshot"/>.
@@ -213,7 +227,26 @@ public static class RoomSnapshotMapper
             state.RevealedStepIndex,
             state.TotalRevealSteps,
             state.LastRevealStepAdvancedAtUtc,
-            state.ShowJoinQrOverlay);
+            state.ShowJoinQrOverlay,
+            new RoomRaffleSnapshot(
+                [.. state.Raffles.Tickets],
+                state.Raffles.NextTicketNumber,
+                [.. state.Raffles.ExcludedPlayerIds],
+                [.. state.Raffles.ExcludedTeamIds],
+                [.. state.Raffles.MintedSongKeys],
+                state.Raffles.ActiveDraw is { } draw
+                    ? new RaffleActiveDrawState
+                    {
+                        DrawId = draw.DrawId,
+                        Status = draw.Status,
+                        WinningTicketNumber = draw.WinningTicketNumber,
+                        EligibleTicketCount = draw.EligibleTicketCount,
+                        EligiblePlayerCount = draw.EligiblePlayerCount,
+                        SpinDurationMs = draw.SpinDurationMs,
+                        SpinSeed = draw.SpinSeed,
+                        StartedAtUtc = draw.StartedAtUtc
+                    }
+                    : null));
     }
 
     public static string Serialize(RoomRuntimeSnapshot snapshot) =>
@@ -484,6 +517,28 @@ public static class RoomSnapshotMapper
             ?? (snapshot.ScoreboardRevealCompleted ? state.TotalRevealSteps : Math.Min(1, state.TotalRevealSteps));
         state.LastRevealStepAdvancedAtUtc = snapshot.LastRevealStepAdvancedAtUtc ?? snapshot.RoundSummaryEnteredAtUtc;
         state.ShowJoinQrOverlay = snapshot.ShowJoinQrOverlay ?? false;
+        if (snapshot.Raffles is { } raffleSnap)
+        {
+            state.Raffles.Tickets.Clear();
+            state.Raffles.Tickets.AddRange(raffleSnap.Tickets);
+            state.Raffles.NextTicketNumber = Math.Max(1, raffleSnap.NextTicketNumber);
+            state.Raffles.ExcludedPlayerIds.Clear();
+            foreach (Guid pid in raffleSnap.ExcludedPlayerIds)
+            {
+                state.Raffles.ExcludedPlayerIds.Add(pid);
+            }
+            state.Raffles.ExcludedTeamIds.Clear();
+            foreach (Guid tid in raffleSnap.ExcludedTeamIds)
+            {
+                state.Raffles.ExcludedTeamIds.Add(tid);
+            }
+            state.Raffles.MintedSongKeys.Clear();
+            foreach (string key in raffleSnap.MintedSongKeys)
+            {
+                state.Raffles.MintedSongKeys.Add(key);
+            }
+            state.Raffles.ActiveDraw = raffleSnap.ActiveDraw;
+        }
         state.LastActivityUtc = snapshot.LastActivityUtc ?? snapshot.LastHeartbeatPersistedUtc;
         state.SongsPlayed = snapshot.SongsPlayed;
         state.LastHostConnectionLostUtc = snapshot.LastHostConnectionLostUtc;

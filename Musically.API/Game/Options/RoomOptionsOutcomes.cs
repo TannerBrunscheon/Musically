@@ -42,12 +42,23 @@ internal static class RoomOptionsDecisions
         PacingRulesDto nextPacing = options.Pacing is not null
             ? RoomRuntimeState.NormalizePacingRules(options.Pacing)
             : state.Options.Pacing;
+        RaffleOptionsDto currentRaffles = state.Options.Raffles ?? RaffleOptionsDto.CreateDefault(enabled: true);
+        RaffleOptionsDto nextRaffles = options.Raffles is not null
+            ? options.Raffles with
+            {
+                Rules = options.Raffles.Rules is { Count: > 0 }
+                    ? options.Raffles.Rules
+                    : RaffleOptionsDto.DefaultRules
+            }
+            : currentRaffles;
 
         bool gameRulesChanged =
             nextScoring != state.Options.Scoring ||
             nextReveals != state.Options.Reveals ||
             nextMatching != state.Options.Matching ||
-            nextPacing != state.Options.Pacing;
+            nextPacing != state.Options.Pacing ||
+            nextRaffles.Enabled != currentRaffles.Enabled ||
+            !(nextRaffles.Rules ?? []).SequenceEqual(currentRaffles.Rules ?? []);
 
         if (gameRulesChanged && !state.IsLobby)
         {
@@ -70,7 +81,8 @@ internal static class RoomOptionsDecisions
             nextPacing,
             nextAutoAdvance,
             nextSummaryDurationMs,
-            nextRevealIntervalMs);
+            nextRevealIntervalMs,
+            nextRaffles);
 
         state.RecordAndApplyEvent(
             new RoomOptionsUpdatedEvent(

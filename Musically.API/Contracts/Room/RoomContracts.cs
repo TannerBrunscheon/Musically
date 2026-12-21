@@ -115,4 +115,6 @@ public sealed record RoomSyncSnapshotDto(
     [property: Id(31)] int TotalRevealSteps = 0,
     [property: Id(32)] bool ShowJoinQrOverlay = false,
     [property: Id(33)] int DisplayConnectionCount = 0,
-    [property: Id(34)] HostUpNextSongDto? HostUpNextSong = null);
+    [property: Id(34)] HostUpNextSongDto? HostUpNextSong = null,
+    [property: Id(35)] RaffleDrawPublicDto? ActiveRaffleDraw = null,
+    [property: Id(36)] IReadOnlyList<RaffleTicketDto>? CallerRaffleTickets = null);

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import HostRaffleRulesSection from '@/components/host/HostRaffleRulesSection.vue';
 import InfoTooltip from '@/components/shared/InfoTooltip.vue';
 import {
   EndSongEarlyMode,
@@ -67,7 +68,8 @@ const isDirty = computed(() => {
     JSON.stringify(a.scoring) !== JSON.stringify(b.scoring) ||
     JSON.stringify(a.reveals) !== JSON.stringify(b.reveals) ||
     JSON.stringify(a.matching) !== JSON.stringify(b.matching) ||
-    JSON.stringify(a.pacing) !== JSON.stringify(b.pacing)
+    JSON.stringify(a.pacing) !== JSON.stringify(b.pacing) ||
+    JSON.stringify(a.raffles) !== JSON.stringify(b.raffles)
   );
 });
 
@@ -131,6 +133,12 @@ function handleSave(): void {
     reveals: { ...localOptions.value.reveals },
     matching: { ...localOptions.value.matching },
     pacing: { ...localOptions.value.pacing },
+    raffles: localOptions.value.raffles
+      ? {
+          enabled: localOptions.value.raffles.enabled,
+          rules: (localOptions.value.raffles.rules ?? []).map((r) => ({ ...r })),
+        }
+      : null,
   });
 }
 
@@ -750,6 +758,12 @@ defineExpose({
         </section>
       </div>
     </div>
+
+    <HostRaffleRulesSection
+      :model-value="localOptions.raffles"
+      :disabled="isDisabled"
+      @update:model-value="emitDraft({ ...localOptions, raffles: $event })"
+    />
 
     <div v-if="showSaveButton && !locked && isDirty" class="d-flex justify-content-end">
       <button

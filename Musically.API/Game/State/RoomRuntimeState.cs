@@ -1,6 +1,7 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
+using Musically.API.Game.Raffles;
 
 namespace Musically.API.Game;
 
@@ -32,7 +33,8 @@ public sealed class RoomRuntimeState
             Matching = NormalizeMatchingRules(options.Matching ?? new MatchingRulesDto()),
             Pacing = NormalizePacingRules(options.Pacing ?? new PacingRulesDto()),
             SummaryDurationMs = ClampSummaryDurationMs(options.SummaryDurationMs),
-            ScoreboardRevealIntervalMs = ScoreCalculator.ValidateRevealStepIntervalMs(options.ScoreboardRevealIntervalMs)
+            ScoreboardRevealIntervalMs = ScoreCalculator.ValidateRevealStepIntervalMs(options.ScoreboardRevealIntervalMs),
+            Raffles = options.Raffles ?? RaffleOptionsDto.CreateDefault(enabled: true)
         };
     }
 
@@ -223,6 +225,7 @@ public sealed class RoomRuntimeState
     public Dictionary<string, DateTimeOffset> WrongGuessLastAttemptUtc { get; } = new(StringComparer.Ordinal);
     public Dictionary<string, int> GuessAttemptsBySessionId { get; } = new(StringComparer.Ordinal);
     public HashSet<string> PassedSessionIds { get; } = new(StringComparer.Ordinal);
+    public RoomRaffleState Raffles { get; } = new();
     public HashSet<string> KickedSessionIds { get; } = new(StringComparer.Ordinal);
     public HashSet<Guid> KickedUserIds { get; } = [];
     public HashSet<string> HostConnectionIds { get; } = new(StringComparer.Ordinal);

@@ -53,6 +53,12 @@ public static class RoomEventSerializer
             RoundPlanAddedEvent e => (nameof(RoundPlanAddedEvent), JsonSerializer.Serialize(e, JsonOptions)),
             RoundPlanRemovedEvent e => (nameof(RoundPlanRemovedEvent), JsonSerializer.Serialize(e, JsonOptions)),
             StageJoinQrOverlaySetEvent e => (nameof(StageJoinQrOverlaySetEvent), JsonSerializer.Serialize(e, JsonOptions)),
+            RaffleTicketsMintedEvent e => (nameof(RaffleTicketsMintedEvent), JsonSerializer.Serialize(e, JsonOptions)),
+            RaffleDrawStartedEvent e => (nameof(RaffleDrawStartedEvent), JsonSerializer.Serialize(e, JsonOptions)),
+            RaffleDrawWinnerRevealedEvent e => (nameof(RaffleDrawWinnerRevealedEvent), JsonSerializer.Serialize(e, JsonOptions)),
+            RaffleTicketClaimedEvent e => (nameof(RaffleTicketClaimedEvent), JsonSerializer.Serialize(e, JsonOptions)),
+            RaffleDrawResolvedEvent e => (nameof(RaffleDrawResolvedEvent), JsonSerializer.Serialize(e, JsonOptions)),
+            RaffleDrawVoidedEvent e => (nameof(RaffleDrawVoidedEvent), JsonSerializer.Serialize(e, JsonOptions)),
             _ => throw new InvalidOperationException($"Unsupported room event type '{payload.Value?.GetType().Name}'.")
         };
     }
@@ -102,6 +108,12 @@ public static class RoomEventSerializer
             nameof(RoundPlanAddedEvent) => Deserialize<RoundPlanAddedEvent>(upgradedJson),
             nameof(RoundPlanRemovedEvent) => Deserialize<RoundPlanRemovedEvent>(upgradedJson),
             nameof(StageJoinQrOverlaySetEvent) => Deserialize<StageJoinQrOverlaySetEvent>(upgradedJson),
+            nameof(RaffleTicketsMintedEvent) => Deserialize<RaffleTicketsMintedEvent>(upgradedJson),
+            nameof(RaffleDrawStartedEvent) => Deserialize<RaffleDrawStartedEvent>(upgradedJson),
+            nameof(RaffleDrawWinnerRevealedEvent) => Deserialize<RaffleDrawWinnerRevealedEvent>(upgradedJson),
+            nameof(RaffleTicketClaimedEvent) => Deserialize<RaffleTicketClaimedEvent>(upgradedJson),
+            nameof(RaffleDrawResolvedEvent) => Deserialize<RaffleDrawResolvedEvent>(upgradedJson),
+            nameof(RaffleDrawVoidedEvent) => Deserialize<RaffleDrawVoidedEvent>(upgradedJson),
             _ => throw new InvalidOperationException($"Unknown persisted room event type '{eventType}'.")
         };
     }
