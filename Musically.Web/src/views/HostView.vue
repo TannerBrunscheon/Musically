@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { onMounted, onScopeDispose, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import HostAdminMonitorPanel from '@/components/host/HostAdminMonitorPanel.vue';
-import HostGameRulesPanel from '@/components/host/HostGameRulesPanel.vue';
-import HostLobbyPanel from '@/components/host/HostLobbyPanel.vue';
-import HostModerationPanel from '@/components/host/HostModerationPanel.vue';
-import HostQueueEditorPanel from '@/components/host/HostQueueEditorPanel.vue';
-import HostSettingsPanel from '@/components/host/HostSettingsPanel.vue';
-import HostSetupPanel from '@/components/host/HostSetupPanel.vue';
-import HostStageControlsBar from '@/components/host/HostStageControlsBar.vue';
+import HostAdminMonitorPanel from '@/components/host/live/HostAdminMonitorPanel.vue';
+import HostGameRulesPanel from '@/components/host/rules/HostGameRulesPanel.vue';
+import HostLobbyPanel from '@/components/host/live/HostLobbyPanel.vue';
+import HostModerationPanel from '@/components/host/live/HostModerationPanel.vue';
+import HostQueueEditorPanel from '@/components/host/queue/HostQueueEditorPanel.vue';
+import HostSettingsPanel from '@/components/host/rules/HostSettingsPanel.vue';
+import HostSetupPanel from '@/components/host/setup/HostSetupPanel.vue';
+import HostStageControlsBar from '@/components/host/live/HostStageControlsBar.vue';
 import { provideHostSession } from '@/composables/host/hostSessionContext';
-import { useHostGame } from '@/composables/useHostGame';
+import { useHostGame } from '@/composables/host/useHostGame';
 import { gameHubClient } from '@/services/gameHubClient';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { type RoomQueueDto, RoomStatus, ScoringMode } from '@/types/game';

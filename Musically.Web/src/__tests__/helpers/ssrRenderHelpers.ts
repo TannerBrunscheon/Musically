@@ -1,7 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia';
 import { type Component, type ComponentInternalInstance, createSSRApp, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
-import HostSetupPanel from '@/components/host/HostSetupPanel.vue';
+import HostSetupPanel from '@/components/host/setup/HostSetupPanel.vue';
 import { useAuthStore } from '@/stores/useAuthStore';
 import type { SpotifyPlaylistSummary } from '@/types/game';
 import HostView from '@/views/HostView.vue';

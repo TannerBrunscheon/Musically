@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import HostQueueTrackPickerModal from '@/components/host/HostQueueTrackPickerModal.vue';
+import HostQueueTrackPickerModal from '@/components/host/queue/HostQueueTrackPickerModal.vue';
 import type {
   MusicProviderType,
   PlaylistTrackOptionDto,

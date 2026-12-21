@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { PLAYER_DISPLAY_NAME_KEY, readSavedActiveRoom } from '@/composables/usePlayerGame';
+import { PLAYER_DISPLAY_NAME_KEY, readSavedActiveRoom } from '@/composables/player/usePlayerGame';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { fetchSuggestedGuestUsername, generateLocalMusicGuestName } from '@/utils/guestNames';
 import { normalizeRoomCode } from '@/utils/sessionStorage';

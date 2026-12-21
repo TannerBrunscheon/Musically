@@ -12,7 +12,7 @@ import { useHostSummary } from '@/composables/host/useHostSummary';
 import { useHostTransport } from '@/composables/host/useHostTransport';
 import { useStageLink } from '@/composables/host/useStageLink';
 import { useRoundElapsedTimer } from '@/composables/useGameTimers';
-import { useHostAudio } from '@/composables/useHostAudio';
+import { useHostAudio } from '@/composables/host/useHostAudio';
 import { useLobbyRoster } from '@/composables/useLobbyRoster';
 import { useRoomLiveState } from '@/composables/useRoomLiveState';
 import { useScoreboards } from '@/composables/useScoreboards';

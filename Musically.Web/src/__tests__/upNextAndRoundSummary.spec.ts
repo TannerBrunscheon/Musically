@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { createSSRApp, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { createMemoryHistory, createRouter } from 'vue-router';
-import HostAdminMonitorPanel from '@/components/host/HostAdminMonitorPanel.vue';
-import HostQueueEditorPanel from '@/components/host/HostQueueEditorPanel.vue';
+import HostAdminMonitorPanel from '@/components/host/live/HostAdminMonitorPanel.vue';
+import HostQueueEditorPanel from '@/components/host/queue/HostQueueEditorPanel.vue';
 import PlayerSummaryPanel from '@/components/player/PlayerSummaryPanel.vue';
 import { RoomStatus } from '@/types/game';
 

@@ -2,7 +2,7 @@
 import { useRoute } from 'vue-router';
 import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
 import { useGuestClaim } from '@/composables/useGuestClaim';
-import { useReplayNavigation } from '@/composables/useReplayNavigation';
+import { useReplayNavigation } from '@/composables/replay/useReplayNavigation';
 import { useAuthStore } from '@/stores/useAuthStore';
 import {
   type PlayerSolveOutcome,

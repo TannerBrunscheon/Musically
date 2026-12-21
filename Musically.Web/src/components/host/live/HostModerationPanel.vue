@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onScopeDispose, shallowRef } from 'vue';
 import { useOptionalHostSession } from '@/composables/host/hostSessionContext';
-import { useHostModeration } from '@/composables/useHostModeration';
+import { useHostModeration } from '@/composables/host/useHostModeration';
 import {
   type ModerationPlayerDto,
   type ModerationRosterPageDto,

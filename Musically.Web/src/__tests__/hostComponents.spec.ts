@@ -4,11 +4,11 @@ import { type ComponentInternalInstance, createSSRApp, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { MemoryStorage } from '@/__tests__/helpers/memoryStorage';
 import { renderViewWithExposed } from '@/__tests__/helpers/ssrRenderHelpers';
-import HostAdminMonitorPanel from '@/components/host/HostAdminMonitorPanel.vue';
-import HostLobbyPanel from '@/components/host/HostLobbyPanel.vue';
-import HostModerationPanel from '@/components/host/HostModerationPanel.vue';
-import HostQueueEditorPanel from '@/components/host/HostQueueEditorPanel.vue';
-import HostSettingsPanel from '@/components/host/HostSettingsPanel.vue';
+import HostAdminMonitorPanel from '@/components/host/live/HostAdminMonitorPanel.vue';
+import HostLobbyPanel from '@/components/host/live/HostLobbyPanel.vue';
+import HostModerationPanel from '@/components/host/live/HostModerationPanel.vue';
+import HostQueueEditorPanel from '@/components/host/queue/HostQueueEditorPanel.vue';
+import HostSettingsPanel from '@/components/host/rules/HostSettingsPanel.vue';
 import { RoomStatus, ScoringMode } from '@/types/game';
 import PlayerView from '@/views/PlayerView.vue';
 
