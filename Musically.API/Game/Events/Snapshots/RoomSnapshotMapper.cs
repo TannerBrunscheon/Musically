@@ -53,7 +53,8 @@ public static class RoomSnapshotMapper
                 p.LastSongPoints,
                 p.IsConnected,
                 p.LastSeenUtc,
-                new Dictionary<int, int>(p.RoundScoresByRound)))
+                new Dictionary<int, int>(p.RoundScoresByRound),
+                p.TeamId))
             .ToArray();
 
         RoomRoundPlanSnapshot[] plans = state.RoundPlans
@@ -128,7 +129,18 @@ public static class RoomSnapshotMapper
                         SpinSeed = draw.SpinSeed,
                         StartedAtUtc = draw.StartedAtUtc
                     }
-                    : null));
+                    : null),
+            state.MatchSettings,
+            state.TeamsById.Values
+                .Select(t => new RoomTeamSnapshot(
+                    t.TeamId,
+                    t.Name,
+                    t.TeamCode,
+                    t.CreatedAtUtc,
+                    new Dictionary<string, int>(t.SongScoresByKey, StringComparer.Ordinal),
+                    new Dictionary<int, int>(t.RoundAdjustmentsByRound),
+                    new Dictionary<int, int>(t.RoundTotalsByRound)))
+                .ToArray());
     }
 
     public static string Serialize(RoomRuntimeSnapshot snapshot) =>
@@ -331,6 +343,7 @@ public static class RoomSnapshotMapper
                 PlayerSessionId = p.PlayerSessionId,
                 PublicPlayerId = p.PublicPlayerId,
                 UserId = p.UserId,
+                TeamId = p.TeamId,
                 DisplayName = p.DisplayName,
                 TotalScore = p.TotalScore,
                 CurrentRoundScore = p.CurrentRoundScore,
@@ -399,6 +412,36 @@ public static class RoomSnapshotMapper
             ?? (snapshot.ScoreboardRevealCompleted ? state.TotalRevealSteps : Math.Min(1, state.TotalRevealSteps));
         state.LastRevealStepAdvancedAtUtc = snapshot.LastRevealStepAdvancedAtUtc ?? snapshot.RoundSummaryEnteredAtUtc;
         state.ShowJoinQrOverlay = snapshot.ShowJoinQrOverlay ?? false;
+        state.MatchSettings = snapshot.MatchSettings ?? MatchEventSettingsDto.Default;
+        state.TeamsById.Clear();
+        state.TeamIdByCode.Clear();
+        if (snapshot.Teams is { Length: > 0 })
+        {
+            foreach (RoomTeamSnapshot t in snapshot.Teams)
+            {
+                RoomTeamState restoredTeam = new()
+                {
+                    TeamId = t.TeamId,
+                    Name = t.Name,
+                    TeamCode = t.TeamCode,
+                    CreatedAtUtc = t.CreatedAtUtc
+                };
+                foreach ((string k, int v) in t.SongScoresByKey)
+                {
+                    restoredTeam.SongScoresByKey[k] = v;
+                }
+                foreach ((int r, int v) in t.RoundAdjustmentsByRound)
+                {
+                    restoredTeam.RoundAdjustmentsByRound[r] = v;
+                }
+                foreach ((int r, int v) in t.RoundTotalsByRound)
+                {
+                    restoredTeam.RoundTotalsByRound[r] = v;
+                }
+                state.TeamsById[restoredTeam.TeamId] = restoredTeam;
+                state.TeamIdByCode[restoredTeam.TeamCode] = restoredTeam.TeamId;
+            }
+        }
         if (snapshot.Raffles is { } raffleSnap)
         {
             state.Raffles.Tickets.Clear();

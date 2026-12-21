@@ -233,7 +233,8 @@ public sealed class ProfileAndTelemetryIntegrationTests : ApiIntegrationTestBase
             null,
             null,
             ScoringMode.Absolute,
-            (RoomOptionsDto?)null);
+            (RoomOptionsDto?)null,
+            (MatchEventSettingsDto?)null);
 
         userContext.IsAuthenticated = false;
         await using HubConnection guestConnection = CreateHubConnection(factory);

@@ -57,7 +57,10 @@ public sealed record PlayerSummaryDto(
     [property: Id(1)] string DisplayName,
     [property: Id(2)] int TotalScore,
     [property: Id(3)] int? LastSongPoints,
-    [property: Id(4)] bool IsRegistered);
+    [property: Id(4)] bool IsRegistered,
+    [property: Id(5)] bool IsTeam = false,
+    [property: Id(6)] string? TeamCode = null,
+    [property: Id(7)] IReadOnlyList<PlayerSummaryDto>? TeamMembers = null);
 
 /// <summary>
 /// Compact (&lt; 4 KB) dual-scoreboard summary preview pushed on SongSummary, RoundSummary, and Finished.

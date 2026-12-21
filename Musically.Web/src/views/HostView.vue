@@ -13,7 +13,7 @@ import { provideHostSession } from '@/composables/host/hostSessionContext';
 import { useHostGame } from '@/composables/host/useHostGame';
 import { gameHubClient } from '@/services/gameHubClient';
 import { useAuthStore } from '@/stores/useAuthStore';
-import { type RoomQueueDto, RoomStatus, ScoringMode } from '@/types/game';
+import { CompetitionFormat, type RoomQueueDto, RoomStatus, ScoringMode } from '@/types/game';
 
 const route = useRoute();
 const router = useRouter();
@@ -400,9 +400,17 @@ defineExpose({
 
       <HostQueueEditorPanel v-else-if="activeConsoleTab === 'queue'" />
 
-      <HostModerationPanel v-else-if="activeConsoleTab === 'players'" />
+      <HostModerationPanel
+        v-else-if="activeConsoleTab === 'players'"
+        :teams-mode="host.matchSettings.value.competitionFormat === CompetitionFormat.Teams"
+        :teams="host.teams.value"
+      />
 
-      <HostSettingsPanel v-else-if="activeConsoleTab === 'settings'" />
+      <HostSettingsPanel
+        v-else-if="activeConsoleTab === 'settings'"
+        :match-settings="host.matchSettings.value"
+        @update-match-settings="host.handleUpdateMatchSettings"
+      />
 
       <HostLobbyPanel v-else-if="host.status.value === RoomStatus.Lobby" />
 

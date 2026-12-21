@@ -7,6 +7,7 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
+| `Hygiene Sweep 25` | 2026-12-17 | Architecture Deepening, Gateway Slimming & Doc-Warning Cleanup (`353/353` xUnit, `69/69` Vitest) | 31 |
 | `#123` Slice 5 (Final) | 2026-12-17 | Deferral Sweep & Mission Complete (`352/352` xUnit, `69/69` Vitest) | 30 |
 | `#123` Slice 4 | 2026-12-17 | Engine Projection Split, Group Boundary & Pre-Orleans Test Alignment (`349/349` xUnit, `69/69` Vitest) | 30 |
 | `#123` Slice 3 | 2026-12-17 | Legacy Broadcast, Mask, Hub RPC & `Song`/`GameRound` Hierarchy Cleanup (`349/349` xUnit, `69/69` Vitest) | 30 |

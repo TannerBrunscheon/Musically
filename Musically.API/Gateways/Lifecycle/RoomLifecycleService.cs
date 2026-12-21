@@ -63,7 +63,8 @@ public sealed class RoomLifecycleService(
         bool endSongEarlyEnabled = true,
         int scoreboardRevealIntervalMs = ScoreCalculator.DefaultRevealStepIntervalMs,
         bool replaceExistingRoom = false,
-        RoomOptionsDto? roomOptions = null)
+        RoomOptionsDto? roomOptions = null,
+        MatchEventSettingsDto? matchSettings = null)
     {
         IReadOnlyList<string> priorOpenCodes = await ProbePriorHostRoomsAsync(
             hostUserId,
@@ -151,7 +152,8 @@ public sealed class RoomLifecycleService(
             built.RoundPlanStates.Select(p => p.ToSpec()).ToArray(),
             built.AllResolvedSelectedTracks,
             timeProvider.GetUtcNow(),
-            connectionId);
+            connectionId,
+            matchSettings);
 
         await grains.GetGrain<IRoomGrain>(result.RoomCode).InitializeCreatedRoomAsync(grainRequest);
         return result;

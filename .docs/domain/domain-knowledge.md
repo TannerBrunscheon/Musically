@@ -10,6 +10,7 @@ Authoritative spec for Musically's state machine, sanitization, progressive reve
 - 5. Authoritative Decay & Rollup Scoring
 - 6. Stage, Queue, Room Options & Moderation
 - 7. Single Authoritative Grain Hydration & Recovery
+- 8. Teams Mode & Match / Event Settings
 
 ## 1. Host-Led Paradigm & State Machine
 - **Single Audio Source:** Audio plays exclusively on the **Host** browser (`IHostAudioPlayer`). Player clients never stream audio or receive `playbackUri` / OAuth tokens.
@@ -73,3 +74,10 @@ Proportional to `durationMs` (default `60,000 ms`):
 - **Sole Hydration Path:** Live `RoomRuntimeState` hydrates exclusively inside Orleans `RoomGrain` from `room_snapshots` + tail `room_events` (`RoomSnapshotMapper.Restore`, or `RoomEventStream.Replay` when no snapshot exists) via `IRoomEventReaderGateway`. Cold activation, join-time on-demand hydration, and startup recovery wake all share this one seam.
 - **No Edge-Supplied State:** Edge join services (`RoomMembershipService`, `StageDisplayService`) never pass a DB snapshot or music-source metadata into grain turns; joins pass only slim directory facts (room code, caller public ID/total score, active-player count floor), and `IRoomRosterReader` retains host pagination only — display rosters are served exclusively from the hydrated grain via the grain-backed Stage pagination path (no relational display-roster fallback).
 - **Atomic Recovery Lease:** `IRoomRecoveryStore.ClaimAbandonedActiveRoomsAsync` expires stale rooms (`> 3 h` `Lobby`, `> 65 min` active → `Finished`) and atomically claims stale active rooms, returning only `room_code` strings. `RoomRecoveryService` wakes each claimed grain via `IRoomGrain.WakeRecoveredRoomAsync()`, which logs its hydration outcome (information when event-backed state is hydrated, warning when none exists); legacy relational recovery records/helpers are removed and pre-cutover rows are not migrated.
+
+## 8. Teams Mode & Match / Event Settings
+- **Match / Event Settings (`MatchEventSettingsDto`):** Stores `CompetitionFormat` (`Solo = 0`, `Teams = 1`, numeric enum for SignalR parity), `MaxTeamSize` (`2..12`, default `6`), `AllowTeamCreationInLobby` (`true`), `EventTitle`, `RequireRegisteredAccount` (`false`), and `ShowTeamMembersOnStage` (`true`). Supplied atomically on `CreateGameRoom` / `ReplaceAndCreateGameRoom` and editable via `UpdateMatchSettings` in `Lobby` only; switching `Teams -> Solo` clears teams.
+- **Team Codes & Membership:** Joining a team always requires its 4-character unambiguous team code. Teams may be renamed in `Lobby` via `RenameTeam`. Late joiners score forward-only.
+- **Max-Score Rollup & Rankings:** A team's per-song score is `max(member song scores)` on that song. Round score is the sum of per-song team scores plus `AdjustPlayerScore` deltas for members (clamped `>= 0`). Song/Round/Game leaderboards rank 1 entry per team alongside solo players in both `Absolute` and `Relative` scoring modes. `PlayerSummaryDto.TeamMembers` is populated on full `RoomScoreboardsDto` pulls and stripped from `< 4 KB` `SummaryDetailsDto` push previews.
+- **Stage & Player Parity:** Stage Lobby pagination treats each team as 1 entity (member pills gated by `ShowTeamMembersOnStage`). Post-reveal Stage standings keep Top-3 podium pinned while ranks `#4..#N` auto-paginate. On `/play`, personal Song/Round/Game/Final rank resolves to the player's team rank via `myTeamId` (with `displayName` / `teamMembers` fallback).
+- **Drink Raffles Seam (`#55`):** `RaffleDecisions` passes `player.TeamId`, enabling single-mint `song_winner` tickets per winning team and team-level cooldown exclusions.

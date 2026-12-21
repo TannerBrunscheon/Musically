@@ -192,7 +192,12 @@ internal static class RoomGameplayEventApplier
 
         if (evt.NextStatus != RoomStatus.SongSummary)
         {
+            TeamScoringHelper.SnapshotCurrentSongTeamMaxScores(state, activeRound, evt.SongNumber);
             state.FinalizeRoundScores(activeRound, markCompleted: true);
+        }
+        else
+        {
+            TeamScoringHelper.SnapshotCurrentSongTeamMaxScores(state, activeRound, evt.SongNumber);
         }
 
         state.CompleteActiveSong(

@@ -116,6 +116,11 @@ internal static class LifecycleDecisions
         DateTimeOffset nowUtc)
     {
         bool isExistingPlayer = state.PlayersBySessionId.ContainsKey(normalizedPlayerSessionId);
+        if (state.MatchSettings.RequireRegisteredAccount && !userId.HasValue && !isExistingPlayer)
+        {
+            throw new InvalidOperationException("Sign in required to join this room.");
+        }
+
         if (!state.IsLobby && state.Options.Pacing.LockRoomAfterStart && !isExistingPlayer)
         {
             throw new InvalidOperationException("Room is locked to new players after the game has started.");

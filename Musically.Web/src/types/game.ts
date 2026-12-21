@@ -125,12 +125,48 @@ export interface CharRevealDto {
   target?: RevealTarget | 'Title' | 'Artist' | 'title' | 'artist';
 }
 
+export enum CompetitionFormat {
+  Solo = 0,
+  Teams = 1,
+}
+
+export interface MatchEventSettingsDto {
+  competitionFormat: CompetitionFormat;
+  maxTeamSize: number;
+  allowTeamCreationInLobby: boolean;
+  requireTeamCode: boolean;
+  eventTitle?: string | null;
+  requireRegisteredAccount: boolean;
+  showTeamMembersOnStage: boolean;
+}
+
+export const DEFAULT_MATCH_EVENT_SETTINGS: MatchEventSettingsDto = {
+  competitionFormat: CompetitionFormat.Solo,
+  maxTeamSize: 6,
+  allowTeamCreationInLobby: true,
+  requireTeamCode: false,
+  eventTitle: null,
+  requireRegisteredAccount: false,
+  showTeamMembersOnStage: true,
+};
+
+export interface RoomTeamDto {
+  teamId: string;
+  name: string;
+  teamCode: string;
+  memberCount: number;
+  memberPlayerIds: string[];
+}
+
 export interface PlayerSummaryDto {
   playerId: string;
   displayName: string;
   totalScore: number;
   lastSongPoints: number | null;
   isRegistered: boolean;
+  isTeam?: boolean;
+  teamCode?: string | null;
+  teamMembers?: readonly PlayerSummaryDto[] | null;
 }
 
 export interface CreateRoomResultDto {
@@ -459,6 +495,9 @@ export interface RoomSyncSnapshotDto {
   displayConnectionCount?: number;
   activeRaffleDraw?: RaffleDrawPublicDto | null;
   callerRaffleTickets?: RaffleTicketDto[] | null;
+  matchSettings?: MatchEventSettingsDto | null;
+  teams?: RoomTeamDto[] | null;
+  callerTeamId?: string | null;
 }
 
 export interface AuthUser {

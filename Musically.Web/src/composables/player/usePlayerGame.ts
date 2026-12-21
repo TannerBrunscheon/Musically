@@ -6,12 +6,15 @@ import { useRoomLiveState } from '@/composables/useRoomLiveState';
 import { useScoreboards } from '@/composables/useScoreboards';
 import { gameHubClient } from '@/services/gameHubClient';
 import {
+  DEFAULT_MATCH_EVENT_SETTINGS,
+  type MatchEventSettingsDto,
   type PlayerSolveOutcome,
   type PlayerSummaryDto,
   type RaffleDrawPublicDto,
   type RaffleTicketDto,
   RoomStatus,
   type RoomSyncSnapshotDto,
+  type RoomTeamDto,
   type SongContextDto,
   type SummaryDetailsDto,
 } from '@/types/game';
@@ -87,6 +90,11 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
   const solvedRoundIds = new Set<string>();
   const raffleTickets = shallowRef<RaffleTicketDto[]>([]);
   const activeRaffleDraw = shallowRef<RaffleDrawPublicDto | null>(null);
+  const matchSettings = shallowRef<MatchEventSettingsDto>({ ...DEFAULT_MATCH_EVENT_SETTINGS });
+  const teams = shallowRef<RoomTeamDto[]>([]);
+  const myTeamId = shallowRef<string | null>(null);
+  const teamBusy = shallowRef(false);
+  const teamError = shallowRef<string | null>(null);
   const raffleToastMessage = shallowRef<string | null>(null);
   const claimingRaffle = shallowRef(false);
 
@@ -108,11 +116,25 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
   });
 
   function findPlayerRank(list: readonly PlayerSummaryDto[]): number | null {
+    const teamId = myTeamId.value;
+    if (teamId) {
+      const teamIdx = list.findIndex((p) => p.isTeam === true && p.playerId === teamId);
+      if (teamIdx >= 0) {
+        return teamIdx + 1;
+      }
+    }
+
     const target = joinedDisplayName.value.trim().toLowerCase();
     if (!target) {
       return null;
     }
-    const idx = list.findIndex((p) => p.displayName.trim().toLowerCase() === target);
+    const idx = list.findIndex(
+      (p) =>
+        p.displayName.trim().toLowerCase() === target ||
+        (p.isTeam === true &&
+          Array.isArray(p.teamMembers) &&
+          p.teamMembers.some((member) => member.displayName.trim().toLowerCase() === target)),
+    );
     return idx >= 0 ? idx + 1 : null;
   }
 
@@ -136,6 +158,9 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
     callerRoundScore.value = snapshot.callerRoundScore ?? snapshot.callerTotalScore;
     callerSongScore.value = snapshot.callerSongScore ?? 0;
     activeRaffleDraw.value = snapshot.activeRaffleDraw ?? null;
+    matchSettings.value = snapshot.matchSettings ?? { ...DEFAULT_MATCH_EVENT_SETTINGS };
+    teams.value = snapshot.teams ? [...snapshot.teams] : [];
+    myTeamId.value = snapshot.callerTeamId ?? null;
     if (snapshot.callerRaffleTickets) {
       raffleTickets.value = snapshot.callerRaffleTickets;
     }
@@ -229,6 +254,12 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
           }
         },
         RevealCharacters: live.applyRevealCharacters,
+        MatchSettingsUpdated: (settings) => {
+          matchSettings.value = settings;
+        },
+        RoomTeamsUpdated: (nextTeams) => {
+          teams.value = [...nextTeams];
+        },
         RaffleTicketsAwarded: (award) => {
           const existing = new Map(raffleTickets.value.map((t) => [t.ticketNumber, t]));
           for (const ticket of award.tickets) {
@@ -469,6 +500,75 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
     },
     dismissRaffleToast: () => {
       raffleToastMessage.value = null;
+    },
+    matchSettings,
+    teams,
+    myTeamId,
+    teamBusy,
+    teamError,
+    createTeam: async (teamName: string) => {
+      if (!live.roomCode.value) return;
+      teamBusy.value = true;
+      teamError.value = null;
+      try {
+        const created = await gameHubClient.player.createTeam(
+          live.roomCode.value,
+          playerSessionId,
+          teamName,
+        );
+        myTeamId.value = created.teamId;
+      } catch (err) {
+        teamError.value = err instanceof Error ? err.message : 'Unable to create team.';
+      } finally {
+        teamBusy.value = false;
+      }
+    },
+    joinTeam: async (teamCode: string) => {
+      if (!live.roomCode.value) return;
+      teamBusy.value = true;
+      teamError.value = null;
+      try {
+        const joined = await gameHubClient.player.joinTeam(
+          live.roomCode.value,
+          playerSessionId,
+          teamCode,
+        );
+        myTeamId.value = joined.teamId;
+      } catch (err) {
+        teamError.value = err instanceof Error ? err.message : 'Unable to join team.';
+      } finally {
+        teamBusy.value = false;
+      }
+    },
+    renameTeam: async (newTeamName: string) => {
+      if (!live.roomCode.value) return;
+      teamBusy.value = true;
+      teamError.value = null;
+      try {
+        const renamed = await gameHubClient.player.renameTeam(
+          live.roomCode.value,
+          playerSessionId,
+          newTeamName,
+        );
+        myTeamId.value = renamed.teamId;
+      } catch (err) {
+        teamError.value = err instanceof Error ? err.message : 'Unable to rename team.';
+      } finally {
+        teamBusy.value = false;
+      }
+    },
+    leaveTeam: async () => {
+      if (!live.roomCode.value) return;
+      teamBusy.value = true;
+      teamError.value = null;
+      try {
+        await gameHubClient.player.leaveTeam(live.roomCode.value, playerSessionId);
+        myTeamId.value = null;
+      } catch (err) {
+        teamError.value = err instanceof Error ? err.message : 'Unable to leave team.';
+      } finally {
+        teamBusy.value = false;
+      }
     },
     topPlayers: live.topPlayers,
     reconnecting: live.reconnecting,

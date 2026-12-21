@@ -47,7 +47,7 @@ describe('GameHubClient', () => {
     expect('createGameRoom' in client).toBe(false);
     expect('submitGuess' in client).toBe(false);
     expect(created).toEqual({ roomCode: 'ABCD', hostToken: 'tok-1' });
-    expect(invokeSpy).toHaveBeenCalledWith('CreateGameRoom', 'DJ Host', 10, 1, 'local', null, null, 0, null);
+    expect(invokeSpy).toHaveBeenCalledWith('CreateGameRoom', 'DJ Host', 10, 1, 'local', null, null, 0, null, null);
 
     reconnectedHandler?.('conn-2');
     expect(reconnectedSpy).toHaveBeenCalledWith('conn-2');

@@ -13,6 +13,7 @@ public sealed class RoomPlayerState
     public required string PlayerSessionId { get; init; }
     public required Guid PublicPlayerId { get; init; }
     public Guid? UserId { get; set; }
+    public Guid? TeamId { get; set; }
     public required string DisplayName { get; set; }
     public int TotalScore { get; set; }
     public int CurrentRoundScore { get; set; }

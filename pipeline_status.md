@@ -7,8 +7,8 @@
 | **Integrity Score** | 🟢 [Integrity: 100%] |
 | **Mission State** | [MISSION COMPLETE] |
 | **Active Persona** | Archivist |
-| **Active Mission** | `(none)` |
-| **Pipeline Phase** | Idle — Hygiene & folder reorg sweep 30 (`chore/hygiene-sweep-30-folder-reorg`) |
+| **Active Mission** | (none) |
+| **Pipeline Phase** | Idle — ready for next mission |
 | **Coordination Files** | 01 ⬜  02 ⬜  03 ⬜  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
 | **Session Count** | 31 |
 | **Last Architecture Sweep** | 30 (2026-12-21) |
@@ -27,9 +27,9 @@
 5. **Skill Authority:** Brain types `/lfe-boot`, `/lfe-whats-next`, `/lfe-scout`, `/lfe-extract-domain`, or `LFE-FORCE`.
 
 ## 📜 Recent Missions (max 3 — full history: [.docs/quality/CHANGELOG.md](.docs/quality/CHANGELOG.md) → [.docs/archive/changelog-history.md](.docs/archive/changelog-history.md))
+- `#56` — Teams Mode, Match Settings, Raffles Wiring & Nested Leaderboards (numeric `CompetitionFormat`, atomic `CreateGameRoom` `matchSettings`, `RoomGrain.Timers.cs` + `RoomEventSerializer` descriptor map, `#55` team-raffle seam, Host `Hide offline` toggle, Stage entity pagination & auto-scroll podium, `RenameTeam`, team-rank fix; `409/409` xUnit, `94/94` Vitest, `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#56` 2026-12-21)
 - `#55` — Drink Raffles: Ticket Rules, Live Stage Draw & Mobile Claim Flow (descriptor-driven `IRaffleTicketRule` + `RAFFLE_RULE_DESCRIPTORS`, `song_participation`/`song_winner`/`song_score_suffix`/`song_score_contains` with default `11` contains & `111` suffix, enabled on all presets except Hardcore Purist, event-sourced `RoomRaffleState`, 3.5s spoiler-safe spin & `AutoAdvance` pause, Host/Stage/Player UI; `400/400` xUnit, `89/89` Vitest, `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#55` 2026-12-21)
 - `#57` — Host 'Up Next' Preview, Distinct Round Summary & Inline Next-Round Queue (`tracks.release_year` V12 + Spotify year parse, Host-only `HostUpNextSongDto` + `HostUpNextUpdated`, final-round `RoundSummary` → `Finished` with Song+Round pairing, clean `Finished` standings, inline `HostQueueEditorPanel`, `Game Rules` tab moved last; `395/395` xUnit, `85/85` Vitest, `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#57` 2026-12-20)
-- `#92` — Top-3 Podium Leaderboard Rework (2-1-3 layout, 3→2→1 reveal, chunk-by-10s `#4–#10`, `#11–#20`, ... + `#3/#2/#1`, server/client parity, `#57` final-round summary follow-up; `385/385` xUnit, `81/81` Vitest, `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#92` 2026-12-20)
 
 ---
 

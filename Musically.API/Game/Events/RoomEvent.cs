@@ -45,4 +45,9 @@ public union RoomEvent(
     RaffleDrawWinnerRevealedEvent,
     RaffleTicketClaimedEvent,
     RaffleDrawResolvedEvent,
-    RaffleDrawVoidedEvent);
+    RaffleDrawVoidedEvent,
+    MatchSettingsUpdatedEvent,
+    TeamCreatedEvent,
+    PlayerJoinedTeamEvent,
+    PlayerLeftTeamEvent,
+    TeamRenamedEvent);

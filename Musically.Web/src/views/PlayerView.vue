@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
 import PlayerJoinForm from '@/components/player/PlayerJoinForm.vue';
 import PlayerRaffleDrawer from '@/components/player/PlayerRaffleDrawer.vue';
+import PlayerTeamLobbyCard from '@/components/player/PlayerTeamLobbyCard.vue';
 import PlayerPlayingPanel from '@/components/player/PlayerPlayingPanel.vue';
 import PlayerSummaryPanel from '@/components/player/PlayerSummaryPanel.vue';
 import { PENDING_GUEST_CLAIM_KEY } from '@/composables/useGuestClaim';
@@ -13,7 +14,7 @@ import {
   usePlayerGame,
 } from '@/composables/player/usePlayerGame';
 import { useAuthStore } from '@/stores/useAuthStore';
-import { RoomStatus } from '@/types/game';
+import { CompetitionFormat, RoomStatus } from '@/types/game';
 import { normalizeRoomCode } from '@/utils/sessionStorage';
 
 const route = useRoute();
@@ -177,13 +178,28 @@ defineExpose({
         <div>
           <i class="bi bi-hourglass-split display-5 text-info"></i>
           <h2 class="h4 fw-bold mt-2 mb-1">You're in the Lobby!</h2>
+          <p v-if="player.matchSettings.value.eventTitle" class="text-warning small fw-semibold mb-1">
+            {{ player.matchSettings.value.eventTitle }}
+          </p>
           <p class="text-secondary small mb-0">
             Waiting for the host to enable audio and start Round 1...
           </p>
         </div>
+        <PlayerTeamLobbyCard
+          :match-settings="player.matchSettings.value"
+          :teams="player.teams.value"
+          :my-team-id="player.myTeamId.value"
+          :is-lobby="true"
+          :busy="player.teamBusy.value"
+          :error-message="player.teamError.value"
+          @create-team="player.createTeam"
+          @join-team="player.joinTeam"
+          @rename-team="player.renameTeam"
+          @leave-team="player.leaveTeam"
+        />
         <LeaderboardPanel
           :players="player.topPlayers.value"
-          title="Players Joined"
+          :title="player.matchSettings.value.competitionFormat === CompetitionFormat.Teams ? 'Teams & Players Joined' : 'Players Joined'"
           :highlight-display-name="player.joinedDisplayName.value"
         />
       </section>

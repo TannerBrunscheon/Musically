@@ -90,6 +90,17 @@ public interface IRoomGrain : IGrainWithStringKey
     Task<RaffleDrawPublicDto> MarkRaffleTokenHandedOutAsync(Guid hostUserId, string hostToken);
     Task<RaffleDrawPublicDto> VoidRaffleDrawAsync(Guid hostUserId, string hostToken);
 
+    // Teams & Match / Event Settings RPCs
+    Task<MatchEventSettingsDto> UpdateMatchSettingsAsync(
+        Guid hostUserId,
+        string hostToken,
+        MatchEventSettingsDto matchSettings);
+
+    Task<RoomTeamDto> CreateTeamAsync(string normalizedPlayerSessionId, string teamName);
+    Task<RoomTeamDto> JoinTeamAsync(string normalizedPlayerSessionId, string teamCode);
+    Task<RoomTeamDto> RenameTeamAsync(string normalizedPlayerSessionId, string newTeamName);
+    Task LeaveTeamAsync(string normalizedPlayerSessionId);
+
     // Moderation RPCs
     Task<ModerationRosterPageDto> GetModerationRosterAsync(
         Guid hostUserId,

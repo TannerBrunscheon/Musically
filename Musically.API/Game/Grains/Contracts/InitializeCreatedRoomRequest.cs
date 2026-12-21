@@ -24,4 +24,5 @@ public sealed record InitializeCreatedRoomRequest(
     [property: Id(12)] IReadOnlyList<RoomRoundPlanSpec> RoundPlans,
     [property: Id(13)] IReadOnlyList<SelectedTrack>? AllResolvedSelectedTracks,
     [property: Id(14)] DateTimeOffset CreatedAtUtc,
-    [property: Id(15)] string HostConnectionId);
+    [property: Id(15)] string HostConnectionId,
+    [property: Id(16)] MatchEventSettingsDto? MatchSettings = null);

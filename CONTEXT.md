@@ -73,3 +73,9 @@
 ### Upcaster Pipeline (`RoomEventSerializer.UpgradePayload()` / `RoomSnapshotMapper.UpgradeSnapshotPayload()`)
 - **Definition**: A sequential `for`-loop upgrade chain (`1 → 2 → ...`) that transforms older-schema JSON payloads to the current `SchemaVersion` before deserialization, so the system reads every historical event and snapshot without tearing the event log. The snapshot v1→v2 step recursively renames legacy camelCase round-points keys to `lastSongPoints`. Throws `NotSupportedException` on unversioned (`< 1`) or future (`> CurrentSchemaVersion`) payloads.
 - **Synonyms**: Forward-compatible upgrade chain.
+
+### Match / Event Settings (`MatchEventSettingsDto`)
+- **Definition**: Single-game format configuration (`CompetitionFormat`: `Solo` | `Teams`, `MaxTeamSize`, `AllowTeamCreationInLobby`, `RequireTeamCode`, `EventTitle`, `RequireRegisteredAccount`), edited in the Create a Room **`Setup`** tab and the bottom of the in-room **`Settings`** tab, Lobby-locked once Round 1 begins. Kept separate from `Game Rules` and its presets so `#67` League Settings can pre-fill these fields directly.
+
+### Team (`RoomTeamState` / `CompetitionFormat.Teams`)
+- **Definition**: An ephemeral per-room team entity identified by `teamId` (`Guid`), display `name`, and unique 4-character alphanumeric `teamCode`. Teammates guess independently; the team's song score is `max(member song score)`, round score sums those per-song maxes (plus any member `AdjustPlayerScore` deltas, clamped `>= 0`), and teams compete as **1 ranked entity** alongside solo entries in `Absolute` and `Relative` scoring. In `#55` Drink Raffles, teammates earn individual activity tickets while `song_winner` mints once per winning team and any raffle win excludes the whole team from further draws.
