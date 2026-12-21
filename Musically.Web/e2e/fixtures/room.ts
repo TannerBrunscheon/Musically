@@ -25,8 +25,10 @@ export async function createHostRoom(
   await hostPage.goto(options.url ?? '/host', { waitUntil: 'networkidle' });
 
   if (options.teamsMode) {
-    const formatSelect = hostPage.locator('select').filter({ hasText: /Teams/i }).first();
-    await formatSelect.selectOption({ label: 'Teams' });
+    const teamsBtn = hostPage
+      .getByTestId('match-event-settings-section')
+      .getByRole('button', { name: /^Teams\b/i });
+    await teamsBtn.click();
   }
 
   if (options.eventTitle) {
