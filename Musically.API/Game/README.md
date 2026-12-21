@@ -1,6 +1,6 @@
 # Shelf Index: `Musically.API/Game`
 
-> Canonical architectural reference for the 4-Layer Pure N-Level Kernel (`0..3`) & Storage/Flow Separation (`ADR 11`), Orleans Room Virtual Actors (`IRoomGrain`), Explicit Layer `0..3` hierarchy (enforced by [`EngineArchitectureDagTests.cs`](../../Musically.Tests/Game/EngineArchitectureDagTests.cs)), and Explicit `7x7` Room Finite State Machine (enforced by [`RoomStateMachine.cs`](./State/RoomStateMachine.cs) & [`RoomStateMachineTests.cs`](../../Musically.Tests/Game/RoomStateMachineTests.cs)). See [`ADR 8`](../../.docs/architecture/architecture-decisions.md#adr-8-facade-free-engine-collaborators-role-segregated-stores--decide-then-dispatch) and [`ADR 10`](../../.docs/architecture/architecture-decisions.md#adr-10-single-threaded-orleans-room-grains-iroomgrain-over-75-event-log-sink).
+> Canonical architectural reference for the 4-Layer Pure N-Level Kernel (`0..3`) & Storage/Flow Separation (`ADR 11`), Orleans Room Virtual Actors (`IRoomGrain`), Explicit Layer `0..3` hierarchy (enforced by [`EngineArchitectureDagTests.cs`](../../Musically.Tests/Game/Architecture/EngineArchitectureDagTests.cs)), and Explicit `7x7` Room Finite State Machine (enforced by [`RoomStateMachine.cs`](./State/RoomStateMachine.cs) & [`RoomStateMachineTests.cs`](../../Musically.Tests/Game/Grains/RoomStateMachineTests.cs)). See [`ADR 8`](../../.docs/architecture/architecture-decisions.md#adr-8-facade-free-engine-collaborators-role-segregated-stores--decide-then-dispatch) and [`ADR 10`](../../.docs/architecture/architecture-decisions.md#adr-10-single-threaded-orleans-room-grains-iroomgrain-over-75-event-log-sink).
 
 ## Directory Mission
 Hosts the 4-layer pure engine kernel (`0..3`) cleanly separated from Edge `Gateways/` and `Persistence/`:
@@ -13,13 +13,13 @@ Hosts the 4-layer pure engine kernel (`0..3`) cleanly separated from Edge `Gatew
 
 | File / Subfolder | Layer | Purpose | Status |
 |---|---|---|---|
-| [`State/`](State/) | `0` | `RoomStateMachine`, slim zero-lock `RoomRuntimeState`, `RoomRelationalProjection`, `RoomLeaderboardProjections`, `RoomSyncProjections`, and domain track/plan/recovery records | Active |
-| [`Events/`](Events/) | `0` | Immutable `RoomEvent` log, `RoomEventEnvelope`, `RoomEventReducer` / `Apply`, `RoomEventStream.Replay`, and `GameTapeReplayBuilder` | Active |
-| [`Rules/`](Rules/) | `0` | Pure `GuessMatcher`, `RevealScheduleBuilder`, `ScoreCalculator`, `TitleSanitizer`, and `RoomDomainRules` | Active |
+| [`State/`](State/) | `0` | `RoomStateMachine`, slim zero-lock `RoomRuntimeState` (`462`L), [`Players/`](State/Players/), [`Projections/`](State/Projections/) (`RoomLeaderboardProjections`, `RoomSyncProjections`, `RoomProgressQueries`, `RoomScoringExtensions`, `RoomRelationalProjection`), and [`Rounds/`](State/Rounds/) | Active |
+| [`Events/`](Events/) | `0` | Immutable `RoomEvent` log, `RoomEventEnvelope`, `RoomEventReducer` / `Apply`, `RoomEventStream.Replay`, domain subfolders (`Control/`, `Gameplay/`, `Lifecycle/`, `Raffles/`, `Replay/`), and `Snapshots/` (`RoomSnapshotModels`, `RoomSnapshotMapper`) | Active |
+| [`Rules/`](Rules/) | `0` | Pure `GuessMatcher`, `RevealScheduleBuilder`, `ScoreCalculator`, `TitleSanitizer`, `RoomDomainRules`, and `RoomOptionsNormalizer` | Active |
 | [`Engine/`](Engine/) | `0` | `EngineLayer` (`0..3`), `GameTimeProvider`, `IRoomEventSink`, and `RoomStateHydration` | Active |
 | [`Shared/`](Shared/) | `1` | Shared pure room rules (`HostAuthorization`, `RoundEndTransition`, `EndRoundTickAction`, `LifecycleDecisions`, `RoomCreationRuntimePlanner`, `StartRoundPreparation`) | Active |
-| [`Flow/`](Flow/), [`Tick/`](Tick/), `Stage/`, `Options/`, `Moderation/`, [`Queue/`](Queue/), `Playback/`, [`Guessing/`](Guessing/), `Recovery/`, `Replay/` | `2` | Pure, mutually isolated feature & tick evaluators and outcomes (zero SQL/SignalR/Orleans) | Active |
-| [`Grains/`](Grains/) | `3` | `RoomGrain`, `IRoomGrain`, `ActiveRoomRegistry`, `GrainGatewayPorts`, `OrleansStartupRecoveryTask`, and grain turn handlers | Active |
+| [`Flow/`](Flow/), [`Tick/`](Tick/), `Stage/`, `Options/`, `Moderation/`, [`Queue/`](Queue/), `Playback/`, [`Guessing/`](Guessing/), `Raffles/`, `Recovery/`, `Replay/` | `2` | Pure, mutually isolated feature & tick evaluators and outcomes (zero SQL/SignalR/Orleans) | Active |
+| [`Grains/`](Grains/) | `3` | `RoomGrain/` (`RoomGrain` + partials + handlers), `Contracts/` (`IRoomGrain`, `GrainGatewayPorts`), `ActiveRoomRegistry`, and `OrleansStartupRecoveryTask` | Active |
 | [`../Gateways/`](../Gateways/README.md) | `Edge` | Pre-grain I/O coordinators, playlist/playback resolvers, and `Layer 3` gateway implementations | Active |
 
 ---
@@ -74,7 +74,7 @@ flowchart TD
 |---|---|---|---|
 | `Musically.API.Game`, `Musically.API.Game.Engine`, `Musically.API.Game.Events`, `Musically.API.Game.Rules` | `0` | Layer `0` only | `EngineArchitectureDagTests` |
 | `Musically.API.Game.Shared` | `1` | Layer `0` + same namespace | `EngineArchitectureDagTests` |
-| `Musically.API.Game.{Flow, Tick, Stage, Options, Moderation, Queue, Playback, Guessing, Recovery, Replay}` | `2` | Layers `0–1` + same namespace (zero cross-namespace sibling edges) | `EngineArchitectureDagTests` |
+| `Musically.API.Game.{Flow, Tick, Stage, Options, Moderation, Queue, Playback, Guessing, Raffles, Recovery, Replay}` | `2` | Layers `0–1` + same namespace (zero cross-namespace sibling edges) | `EngineArchitectureDagTests` |
 | `Musically.API.Game.Grains` | `3` | Layers `0–2` + same namespace | `EngineArchitectureDagTests` |
 
 ### End-to-End Layer Call Walkthroughs
