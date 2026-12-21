@@ -108,7 +108,9 @@ public sealed partial class GameHub(
             cancellationToken: Context.ConnectionAborted,
             replaceExistingRoom: replaceExistingRoom,
             roomOptions: roomOptions,
-            matchSettings: matchSettings);
+            matchSettings: matchSettings,
+            leagueId: matchSettings?.LeagueId,
+            countsTowardStandings: matchSettings?.CountsTowardStandings ?? true);
 
         await Groups.AddToGroupAsync(
             Context.ConnectionId,

@@ -67,7 +67,8 @@ public union LeagueInviteAcceptOutcome(
 [Route("api/leagues")]
 public sealed class LeaguesController(
     ILeagueStore leagueStore,
-    ILeagueInviteStore inviteStore) : ControllerBase
+    ILeagueInviteStore inviteStore,
+    ILeagueStandingsStore standingsStore) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> ListMyLeaguesAsync(CancellationToken cancellationToken)
@@ -89,6 +90,20 @@ public sealed class LeaguesController(
         return league is null
             ? NotFound(new { error = "league_not_found", message = "League not found." })
             : Ok(league);
+    }
+
+    [AllowAnonymous]
+    [HttpGet("{slug}/matches")]
+    public async Task<IActionResult> ListRecentMatchesAsync(string slug, CancellationToken cancellationToken)
+    {
+        LeagueDetailDto? league = await leagueStore.GetBySlugAsync(slug, GetUserId(), cancellationToken);
+        if (league is null)
+        {
+            return NotFound(new { error = "league_not_found", message = "League not found." });
+        }
+
+        IReadOnlyList<LeagueRecentMatchDto> matches = await standingsStore.ListRecentMatchesAsync(league.LeagueId, 20, cancellationToken);
+        return Ok(matches);
     }
 
     [HttpPost]

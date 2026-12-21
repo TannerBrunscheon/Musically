@@ -6,9 +6,12 @@ import HostGameRulesPanel from '@/components/host/rules/HostGameRulesPanel.vue';
 import MatchEventSettingsSection from '@/components/host/setup/MatchEventSettingsSection.vue';
 import HostPerRoundPlaylists from '@/components/host/queue/HostPerRoundPlaylists.vue';
 import HostSpotifySection from '@/components/host/setup/HostSpotifySection.vue';
+import InfoTooltip from '@/components/shared/InfoTooltip.vue';
 import type { ActiveHostConflict, CreateGameRoomPayload } from '@/composables/host/useHostGame';
 import { useSpotifySetup } from '@/composables/useSpotifySetup';
+import { leaguesApi } from '@/services/leaguesApi';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { type LeagueDetailDto, LeagueMemberRole } from '@/types/leagues';
 import {
   DEFAULT_MATCH_EVENT_SETTINGS,
   EndSongEarlyMode,
@@ -70,9 +73,67 @@ const matchSettingsModel = defineModel<MatchEventSettingsDto>('matchSettings', {
   default: () => ({ ...DEFAULT_MATCH_EVENT_SETTINGS }),
 });
 const gameRulesOptions = ref<RoomOptionsDto>(createDefaultRoomOptions());
-const activePresetLabel = computed(() =>
-  getGameRulesPresetLabel(detectGameRulesPreset(gameRulesOptions.value)),
+const boundLeague = ref<LeagueDetailDto | null>(null);
+const countsTowardStandings = ref(true);
+const leagueBaselineRulesJson = ref<string | null>(null);
+const savingLeagueDefault = ref(false);
+const leagueDefaultNotice = ref<string | null>(null);
+
+const isLeagueAdmin = computed(() => boundLeague.value?.currentUserRole === LeagueMemberRole.Admin);
+const isLeagueRulesModified = computed(
+  () => leagueBaselineRulesJson.value !== null && JSON.stringify(gameRulesOptions.value) !== leagueBaselineRulesJson.value,
 );
+const activePresetLabel = computed(() => {
+  if (boundLeague.value) {
+    return isLeagueRulesModified.value ? 'Modified' : 'League Default';
+  }
+  return getGameRulesPresetLabel(detectGameRulesPreset(gameRulesOptions.value));
+});
+
+async function loadBoundLeague(): Promise<void> {
+  const slug = typeof route.query.league === 'string' ? route.query.league.trim() : '';
+  if (!slug || typeof window === 'undefined') return;
+  try {
+    const loaded = await leaguesApi.getBySlug(slug);
+    boundLeague.value = loaded;
+    gameRulesOptions.value = { ...loaded.defaultRules };
+    leagueBaselineRulesJson.value = JSON.stringify(gameRulesOptions.value);
+    matchSettingsModel.value = {
+      ...matchSettingsModel.value,
+      competitionFormat: loaded.settings.competitionFormat,
+      maxTeamSize: loaded.settings.maxTeamSize,
+      allowTeamCreationInLobby: loaded.settings.allowWalkInTeams,
+      requireRegisteredAccount: loaded.settings.requireRegisteredAccount,
+    };
+  } catch {
+    boundLeague.value = null;
+  }
+}
+
+async function saveAsLeagueDefault(): Promise<void> {
+  if (!boundLeague.value || !isLeagueAdmin.value) return;
+  savingLeagueDefault.value = true;
+  leagueDefaultNotice.value = null;
+  try {
+    const updated = await leaguesApi.updateDefaultRules(boundLeague.value.slug, gameRulesOptions.value);
+    boundLeague.value = updated;
+    leagueBaselineRulesJson.value = JSON.stringify(gameRulesOptions.value);
+    leagueDefaultNotice.value = 'Saved as League Default.';
+    setTimeout(() => {
+      if (leagueDefaultNotice.value === 'Saved as League Default.') {
+        leagueDefaultNotice.value = null;
+      }
+    }, 3500);
+  } catch (err) {
+    leagueDefaultNotice.value = err instanceof Error ? err.message : 'Failed to save League Default.';
+  } finally {
+    savingLeagueDefault.value = false;
+  }
+}
+
+onMounted(() => {
+  void loadBoundLeague();
+});
 const scoringModeInput = computed<ScoringMode>({
   get: () => gameRulesOptions.value.scoring.scoringMode,
   set: (value) => {
@@ -216,6 +277,8 @@ function handleCreateRoom(): void {
       scoreboardRevealIntervalMs: scoreboardRevealIntervalMs.value,
     },
     matchSettings: { ...matchSettingsModel.value },
+    leagueId: boundLeague.value?.leagueId ?? null,
+    countsTowardStandings: boundLeague.value ? countsTowardStandings.value : true,
   });
 }
 
@@ -270,7 +333,41 @@ defineExpose({
     <section class="ms-card p-4 w-100">
         <div class="d-flex justify-content-between align-items-baseline mb-3">
           <h1 class="h4 fw-bold mb-0">Create a Game Room</h1>
-          <span class="small text-secondary">{{ authDisplayName || 'Host' }}</span>
+        </div>
+
+        <div
+          v-if="boundLeague"
+          class="ms-subcard border-warning p-3 mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2"
+          data-testid="league-match-banner"
+        >
+          <div>
+            <div class="small text-warning fw-bold text-uppercase">League Match</div>
+            <div class="fw-semibold text-light">{{ boundLeague.name }}</div>
+          </div>
+          <div class="d-flex flex-wrap align-items-center gap-3">
+            <div class="form-check form-switch mb-0">
+              <input
+                id="league-counts-toward-standings"
+                v-model="countsTowardStandings"
+                class="form-check-input"
+                type="checkbox"
+              />
+              <label class="form-check-label small fw-semibold text-light" for="league-counts-toward-standings">
+                Counts Toward Standings
+                <InfoTooltip text="Uncheck for an Exhibition / Fun Night (scores won't affect League Standings; attendance still counts toward Regular if enabled)." />
+              </label>
+            </div>
+            <button
+              v-if="isLeagueAdmin && isLeagueRulesModified"
+              type="button"
+              class="btn btn-outline-warning btn-sm fw-semibold"
+              :disabled="savingLeagueDefault"
+              @click="saveAsLeagueDefault"
+            >
+              {{ savingLeagueDefault ? 'Saving…' : 'Save as League Default' }}
+            </button>
+          </div>
+          <div v-if="leagueDefaultNotice" class="w-100 small text-warning">{{ leagueDefaultNotice }}</div>
         </div>
 
         <div v-if="spotify.spotifyBannerSuccess.value" class="alert alert-success py-2 small d-flex justify-content-between align-items-center gap-2">

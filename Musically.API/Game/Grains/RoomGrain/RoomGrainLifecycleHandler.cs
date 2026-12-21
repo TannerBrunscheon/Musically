@@ -173,6 +173,9 @@ internal sealed class RoomGrainLifecycleHandler(
             request.CreatedAtUtc,
             activeRooms.EventSink);
         state.HostConnectionIds.Add(request.HostConnectionId);
+        state.LeagueId = request.LeagueId;
+        state.LeagueName = request.LeagueName;
+        state.CountsTowardStandings = request.CountsTowardStandings;
         if (request.MatchSettings is not null)
         {
             TeamDecisions.ApplyInitialMatchSettings(state, request.MatchSettings, request.CreatedAtUtc);

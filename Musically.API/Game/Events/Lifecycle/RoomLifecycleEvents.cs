@@ -20,7 +20,10 @@ public sealed record RoomCreatedEvent(
     string? ExternalPlaylistId,
     IReadOnlyList<Guid>? PlaylistTrackIds,
     IReadOnlyList<RoomRoundPlanSpec> RoundPlans,
-    IReadOnlyList<SelectedTrack>? InitialTracks = null);
+    IReadOnlyList<SelectedTrack>? InitialTracks = null,
+    Guid? LeagueId = null,
+    string? LeagueName = null,
+    bool CountsTowardStandings = true);
 
 /// <summary>
 /// [Layer 0] Causal event recorded when the host joins or rebinds to the room.

@@ -114,7 +114,10 @@ public static class RoomSnapshotMapper
             RaffleSnapshotMapper.Capture(state),
             state.MatchSettings,
             TeamSnapshotMapper.Capture(state),
-            ThemeSnapshotMapper.Capture(state));
+            ThemeSnapshotMapper.Capture(state),
+            state.LeagueId,
+            state.LeagueName,
+            state.CountsTowardStandings);
     }
 
     public static string Serialize(RoomRuntimeSnapshot snapshot) =>
@@ -394,6 +397,9 @@ public static class RoomSnapshotMapper
         state.LastRevealStepAdvancedAtUtc = snapshot.LastRevealStepAdvancedAtUtc ?? snapshot.RoundSummaryEnteredAtUtc;
         state.ShowJoinQrOverlay = snapshot.ShowJoinQrOverlay ?? false;
         state.MatchSettings = snapshot.MatchSettings ?? MatchEventSettingsDto.Default;
+        state.LeagueId = snapshot.LeagueId;
+        state.LeagueName = snapshot.LeagueName;
+        state.CountsTowardStandings = snapshot.CountsTowardStandings;
         TeamSnapshotMapper.Restore(state, snapshot.Teams);
         ThemeSnapshotMapper.Restore(state, snapshot.Theme);
         RaffleSnapshotMapper.Restore(state, snapshot.Raffles);

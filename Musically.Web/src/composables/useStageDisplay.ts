@@ -36,6 +36,8 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
   const showJoinQrOverlay = shallowRef(false);
   const activeRaffleDraw = shallowRef<RaffleDrawPublicDto | null>(null);
   const eventTitle = shallowRef<string | null>(null);
+  const leagueName = shallowRef<string | null>(null);
+  const countsTowardStandings = shallowRef<boolean>(true);
   const teams = shallowRef<RoomTeamDto[]>([]);
   const teamsMode = shallowRef(false);
   const showTeamMembersOnStage = shallowRef(true);
@@ -149,6 +151,8 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
     showJoinQrOverlay.value = Boolean(snapshot.showJoinQrOverlay);
     activeRaffleDraw.value = snapshot.activeRaffleDraw ?? null;
     eventTitle.value = snapshot.matchSettings?.eventTitle ?? null;
+    leagueName.value = snapshot.leagueName ?? null;
+    countsTowardStandings.value = snapshot.countsTowardStandings ?? true;
     teamsMode.value = snapshot.matchSettings?.competitionFormat === CompetitionFormat.Teams;
     showTeamMembersOnStage.value = snapshot.matchSettings?.showTeamMembersOnStage ?? true;
     teams.value = snapshot.teams ? [...snapshot.teams] : [];
@@ -393,6 +397,8 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
     activeRaffleDraw,
     roundTheme: live.roundTheme,
     eventTitle,
+    leagueName,
+    countsTowardStandings,
     teams,
     teamsMode,
     showTeamMembersOnStage,

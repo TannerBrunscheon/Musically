@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Musically.API.Contracts;
 using Musically.API.Game;
 using Musically.API.Game.Events;
+using Musically.API.Persistence.Leagues;
 using Musically.API.Persistence.RoomState;
 using Npgsql;
 
@@ -19,7 +20,8 @@ public sealed class RoomEventRelationalProjector(
     IRoomLifecycleStore roomLifecycleStore,
     IModerationStore moderationStore,
     IPlayerPresenceStore playerPresenceStore,
-    ILogger<RoomEventRelationalProjector>? logger = null) : IRoomEventRelationalProjector
+    ILogger<RoomEventRelationalProjector>? logger = null,
+    ILeagueStandingsStore? leagueStandingsStore = null) : IRoomEventRelationalProjector
 {
     private readonly ILogger<RoomEventRelationalProjector> _logger = logger ?? NullLogger<RoomEventRelationalProjector>.Instance;
 
@@ -226,10 +228,40 @@ public sealed class RoomEventRelationalProjector(
             DisplayTokenRotatedEvent dtr => roomLifecycleStore.UpdateDisplayTokenHashAsync(
                 roomCode, dtr.DisplayTokenHash, cancellationToken),
 
-            GameFinishedEvent => roomLifecycleStore.FinishRoomAsync(roomCode, cancellationToken),
+            GameFinishedEvent => ProjectGameFinishedAsync(roomCode, env.OccurredAtUtc, proj, cancellationToken),
 
             _ => Task.CompletedTask
         };
+    }
+
+    private async Task ProjectGameFinishedAsync(
+        string roomCode,
+        DateTimeOffset occurredAtUtc,
+        RoomRelationalProjection? proj,
+        CancellationToken cancellationToken)
+    {
+        await roomLifecycleStore.FinishRoomAsync(roomCode, cancellationToken);
+
+        if (leagueStandingsStore is not null && proj?.LeagueMatchResults is { Entries.Count: > 0 } lmr)
+        {
+            LeagueMatchResultFact[] facts = lmr.Entries
+                .Select(e => new LeagueMatchResultFact(
+                    roomCode,
+                    lmr.LeagueId,
+                    lmr.CountsTowardStandings,
+                    lmr.CompetitionFormat,
+                    e.EntityType,
+                    e.EntityId,
+                    e.EntityName,
+                    e.FinalPoints,
+                    e.FinalRank,
+                    occurredAtUtc,
+                    e.ParticipantUserIds,
+                    e.IsSoloEntity))
+                .ToArray();
+
+            await leagueStandingsStore.PersistMatchResultsAsync(facts, cancellationToken);
+        }
     }
 
     private async Task ProjectRoundPlanRemovedAsync(

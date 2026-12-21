@@ -111,3 +111,12 @@ public sealed record ConnectLeagueHostRequest(
 
 public sealed record AcceptLeagueHostInviteRequest(
     string? Token);
+
+public sealed record LeagueRecentMatchDto(
+    string RoomCode,
+    bool CountsTowardStandings,
+    CompetitionFormat CompetitionFormat,
+    int EntryCount,
+    string? WinnerName,
+    int WinnerPoints,
+    DateTimeOffset PlayedAtUtc);

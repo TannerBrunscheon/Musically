@@ -119,7 +119,10 @@ public static class RoomSyncProjections
             state.MatchSettings,
             BuildTeamDtosForSnapshot(state),
             callerTeamId,
-            state.Theme.BuildRoundThemeStateDto(state, state.CurrentGameRoundNumber, callerPlayerSessionId));
+            state.Theme.BuildRoundThemeStateDto(state, state.CurrentGameRoundNumber, callerPlayerSessionId),
+            state.LeagueId,
+            state.LeagueName,
+            state.CountsTowardStandings);
     }
 
     private static IReadOnlyList<RoomTeamDto>? BuildTeamDtosForSnapshot(RoomRuntimeState state)

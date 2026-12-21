@@ -25,4 +25,7 @@ public sealed record InitializeCreatedRoomRequest(
     [property: Id(13)] IReadOnlyList<SelectedTrack>? AllResolvedSelectedTracks,
     [property: Id(14)] DateTimeOffset CreatedAtUtc,
     [property: Id(15)] string HostConnectionId,
-    [property: Id(16)] MatchEventSettingsDto? MatchSettings = null);
+    [property: Id(16)] MatchEventSettingsDto? MatchSettings = null,
+    [property: Id(17)] Guid? LeagueId = null,
+    [property: Id(18)] string? LeagueName = null,
+    [property: Id(19)] bool CountsTowardStandings = true);
