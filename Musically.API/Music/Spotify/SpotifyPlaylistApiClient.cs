@@ -177,6 +177,7 @@ internal sealed class SpotifyPlaylistApiClient(
 
             string? albumArtUrl = mediaTrack.Album?.Images?
                 .FirstOrDefault(i => !string.IsNullOrWhiteSpace(i.Url))?.Url;
+            int? releaseYear = ParseReleaseYear(mediaTrack.Album?.ReleaseDate);
 
             (int startOffsetMs, int durationMs) = SpotifyMusicProvider.ComputeClipWindow(mediaTrack.DurationMs);
 
@@ -188,8 +189,25 @@ internal sealed class SpotifyPlaylistApiClient(
                 artistName,
                 albumArtUrl,
                 startOffsetMs,
-                durationMs);
+                durationMs,
+                releaseYear);
         }
+    }
+
+    internal static int? ParseReleaseYear(string? releaseDate)
+    {
+        if (string.IsNullOrWhiteSpace(releaseDate) || releaseDate.Length < 4)
+        {
+            return null;
+        }
+
+        ReadOnlySpan<char> span = releaseDate.AsSpan().Trim();
+        if (span.Length < 4 || !int.TryParse(span[..4], out int year))
+        {
+            return null;
+        }
+
+        return year is >= 1900 and <= 2100 ? year : null;
     }
 
     private static bool IsValidSpotifyApiPageUri(string? nextUrl, out Uri? pageUri)

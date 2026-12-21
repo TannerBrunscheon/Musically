@@ -7,6 +7,7 @@ import {
 import type {
   CharRevealDto,
   HostActiveSongDto,
+  HostUpNextSongDto,
   PlayerSummaryDto,
   RoomOptionsDto,
   RoomQueueDto,
@@ -37,6 +38,7 @@ export interface GameClientEvents {
   ) => void;
   RoomRosterUpdated: (activePlayerCount: number, topPlayers: PlayerSummaryDto[]) => void;
   HostSongMetadataUpdated: (song: HostActiveSongDto) => void;
+  HostUpNextUpdated: (song: HostUpNextSongDto | null) => void;
   RoomQueueUpdated: (queue: RoomQueueDto) => void;
   DisplayConnectionCountUpdated: (displayConnectionCount: number) => void;
   RoundStarted: (
@@ -87,6 +89,7 @@ export const SERVER_EVENT_NAMES: readonly GameClientEventName[] = [
   'PlayerSolvedNotification',
   'RoomRosterUpdated',
   'HostSongMetadataUpdated',
+  'HostUpNextUpdated',
   'RoomQueueUpdated',
   'DisplayConnectionCountUpdated',
   'RoundStarted',

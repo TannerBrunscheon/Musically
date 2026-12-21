@@ -270,6 +270,7 @@ export function useHostGame(
     },
     summary: {
       hostActiveSong: readonly(summary.hostActiveSong),
+      hostUpNextSong: readonly(summary.hostUpNextSong),
       liveSolveFeed: readonly(summary.liveSolveFeed),
       scoreboardRevealed: readonly(summary.scoreboardRevealed),
       showJoinQrOverlay: readonly(summary.showJoinQrOverlay),
@@ -341,6 +342,7 @@ export function useHostGame(
     currentTitleMask: live.currentTitleMask,
     currentArtistMask: live.currentArtistMask,
     hostActiveSong: summary.hostActiveSong,
+    hostUpNextSong: summary.hostUpNextSong,
     liveSolveFeed: summary.liveSolveFeed,
     activePlayerCount: live.activePlayerCount,
     topPlayers: live.topPlayers,

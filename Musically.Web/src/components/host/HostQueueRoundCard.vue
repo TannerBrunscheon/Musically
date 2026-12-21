@@ -25,6 +25,7 @@ const props = defineProps<{
   pickerResults: PlaylistTrackOptionDto[];
   pickerLoading: boolean;
   canRemoveRound?: boolean;
+  inlineMode?: boolean;
   isSlotLocked: (slot: QueuedSongSlotDto) => boolean;
   isDropTarget: (gameRoundNumber: number, songNumber: number) => boolean;
 }>();
@@ -231,7 +232,7 @@ function slotStatusLabel(slot: QueuedSongSlotDto): string {
           <i class="bi bi-shuffle"></i>
         </button>
 
-        <div v-if="!round.isStarted" class="d-flex align-items-center gap-1">
+        <div v-if="!round.isStarted && !inlineMode" class="d-flex align-items-center gap-1">
           <label
             :for="`queue-playlist-r${round.gameRoundNumber}`"
             class="small text-secondary mb-0"

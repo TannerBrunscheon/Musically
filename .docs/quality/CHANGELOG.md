@@ -6,6 +6,16 @@
 
 > **Shelf Index — rolling-window exemption:** This retention-managed chronological shelf is intentionally capped at the **7 most recent milestones**; older entries roll to [`archive/changelog-history.md`](../archive/changelog-history.md). Do not split this file into atomic docs — the 7-milestone rolling window is its shelf structure.
 
+## [#57] Host 'Up Next' Preview, Distinct Round Summary & Inline Next-Round Queue — 2026-12-20
+### Changed
+- **Persistence & Host-Only `ReleaseYear` / `HostUpNextSongDto` (`Musically.Database`, `Musically.API`, `Musically.Web`):** Added Flyway `V12__tracks_release_year.sql` (`tracks.release_year integer NULL`), seeded local demo years (`2019`–`2024`) in `R__local_seed.sql` / `LocalDemoTrackCatalog.cs`, parsed Spotify `album.release_date` 4-digit years safely (`SpotifyPlaylistApiClient.ParseReleaseYear`) with `COALESCE(EXCLUDED.release_year, tracks.release_year)` upsert. Added `HostActiveSongDto.ReleaseYear`, `HostUpNextSongDto`, Host-only `RoomSyncSnapshotDto.HostUpNextSong` (`null` for `/play` & `/stage`), and `HostUpNextUpdated` broadcast to `HostGroup` on song start, summary end, game finish, and queue edits.
+- **Final-Round `RoundSummary` → `Finished` Transition & Song+Round Pairing (`RoundEndTransition`, `SummaryTickDecisions`, `RoomLeaderboardProjections`):** Every round (including the final round) now enters `RoundSummary` first showing **`Song S Results`** (compact left) + **`Round X Final Results`** (dramatic `2-1-3` podium right). Advancing via Host **Show Final Standings** or `AutoAdvance` enters `Finished` with a fresh dramatic `2-1-3` podium reveal focused strictly on **Overall Game Final Standings** (duplicate final-round results stripped from `Finished` across `StageView.vue`, `PlayerSummaryPanel.vue`, and `HostAdminMonitorPanel.vue`).
+- **Host Console UX (`HostAdminMonitorPanel`, `HostQueueEditorPanel`, `HostQueueRoundCard`, `HostView`):** Rendered `Artist · YYYY` on Now Playing & **Up Next** (omitting separator when `null`, plain uppercase headers without badge pills or `(Host Only)` label), **"Final Round Complete — Next Shows Final Standings"** on final `RoundSummary`, distinct `Round X Complete` headers (redundant `Round Ended` removed), inline `HostQueueEditorPanel` (`onlyGameRoundNumber` + `inlineMode`) during non-final `RoundSummary`, and moved the **`Game Rules`** tab to the end of the Host tab bar.
+### Verified
+- Backend: `dotnet test Musically.Tests` (**`395/395` passed**, `0` failed, `0` skipped — includes `HostUpNextAndReleaseYearTests` & updated wire contract snapshots).
+- Frontend: `oxlint` (**0 warnings / 0 errors**), `vue-tsc` + `vite build` (**clean**, `462ms`), Vitest (**`20/20` files, `85/85` tests passed** — includes `upNextAndRoundSummary.spec.ts`).
+- Visual Sign-off: `VISUAL-OK 2026-12-20T20:46:50-06:00 — "Yeah sure approve"`.
+
 ## [#92] Top-3 Podium Leaderboard Rework (2-1-3 Layout & Chunk-by-10s Reveal) — 2026-12-20
 ### Changed
 - **Chunk-by-10s + Top-3 Reveal Math (`ScoreCalculator.cs`, `scoreboardReveal.ts`):** Updated bottom-up reveal stepping to `#4–#10`, `#11–#20`, `#21–#30`, ... reversed, followed by Top-3 solo steps `#3 → #2 → #1` (e.g., `N = 50` → 8 steps, `N = 51` → 9 steps, `N = 12` → 5 steps) with exact server/client parity.

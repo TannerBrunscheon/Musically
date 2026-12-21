@@ -21,7 +21,8 @@ public sealed class PostgresRoundStore(NpgsqlDataSource dataSource) : IRoundStor
             t.provider_type AS ProviderType,
             COALESCE(NULLIF(t.audio_url, ''), NULLIF(t.external_track_id, ''), '') AS PlaybackUri,
             t.start_offset_ms AS StartOffsetMs,
-            t.duration_ms AS DurationMs
+            t.duration_ms AS DurationMs,
+            t.release_year AS ReleaseYear
         FROM tracks t
         WHERE t.track_id = ANY(@TrackIds);
         """;

@@ -353,6 +353,7 @@ internal sealed class RoomGrainLifecycleHandler(
         IGameClient clients = broadcaster.Room(dispatch.RoomCode);
         await clients.StageSummaryUpdated(dispatch.SummaryDetails);
         await clients.GameEnded(dispatch.TotalRounds, dispatch.FinalLeaderboard);
+        await broadcaster.Host(dispatch.RoomCode).HostUpNextUpdated(null);
         if (activeRooms.EventSink is not null)
         {
             await activeRooms.EventSink.DrainAsync(CancellationToken.None);

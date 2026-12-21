@@ -202,9 +202,11 @@ internal sealed class RoomGrainPlaybackHandler(
             }
         }
 
+        IGameClient host = broadcaster.Host(state.RoomCode);
+        await host.HostUpNextUpdated(state.BuildHostUpNextSong());
         if (state.RoundPlans.Count > 0)
         {
-            await broadcaster.Host(state.RoomCode).RoomQueueUpdated(state.BuildRoomQueue());
+            await host.RoomQueueUpdated(state.BuildRoomQueue());
         }
     }
 }

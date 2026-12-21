@@ -139,7 +139,8 @@ public sealed class InMemoryTrackCatalogService(InMemoryRoomDatabase? database =
                 item.ArtistName.Trim(),
                 TrackCatalogHelpers.NormalizeOptional(item.AlbumArtUrl),
                 Math.Max(0, item.StartOffsetMs),
-                Math.Max(1, item.DurationMs));
+                Math.Max(1, item.DurationMs),
+                item.ReleaseYear);
 
             results.Add(TrackCatalogHelpers.ToResolvedMusicTrack(upserted));
         }

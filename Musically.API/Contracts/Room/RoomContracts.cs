@@ -39,7 +39,23 @@ public sealed record HostActiveSongDto(
     [property: Id(5)] string ProviderType,
     [property: Id(6)] int GameRoundNumber,
     [property: Id(7)] int SongNumber,
-    [property: Id(8)] int EffectiveSongsInRound);
+    [property: Id(8)] int EffectiveSongsInRound,
+    [property: Id(9)] int? ReleaseYear = null);
+
+/// <summary>
+/// Private upcoming-song preview delivered exclusively to the Host Admin Console (never Players or Stage).
+/// </summary>
+[GenerateSerializer]
+public sealed record HostUpNextSongDto(
+    [property: Id(0)] Guid TrackId,
+    [property: Id(1)] string CleanTitle,
+    [property: Id(2)] string ArtistName,
+    [property: Id(3)] string? AlbumArtUrl,
+    [property: Id(4)] int? ReleaseYear,
+    [property: Id(5)] string ProviderType,
+    [property: Id(6)] int GameRoundNumber,
+    [property: Id(7)] int SongNumber,
+    [property: Id(8)] bool IsNextRound);
 
 /// <summary>
 /// Compact hierarchy progress metadata broadcast alongside RoundStarted.
@@ -98,4 +114,5 @@ public sealed record RoomSyncSnapshotDto(
     [property: Id(30)] int RevealedStepIndex = 0,
     [property: Id(31)] int TotalRevealSteps = 0,
     [property: Id(32)] bool ShowJoinQrOverlay = false,
-    [property: Id(33)] int DisplayConnectionCount = 0);
+    [property: Id(33)] int DisplayConnectionCount = 0,
+    [property: Id(34)] HostUpNextSongDto? HostUpNextSong = null);

@@ -124,6 +124,9 @@ internal sealed class SpotifyAlbumApiObject
 {
     [JsonPropertyName("images")]
     public List<SpotifyImageApiObject>? Images { get; init; }
+
+    [JsonPropertyName("release_date")]
+    public string? ReleaseDate { get; init; }
 }
 
 internal sealed class SpotifyTrackApiObject

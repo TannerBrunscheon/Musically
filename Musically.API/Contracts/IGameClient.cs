@@ -17,6 +17,7 @@ public interface IGameClient
         bool fullySolved);
     Task RoomRosterUpdated(int activePlayerCount, IReadOnlyList<PlayerSummaryDto> topPlayers);
     Task HostSongMetadataUpdated(HostActiveSongDto song) => Task.CompletedTask;
+    Task HostUpNextUpdated(HostUpNextSongDto? song) => Task.CompletedTask;
     Task RoomQueueUpdated(RoomQueueDto queue) => Task.CompletedTask;
     Task DisplayConnectionCountUpdated(int displayConnectionCount) => Task.CompletedTask;
 

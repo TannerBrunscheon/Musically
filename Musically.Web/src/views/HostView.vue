@@ -344,16 +344,6 @@ defineExpose({
             type="button"
             role="tab"
             class="ms-tab-btn"
-            :class="{ 'ms-tab-btn--active': activeConsoleTab === 'rules' }"
-            :aria-selected="activeConsoleTab === 'rules'"
-            @click="activeConsoleTab = 'rules'"
-          >
-            <i class="bi bi-sliders2-vertical me-1"></i>Game Rules
-          </button>
-          <button
-            type="button"
-            role="tab"
-            class="ms-tab-btn"
             :class="{ 'ms-tab-btn--active': activeConsoleTab === 'queue' }"
             :aria-selected="activeConsoleTab === 'queue'"
             @click="activeConsoleTab = 'queue'"
@@ -385,6 +375,16 @@ defineExpose({
             @click="activeConsoleTab = 'settings'"
           >
             <i class="bi bi-sliders me-1"></i>Settings
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="ms-tab-btn"
+            :class="{ 'ms-tab-btn--active': activeConsoleTab === 'rules' }"
+            :aria-selected="activeConsoleTab === 'rules'"
+            @click="activeConsoleTab = 'rules'"
+          >
+            <i class="bi bi-sliders2-vertical me-1"></i>Game Rules
           </button>
         </div>
       </div>

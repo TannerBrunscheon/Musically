@@ -24,7 +24,8 @@ public sealed record RoomRoundConfigSnapshot(
     int DurationMs,
     int RevealSeed,
     int GameRoundNumber,
-    int SongNumber);
+    int SongNumber,
+    int? ReleaseYear = null);
 
 /// <summary>
 /// [Layer 0] Serializable snapshot of a room player inside <see cref="RoomRuntimeSnapshot"/>.
@@ -140,7 +141,8 @@ public static class RoomSnapshotMapper
                 r.DurationMs,
                 r.RevealSeed,
                 r.GameRoundNumber,
-                r.SongNumber)
+                r.SongNumber,
+                r.ReleaseYear)
             : null;
 
         RoomPlayerSnapshot[] players = state.PlayersBySessionId.Values
@@ -377,7 +379,8 @@ public static class RoomSnapshotMapper
                 schedule.InitialArtistMask,
                 schedule,
                 roundSnap.GameRoundNumber,
-                roundSnap.SongNumber);
+                roundSnap.SongNumber,
+                roundSnap.ReleaseYear);
 
             state.HydrateRecoveredRound(roundConfig, snapshot.Status);
             ApplyScheduleMaskIndices(state, schedule, snapshot.RevealedTitleIndices, snapshot.RevealedArtistIndices);

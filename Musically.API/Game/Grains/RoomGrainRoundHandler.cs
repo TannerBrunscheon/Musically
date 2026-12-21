@@ -79,6 +79,7 @@ internal sealed class RoomGrainRoundHandler(
         {
             await hostClient.HostSongMetadataUpdated(dispatch.HostActiveSong);
         }
+        await hostClient.HostUpNextUpdated(dispatch.HostUpNextSong);
         if (dispatch.UpdatedQueue is not null)
         {
             await hostClient.RoomQueueUpdated(dispatch.UpdatedQueue);

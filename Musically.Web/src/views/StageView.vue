@@ -246,13 +246,26 @@ defineExpose({
         class="row g-4"
       >
         <div class="col-12 col-lg-5 d-flex flex-column gap-4">
-          <section class="ms-card p-4">
-            <div class="small text-uppercase text-warning fw-semibold mb-2">
-              {{
-                stage.status.value === RoomStatus.SongSummary
-                  ? `Song ${stage.songNumber.value || 1} Answer`
-                  : `Round ${stage.gameRoundNumber.value || stage.roundNumber.value} Final Song Answer`
-              }}
+          <section
+            class="ms-card p-4"
+            :class="stage.status.value === RoomStatus.RoundSummary ? 'border-warning' : ''"
+            :data-testid="
+              stage.status.value === RoomStatus.RoundSummary
+                ? 'stage-round-summary-banner'
+                : 'stage-song-summary-banner'
+            "
+          >
+            <div class="mb-2">
+              <span
+                class="small text-uppercase fw-semibold"
+                :class="stage.status.value === RoomStatus.RoundSummary ? 'text-warning' : 'text-info'"
+              >
+                {{
+                  stage.status.value === RoomStatus.SongSummary
+                    ? `Song ${stage.songNumber.value || 1} Answer`
+                    : `Round ${stage.gameRoundNumber.value || stage.roundNumber.value} Complete`
+                }}
+              </span>
             </div>
             <div class="d-flex align-items-center gap-3">
               <img
@@ -319,13 +332,16 @@ defineExpose({
         </div>
       </div>
 
-      <!-- FINISHED: Final Podium + Dual Scoreboards -->
+      <!-- FINISHED: Overall Game Final Standings (2-1-3 Podium + Chunked Leaderboard) -->
       <section
         v-else-if="stage.status.value === RoomStatus.Finished"
-        class="ms-card p-4 p-md-5 d-flex flex-column gap-4"
+        class="ms-card border-warning p-4 p-md-5 d-flex flex-column gap-4"
+        data-testid="stage-finished-screen"
       >
         <div class="text-center">
-          <div class="small text-uppercase text-warning fw-semibold mb-1">Game Complete</div>
+          <div class="small text-uppercase text-warning fw-semibold mb-1">
+            Game Ended
+          </div>
           <h1 class="display-6 fw-bold mb-0">
             Final Standings ({{ stage.totalRounds.value }} Round{{
               stage.totalRounds.value === 1 ? '' : 's'
@@ -333,30 +349,16 @@ defineExpose({
           </h1>
         </div>
 
-        <div class="row g-4">
-          <div class="col-12 col-lg-5">
-            <div class="ms-subcard p-3 h-100">
-              <LeaderboardPanel
-                :players="stage.primaryBoardPlayers.value"
-                :title="stage.primaryBoardTitle.value"
-                :max-entries="Math.max(15, stage.primaryBoardPlayers.value.length)"
-              show-last-song-points
-              />
-            </div>
-          </div>
-          <div class="col-12 col-lg-7">
-            <div class="ms-subcard p-3 h-100">
-              <ChunkedLeaderboardReveal
-                :key="`finished-${stage.totalRounds.value}`"
-                :players="stage.secondaryBoardPlayers.value"
-                :title="stage.secondaryBoardTitle.value"
-                :revealed-step-index="stage.revealedStepIndex.value"
-                :immediate="stage.scoreboardRevealed.value || stage.scoreboardRevealIntervalMs.value === 0"
-                show-podium
-                empty-text="No players scored in this game."
-              />
-            </div>
-          </div>
+        <div class="ms-subcard p-3 mx-auto w-100" style="max-width: 64rem">
+          <ChunkedLeaderboardReveal
+            :key="`finished-${stage.totalRounds.value}`"
+            :players="stage.secondaryBoardPlayers.value"
+            :title="stage.secondaryBoardTitle.value"
+            :revealed-step-index="stage.revealedStepIndex.value"
+            :immediate="stage.scoreboardRevealed.value || stage.scoreboardRevealIntervalMs.value === 0"
+            show-podium
+            empty-text="No players scored in this game."
+          />
         </div>
       </section>
     </template>

@@ -3,6 +3,7 @@ import type { LiveScoreboardTarget } from '@/composables/useRoomLiveState';
 import type { GameHubClient } from '@/services/gameHubClient';
 import {
   type HostActiveSongDto,
+  type HostUpNextSongDto,
   type HostAudioStatus,
   type LiveSolveFeedEntry,
   type PlayerSummaryDto,
@@ -73,6 +74,7 @@ export interface HostHubListenerDeps {
   };
   summary: {
     hostActiveSong: Ref<HostActiveSongDto | null>;
+    hostUpNextSong: Ref<HostUpNextSongDto | null>;
     liveSolveFeed: Ref<LiveSolveFeedEntry[]>;
     scoreboardRevealed: Ref<boolean>;
     showJoinQrOverlay: Ref<boolean>;
@@ -128,6 +130,9 @@ export function attachHostHubListeners(deps: HostHubListenerDeps): Array<() => v
           deps.summary.liveSolveFeed.value = [];
         }
         deps.summary.hostActiveSong.value = song;
+      },
+      HostUpNextUpdated: (song) => {
+        deps.summary.hostUpNextSong.value = song;
       },
       PlayerSolvedNotification: deps.summary.recordSolveNotification,
       DisplayConnectionCountUpdated: (count) => {
