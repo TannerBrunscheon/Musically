@@ -6,6 +6,10 @@ import {
 } from 'vue-router';
 import HomeView from '@/views/HomeView.vue';
 import HostView from '@/views/HostView.vue';
+import LeagueDetailView from '@/views/LeagueDetailView.vue';
+import LeagueInviteView from '@/views/LeagueInviteView.vue';
+import LeagueManageView from '@/views/LeagueManageView.vue';
+import LeaguesView from '@/views/LeaguesView.vue';
 import PlayerView from '@/views/PlayerView.vue';
 import ProfileView from '@/views/ProfileView.vue';
 import ReplayView from '@/views/ReplayView.vue';
@@ -42,6 +46,26 @@ export const routes: RouteRecordRaw[] = [
     path: '/profile',
     name: 'profile',
     component: ProfileView,
+  },
+  {
+    path: '/leagues',
+    name: 'leagues',
+    component: LeaguesView,
+  },
+  {
+    path: '/leagues/invite',
+    name: 'league-invite',
+    component: LeagueInviteView,
+  },
+  {
+    path: '/leagues/:slug',
+    name: 'league-detail',
+    component: LeagueDetailView,
+  },
+  {
+    path: '/leagues/:slug/manage',
+    name: 'league-manage',
+    component: LeagueManageView,
   },
   {
     path: '/:pathMatch(.*)*',

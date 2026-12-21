@@ -85,3 +85,12 @@
 
 ### Playlist Privacy (`HidePlaylistNames`)
 - **Definition**: Game-wide rule (default **ON**) that keeps `roundPlaylistName` strictly **Host-only** on non-Theme rounds across `SongContextDto`, `SummaryDetailsDto`, and non-host `RoomSyncSnapshotDto` (never emitted to `/play` or `/stage`).
+
+### Weekly League (`leagues` / `league_slug`)
+- **Definition**: A recurring venue/trivia series owned by a founding League **Admin** with co-**Host** members (`league_members`), dedicated pages (`/leagues`, `/leagues/:slug`, `/leagues/:slug/manage`), separate **League Settings** (`league_settings_json`) and **Default Game Rules** (`default_rules_json`), optional persistent teams (`league_teams`), and standings aggregated dynamically from idempotent `league_match_results` rows written once on `GameFinished`.
+
+### League Auto-Enroll (`LeagueAutoEnroll`)
+- **Definition**: League setting (default **ON**) controlling whether walk-ins join the persistent League automatically. Applies to **both** formats: in a `Solo League`, signed-in drop-in players enroll into the Individual Roster and Standings; in a `Team League`, walk-in teams (including solo players as a team of 1) enroll as persistent `league_teams` and appear on Team League Standings immediately without invite approval.
+
+### Regular Badge (`RegularDisplayLabel`)
+- **Definition**: Per-League attendance badge (default label `"Regular"`, `RegularPercent = 40%`, `RegularWindowSize = 10`, `RegularCountExhibitionGames = true`) earned when `playedCount * 100 >= RegularPercent * min(completedLeagueGames, RegularWindowSize)` so `1/1` qualifies on Match 1. Tracked for both individuals and teams and displayed on qualifying individuals across leaderboards (respecting `ShowRegularOnStage` on `/stage`).

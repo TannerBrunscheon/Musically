@@ -5,11 +5,11 @@
 | Category | Status / Value |
 | :--- | :--- |
 | **Integrity Score** | 🟢 [Integrity: 100%] |
-| **Mission State** | [MISSION COMPLETE] |
-| **Active Persona** | Archivist |
-| **Active Mission** | (none) |
-| **Pipeline Phase** | Idle — ready for next mission |
-| **Coordination Files** | 01 ⬜  02 ⬜  03 ⬜  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
+| **Mission State** | [IN-FLIGHT: architect] |
+| **Active Persona** | Architect |
+| **Active Mission** | #67 — Weekly Leagues, Multi-Host Management, Team Rosters & Regular Badges |
+| **Pipeline Phase** | Phase 1 — Architect (Slice 1 PR open; ready for Slice 2 planning) |
+| **Coordination Files** | 01 ✅  02 ✅  03 ✅  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
 | **Session Count** | 32 |
 | **Last Architecture Sweep** | 30 (2026-12-21) |
 | **Authorized Scope** | `(none)` |

@@ -143,10 +143,15 @@ public sealed class WireContractSnapshotTests
 
         string[] expectedPublicTypes =
         [
+            nameof(AcceptLeagueHostInviteRequest),
             nameof(ActiveHostRoomDto),
             nameof(CharRevealDto),
             nameof(CompetitionFormat),
+            nameof(ConnectLeagueHostRequest),
+            nameof(CreateLeagueHostInviteRequest),
+            nameof(CreateLeagueRequest),
             nameof(CreateRoomResultDto),
+            nameof(CreatedLeagueHostInviteDto),
             nameof(DecayCurve),
             nameof(DisplayTokenResultDto),
             nameof(EndSongEarlyMode),
@@ -154,6 +159,14 @@ public sealed class WireContractSnapshotTests
             nameof(HostActiveSongDto),
             nameof(HostUpNextSongDto),
             nameof(IGameClient),
+            nameof(LeagueDetailDto),
+            nameof(LeagueEntityType),
+            nameof(LeagueHostInviteDto),
+            nameof(LeagueHostLookupDto),
+            nameof(LeagueMemberDto),
+            nameof(LeagueMemberRole),
+            nameof(LeagueSettingsDto),
+            nameof(LeagueSummaryDto),
             nameof(MatchEventSettingsDto),
             nameof(MatchingRulesDto),
             nameof(ModerationPlayerDto),
@@ -184,6 +197,7 @@ public sealed class WireContractSnapshotTests
             nameof(RoomStatus),
             nameof(RoomSyncSnapshotDto),
             nameof(RoomTeamDto),
+            nameof(RosterTransferPolicy),
             nameof(RoundConfigInputDto),
             nameof(RoundQueueGroupDto),
             nameof(RoundThemeConfigDto),
@@ -194,11 +208,14 @@ public sealed class WireContractSnapshotTests
             nameof(SongContextDto),
             nameof(SummaryDetailsDto),
             nameof(SummaryKind),
+            nameof(TeamRosterPolicy),
             nameof(ThemeGuessDto),
             nameof(ThemeRevealTiming),
             nameof(ThemeRewardType),
             nameof(ThemeRulesDto),
             nameof(TypoTolerance),
+            nameof(UpdateLeagueDefaultRulesRequest),
+            nameof(UpdateLeagueSettingsRequest),
             nameof(UpdateRoomOptionsInputDto)
         ];
 
