@@ -51,7 +51,7 @@ test.describe('Baseline health, contrast & error UX', () => {
     });
 
     await page.goto('/leagues/invite?token=invalid-e2e-token', { waitUntil: 'networkidle' });
-    await expect(page.getByRole('main')).toContainText(/invalid|expired|not found|sign in/i);
+    await expect(page.locator('#app')).toContainText(/invalid|expired|not found|sign in/i);
 
     await page.goto('/play/ZZZZ99', { waitUntil: 'networkidle' });
     await expect(page.getByRole('heading', { name: /Join a Game/i })).toBeVisible();

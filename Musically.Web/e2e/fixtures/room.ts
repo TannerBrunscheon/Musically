@@ -31,15 +31,15 @@ export async function createHostRoom(
   }
 
   if (options.eventTitle) {
-    await hostPage.getByLabel(/Event Title/i).fill(options.eventTitle);
+    await hostPage.getByRole('textbox', { name: /Event Title/i }).fill(options.eventTitle);
   }
 
   if (options.totalRounds !== undefined) {
-    await hostPage.getByLabel(/Game Rounds/i).fill(String(options.totalRounds));
+    await hostPage.getByRole('spinbutton', { name: /Game Rounds/i }).fill(String(options.totalRounds));
   }
 
   if (options.songsPerRound !== undefined) {
-    await hostPage.getByLabel(/Songs per Round/i).fill(String(options.songsPerRound));
+    await hostPage.getByRole('spinbutton', { name: /Songs per Round/i }).fill(String(options.songsPerRound));
   }
 
   if (options.countsTowardStandings === false) {
@@ -77,21 +77,21 @@ export async function joinRoomAsPlayer(
   await playerPage.getByLabel(/Room Code/i).fill(roomCode);
   await playerPage.getByLabel(/Your Username/i).fill(displayName);
   await playerPage.getByRole('button', { name: /Join Room/i }).click();
-  await expect(playerPage.locator('main, #app')).toContainText(roomCode, { timeout: 15_000 });
+  await expect(playerPage.locator('#app')).toContainText(roomCode, { timeout: 15_000 });
 }
 
 export async function readActiveTrackOnHost(hostPage: Page): Promise<SeededTrack> {
   await expect
     .poll(
       async () => {
-        const text = await hostPage.locator('main, #app').innerText();
+        const text = await hostPage.locator('#app').innerText();
         return matchSeededTrack(text) ?? null;
       },
       { timeout: 20_000, message: 'Timed out waiting for active seeded track on Host monitor' },
     )
     .not.toBeNull();
 
-  const text = await hostPage.locator('main, #app').innerText();
+  const text = await hostPage.locator('#app').innerText();
   const found = matchSeededTrack(text);
   if (!found) {
     throw new Error('Could not identify seeded track from Host monitor text.');

@@ -38,8 +38,9 @@ jobs:
           set -euo pipefail
           docker compose -f build/docker-compose.yaml up --build -d
           for i in $(seq 1 40); do
-            if curl -fsS http://127.0.0.1:8080/api/health | grep -q '"database":"connected"'; then
-              echo "Stack is healthy."
+            if curl -fsS http://127.0.0.1:8080/ | grep -q 'id="app"' \
+               && curl -fsS http://127.0.0.1:8080/api/health | grep -q '"database":"connected"'; then
+              echo "Web & API stack are healthy."
               exit 0
             fi
             sleep 3

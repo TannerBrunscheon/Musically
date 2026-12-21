@@ -22,7 +22,7 @@ test.describe('Weekly Leagues (#67), teams, standings, solo league & profile', (
 
     // Non-admin visiting /manage sees guard warning (no 5xx)
     await mate.page.goto(`/leagues/${slug}/manage`, { waitUntil: 'networkidle' });
-    await expect(mate.page.getByRole('main')).toContainText(
+    await expect(mate.page.locator('#app')).toContainText(
       /Admin access is required|forbidden|unauthorized/i,
     );
 
@@ -37,7 +37,7 @@ test.describe('Weekly Leagues (#67), teams, standings, solo league & profile', (
     });
 
     const joinCode = (
-      await captain.page.getByRole('main').locator('code').first().innerText()
+      await captain.page.locator('#app code').first().innerText()
     ).trim();
     expect(joinCode.length).toBeGreaterThanOrEqual(4);
 
@@ -71,7 +71,7 @@ test.describe('Weekly Leagues (#67), teams, standings, solo league & profile', (
 
     // Create League Match binding check (/host?league=<slug> shows League Default)
     await admin.page.goto(`/host?league=${slug}`, { waitUntil: 'networkidle' });
-    await expect(admin.page.getByRole('main')).toContainText(/League Default/i, { timeout: 15_000 });
+    await expect(admin.page.locator('#app')).toContainText(/League Default/i, { timeout: 15_000 });
 
     // Profile stats page renders cleanly
     await admin.page.goto('/profile', { waitUntil: 'networkidle' });
