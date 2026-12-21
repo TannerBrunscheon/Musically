@@ -110,5 +110,30 @@ export function createQueueHubRpc(invoke: HubInvokeFn) {
         externalPlaylistId,
         playlistName,
       ),
+
+    addGameRound: (
+      roomCode: string,
+      hostToken: string,
+      providerType: MusicProviderType,
+      externalPlaylistId: string | null,
+      playlistName: string | null,
+      songCount: number,
+    ): Promise<RoomQueueDto> =>
+      invoke<RoomQueueDto>(
+        'AddGameRound',
+        roomCode,
+        hostToken,
+        providerType,
+        externalPlaylistId,
+        playlistName,
+        Math.round(songCount),
+      ),
+
+    removeGameRound: (
+      roomCode: string,
+      hostToken: string,
+      gameRoundNumber: number,
+    ): Promise<RoomQueueDto> =>
+      invoke<RoomQueueDto>('RemoveGameRound', roomCode, hostToken, gameRoundNumber),
   };
 }

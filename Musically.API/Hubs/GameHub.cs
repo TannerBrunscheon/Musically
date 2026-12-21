@@ -224,7 +224,7 @@ public sealed partial class GameHub(
 
     [Authorize]
     public Task FinishGame(string roomCode, string hostToken) =>
-        roomLifecycle.FinishGameAsync(
+        gameFlow.FinishGameAsync(
             roomCode,
             RequireUserId(),
             hostToken,

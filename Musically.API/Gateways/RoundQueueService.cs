@@ -168,6 +168,62 @@ public sealed class RoundQueueService(
             distinctIds));
     }
 
+    public async Task<RoomQueueDto> AddGameRoundAsync(
+        string roomCode,
+        Guid hostUserId,
+        string hostToken,
+        string providerType,
+        string? externalPlaylistId,
+        string? playlistName,
+        int songCount,
+        CancellationToken cancellationToken = default)
+    {
+        if (providerRegistry is null)
+        {
+            throw new InvalidOperationException("Music provider registry is not available for adding rounds.");
+        }
+
+        IRoomGrain grain = grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode));
+        string normalizedProvider = providerRegistry.NormalizeProviderType(providerType);
+        string? normalizedPlaylistId = string.IsNullOrWhiteSpace(externalPlaylistId) ? null : externalPlaylistId.Trim();
+        string? normalizedPlaylistName = string.IsNullOrWhiteSpace(playlistName)
+            ? (string.Equals(normalizedProvider, "local", StringComparison.OrdinalIgnoreCase) ? "Built-in Demo Pack" : null)
+            : playlistName.Trim();
+
+        await grain.EnsureHostCanAddRoundAsync(hostUserId, hostToken);
+
+        (IReadOnlyList<ResolvedMusicTrack> resolvedList, Guid[] distinctIds) = await _trackResolver.ResolvePlaylistAsync(
+            hostUserId,
+            gameRoundNumber: 0,
+            normalizedProvider,
+            normalizedPlaylistId,
+            cancellationToken);
+
+        SelectedTrack[] selectedTracks = resolvedList.Select(t => t.ToSelectedTrack()).ToArray();
+
+        return await grain.AddGameRoundAsync(new AddGameRoundRequest(
+            hostUserId,
+            hostToken,
+            normalizedProvider,
+            normalizedPlaylistId,
+            normalizedPlaylistName,
+            songCount,
+            selectedTracks,
+            distinctIds));
+    }
+
+    public Task<RoomQueueDto> RemoveGameRoundAsync(
+        string roomCode,
+        Guid hostUserId,
+        string hostToken,
+        int gameRoundNumber,
+        CancellationToken cancellationToken = default)
+    {
+        _ = cancellationToken;
+        return grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode))
+            .RemoveGameRoundAsync(hostUserId, hostToken, gameRoundNumber);
+    }
+
     private async Task<IReadOnlyList<SelectedTrack>?> FetchMissingTracksOutsideGrainAsync(
         IRoomGrain grain,
         Guid hostUserId,

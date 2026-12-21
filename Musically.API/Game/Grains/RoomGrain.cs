@@ -364,11 +364,10 @@ internal sealed class RoomGrain(
             SyncTimers);
     }
 
-    public Task EnsureHostAndUnstartedRoundAsync(Guid hostUserId, string hostToken, int gameRoundNumber)
-    {
-        RoomGrainEdgeHandler.EnsureHostAndUnstartedRound(RequireState(), hostUserId, hostToken, gameRoundNumber);
-        return Task.CompletedTask;
-    }
+    public Task EnsureHostAndUnstartedRoundAsync(Guid hostUserId, string hostToken, int gameRoundNumber) { RoomGrainEdgeHandler.EnsureHostAndUnstartedRound(RequireState(), hostUserId, hostToken, gameRoundNumber); return Task.CompletedTask; }
+    public Task EnsureHostCanAddRoundAsync(Guid hostUserId, string hostToken) { RoomGrainEdgeHandler.EnsureHostCanAddRound(RequireState(), hostUserId, hostToken); return Task.CompletedTask; }
+    public Task<RoomQueueDto> AddGameRoundAsync(AddGameRoundRequest request) => edge.AddGameRoundAsync(RequireState(), request, SyncTimers);
+    public Task<RoomQueueDto> RemoveGameRoundAsync(Guid hostUserId, string hostToken, int gameRoundNumber) => edge.RemoveGameRoundAsync(RequireState(), hostUserId, hostToken, gameRoundNumber, SyncTimers);
 
     public Task<RoomQueueDto> CommitUpdatedRoundPlaylistAsync(CommitUpdatedPlaylistRequest request) =>
         edge.CommitUpdatedRoundPlaylistAsync(RequireState(), request, SyncTimers);

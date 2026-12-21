@@ -157,22 +157,6 @@ public sealed class RoomLifecycleService(
         return result;
     }
 
-    public async Task FinishGameAsync(
-        string roomCode,
-        Guid hostUserId,
-        string hostToken,
-        CancellationToken cancellationToken = default)
-    {
-        _ = cancellationToken;
-        string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
-        if (!activeRooms.IsActive(normalizedCode))
-        {
-            throw new InvalidOperationException($"Room '{normalizedCode}' was not found.");
-        }
-
-        await grains.GetGrain<IRoomGrain>(normalizedCode).FinishGameAsync(hostUserId, hostToken, allowAutoAdvance: false);
-    }
-
     public async Task<ActiveHostRoomDto?> GetActiveHostRoomAsync(
         Guid hostUserId,
         CancellationToken cancellationToken = default)

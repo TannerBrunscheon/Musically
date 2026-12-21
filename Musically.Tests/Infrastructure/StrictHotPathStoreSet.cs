@@ -134,6 +134,12 @@ internal sealed class StrictHotPathStoreSet
             return inner.UpdateRoundPlanConfigAsync(roomCode, updatedPlan, cancellationToken);
         }
 
+        public Task SyncRoundPlansAndTotalRoundsAsync(string roomCode, int totalRounds, IReadOnlyList<RoomRoundPlanSpec> plans, CancellationToken cancellationToken = default)
+        {
+            guard.Record(nameof(SyncRoundPlansAndTotalRoundsAsync));
+            return inner.SyncRoundPlansAndTotalRoundsAsync(roomCode, totalRounds, plans, cancellationToken);
+        }
+
         public Task<IReadOnlyList<SelectedTrack>> GetTracksByIdsAsync(IReadOnlyCollection<Guid> trackIds, CancellationToken cancellationToken = default)
         {
             guard.Record(nameof(GetTracksByIdsAsync));

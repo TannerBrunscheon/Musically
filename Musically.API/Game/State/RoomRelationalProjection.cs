@@ -19,7 +19,8 @@ public sealed record RoomRelationalProjection(
     RoundCompletionProjection? RoundCompletion = null,
     ScoreAdjustmentProjection? ScoreAdjustment = null,
     PlayerKickProjection? PlayerKick = null,
-    RoomRoundPlanSpec? UpdatedPlanSpec = null)
+    RoomRoundPlanSpec? UpdatedPlanSpec = null,
+    RoundPlansSyncProjection? RoundPlansSync = null)
 {
     public static RoomRelationalProjection? Capture(RoomRuntimeState state, RoomEvent payload)
     {
@@ -70,6 +71,20 @@ public sealed record RoomRelationalProjection(
             RoundQueueUpdatedEvent rq => CapturePlan(state, rq.GameRoundNumber),
 
             RoundPlaylistUpdatedEvent rp => CapturePlan(state, rp.GameRoundNumber),
+
+            RoundPlanAddedEvent => CaptureRoundPlansSync(state),
+
+            RoundPlanRemovedEvent rpr => CaptureRoundPlansSync(
+                state,
+                rpr.TransitionToStatus == RoomStatus.Finished
+                    ? new RoundCompletionProjection(
+                        state.CurrentRound?.RoundId ?? Guid.Empty,
+                        RoomStatus.Finished,
+                        Math.Max(1, state.CurrentGameRoundNumber),
+                        state.CurrentSongNumber,
+                        PersistRoundSummaryScores: true,
+                        state.BuildPlayerScoreSnapshots(Math.Max(1, state.CurrentGameRoundNumber)))
+                    : null),
 
             _ => null
         };
@@ -127,7 +142,29 @@ public sealed record RoomRelationalProjection(
                 plan.PlaylistTrackIds is { Count: > 0 } ? [.. plan.PlaylistTrackIds] : null,
                 plan.QueuedTrackIds.Count > 0 ? [.. plan.QueuedTrackIds] : []));
     }
+
+    private static RoomRelationalProjection CaptureRoundPlansSync(
+        RoomRuntimeState state,
+        RoundCompletionProjection? completion = null)
+    {
+        RoomRoundPlanSpec[] specs = state.RoundPlans
+            .OrderBy(p => p.GameRoundNumber)
+            .Select(p => p.ToSpec())
+            .ToArray();
+
+        return new RoomRelationalProjection(
+            RoundCompletion: completion,
+            RoundPlansSync: new RoundPlansSyncProjection(state.TotalRounds, specs));
+    }
 }
+
+/// <summary>
+/// [Layer 0] Snapshot of updated total rounds and sequential round plans emitted when rounds are added or removed.
+/// </summary>
+[EngineLayer(EngineTier.Kernel)]
+public sealed record RoundPlansSyncProjection(
+    int TotalRounds,
+    IReadOnlyList<RoomRoundPlanSpec> Plans);
 
 /// <summary>
 /// [Layer 0] Snapshot of finalized per-round/song scores emitted with <see cref="RoundCompletedEvent"/> or queue shrink.

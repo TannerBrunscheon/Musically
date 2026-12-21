@@ -205,6 +205,11 @@ public sealed class RoomEventRelationalProjector(
                     rp.QueuedTrackIds),
                 cancellationToken),
 
+            RoundPlanAddedEvent when proj?.RoundPlansSync is { } syncAdd =>
+                roundStore.SyncRoundPlansAndTotalRoundsAsync(roomCode, syncAdd.TotalRounds, syncAdd.Plans, cancellationToken),
+
+            RoundPlanRemovedEvent => ProjectRoundPlanRemovedAsync(roomCode, env.OccurredAtUtc, proj, cancellationToken),
+
             PlayerDisconnectedEvent pd => playerPresenceStore.UpdatePlayerConnectionAsync(
                 roomCode, pd.PlayerSessionId, isConnected: false, cancellationToken),
 
@@ -222,5 +227,32 @@ public sealed class RoomEventRelationalProjector(
 
             _ => Task.CompletedTask
         };
+    }
+
+    private async Task ProjectRoundPlanRemovedAsync(
+        string roomCode,
+        DateTimeOffset occurredAtUtc,
+        RoomRelationalProjection? proj,
+        CancellationToken cancellationToken)
+    {
+        if (proj?.RoundPlansSync is { } sync)
+        {
+            await roundStore.SyncRoundPlansAndTotalRoundsAsync(roomCode, sync.TotalRounds, sync.Plans, cancellationToken);
+        }
+
+        if (proj?.RoundCompletion is { RoundId: var compRoundId } comp && compRoundId != Guid.Empty)
+        {
+            await roundStore.CompleteRoundAsync(
+                roomCode,
+                compRoundId,
+                occurredAtUtc,
+                new CompleteRoundPersistenceOptions(
+                    comp.NextRoomStatus,
+                    comp.GameRoundNumber,
+                    comp.SongNumber,
+                    comp.PersistRoundSummaryScores,
+                    comp.PlayerScores),
+                cancellationToken);
+        }
     }
 }

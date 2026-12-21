@@ -227,7 +227,7 @@ public sealed class RoomEventReplayTests
         await harness.Playback.SkipCurrentSongAsync(created.RoomCode, hostId, created.HostToken, round1Id);
         Assert.Equal(RoomStatus.SongSummary, liveState.Status);
 
-        await harness.Lifecycle.FinishGameAsync(created.RoomCode, hostId, created.HostToken);
+        await harness.Flow.FinishGameAsync(created.RoomCode, hostId, created.HostToken);
         Assert.Equal(RoomStatus.Finished, liveState.Status);
 
         // Assert Absolute scoring + Pause + HostDisconnect + Manual Finish exact replay parity

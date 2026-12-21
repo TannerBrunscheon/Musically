@@ -222,6 +222,23 @@ export function useHostQueue(options: UseHostQueueOptions) {
     );
   }
 
+  function addGameRound(
+    providerType: MusicProviderType,
+    externalPlaylistId: string | null,
+    playlistName: string | null,
+    songCount: number,
+  ): Promise<boolean> {
+    return runQueueMutation('Unable to add game round.', (code, token) =>
+      hub.queue.addGameRound(code, token, providerType, externalPlaylistId, playlistName, songCount),
+    );
+  }
+
+  function removeGameRound(gameRoundNumber: number): Promise<boolean> {
+    return runQueueMutation('Unable to remove game round.', (code, token) =>
+      hub.queue.removeGameRound(code, token, gameRoundNumber),
+    );
+  }
+
   return {
     queue,
     queueLoading,
@@ -240,5 +257,7 @@ export function useHostQueue(options: UseHostQueueOptions) {
     setRoundSongCount,
     shuffleRound,
     changeRoundPlaylist,
+    addGameRound,
+    removeGameRound,
   };
 }

@@ -9,7 +9,7 @@ namespace Musically.API.Game;
 [EngineLayer(EngineTier.Kernel)]
 public sealed class RoomRoundPlanState
 {
-    public required int GameRoundNumber { get; init; }
+    public required int GameRoundNumber { get; set; }
     public string ProviderType { get; set; } = "local";
     public string? ExternalPlaylistId { get; set; }
     public string? PlaylistName { get; set; }

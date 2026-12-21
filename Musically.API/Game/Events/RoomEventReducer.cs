@@ -103,6 +103,12 @@ public static class RoomEventReducer
             case QueueShrunkSummaryCompletedEvent shrinkCompleted:
                 RoomControlEventApplier.ApplyQueueShrunkSummaryCompleted(state, envelope, shrinkCompleted);
                 break;
+            case RoundPlanAddedEvent planAdded:
+                RoomControlEventApplier.ApplyRoundPlanAdded(state, planAdded);
+                break;
+            case RoundPlanRemovedEvent planRemoved:
+                RoomControlEventApplier.ApplyRoundPlanRemoved(state, envelope, planRemoved);
+                break;
             default:
                 throw new InvalidOperationException($"Unsupported room event payload: {envelope.Payload.GetType().Name}.");
         }
@@ -133,5 +139,7 @@ public static class RoomEventReducer
             or PlayerKickedEvent
             or RoundQueueUpdatedEvent
             or RoundPlaylistUpdatedEvent
-            or QueueShrunkSummaryCompletedEvent;
+            or QueueShrunkSummaryCompletedEvent
+            or RoundPlanAddedEvent
+            or RoundPlanRemovedEvent;
 }

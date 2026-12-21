@@ -281,6 +281,88 @@ internal sealed class RoomGrainEdgeHandler(
         QueueValidationHelpers.EnsureRoundUnstartedUnderLock(state, gameRoundNumber);
     }
 
+    public static void EnsureHostCanAddRound(
+        RoomRuntimeState state,
+        Guid hostUserId,
+        string hostToken)
+    {
+        HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
+        QueueRoundPlanDecisions.EnsureCanMutateRoundPlans(state);
+        if (state.TotalRounds >= QueueRoundPlanDecisions.MaxTotalRounds)
+        {
+            throw new InvalidOperationException($"Cannot add another round (maximum is {QueueRoundPlanDecisions.MaxTotalRounds} rounds).");
+        }
+    }
+
+    public Task<RoomQueueDto> AddGameRoundAsync(
+        RoomRuntimeState state,
+        AddGameRoundRequest request,
+        Action syncTickTimer)
+    {
+        RoundPlanMutationDispatch dispatch = QueueRoundPlanDecisions.DecideAddGameRound(
+            state,
+            request.HostUserId,
+            request.HostToken,
+            request.ProviderType,
+            request.ExternalPlaylistId,
+            request.PlaylistName,
+            request.SongCount,
+            request.ResolvedTracks,
+            request.DistinctIds,
+            timeProvider.GetUtcNow());
+
+        syncTickTimer();
+        return DispatchRoundPlanMutationAsync(state, dispatch);
+    }
+
+    public Task<RoomQueueDto> RemoveGameRoundAsync(
+        RoomRuntimeState state,
+        Guid hostUserId,
+        string hostToken,
+        int gameRoundNumber,
+        Action syncTickTimer)
+    {
+        RoundPlanMutationDispatch dispatch = QueueRoundPlanDecisions.DecideRemoveGameRound(
+            state,
+            hostUserId,
+            hostToken,
+            gameRoundNumber,
+            timeProvider.GetUtcNow());
+
+        syncTickTimer();
+        return DispatchRoundPlanMutationAsync(state, dispatch);
+    }
+
+    private async Task<RoomQueueDto> DispatchRoundPlanMutationAsync(
+        RoomRuntimeState state,
+        RoundPlanMutationDispatch dispatch)
+    {
+        await broadcaster.Host(dispatch.RoomCode).RoomQueueUpdated(dispatch.Queue);
+
+        IGameClient clients = broadcaster.Room(dispatch.RoomCode);
+        if (dispatch.UpdatedContext is not null)
+        {
+            await clients.SongContextUpdated(dispatch.UpdatedContext);
+        }
+
+        if (dispatch.TransitionedToFinished)
+        {
+            if (dispatch.FinishedSummary is not null)
+            {
+                await clients.StageSummaryUpdated(dispatch.FinishedSummary);
+            }
+
+            IReadOnlyList<PlayerSummaryDto> finalLeaderboard = state.BuildTopLeaderboard(RoomDomainRules.MaxLeaderboardEntries);
+            await clients.GameEnded(state.TotalRounds, finalLeaderboard);
+            if (activeRooms.EventSink is not null)
+            {
+                await activeRooms.EventSink.DrainAsync(CancellationToken.None);
+            }
+        }
+
+        return dispatch.Queue;
+    }
+
     public Task<RoomQueueDto> CommitUpdatedRoundPlaylistAsync(
         RoomRuntimeState state,
         CommitUpdatedPlaylistRequest request,

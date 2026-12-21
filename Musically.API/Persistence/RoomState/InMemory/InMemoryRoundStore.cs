@@ -99,6 +99,31 @@ public sealed class InMemoryRoundStore(InMemoryRoomDatabase database) : IRoundSt
         return Task.CompletedTask;
     }
 
+    public Task SyncRoundPlansAndTotalRoundsAsync(
+        string roomCode,
+        int totalRounds,
+        IReadOnlyList<RoomRoundPlanSpec> plans,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(plans);
+        cancellationToken.ThrowIfCancellationRequested();
+        string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
+        if (database.Rooms.TryGetValue(normalizedCode, out InMemoryRoomEntry? room))
+        {
+            lock (room)
+            {
+                room.TotalRounds = totalRounds;
+                room.RoundPlans.Clear();
+                foreach (RoomRoundPlanSpec plan in plans)
+                {
+                    room.RoundPlans[plan.GameRoundNumber] = plan;
+                }
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+
     public Task<IReadOnlyList<SelectedTrack>> GetTracksByIdsAsync(
         IReadOnlyCollection<Guid> trackIds,
         CancellationToken cancellationToken = default)

@@ -132,6 +132,36 @@ public sealed partial class GameHub
             Context.ConnectionAborted);
 
     [Authorize]
+    public Task<RoomQueueDto> AddGameRound(
+        string roomCode,
+        string hostToken,
+        string providerType,
+        string? externalPlaylistId,
+        string? playlistName,
+        int songCount) =>
+        roundQueue.AddGameRoundAsync(
+            roomCode,
+            RequireUserId(),
+            hostToken,
+            providerType,
+            externalPlaylistId,
+            playlistName,
+            songCount,
+            Context.ConnectionAborted);
+
+    [Authorize]
+    public Task<RoomQueueDto> RemoveGameRound(
+        string roomCode,
+        string hostToken,
+        int gameRoundNumber) =>
+        roundQueue.RemoveGameRoundAsync(
+            roomCode,
+            RequireUserId(),
+            hostToken,
+            gameRoundNumber,
+            Context.ConnectionAborted);
+
+    [Authorize]
     public Task<ModerationRosterPageDto> GetModerationRoster(
         string roomCode,
         string hostToken,

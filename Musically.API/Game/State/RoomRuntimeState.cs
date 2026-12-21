@@ -155,7 +155,7 @@ public sealed class RoomRuntimeState
     public string HostTokenHash { get; internal set; }
     public string? DisplayToken { get; internal set; }
     public string? DisplayTokenHash { get; internal set; }
-    public int TotalRounds { get; }
+    public int TotalRounds { get; internal set; }
     public int SongsPerRound { get; internal set; }
     public RoomOptionsDto Options { get; internal set; }
     public ScoringMode ScoringMode => Options.Scoring.ScoringMode;

@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import { computed, onMounted, onScopeDispose, shallowRef } from 'vue';
 import HostQueueRoundCard, { type ActivePickerState } from '@/components/host/HostQueueRoundCard.vue';
+import InfoTooltip from '@/components/shared/InfoTooltip.vue';
 import { useOptionalHostSession } from '@/composables/host/hostSessionContext';
 import { useQueueDragDrop } from '@/composables/host/useQueueDragDrop';
 import { useQueueSpotifyPlaylists } from '@/composables/host/useQueueSpotifyPlaylists';
 import { useHostQueue } from '@/composables/useHostQueue';
 import { useAuthStore } from '@/stores/useAuthStore';
-import type {
-  MusicProviderType,
-  PlaylistTrackOptionDto,
-  RoomQueueDto,
-  SpotifyPlaylistSummary,
+import {
+  type MusicProviderType,
+  type PlaylistTrackOptionDto,
+  type RoomQueueDto,
+  RoomStatus,
+  type SpotifyPlaylistSummary,
 } from '@/types/game';
 
 const props = defineProps<{
@@ -41,6 +43,13 @@ const emit = defineEmits<{
     externalPlaylistId: string | null,
     playlistName: string | null,
   ];
+  'add-round': [
+    providerType: MusicProviderType,
+    externalPlaylistId: string | null,
+    playlistName: string | null,
+    songCount: number,
+  ];
+  'remove-round': [gameRoundNumber: number];
 }>();
 
 const session = useOptionalHostSession();
@@ -77,6 +86,9 @@ const activePicker = shallowRef<ActivePickerState | null>(null);
 const pickerQuery = shallowRef('');
 const pickerResults = shallowRef<PlaylistTrackOptionDto[]>([]);
 const pickerLoading = shallowRef(false);
+const showAddRoundForm = shallowRef(false);
+const newRoundPlaylistValue = shallowRef('local:');
+const newRoundSongCount = shallowRef(3);
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 let unsubscribeQueueUpdated: (() => void) | null = null;
 
@@ -241,6 +253,86 @@ function handleRefresh(): void {
   emit('refresh');
 }
 
+const canMutateRounds = computed(() => {
+  const q = resolvedQueue.value;
+  if (!q || q.rounds.length === 0) {
+    return false;
+  }
+  if (session) {
+    if (session.live.status.value === RoomStatus.Finished) {
+      return false;
+    }
+    const isFinalRoundSummary =
+      session.live.status.value === RoomStatus.RoundSummary &&
+      q.currentGameRoundNumber >= q.rounds.length;
+    if (isFinalRoundSummary) {
+      return false;
+    }
+  }
+  return true;
+});
+
+const canAddAnotherRound = computed(() => {
+  const q = resolvedQueue.value;
+  return Boolean(q && canMutateRounds.value && q.rounds.length < 20);
+});
+
+const canRemoveRounds = computed(() => {
+  const q = resolvedQueue.value;
+  return Boolean(q && canMutateRounds.value && q.rounds.length > 1);
+});
+
+function toggleAddRoundForm(): void {
+  if (showAddRoundForm.value) {
+    showAddRoundForm.value = false;
+    return;
+  }
+  const rounds = resolvedQueue.value?.rounds ?? [];
+  const lastRound = rounds.length > 0 ? rounds[rounds.length - 1] : null;
+  if (lastRound) {
+    newRoundPlaylistValue.value =
+      lastRound.providerType === 'spotify' && lastRound.externalPlaylistId
+        ? `spotify:${lastRound.externalPlaylistId}`
+        : 'local:';
+    newRoundSongCount.value = Math.max(1, lastRound.effectiveSongsCount || 3);
+  } else {
+    newRoundPlaylistValue.value = 'local:';
+    newRoundSongCount.value = 3;
+  }
+  showAddRoundForm.value = true;
+}
+
+function submitAddRound(): void {
+  const raw = newRoundPlaylistValue.value;
+  let providerType: MusicProviderType = 'local';
+  let externalPlaylistId: string | null = null;
+  let playlistName: string | null = 'Built-in Demo Pack';
+
+  if (raw.startsWith('spotify:')) {
+    const id = raw.slice('spotify:'.length);
+    const pl = resolvedSpotifyPlaylists.value.find((p) => p.id === id);
+    providerType = 'spotify';
+    externalPlaylistId = id;
+    playlistName = pl?.name ?? 'Spotify Playlist';
+  }
+
+  const songCount = Math.max(1, Math.min(50, Math.round(newRoundSongCount.value || 1)));
+  showAddRoundForm.value = false;
+  if (sessionQueue) {
+    void sessionQueue.addGameRound(providerType, externalPlaylistId, playlistName, songCount);
+    return;
+  }
+  emit('add-round', providerType, externalPlaylistId, playlistName, songCount);
+}
+
+function handleRemoveRound(gameRoundNumber: number): void {
+  if (sessionQueue) {
+    void sessionQueue.removeGameRound(gameRoundNumber);
+    return;
+  }
+  emit('remove-round', gameRoundNumber);
+}
+
 onMounted(() => {
   if (session && sessionQueue) {
     unsubscribeQueueUpdated = session.hub.on('RoomQueueUpdated', sessionQueue.applyQueueUpdate);
@@ -271,15 +363,91 @@ onScopeDispose(() => {
           are locked.
         </div>
       </div>
-      <button
-        type="button"
-        class="btn btn-sm ms-btn-ghost"
-        :disabled="resolvedLoading || resolvedBusy"
-        @click="handleRefresh"
-      >
-        {{ resolvedLoading ? 'Refreshing...' : 'Refresh Queue' }}
-      </button>
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <button
+          v-if="canAddAnotherRound"
+          type="button"
+          class="btn btn-sm btn-outline-warning d-inline-flex align-items-center gap-1"
+          :disabled="resolvedLoading || resolvedBusy"
+          data-testid="toggle-add-round"
+          @click="toggleAddRoundForm"
+        >
+          <i class="bi" :class="showAddRoundForm ? 'bi-x-lg' : 'bi-plus-lg'"></i>
+          <span>{{ showAddRoundForm ? 'Cancel' : 'Add Round' }}</span>
+        </button>
+        <button
+          type="button"
+          class="btn btn-sm ms-btn-ghost"
+          :disabled="resolvedLoading || resolvedBusy"
+          @click="handleRefresh"
+        >
+          {{ resolvedLoading ? 'Refreshing...' : 'Refresh Queue' }}
+        </button>
+      </div>
     </div>
+
+    <form
+      v-if="showAddRoundForm"
+      class="ms-subcard p-3 d-flex flex-wrap align-items-end gap-2"
+      data-testid="add-round-form"
+      @submit.prevent="submitAddRound"
+    >
+      <div class="flex-grow-1" style="min-width: 12rem">
+        <label for="newRoundPlaylist" class="form-label small text-secondary mb-1">
+          Playlist
+          <InfoTooltip
+            label="New Round Playlist"
+            text="Choose the playlist for the new round. Defaults to the last round's playlist."
+          />
+        </label>
+        <select
+          id="newRoundPlaylist"
+          v-model="newRoundPlaylistValue"
+          class="form-select form-select-sm bg-dark text-light border-secondary"
+          :disabled="resolvedBusy"
+        >
+          <option value="local:">Built-in Demo Pack</option>
+          <optgroup
+            v-if="resolvedSpotifyConnected && resolvedSpotifyPlaylists.length > 0"
+            label="Spotify Playlists"
+          >
+            <option
+              v-for="pl in resolvedSpotifyPlaylists"
+              :key="pl.id"
+              :value="`spotify:${pl.id}`"
+            >
+              {{ pl.name }} ({{ pl.trackCount }})
+            </option>
+          </optgroup>
+        </select>
+      </div>
+      <div style="width: 7rem">
+        <label for="newRoundSongCount" class="form-label small text-secondary mb-1">
+          Songs
+          <InfoTooltip
+            label="New Round Songs"
+            text="Number of songs to queue for this round. Short playlists automatically cap to available tracks."
+          />
+        </label>
+        <input
+          id="newRoundSongCount"
+          v-model.number="newRoundSongCount"
+          type="number"
+          min="1"
+          max="50"
+          class="form-control form-control-sm bg-dark text-light border-secondary font-monospace"
+          :disabled="resolvedBusy"
+        />
+      </div>
+      <button
+        type="submit"
+        class="btn btn-sm btn-warning fw-bold text-dark px-3"
+        :disabled="resolvedBusy"
+        data-testid="submit-add-round"
+      >
+        Append Round
+      </button>
+    </form>
 
     <div v-if="resolvedErrorMessage" class="alert alert-danger py-2 small mb-0">
       {{ resolvedErrorMessage }}
@@ -305,6 +473,7 @@ onScopeDispose(() => {
         :picker-query="pickerQuery"
         :picker-results="pickerResults"
         :picker-loading="pickerLoading"
+        :can-remove-round="canRemoveRounds"
         :is-slot-locked="dragDrop.isSlotLocked"
         :is-drop-target="dragDrop.isDropTarget"
         @move-song="dispatchMoveSong"
@@ -312,6 +481,7 @@ onScopeDispose(() => {
         @set-song-count="handleSetSongCount"
         @shuffle-round="handleShuffleRound"
         @change-playlist="handleChangePlaylist"
+        @remove-round="handleRemoveRound"
         @open-swap-picker="openSwapPicker"
         @open-add-picker="openAddPicker"
         @close-picker="closePicker"
