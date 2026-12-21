@@ -15,6 +15,7 @@ const claiming = ref(false);
 const claimSuccessMessage = ref<string | null>(null);
 const claimErrorMessage = ref<string | null>(null);
 const loadingData = ref(false);
+let autoClaimAttempted = false;
 
 const formattedAverageSolve = computed(() => {
   const stats = authStore.stats;
@@ -24,12 +25,37 @@ const formattedAverageSolve = computed(() => {
   return `${(stats.averageSolveTimeMs / 1000).toFixed(1)}s`;
 });
 
+const formattedAvgPointsPerSong = computed(() => {
+  const stats = authStore.stats;
+  if (!stats || stats.roundsSolved === 0) {
+    return '—';
+  }
+  const value = stats.avgPointsPerGuessedSong ?? 0;
+  return value.toLocaleString();
+});
+
 const maskedSessionId = computed(() => {
   if (playerSessionId.length < 12) {
     return playerSessionId;
   }
   return `${playerSessionId.slice(0, 8)}...${playerSessionId.slice(-4)}`;
 });
+
+async function tryAutoClaimGuestHistory(): Promise<void> {
+  if (autoClaimAttempted || !authStore.isAuthenticated || !playerSessionId) {
+    return;
+  }
+  autoClaimAttempted = true;
+  try {
+    const result = await authStore.claimGuest(playerSessionId, false);
+    if (result.claimedRooms > 0 || result.claimedRoundResults > 0) {
+      claimSuccessMessage.value = `Automatically linked ${result.claimedRooms} room(s) and ${result.claimedRoundResults} round result(s) from this device.`;
+      await authStore.fetchStats();
+    }
+  } catch {
+    // Silent best-effort auto-claim; user can always click the manual button.
+  }
+}
 
 async function loadProfileAndStats(): Promise<void> {
   if (!authStore.isAuthenticated) {
@@ -39,6 +65,7 @@ async function loadProfileAndStats(): Promise<void> {
   try {
     const [profile] = await Promise.all([authStore.fetchProfile(), authStore.fetchStats()]);
     displayNameInput.value = profile.displayName;
+    await tryAutoClaimGuestHistory();
   } catch (err) {
     nameErrorMessage.value = err instanceof Error ? err.message : 'Unable to load profile.';
   } finally {
@@ -224,30 +251,48 @@ onMounted(() => {
         </h2>
 
         <div class="row g-3">
-          <div class="col-6 col-md-3">
-            <div class="ms-subcard p-3 text-center h-100">
-              <div class="small text-secondary mb-1">Games Played</div>
-              <div class="fs-3 fw-bold">{{ authStore.stats?.gamesPlayed ?? 0 }}</div>
-            </div>
-          </div>
-          <div class="col-6 col-md-3">
+          <div class="col-6 col-md-4">
             <div class="ms-subcard p-3 text-center h-100">
               <div class="small text-secondary mb-1">Rounds Solved</div>
               <div class="fs-3 fw-bold text-info">{{ authStore.stats?.roundsSolved ?? 0 }}</div>
             </div>
           </div>
-          <div class="col-6 col-md-3">
+          <div class="col-6 col-md-4">
             <div class="ms-subcard p-3 text-center h-100">
-              <div class="small text-secondary mb-1">Total Points</div>
-              <div class="fs-3 fw-bold text-warning">
-                {{ (authStore.stats?.totalPoints ?? 0).toLocaleString() }}
-              </div>
+              <div class="small text-secondary mb-1">Match Wins</div>
+              <div class="fs-3 fw-bold text-warning">{{ authStore.stats?.matchWins ?? 0 }}</div>
             </div>
           </div>
-          <div class="col-6 col-md-3">
+          <div class="col-6 col-md-4">
+            <div class="ms-subcard p-3 text-center h-100">
+              <div class="small text-secondary mb-1">1st-Place Finishes</div>
+              <div class="fs-3 fw-bold text-warning">{{ authStore.stats?.firstPlaceFinishes ?? 0 }}</div>
+            </div>
+          </div>
+          <div class="col-6 col-md-4">
             <div class="ms-subcard p-3 text-center h-100">
               <div class="small text-secondary mb-1">Avg Solve Speed</div>
               <div class="fs-3 fw-bold text-success">{{ formattedAverageSolve }}</div>
+            </div>
+          </div>
+          <div class="col-6 col-md-4">
+            <div class="ms-subcard p-3 text-center h-100">
+              <div class="small text-secondary mb-1">Avg Pts / Guessed Song</div>
+              <div class="fs-3 fw-bold text-info">{{ formattedAvgPointsPerSong }}</div>
+            </div>
+          </div>
+          <div class="col-6 col-md-4">
+            <div class="ms-subcard p-3 text-center h-100">
+              <div class="small text-secondary mb-1">Games Played</div>
+              <div class="fs-3 fw-bold">{{ authStore.stats?.gamesPlayed ?? 0 }}</div>
+            </div>
+          </div>
+          <div class="col-12">
+            <div class="ms-subcard p-2 px-3 d-flex justify-content-between align-items-center">
+              <span class="small text-secondary">Total Points (All-Time)</span>
+              <span class="fw-bold text-light">
+                {{ (authStore.stats?.totalPoints ?? 0).toLocaleString() }}
+              </span>
             </div>
           </div>
         </div>

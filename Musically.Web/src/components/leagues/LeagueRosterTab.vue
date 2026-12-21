@@ -14,6 +14,7 @@ const props = defineProps<{
   league: LeagueDetailDto;
   teams: LeagueTeamDto[];
   currentUserId: string | null;
+  regularUserLabels?: Record<string, string>;
 }>();
 
 const emit = defineEmits<{
@@ -276,7 +277,15 @@ async function copyJoinCode(team: LeagueTeamDto) {
                 :key="m.userId"
                 class="list-group-item bg-transparent border-secondary px-0 py-1 d-flex justify-content-between align-items-center small"
               >
-                <span>{{ m.displayName }}</span>
+                <span class="d-flex align-items-center gap-2">
+                  <span>{{ m.displayName }}</span>
+                  <span
+                    v-if="props.regularUserLabels?.[m.userId]"
+                    class="badge text-bg-info"
+                  >
+                    {{ props.regularUserLabels[m.userId] }}
+                  </span>
+                </span>
                 <div class="d-flex align-items-center gap-2">
                   <button
                     v-if="m.role !== LeagueTeamRole.Captain && (isAdmin || (currentUserId && team.captainUserId === currentUserId))"

@@ -255,15 +255,30 @@ public sealed class UserSyncService(
                    )) AS GamesPlayed,
                 rr.RoundsSolved,
                 rr.TotalPoints,
-                rr.AverageSolveTimeMs
+                rr.AverageSolveTimeMs,
+                wins.MatchWins,
+                wins.FirstPlaceFinishes,
+                rr.AvgPointsPerGuessedSong
             FROM (
                 SELECT
                     COUNT(DISTINCT round_id)::int AS RoundsSolved,
                     COALESCE(SUM(points_awarded), 0)::bigint AS TotalPoints,
-                    COALESCE(ROUND(AVG(solve_time_ms)), 0)::int AS AverageSolveTimeMs
+                    COALESCE(ROUND(AVG(solve_time_ms)), 0)::int AS AverageSolveTimeMs,
+                    COALESCE(ROUND(AVG(points_awarded)), 0)::int AS AvgPointsPerGuessedSong
                 FROM round_results
                 WHERE user_id = @UserId
-            ) rr;
+            ) rr
+            CROSS JOIN (
+                SELECT
+                    COUNT(DISTINCT room_code)::int AS MatchWins,
+                    COUNT(DISTINCT room_code)::int AS FirstPlaceFinishes
+                FROM league_match_results
+                WHERE final_rank = 1
+                  AND (
+                      entity_id = @UserId
+                      OR participants_json @> jsonb_build_array(@UserId::text)
+                  )
+            ) wins;
             """;
 
         await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);

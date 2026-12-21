@@ -47,4 +47,20 @@ public sealed class InMemoryLeagueStandingsStore : ILeagueStandingsStore
             .ToArray();
         return Task.FromResult<IReadOnlyList<LeagueRecentMatchDto>>(list);
     }
+
+    public Task<LeagueStandingsResponseDto> GetStandingsAsync(
+        LeagueDetailDto league,
+        CancellationToken cancellationToken = default)
+    {
+        LeagueMatchResultFact[] facts = _facts.Values
+            .Where(f => f.LeagueId == league.LeagueId)
+            .ToArray();
+
+        LeagueStandingsResponseDto response = LeagueStandingsAggregator.Build(
+            league,
+            facts,
+            new Dictionary<Guid, IReadOnlyList<LeagueStandingsMemberSource>>());
+
+        return Task.FromResult(response);
+    }
 }

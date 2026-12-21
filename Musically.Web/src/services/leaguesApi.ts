@@ -7,6 +7,7 @@ import type {
   LeagueMemberDto,
   LeagueRecentMatchDto,
   LeagueSettingsDto,
+  LeagueStandingsResponseDto,
   LeagueSummaryDto,
   LeagueTeamDto,
   LeagueLeaveTeamResultDto,
@@ -255,5 +256,10 @@ export const leaguesApi = {
   async listRecentMatches(slug: string): Promise<LeagueRecentMatchDto[]> {
     const res = await fetch(`/api/leagues/${encodeURIComponent(slug)}/matches`, { credentials: 'include' });
     return readJson<LeagueRecentMatchDto[]>(res);
+  },
+
+  async getStandings(slug: string): Promise<LeagueStandingsResponseDto> {
+    const res = await fetch(`/api/leagues/${encodeURIComponent(slug)}/standings`, { credentials: 'include' });
+    return readJson<LeagueStandingsResponseDto>(res);
   },
 };

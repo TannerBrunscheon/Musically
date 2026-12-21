@@ -120,3 +120,34 @@ public sealed record LeagueRecentMatchDto(
     string? WinnerName,
     int WinnerPoints,
     DateTimeOffset PlayedAtUtc);
+
+public sealed record LeagueStandingsMemberDto(
+    Guid UserId,
+    string DisplayName,
+    LeagueTeamRole Role,
+    bool IsRegular,
+    string? RegularLabel);
+
+public sealed record LeagueStandingsEntryDto(
+    Guid EntityId,
+    LeagueEntityType EntityType,
+    string EntityName,
+    int Rank,
+    int GamesPlayed,
+    int Wins,
+    int FirstPlaceFinishes,
+    long TotalPoints,
+    int AveragePoints,
+    bool IsRegular,
+    string? RegularLabel,
+    bool IsSoloEntity,
+    IReadOnlyList<LeagueStandingsMemberDto> ActiveMembers);
+
+public sealed record LeagueStandingsResponseDto(
+    Guid LeagueId,
+    CompetitionFormat CompetitionFormat,
+    int CompletedStandingsGames,
+    int CompletedRegularWindowGames,
+    bool RegularsEnabled,
+    string RegularDisplayLabel,
+    IReadOnlyList<LeagueStandingsEntryDto> Entries);

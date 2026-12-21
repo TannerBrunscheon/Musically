@@ -137,3 +137,37 @@ export interface LeagueRecentMatchDto {
   winnerPoints: number;
   playedAtUtc: string;
 }
+
+export interface LeagueStandingsMemberDto {
+  userId: string;
+  displayName: string;
+  role: LeagueTeamRole;
+  isRegular: boolean;
+  regularLabel: string | null;
+}
+
+export interface LeagueStandingsEntryDto {
+  entityId: string;
+  entityType: number;
+  entityName: string;
+  rank: number;
+  gamesPlayed: number;
+  wins: number;
+  firstPlaceFinishes: number;
+  totalPoints: number;
+  averagePoints: number;
+  isRegular: boolean;
+  regularLabel: string | null;
+  isSoloEntity: boolean;
+  activeMembers: LeagueStandingsMemberDto[];
+}
+
+export interface LeagueStandingsResponseDto {
+  leagueId: string;
+  competitionFormat: CompetitionFormat;
+  completedStandingsGames: number;
+  completedRegularWindowGames: number;
+  regularsEnabled: boolean;
+  regularDisplayLabel: string;
+  entries: LeagueStandingsEntryDto[];
+}
