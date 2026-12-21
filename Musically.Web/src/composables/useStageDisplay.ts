@@ -28,6 +28,9 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
   const errorMessage = shallowRef<string | null>(null);
 
   const scoreboardRevealed = shallowRef(false);
+  const revealedStepIndex = shallowRef(0);
+  const totalRevealSteps = shallowRef(0);
+  const showJoinQrOverlay = shallowRef(false);
   const scoreboardRevealIntervalMs = shallowRef(DEFAULT_REVEAL_INTERVAL_MS);
   const lobbyPlayersPage = shallowRef<PlayerSummaryDto[]>([]);
   const lobbyPage = shallowRef(1);
@@ -133,6 +136,9 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
       snapshot.topPlayers.length,
     );
     scoreboardRevealed.value = Boolean(snapshot.scoreboardRevealCompleted);
+    revealedStepIndex.value = snapshot.revealedStepIndex ?? (scoreboardRevealed.value ? (snapshot.totalRevealSteps ?? 0) : 0);
+    totalRevealSteps.value = snapshot.totalRevealSteps ?? 0;
+    showJoinQrOverlay.value = Boolean(snapshot.showJoinQrOverlay);
     if (snapshot.roomOptions) {
       scoreboardRevealIntervalMs.value = clampRevealIntervalMs(
         snapshot.roomOptions.scoreboardRevealIntervalMs,
@@ -205,6 +211,9 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
         ) => {
           stopLobbyAutoScroll();
           scoreboardRevealed.value = false;
+          revealedStepIndex.value = 0;
+          totalRevealSteps.value = 0;
+          showJoinQrOverlay.value = false;
           live.applyRoundStarted(
             roundId,
             roundNum,
@@ -237,6 +246,8 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
             live.songNumber.value !== summary.songNumber;
           if (isNewSummary) {
             scoreboardRevealed.value = false;
+            revealedStepIndex.value = 1;
+            showJoinQrOverlay.value = false;
           }
           live.applyStageSummaryUpdated(summary, scoreboards);
           void scoreboards.fetchFullScoreboards();
@@ -253,8 +264,21 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
             void scoreboards.fetchFullScoreboards();
           }
         },
+        ScoreboardStepUpdated: (stepIndex, totalSteps) => {
+          revealedStepIndex.value = stepIndex;
+          totalRevealSteps.value = totalSteps;
+          if (totalSteps === 0 || stepIndex >= totalSteps) {
+            scoreboardRevealed.value = true;
+          }
+        },
         ScoreboardRevealCompleted: () => {
           scoreboardRevealed.value = true;
+          if (totalRevealSteps.value > 0) {
+            revealedStepIndex.value = totalRevealSteps.value;
+          }
+        },
+        StageJoinQrOverlayUpdated: (visible) => {
+          showJoinQrOverlay.value = visible;
         },
         RoomOptionsUpdated: (options) => {
           live.applyRoomOptions(options);
@@ -267,6 +291,8 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
           stopUiTimer();
           if (live.status.value !== RoomStatus.Finished) {
             scoreboardRevealed.value = false;
+            revealedStepIndex.value = 1;
+            showJoinQrOverlay.value = false;
           }
           live.applyGameEnded(totalRoundsCount, finalLeaderboard);
           void scoreboards.fetchFullScoreboards();
@@ -300,22 +326,6 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
         }
       }),
     );
-  }
-
-  async function notifyRevealCompleted(): Promise<void> {
-    if (
-      !live.roomCode.value ||
-      !displayToken.value ||
-      scoreboardRevealed.value ||
-      (!live.isSummaryStage.value && live.status.value !== RoomStatus.Finished)
-    ) {
-      return;
-    }
-    try {
-      await gameHubClient.player.notifyStageRevealCompleted(live.roomCode.value, displayToken.value);
-    } catch {
-      // Ignore transient disconnect/race when advancing summary stages.
-    }
   }
 
   onScopeDispose(() => {
@@ -352,6 +362,9 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
     topPlayers: live.topPlayers,
     finalStandings: live.finalStandings,
     scoreboardRevealed,
+    revealedStepIndex,
+    totalRevealSteps,
+    showJoinQrOverlay,
     scoreboardRevealIntervalMs,
     hideLiveScoresUntilSummary: live.hideLiveScoresUntilSummary,
     showStageSolvers: live.showStageSolvers,
@@ -365,6 +378,5 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
     loadLobbyPlayersPage,
     registerHubListeners,
     connectFromRoute,
-    notifyRevealCompleted,
   };
 }

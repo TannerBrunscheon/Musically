@@ -66,6 +66,19 @@ internal sealed record EngineTestHarness(
     public bool TryGetRoomState(string roomCode, out RoomRuntimeState? state) =>
         StateObserver.TryGetRoom(roomCode, out state);
 
+    public Task StartNextRoundWithStageAsync(string roomCode, Guid hostUserId, string hostToken, CancellationToken cancellationToken = default)
+    {
+        if (TryGetRoomState(roomCode, out RoomRuntimeState? state) &&
+            state is not null &&
+            state.CurrentGameRoundNumber == 0 &&
+            state.DisplayConnectionIds.Count == 0)
+        {
+            state.DisplayConnectionIds.Add("conn-stage-test");
+        }
+
+        return Flow.StartNextRoundAsync(roomCode, hostUserId, hostToken, cancellationToken);
+    }
+
     public Task DrainEventSinkAsync(CancellationToken cancellationToken = default) =>
         RoomEventSink?.DrainAsync(cancellationToken) ?? Task.CompletedTask;
 

@@ -86,8 +86,17 @@ internal sealed class RecordingGameClient(
     public Task StandingsUpdated(SummaryDetailsDto? summary, IReadOnlyList<PlayerSummaryDto> topPlayers)
         => Record("StandingsUpdated", summary, topPlayers);
 
+    public Task ScoreboardStepUpdated(int revealedStepIndex, int totalRevealSteps)
+        => Record("ScoreboardStepUpdated", revealedStepIndex, totalRevealSteps);
+
     public Task ScoreboardRevealCompleted()
         => Record("ScoreboardRevealCompleted");
+
+    public Task StageJoinQrOverlayUpdated(bool showJoinQrOverlay)
+        => Record("StageJoinQrOverlayUpdated", showJoinQrOverlay);
+
+    public Task DisplayConnectionCountUpdated(int displayConnectionCount)
+        => Record("DisplayConnectionCountUpdated", displayConnectionCount);
 
     public Task RoomOptionsUpdated(RoomOptionsDto options)
         => Record("RoomOptionsUpdated", options);

@@ -367,6 +367,10 @@ internal sealed class SimulationActionExecutor
 
     private void StartNextRound(RoomRuntimeState state)
     {
+        if (state.CurrentGameRoundNumber == 0 && state.DisplayConnectionIds.Count == 0)
+        {
+            state.DisplayConnectionIds.Add("conn-stage-sim");
+        }
         StartRoundPreparation prep = GameFlowDecisions.PrepareStartNextRound(state, _hostUserId, _activeHostToken, allowAutoAdvance: false);
         Guid trackId = prep.PreferredTrackId ?? SimulationControlActions.CatalogTracks[0].TrackId;
         SelectedTrack track = state.TrackMetadataById.GetValueOrDefault(trackId) ?? SimulationControlActions.CatalogTracks[0];

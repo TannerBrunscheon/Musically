@@ -44,7 +44,6 @@ public sealed class WireContractSnapshotTests
             "JoinRoomAsHost(String roomCode, String hostToken) -> Task [Authorize=True]",
             "JoinRoomAsPlayer(String roomCode, String playerSessionId, String displayName) -> Task [Authorize=False]",
             "KickPlayer(String roomCode, String hostToken, Guid playerId, String? reason) -> Task [Authorize=True]",
-            "NotifyStageRevealCompleted(String roomCode, String displayToken) -> Task [Authorize=False]",
             "PassCurrentSong(String roomCode, String playerSessionId, Guid roundId) -> Task<Boolean> [Authorize=False]",
             "PausePlayback(String roomCode, String hostToken, Guid roundId) -> Task [Authorize=True]",
             "RecoverHostToken(String roomCode) -> Task<CreateRoomResultDto> [Authorize=True]",
@@ -57,6 +56,7 @@ public sealed class WireContractSnapshotTests
             "ResumePlayback(String roomCode, String hostToken, Guid roundId, Int32 audioCurrentTimeMs) -> Task [Authorize=True]",
             "SearchRoundPlaylistTracks(String roomCode, String hostToken, Int32 gameRoundNumber, String? query, Int32 limit) -> Task<IReadOnlyList<PlaylistTrackOptionDto>> [Authorize=True]",
             "SetRoundSongCount(String roomCode, String hostToken, Int32 gameRoundNumber, Int32 targetSongCount) -> Task<RoomQueueDto> [Authorize=True]",
+            "SetStageJoinQrOverlay(String roomCode, String hostToken, Boolean showJoinQrOverlay) -> Task [Authorize=True]",
             "ShuffleRoundQueue(String roomCode, String hostToken, Int32 gameRoundNumber) -> Task<RoomQueueDto> [Authorize=True]",
             "SkipCurrentSong(String roomCode, String hostToken, Guid roundId) -> Task [Authorize=True]",
             "StartNextRound(String roomCode, String hostToken) -> Task [Authorize=True]",
@@ -80,6 +80,7 @@ public sealed class WireContractSnapshotTests
 
         string[] expectedCallbacks =
         [
+            "DisplayConnectionCountUpdated(Int32 displayConnectionCount) -> Task",
             "DisplayTokenRevoked(String roomCode) -> Task",
             "FullStateSync(RoomSyncSnapshotDto snapshot) -> Task",
             "GameEnded(Int32 totalRounds, IReadOnlyList<PlayerSummaryDto> finalLeaderboard) -> Task",
@@ -97,7 +98,9 @@ public sealed class WireContractSnapshotTests
             "RoundResumed(Guid roundId, Int32 elapsedMs) -> Task",
             "RoundStarted(Guid roundId, Int32 roundNumber, Int32 totalRounds, String initialTitleMask, String initialArtistMask, Int32 durationMs) -> Task",
             "ScoreboardRevealCompleted() -> Task",
+            "ScoreboardStepUpdated(Int32 revealedStepIndex, Int32 totalRevealSteps) -> Task",
             "SongContextUpdated(SongContextDto context) -> Task",
+            "StageJoinQrOverlayUpdated(Boolean showJoinQrOverlay) -> Task",
             "StageSummaryUpdated(SummaryDetailsDto summary) -> Task",
             "StandingsUpdated(SummaryDetailsDto? summary, IReadOnlyList<PlayerSummaryDto> topPlayers) -> Task"
         ];
@@ -254,7 +257,7 @@ public sealed class WireContractSnapshotTests
             """{"roomCode":"ABCD","totalCount":1,"page":1,"pageSize":10,"totalPages":1,"players":[{"playerId":"11111111-1111-4111-8111-111111111111","displayName":"Alice","totalScore":500,"lastSongPoints":250,"isRegistered":true}]}""",
             Serialize(new RoomPlayersPageDto("ABCD", 1, 1, 10, 1, [playerSummary])));
         Assert.Equal(
-            $$"""{"roomCode":"ABCD","status":6,"roundNumber":1,"totalRounds":2,"currentRoundId":"11111111-1111-4111-8111-111111111111","currentTitleMask":"_","currentArtistMask":"_","elapsedMs":12000,"durationMs":60000,"hasSolvedTitle":true,"hasSolvedArtist":false,"callerTotalScore":500,"hostPlaybackProvider":"local","hostPlaybackUri":"/media/1","hostStartOffsetMs":0,"hostLastKnownAudioOffsetMs":12000,"topPlayers":[{"playerId":"11111111-1111-4111-8111-111111111111","displayName":"Alice","totalScore":500,"lastSongPoints":250,"isRegistered":true}],"gameRoundNumber":1,"songsPerRound":2,"songNumber":1,"effectiveSongsInRound":2,"roundPlaylistName":"Demo","scoringMode":1,"callerRoundScore":250,"callerSongScore":100,"roundPlans":[{"gameRoundNumber":1,"providerType":"local","externalPlaylistId":null,"playlistName":"Demo","configuredSongsCount":2,"effectiveSongsCount":2,"isCappedToPlaylist":false,"playedSongsCount":1,"isCompleted":false}],"summaryDetails":{"roundId":"11111111-1111-4111-8111-111111111111","summaryKind":0,"status":6,"gameRoundNumber":1,"totalGameRounds":2,"songNumber":1,"effectiveSongsInRound":2,"roundPlaylistName":"Demo","scoringMode":1,"songTitle":"Clean","songArtist":"Artist","albumArtUrl":null,"primaryTitle":"Song Leaderboard","secondaryTitle":"Round Standings","totalPlayerCount":1,"primaryTop":[{"playerId":"11111111-1111-4111-8111-111111111111","displayName":"Alice","totalScore":500,"lastSongPoints":250,"isRegistered":true}],"secondaryTop":[{"playerId":"11111111-1111-4111-8111-111111111111","displayName":"Alice","totalScore":500,"lastSongPoints":250,"isRegistered":true}]},"hostActiveSong":{"roundId":"11111111-1111-4111-8111-111111111111","cleanTitle":"Clean","rawTitle":"Raw","artistName":"Artist","albumArtUrl":null,"providerType":"local","gameRoundNumber":1,"songNumber":1,"effectiveSongsInRound":2},"scoreboardRevealCompleted":true,"roomOptions":{{expectedRoomOptionsJson}}}""",
+            $$"""{"roomCode":"ABCD","status":6,"roundNumber":1,"totalRounds":2,"currentRoundId":"11111111-1111-4111-8111-111111111111","currentTitleMask":"_","currentArtistMask":"_","elapsedMs":12000,"durationMs":60000,"hasSolvedTitle":true,"hasSolvedArtist":false,"callerTotalScore":500,"hostPlaybackProvider":"local","hostPlaybackUri":"/media/1","hostStartOffsetMs":0,"hostLastKnownAudioOffsetMs":12000,"topPlayers":[{"playerId":"11111111-1111-4111-8111-111111111111","displayName":"Alice","totalScore":500,"lastSongPoints":250,"isRegistered":true}],"gameRoundNumber":1,"songsPerRound":2,"songNumber":1,"effectiveSongsInRound":2,"roundPlaylistName":"Demo","scoringMode":1,"callerRoundScore":250,"callerSongScore":100,"roundPlans":[{"gameRoundNumber":1,"providerType":"local","externalPlaylistId":null,"playlistName":"Demo","configuredSongsCount":2,"effectiveSongsCount":2,"isCappedToPlaylist":false,"playedSongsCount":1,"isCompleted":false}],"summaryDetails":{"roundId":"11111111-1111-4111-8111-111111111111","summaryKind":0,"status":6,"gameRoundNumber":1,"totalGameRounds":2,"songNumber":1,"effectiveSongsInRound":2,"roundPlaylistName":"Demo","scoringMode":1,"songTitle":"Clean","songArtist":"Artist","albumArtUrl":null,"primaryTitle":"Song Leaderboard","secondaryTitle":"Round Standings","totalPlayerCount":1,"primaryTop":[{"playerId":"11111111-1111-4111-8111-111111111111","displayName":"Alice","totalScore":500,"lastSongPoints":250,"isRegistered":true}],"secondaryTop":[{"playerId":"11111111-1111-4111-8111-111111111111","displayName":"Alice","totalScore":500,"lastSongPoints":250,"isRegistered":true}]},"hostActiveSong":{"roundId":"11111111-1111-4111-8111-111111111111","cleanTitle":"Clean","rawTitle":"Raw","artistName":"Artist","albumArtUrl":null,"providerType":"local","gameRoundNumber":1,"songNumber":1,"effectiveSongsInRound":2},"scoreboardRevealCompleted":true,"roomOptions":{{expectedRoomOptionsJson}},"revealedStepIndex":0,"totalRevealSteps":0,"showJoinQrOverlay":false,"displayConnectionCount":0}""",
             Serialize(new RoomSyncSnapshotDto(
                 "ABCD",
                 RoomStatus.SongSummary,

@@ -38,6 +38,7 @@ export interface GameClientEvents {
   RoomRosterUpdated: (activePlayerCount: number, topPlayers: PlayerSummaryDto[]) => void;
   HostSongMetadataUpdated: (song: HostActiveSongDto) => void;
   RoomQueueUpdated: (queue: RoomQueueDto) => void;
+  DisplayConnectionCountUpdated: (displayConnectionCount: number) => void;
   RoundStarted: (
     roundId: string,
     roundNumber: number,
@@ -55,7 +56,9 @@ export interface GameClientEvents {
     summary: SummaryDetailsDto | null,
     topPlayers: PlayerSummaryDto[],
   ) => void;
+  ScoreboardStepUpdated: (revealedStepIndex: number, totalRevealSteps: number) => void;
   ScoreboardRevealCompleted: () => void;
+  StageJoinQrOverlayUpdated: (showJoinQrOverlay: boolean) => void;
   RoomOptionsUpdated: (options: RoomOptionsDto) => void;
   GameEnded: (totalRounds: number, finalLeaderboard: PlayerSummaryDto[]) => void;
   GuessAccepted: (
@@ -85,6 +88,7 @@ export const SERVER_EVENT_NAMES: readonly GameClientEventName[] = [
   'RoomRosterUpdated',
   'HostSongMetadataUpdated',
   'RoomQueueUpdated',
+  'DisplayConnectionCountUpdated',
   'RoundStarted',
   'SongContextUpdated',
   'RevealCharacters',
@@ -92,7 +96,9 @@ export const SERVER_EVENT_NAMES: readonly GameClientEventName[] = [
   'RoundResumed',
   'StageSummaryUpdated',
   'StandingsUpdated',
+  'ScoreboardStepUpdated',
   'ScoreboardRevealCompleted',
+  'StageJoinQrOverlayUpdated',
   'RoomOptionsUpdated',
   'GameEnded',
   'GuessAccepted',

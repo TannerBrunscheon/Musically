@@ -20,9 +20,10 @@ public sealed partial class GameHub
         grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode))
             .CompleteScoreboardRevealAsync(RequireUserId(), hostToken);
 
-    public Task NotifyStageRevealCompleted(string roomCode, string displayToken) =>
+    [Authorize]
+    public Task SetStageJoinQrOverlay(string roomCode, string hostToken, bool showJoinQrOverlay) =>
         grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode))
-            .NotifyStageRevealCompletedAsync(displayToken);
+            .SetStageJoinQrOverlayAsync(RequireUserId(), hostToken, showJoinQrOverlay);
 
     public Task<RoomScoreboardsDto> GetRoomScoreboards(string roomCode) =>
         grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode))

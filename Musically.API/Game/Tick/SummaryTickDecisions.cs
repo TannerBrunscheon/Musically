@@ -5,11 +5,57 @@ using Musically.API.Game.Events;
 namespace Musically.API.Game.Tick;
 
 /// <summary>
-/// [Layer 2] Pure summary-phase grain tick evaluator for Stage reveal holds, auto-advance dispatch, and retry reset.
+/// [Layer 2] Reveal step tick outcome emitted by <see cref="SummaryTickDecisions.EvaluateRevealStepTick"/>.
+/// </summary>
+[EngineLayer(EngineTier.Feature, "Reveal step tick decision outcome")]
+internal abstract record RevealStepTickOutcome;
+
+[EngineLayer(EngineTier.Feature, "Reveal step tick no-op outcome")]
+internal sealed record NoRevealStepChange : RevealStepTickOutcome;
+
+[EngineLayer(EngineTier.Feature, "Reveal step tick advanced outcome")]
+internal sealed record RevealStepAdvancedAction(
+    int RevealedStepIndex,
+    int TotalRevealSteps,
+    bool Completed) : RevealStepTickOutcome;
+
+/// <summary>
+/// [Layer 2] Pure summary-phase grain tick evaluator for server-driven reveal steps, auto-advance dispatch, and retry reset.
 /// </summary>
 [EngineLayer(EngineTier.Feature, "Pure summary auto-advance grain tick evaluator")]
 internal static class SummaryTickDecisions
 {
+    public static RevealStepTickOutcome EvaluateRevealStepTick(
+        RoomRuntimeState state,
+        DateTimeOffset nowUtc)
+    {
+        if (!state.IsSummaryOrFinishedPhase || state.ScoreboardRevealCompleted)
+        {
+            return new NoRevealStepChange();
+        }
+
+        int totalSteps = state.TotalRevealSteps > 0
+            ? state.TotalRevealSteps
+            : ScoreCalculator.ComputeScoreboardRevealStepCount(state.PlayersBySessionId.Count);
+
+        if (totalSteps <= 1 || state.ScoreboardRevealIntervalMs <= 0)
+        {
+            state.RecordAndApplyEvent(new ScoreboardRevealStepAdvancedEvent(totalSteps, totalSteps), nowUtc);
+            return new RevealStepAdvancedAction(totalSteps, totalSteps, Completed: true);
+        }
+
+        DateTimeOffset lastStepAt = state.LastRevealStepAdvancedAtUtc ?? state.RoundSummaryEnteredAtUtc ?? nowUtc;
+        if ((nowUtc - lastStepAt).TotalMilliseconds < state.ScoreboardRevealIntervalMs)
+        {
+            return new NoRevealStepChange();
+        }
+
+        int nextStep = Math.Min(totalSteps, Math.Max(1, state.RevealedStepIndex) + 1);
+        bool completed = nextStep >= totalSteps;
+        state.RecordAndApplyEvent(new ScoreboardRevealStepAdvancedEvent(nextStep, totalSteps), nowUtc);
+        return new RevealStepAdvancedAction(nextStep, totalSteps, completed);
+    }
+
     public static SummaryTickOutcome EvaluateSummaryTick(
         RoomRuntimeState state,
         DateTimeOffset nowUtc,
@@ -24,29 +70,15 @@ internal static class SummaryTickDecisions
             return new DeferSummaryAction();
         }
 
-        if (state.ScoreboardRevealCompleted)
+        if (!state.ScoreboardRevealCompleted)
         {
-            DateTimeOffset holdStartedAt = state.ScoreboardRevealCompletedAtUtc ?? state.RoundSummaryEnteredAtUtc.Value;
-            if ((nowUtc - holdStartedAt).TotalMilliseconds < state.SummaryDurationMs)
-            {
-                return new DeferSummaryAction();
-            }
+            return new DeferSummaryAction();
         }
-        else
-        {
-            int estimatedRevealHoldMs = ScoreCalculator.ComputeScoreboardRevealHoldMs(
-                state.PlayersBySessionId.Count,
-                state.ScoreboardRevealIntervalMs);
-            // When a Stage display is connected, hold until the Stage reports reveal completion (with a safety cap
-            // in case the display tab freezes). Without Stage connected, fall back to the estimated reveal + summary hold.
-            int requiredHoldMs = state.DisplayConnectionIds.Count > 0
-                ? Math.Max(60_000, estimatedRevealHoldMs * 2) + state.SummaryDurationMs
-                : estimatedRevealHoldMs + state.SummaryDurationMs;
 
-            if ((nowUtc - state.RoundSummaryEnteredAtUtc.Value).TotalMilliseconds < requiredHoldMs)
-            {
-                return new DeferSummaryAction();
-            }
+        DateTimeOffset holdStartedAt = state.ScoreboardRevealCompletedAtUtc ?? state.RoundSummaryEnteredAtUtc.Value;
+        if ((nowUtc - holdStartedAt).TotalMilliseconds < state.SummaryDurationMs)
+        {
+            return new DeferSummaryAction();
         }
 
         int activeRound = Math.Max(1, state.CurrentGameRoundNumber);

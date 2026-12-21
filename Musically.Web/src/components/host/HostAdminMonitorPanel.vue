@@ -153,6 +153,17 @@ const resolvedSummaryRemainingMs = computed(() =>
 const resolvedScoreboardRevealed = computed(() =>
   session ? session.summary.scoreboardRevealed.value : Boolean(props.scoreboardRevealed),
 );
+const resolvedShowJoinQrOverlay = computed(() =>
+  session ? session.summary.showJoinQrOverlay.value : false,
+);
+const resolvedLockRoomAfterStart = computed(() =>
+  session ? Boolean(session.options.roomOptions.value.pacing?.lockRoomAfterStart) : false,
+);
+const canToggleJoinQrOverlay = computed(
+  () =>
+    !resolvedLockRoomAfterStart.value &&
+    (resolvedStatus.value === RoomStatus.Paused || isSummaryStage.value),
+);
 const resolvedBusyAction = computed(() =>
   session ? session.ui.busyAction.value : Boolean(props.busyAction),
 );
@@ -293,6 +304,18 @@ function dispatchAction(
             >
               Skip Song
             </button>
+            <button
+              v-if="resolvedStatus === RoomStatus.Paused"
+              type="button"
+              class="btn fw-semibold"
+              :class="resolvedShowJoinQrOverlay ? 'btn-info text-dark' : 'ms-btn-ghost'"
+              :disabled="resolvedBusyAction || !canToggleJoinQrOverlay"
+              data-testid="toggle-join-qr-btn"
+              @click="session?.summary.toggleJoinQrOverlay()"
+            >
+              <i class="bi bi-qr-code me-1"></i
+              >{{ resolvedShowJoinQrOverlay ? 'Hide Join QR' : 'Show Join QR' }}
+            </button>
           </div>
         </template>
 
@@ -339,6 +362,17 @@ function dispatchAction(
             >
               <i class="bi bi-eye-fill me-1"></i
               >{{ resolvedScoreboardRevealed ? 'Board Revealed' : 'Reveal All' }}
+            </button>
+            <button
+              type="button"
+              class="btn fw-semibold"
+              :class="resolvedShowJoinQrOverlay ? 'btn-info text-dark' : 'ms-btn-ghost'"
+              :disabled="resolvedBusyAction || !canToggleJoinQrOverlay"
+              data-testid="toggle-join-qr-btn"
+              @click="session?.summary.toggleJoinQrOverlay()"
+            >
+              <i class="bi bi-qr-code me-1"></i
+              >{{ resolvedShowJoinQrOverlay ? 'Hide Join QR' : 'Show Join QR' }}
             </button>
           </div>
         </template>

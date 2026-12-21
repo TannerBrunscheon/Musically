@@ -75,6 +75,8 @@ export interface HostHubListenerDeps {
     hostActiveSong: Ref<HostActiveSongDto | null>;
     liveSolveFeed: Ref<LiveSolveFeedEntry[]>;
     scoreboardRevealed: Ref<boolean>;
+    showJoinQrOverlay: Ref<boolean>;
+    displayConnectionCount: Ref<number>;
     recordSolveNotification: (
       playerId: string,
       displayName: string,
@@ -128,10 +130,14 @@ export function attachHostHubListeners(deps: HostHubListenerDeps): Array<() => v
         deps.summary.hostActiveSong.value = song;
       },
       PlayerSolvedNotification: deps.summary.recordSolveNotification,
+      DisplayConnectionCountUpdated: (count) => {
+        deps.summary.displayConnectionCount.value = count;
+      },
       LoadTrack: (roundId, providerType, uri, offsetMs, trackDurationMs) => {
         deps.stopAllTimers();
         deps.live.status.value = RoomStatus.Buffering;
         deps.summary.scoreboardRevealed.value = false;
+        deps.summary.showJoinQrOverlay.value = false;
         deps.live.currentRoundId.value = roundId;
         deps.live.durationMs.value = trackDurationMs || DEFAULT_ROUND_DURATION_MS;
         deps.summary.liveSolveFeed.value = [];
@@ -156,6 +162,7 @@ export function attachHostHubListeners(deps: HostHubListenerDeps): Array<() => v
           deps.scoreboards,
         );
         deps.summary.scoreboardRevealed.value = false;
+        deps.summary.showJoinQrOverlay.value = false;
         deps.audio.needsAudioResume.value = false;
         deps.startUiTimer();
         deps.audio.startSyncInterval();
@@ -185,6 +192,7 @@ export function attachHostHubListeners(deps: HostHubListenerDeps): Array<() => v
           deps.live.songNumber.value !== details.songNumber;
         if (isNewSummary) {
           deps.summary.scoreboardRevealed.value = false;
+          deps.summary.showJoinQrOverlay.value = false;
         }
         deps.live.applyStageSummaryUpdated(details, deps.scoreboards);
         deps.audio.needsAudioResume.value = false;
@@ -214,13 +222,20 @@ export function attachHostHubListeners(deps: HostHubListenerDeps): Array<() => v
         }
       },
       ScoreboardRevealCompleted: deps.summary.applyScoreboardRevealedLocally,
+      StageJoinQrOverlayUpdated: (visible) => {
+        deps.summary.showJoinQrOverlay.value = visible;
+      },
       RoomOptionsUpdated: (updated: RoomOptionsDto) => {
         deps.roomOptions.applyRoomOptions(updated);
+        if (updated.pacing?.lockRoomAfterStart) {
+          deps.summary.showJoinQrOverlay.value = false;
+        }
       },
       GameEnded: (totalRoundsCount, finalLeaderboard) => {
         deps.stopAllTimers();
         if (deps.live.status.value !== RoomStatus.Finished) {
           deps.summary.scoreboardRevealed.value = false;
+          deps.summary.showJoinQrOverlay.value = false;
         }
         deps.live.applyGameEnded(totalRoundsCount, finalLeaderboard);
         deps.audio.needsAudioResume.value = false;

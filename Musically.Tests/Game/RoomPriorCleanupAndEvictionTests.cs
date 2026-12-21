@@ -216,7 +216,7 @@ public sealed class RoomPriorCleanupAndEvictionTests
             connectionId: "conn-host");
 
         // Start one song so SongsPlayed > 0 and replay has recorded round events.
-        await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+        await harness.StartNextRoundWithStageAsync(room.RoomCode, hostId, room.HostToken);
         Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
         await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
 

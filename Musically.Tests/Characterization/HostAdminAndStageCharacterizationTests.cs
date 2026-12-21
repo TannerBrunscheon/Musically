@@ -143,6 +143,10 @@ public sealed class HostAdminAndStageCharacterizationTests(CharacterizationDatab
         (HubConnection bobConn, RecordingHubClient bobEvents) = await CharacterizationHubFixture.ConnectAsync(factory);
         await using HubConnection _bobConn = bobConn;
 
+        (HubConnection stageConn, _) = await CharacterizationHubFixture.ConnectAsync(factory);
+        await using HubConnection _stageConn = stageConn;
+        await stageConn.InvokeAsync("JoinRoomAsDisplay", room.RoomCode, room.DisplayToken!);
+
         await aliceConn.InvokeAsync("JoinRoomAsPlayer", room.RoomCode, aliceSid, "Alice");
         await bobConn.InvokeAsync("JoinRoomAsPlayer", room.RoomCode, bobSid, "Bob");
 
@@ -289,6 +293,10 @@ public sealed class HostAdminAndStageCharacterizationTests(CharacterizationDatab
         await RecordingHubClient.WaitUntilAsync(() => hostEvents.RoomOptionsUpdates.Count >= 2);
         Assert.True(hostEvents.RoomOptionsUpdates.Last().AutoAdvanceEnabled);
 
+        (HubConnection stageConn, _) = await CharacterizationHubFixture.ConnectAsync(factory);
+        await using HubConnection _stageConn = stageConn;
+        await stageConn.InvokeAsync("JoinRoomAsDisplay", room.RoomCode, room.DisplayToken!);
+
         // Once the game starts, Game Rules become locked.
         await hostConn.InvokeAsync("StartNextRound", room.RoomCode, room.HostToken);
         HubException lockedEx = await Assert.ThrowsAsync<HubException>(() =>
@@ -402,6 +410,11 @@ public sealed class HostAdminAndStageCharacterizationTests(CharacterizationDatab
                 await CharacterizationHubFixture.ConnectAsync(factoryA);
             await using HubConnection _playerA = playerA;
             await playerA.InvokeAsync("JoinRoomAsPlayer", roomCode, playerSid, "CrashSurvivor");
+
+            (HubConnection stageA, _) =
+                await CharacterizationHubFixture.ConnectAsync(factoryA);
+            await using HubConnection _stageA = stageA;
+            await stageA.InvokeAsync("JoinRoomAsDisplay", roomCode, room.DisplayToken!);
 
             await hostA.InvokeAsync("StartNextRound", roomCode, hostToken);
             await RecordingHubClient.WaitUntilAsync(() => hostEventsA.HostSongMetadataUpdates.Count == 1);

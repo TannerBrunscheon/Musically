@@ -94,4 +94,8 @@ public sealed record RoomSyncSnapshotDto(
     [property: Id(26)] SummaryDetailsDto? SummaryDetails = null,
     [property: Id(27)] HostActiveSongDto? HostActiveSong = null,
     [property: Id(28)] bool ScoreboardRevealCompleted = false,
-    [property: Id(29)] RoomOptionsDto? RoomOptions = null);
+    [property: Id(29)] RoomOptionsDto? RoomOptions = null,
+    [property: Id(30)] int RevealedStepIndex = 0,
+    [property: Id(31)] int TotalRevealSteps = 0,
+    [property: Id(32)] bool ShowJoinQrOverlay = false,
+    [property: Id(33)] int DisplayConnectionCount = 0);

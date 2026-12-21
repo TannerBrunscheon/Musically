@@ -142,8 +142,8 @@ internal sealed class RoomGrain(
     public Task CompleteScoreboardRevealAsync(Guid hostUserId, string hostToken) =>
         rounds.CompleteScoreboardRevealAsync(RequireState(), hostUserId, hostToken, SyncTimers);
 
-    public Task NotifyStageRevealCompletedAsync(string displayToken) =>
-        rounds.NotifyStageRevealCompletedAsync(RequireState(), displayToken);
+    public Task SetStageJoinQrOverlayAsync(Guid hostUserId, string hostToken, bool showJoinQrOverlay) =>
+        rounds.SetStageJoinQrOverlayAsync(RequireState(), hostUserId, hostToken, showJoinQrOverlay);
 
     public Task<RoomScoreboardsDto> GetRoomScoreboardsAsync() =>
         Task.FromResult(GameFlowDecisions.BuildRoomScoreboards(RequireState()));
@@ -211,7 +211,7 @@ internal sealed class RoomGrain(
         string connectionId)
     {
         RoomRuntimeState state = await EnsureHydratedAsync();
-        return edge.JoinRoomAsDisplay(state, displayToken, connectionId);
+        return await edge.JoinRoomAsDisplayAsync(state, displayToken, connectionId);
     }
 
     public Task<DisplayPlayersPageOutcome> TryGetStageDisplayPlayersPageAsync(string displayToken, int page, int pageSize) =>
@@ -437,7 +437,10 @@ internal sealed class RoomGrain(
 
     private void SyncTimers()
     {
-        bool shouldTick = _state is not null && (_state.IsPlaying || (_state.IsSummaryPhase && _state.AutoAdvanceEnabled));
+        bool shouldTick = _state is not null && (
+            _state.IsPlaying ||
+            (_state.IsSummaryOrFinishedPhase && !_state.ScoreboardRevealCompleted) ||
+            (_state.IsSummaryPhase && _state.AutoAdvanceEnabled));
         SyncTimer(ref _tickTimer, shouldTick, TimeSpan.FromMilliseconds(250), OnGrainTickTimerAsync);
         SyncTimer(ref _heartbeatTimer, _state is { RequiresHeartbeatPersistence: true }, TimeSpan.FromSeconds(2), OnGrainHeartbeatTimerAsync);
         SyncTimer(ref _inactivityTimer, _state is { IsFinished: false }, lifecycle.TimeoutOptions.CheckInterval, OnGrainInactivityTimerAsync);

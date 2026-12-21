@@ -382,5 +382,10 @@ internal sealed class RoomGrainLifecycleHandler(
             await broadcaster.HostAndDisplay(player.RoomCode)
                 .RoomRosterUpdated(player.ActivePlayerCount, player.TopPlayers);
         }
+        else if (role == ConnectionRole.Display)
+        {
+            await broadcaster.Host(state.RoomCode)
+                .DisplayConnectionCountUpdated(state.DisplayConnectionIds.Count);
+        }
     }
 }

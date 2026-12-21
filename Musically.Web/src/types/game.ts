@@ -366,6 +366,10 @@ export interface RoomSyncSnapshotDto {
   hostActiveSong?: HostActiveSongDto | null;
   scoreboardRevealCompleted?: boolean;
   roomOptions?: RoomOptionsDto | null;
+  revealedStepIndex?: number;
+  totalRevealSteps?: number;
+  showJoinQrOverlay?: boolean;
+  displayConnectionCount?: number;
 }
 
 export interface AuthUser {

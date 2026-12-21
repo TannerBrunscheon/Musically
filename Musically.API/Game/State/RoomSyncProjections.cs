@@ -96,7 +96,11 @@ public static class RoomSyncProjections
             summaryDetails,
             includeHostPlayback ? state.BuildHostActiveSong() : null,
             state.ScoreboardRevealCompleted,
-            state.BuildRoomOptionsDto());
+            state.BuildRoomOptionsDto(),
+            state.RevealedStepIndex,
+            state.TotalRevealSteps,
+            state.ShowJoinQrOverlay,
+            state.DisplayConnectionIds.Count);
     }
 
     public static IReadOnlyList<PlayerScoreSnapshotRecord> FinalizeRoundScores(

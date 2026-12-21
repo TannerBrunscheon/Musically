@@ -72,7 +72,7 @@ public sealed class GameTapeReplayBuilderTests
         PlayerJoinResult bobJoin = await harness.Membership.JoinRoomAsPlayerAsync(created.RoomCode, bobSid, Guid.NewGuid(), "Bob", "conn-b");
 
         // Song 1 with pause, resume, forward + backward drift, solve, score adjustment, kick
-        await harness.Flow.StartNextRoundAsync(created.RoomCode, hostUserId, created.HostToken);
+        await harness.StartNextRoundWithStageAsync(created.RoomCode, hostUserId, created.HostToken);
         Assert.True(harness.TryGetRoomState(created.RoomCode, out RoomRuntimeState? liveState));
         Guid round1Id = liveState!.CurrentRound!.RoundId;
         await harness.Playback.ConfirmPlaybackStartedAsync(created.RoomCode, hostUserId, created.HostToken, round1Id);
@@ -105,7 +105,7 @@ public sealed class GameTapeReplayBuilderTests
 
         // End song 1 -> finish game via Song 2
         await harness.Playback.SkipCurrentSongAsync(created.RoomCode, hostUserId, created.HostToken, round1Id);
-        await harness.Flow.StartNextRoundAsync(created.RoomCode, hostUserId, created.HostToken);
+        await harness.StartNextRoundWithStageAsync(created.RoomCode, hostUserId, created.HostToken);
         Guid round2Id = liveState.CurrentRound!.RoundId;
         await harness.Playback.ConfirmPlaybackStartedAsync(created.RoomCode, hostUserId, created.HostToken, round2Id);
         time.Advance(TimeSpan.FromSeconds(10));
@@ -193,7 +193,7 @@ public sealed class GameTapeReplayBuilderTests
             roomCode = created.RoomCode;
             hostToken = created.HostToken;
             await origin.Membership.JoinRoomAsPlayerAsync(roomCode, playerSid, null, "RecoverPlayer", "conn-p1");
-            await origin.Flow.StartNextRoundAsync(roomCode, hostId, created.HostToken);
+            await origin.StartNextRoundWithStageAsync(roomCode, hostId, created.HostToken);
             Assert.True(origin.TryGetRoomState(roomCode, out RoomRuntimeState? state));
             Guid roundId = state!.CurrentRound!.RoundId;
             await origin.Playback.ConfirmPlaybackStartedAsync(roomCode, hostId, created.HostToken, roundId);

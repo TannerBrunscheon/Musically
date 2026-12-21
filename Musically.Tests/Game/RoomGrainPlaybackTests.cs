@@ -24,7 +24,7 @@ public sealed class RoomGrainPlaybackTests
             string sid = Guid.NewGuid().ToString("D");
             await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, sid, null, "Player One", "conn-p1");
 
-            await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+            await harness.StartNextRoundWithStageAsync(room.RoomCode, hostId, room.HostToken);
             Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
             await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
 
@@ -98,7 +98,7 @@ public sealed class RoomGrainPlaybackTests
         {
             Guid hostId = Guid.NewGuid();
             CreateRoomResultDto room = await harness.Lifecycle.CreateRoomAsync(hostId, "Host", 5, "conn-host");
-            await harness.Flow.StartNextRoundAsync(room.RoomCode, hostId, room.HostToken);
+            await harness.StartNextRoundWithStageAsync(room.RoomCode, hostId, room.HostToken);
             Guid roundId = (Guid)hub.GetByMethod("LoadTrack")[0].Args[0]!;
             await harness.Playback.ConfirmPlaybackStartedAsync(room.RoomCode, hostId, room.HostToken, roundId);
 
@@ -184,7 +184,7 @@ public sealed class RoomGrainPlaybackTests
             roundConfigs: null,
             scoringMode: ScoringMode.Absolute);
 
-        await harness.Flow.StartNextRoundAsync(created.RoomCode, hostId, created.HostToken);
+        await harness.StartNextRoundWithStageAsync(created.RoomCode, hostId, created.HostToken);
         Guid song1RoundId = (Guid)hub.GetByMethod("LoadTrack")[^1].Args[0]!;
         await harness.Playback.ConfirmPlaybackStartedAsync(created.RoomCode, hostId, created.HostToken, song1RoundId);
 

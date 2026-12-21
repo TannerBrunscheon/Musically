@@ -13,6 +13,11 @@ internal static class RoomControlEventApplier
     {
         state.Options = RoomRuntimeState.NormalizeOptions(evt.Options);
 
+        if (state.Options.Pacing.LockRoomAfterStart)
+        {
+            state.ShowJoinQrOverlay = false;
+        }
+
         if (evt.ResetAutoAdvancing)
         {
             state.IsAutoAdvancing = false;
@@ -186,6 +191,11 @@ internal static class RoomControlEventApplier
         {
             RefreshSummaryIfInSummaryPhase(state);
         }
+    }
+
+    public static void ApplyStageJoinQrOverlaySet(RoomRuntimeState state, StageJoinQrOverlaySetEvent evt)
+    {
+        state.ShowJoinQrOverlay = evt.ShowJoinQrOverlay && !state.Options.Pacing.LockRoomAfterStart;
     }
 
     private static void RefreshSummaryIfInSummaryPhase(RoomRuntimeState state)

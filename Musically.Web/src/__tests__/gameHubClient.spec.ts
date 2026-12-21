@@ -120,7 +120,7 @@ describe('GameHubClient', () => {
     await client.host.createGameRoom('Host', 3, 5, 'local', null, null, 0);
     await client.host.startNextRound('ABCD', 'tok');
     await client.host.completeScoreboardReveal('ABCD', 'tok');
-    await client.player.notifyStageRevealCompleted('ABCD', 'dt-1');
+    await client.host.setStageJoinQrOverlay('ABCD', 'tok', true);
     await client.options.updateRoomOptions('ABCD', 'tok', {
       scoreboardRevealIntervalMs: 1000,
     });
@@ -130,7 +130,7 @@ describe('GameHubClient', () => {
       'CreateGameRoom',
       'StartNextRound',
       'CompleteScoreboardReveal',
-      'NotifyStageRevealCompleted',
+      'SetStageJoinQrOverlay',
       'UpdateRoomOptions',
       'GetRoomScoreboards',
     ]);

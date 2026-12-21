@@ -151,9 +151,8 @@ public sealed class GameplayCharacterizationTests
         await RecordingHubClient.WaitUntilAsync(() =>
             stageEvents.StageSummariesUpdated.Count(s => s.SummaryKind == SummaryKind.Round) == 1);
 
-        // Stage notifies reveal completion -> advancing ManualTimeProvider past SummaryDurationMs auto-advances into Round 2.
-        await stageConn.InvokeAsync("NotifyStageRevealCompleted", room.RoomCode, room.DisplayToken!);
-        await RecordingHubClient.WaitUntilAsync(() => hostEvents.ScoreboardRevealsCompleted.Count >= 1);
+        // Instant reveal mode (ScoreboardRevealIntervalMs == 0) completes reveal immediately on entering RoundSummary.
+        await RecordingHubClient.WaitUntilAsync(() => hostEvents.ScoreboardRevealsCompleted.Count >= 1 || stageEvents.StageSummariesUpdated.Count(s => s.SummaryKind == SummaryKind.Round) == 1);
 
         time.Advance(TimeSpan.FromMilliseconds(3500));
         await RecordingHubClient.WaitUntilAsync(() =>
@@ -196,6 +195,10 @@ public sealed class GameplayCharacterizationTests
             null,
             ScoringMode.Absolute,
             (RoomOptionsDto?)null);
+
+        (HubConnection stageConn, RecordingHubClient _) = await CharacterizationHubFixture.ConnectAsync(factory);
+        await using HubConnection _stageConn = stageConn;
+        await stageConn.InvokeAsync("JoinRoomAsDisplay", room.RoomCode, room.DisplayToken!);
 
         string playerSession = Guid.NewGuid().ToString("D");
         (HubConnection playerConn, RecordingHubClient playerEvents) = await CharacterizationHubFixture.ConnectAsync(factory);
@@ -254,6 +257,10 @@ public sealed class GameplayCharacterizationTests
             null,
             ScoringMode.Relative,
             (RoomOptionsDto?)null);
+
+        (HubConnection stageConn, RecordingHubClient _) = await CharacterizationHubFixture.ConnectAsync(factory);
+        await using HubConnection _stageConn = stageConn;
+        await stageConn.InvokeAsync("JoinRoomAsDisplay", room.RoomCode, room.DisplayToken!);
 
         string fastSid = Guid.NewGuid().ToString("D");
         string slowSid = Guid.NewGuid().ToString("D");

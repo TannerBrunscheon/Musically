@@ -49,6 +49,8 @@ internal sealed class RoomGrainEdgeHandler(
                         await broadcaster.Client(revokedId).DisplayTokenRevoked(rotated.RoomCode);
                         await broadcaster.RemoveFromGroupAsync(revokedId, displayGroup, CancellationToken.None);
                     }
+                    await broadcaster.Host(rotated.RoomCode)
+                        .DisplayConnectionCountUpdated(state.DisplayConnectionIds.Count);
                 }
 
                 return rotated.Result;
@@ -58,7 +60,7 @@ internal sealed class RoomGrainEdgeHandler(
         }
     }
 
-    public RoomSyncSnapshotDto JoinRoomAsDisplay(
+    public async Task<RoomSyncSnapshotDto> JoinRoomAsDisplayAsync(
         RoomRuntimeState state,
         string displayToken,
         string connectionId)
@@ -69,6 +71,7 @@ internal sealed class RoomGrainEdgeHandler(
             connectionId,
             timeProvider.GetUtcNow());
         connectionBindings.Set(connectionId, new ConnectionBinding(state.RoomCode, ConnectionRole.Display, PlayerSessionId: null));
+        await broadcaster.Host(state.RoomCode).DisplayConnectionCountUpdated(state.DisplayConnectionIds.Count);
         return snapshot;
     }
 

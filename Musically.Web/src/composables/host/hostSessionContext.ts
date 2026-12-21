@@ -76,10 +76,13 @@ export interface HostSessionContext {
     hostActiveSong: ReadonlyRef<HostActiveSongDto | null>;
     liveSolveFeed: ReadonlyRef<readonly Readonly<LiveSolveFeedEntry>[]>;
     scoreboardRevealed: ReadonlyRef<boolean>;
+    showJoinQrOverlay: ReadonlyRef<boolean>;
+    displayConnectionCount: ReadonlyRef<number>;
     summaryRemainingMs: ReadonlyRef<number>;
     applyScoreboardRevealedLocally: () => void;
     stopSummaryTimer: () => void;
     revealScoreboard: () => Promise<void>;
+    toggleJoinQrOverlay: () => Promise<void>;
   };
 
   scoreboards: {

@@ -138,6 +138,22 @@ public static class ScoreCalculator
     }
 
     /// <summary>
+    /// Computes the total number of bottom-up chunked scoreboard reveal steps for <paramref name="playerCount"/> players
+    /// (chunks of 5 for #6..#N plus #5..#1 one-by-one).
+    /// </summary>
+    public static int ComputeScoreboardRevealStepCount(int playerCount)
+    {
+        if (playerCount <= 0)
+        {
+            return 0;
+        }
+
+        int chunksBelowTop5 = playerCount > 5 ? (int)Math.Ceiling((playerCount - 5) / 5.0) : 0;
+        int topSteps = Math.Min(playerCount, 5);
+        return chunksBelowTop5 + topSteps;
+    }
+
+    /// <summary>
     /// Computes how long the bottom-up chunked scoreboard takes to finish revealing
     /// (step 1 renders immediately at t = 0; remaining chunks of 5 for #6..#N + top 5 one-by-one step at <paramref name="stepIntervalMs"/>).
     /// </summary>
@@ -148,9 +164,7 @@ public static class ScoreCalculator
             return 0;
         }
 
-        int chunksBelowTop5 = playerCount > 5 ? (int)Math.Ceiling((playerCount - 5) / 5.0) : 0;
-        int topSteps = Math.Min(playerCount, 5);
-        int totalSteps = chunksBelowTop5 + topSteps;
+        int totalSteps = ComputeScoreboardRevealStepCount(playerCount);
         return Math.Max(0, totalSteps - 1) * stepIntervalMs;
     }
 

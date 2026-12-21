@@ -8,9 +8,9 @@
 | **Mission State** | [MISSION COMPLETE] |
 | **Active Persona** | Archivist |
 | **Active Mission** | `(none)` |
-| **Pipeline Phase** | Idle — `#48` complete (`feat/48-dynamic-round-controls`, PR targeting `develop`) |
+| **Pipeline Phase** | Idle — `#49` complete (`refactor/49-passive-stage-display`, PR targeting `develop`) |
 | **Coordination Files** | 01 ⬜  02 ⬜  03 ⬜  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
-| **Session Count** | 26 |
+| **Session Count** | 27 |
 | **Last Architecture Sweep** | 25 (2026-12-17) |
 | **Authorized Scope** | `(none)` |
 
@@ -27,9 +27,9 @@
 5. **Skill Authority:** Brain types `/lfe-boot`, `/lfe-whats-next`, `/lfe-scout`, `/lfe-extract-domain`, or `LFE-FORCE`.
 
 ## 📜 Recent Missions (max 3 — full history: [.docs/quality/CHANGELOG.md](.docs/quality/CHANGELOG.md) → [.docs/archive/changelog-history.md](.docs/archive/changelog-history.md))
+- `#49` — Passive Receiver Stage Display & Server-Driven Reveal State (Slices 1–3 complete; `ScoreboardRevealStepAdvancedEvent`, `StageJoinQrOverlaySetEvent`, `NotifyStageRevealCompleted` + 60s hack removed, passive `ChunkedLeaderboardReveal.vue` + `StageJoinQrOverlay.vue`, Round 1 Stage-connected gate + live `DisplayConnectionCountUpdated`, Icebox `#135`; `385/385` xUnit, `81/81` Vitest, `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#49` 2026-12-20)
 - `#48` — Dynamic Live Game Round Controls & Snapshot Lockout Parity (Slices 1–3 complete; `RoundPlanAddedEvent`/`RoundPlanRemovedEvent`, `QueueRoundPlanDecisions`, atomic Postgres `SyncRoundPlansAndTotalRoundsAsync`, `FinishGame` co-located in `GameFlowService`, `AddGameRound`/`RemoveGameRound` RPCs + Host Song Queue UI, `RoomSnapshot` `GuessAttempts`/`PassedSessionIds` parity; `385/385` xUnit, `78/78` Vitest, `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#48` 2026-12-20)
 - `#121` — Game-Wide Rules Configuration, Presets, 'Game Rules' Tab & Give Up (Slices 1–5 complete; nested `RoomOptionsDto`, 4 presets + `Custom`, `<InfoTooltip>` standard, configurable scoring/reveals/matching/`RequireFeaturedArtist`, `PlayerPassedEvent` + Give Up, `EndSongEarlyMode` thresholds, `LockRoomAfterStart`, `HideLiveScoresUntilSummary`, replay parity; `380/380` xUnit, `76/76` Vitest, Visual Sign-off `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#121` 2026-12-20)
-- **Hygiene Sweep 25** — Architecture deepening (`GameGroupNames` → `RoomDomainRules`, gateway slimming, join-binding verification, Postgres auth/read-model split), doc-warning cleanup & branch-linkage removal (`353/353` xUnit, `21/21` DAG+serializer, `69/69` Vitest; backend-only `VISUAL-OK` N/A) → `.docs/quality/CHANGELOG.md` (Hygiene Sweep 25 2026-12-17)
 
 ---
 

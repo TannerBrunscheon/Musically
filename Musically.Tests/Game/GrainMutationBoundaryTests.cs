@@ -63,6 +63,7 @@ public sealed class GrainMutationBoundaryTests
 
         Guid hostId = Guid.NewGuid();
         string rawHostToken = SecurityGuards.GenerateHostToken();
+        state.DisplayConnectionIds.Add("conn-stage-test");
         StartRoundPreparation prep = GameFlowDecisions.PrepareStartNextRound(state, hostId, rawHostToken, allowAutoAdvance: true);
         StartedRoundRecord started = new(Guid.NewGuid(), "TEST43", 1, 1, 4242, string.Empty, track, 1, 1);
 

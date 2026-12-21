@@ -62,6 +62,13 @@ export function createHostHubRpc(invoke: HubInvokeFn) {
     completeScoreboardReveal: (roomCode: string, hostToken: string): Promise<void> =>
       invoke<void>('CompleteScoreboardReveal', roomCode, hostToken),
 
+    setStageJoinQrOverlay: (
+      roomCode: string,
+      hostToken: string,
+      showJoinQrOverlay: boolean,
+    ): Promise<void> =>
+      invoke<void>('SetStageJoinQrOverlay', roomCode, hostToken, showJoinQrOverlay),
+
     confirmPlaybackStarted: (roomCode: string, hostToken: string, roundId: string): Promise<void> =>
       invoke<void>('ConfirmPlaybackStarted', roomCode, hostToken, roundId),
 
