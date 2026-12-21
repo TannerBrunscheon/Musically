@@ -10,7 +10,7 @@ namespace Musically.API.Game.Events;
 /// [Layer 0] Snapshot serializer, capturer, and restorer mapping between <see cref="RoomRuntimeState"/> and <see cref="RoomRuntimeSnapshot"/>.
 /// </summary>
 [EngineLayer(EngineTier.Kernel, "Room runtime snapshot mapper & codec")]
-public static partial class RoomSnapshotMapper
+public static class RoomSnapshotMapper
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -111,10 +111,10 @@ public static partial class RoomSnapshotMapper
             state.TotalRevealSteps,
             state.LastRevealStepAdvancedAtUtc,
             state.ShowJoinQrOverlay,
-            CaptureRaffles(state),
+            RaffleSnapshotMapper.Capture(state),
             state.MatchSettings,
-            CaptureTeams(state),
-            CaptureTheme(state));
+            TeamSnapshotMapper.Capture(state),
+            ThemeSnapshotMapper.Capture(state));
     }
 
     public static string Serialize(RoomRuntimeSnapshot snapshot) =>
@@ -394,9 +394,9 @@ public static partial class RoomSnapshotMapper
         state.LastRevealStepAdvancedAtUtc = snapshot.LastRevealStepAdvancedAtUtc ?? snapshot.RoundSummaryEnteredAtUtc;
         state.ShowJoinQrOverlay = snapshot.ShowJoinQrOverlay ?? false;
         state.MatchSettings = snapshot.MatchSettings ?? MatchEventSettingsDto.Default;
-        RestoreTeams(state, snapshot);
-        RestoreTheme(state, snapshot);
-        RestoreRaffles(state, snapshot);
+        TeamSnapshotMapper.Restore(state, snapshot.Teams);
+        ThemeSnapshotMapper.Restore(state, snapshot.Theme);
+        RaffleSnapshotMapper.Restore(state, snapshot.Raffles);
         state.LastActivityUtc = snapshot.LastActivityUtc ?? snapshot.LastHeartbeatPersistedUtc;
         state.SongsPlayed = snapshot.SongsPlayed;
         state.LastHostConnectionLostUtc = snapshot.LastHostConnectionLostUtc;
