@@ -71,7 +71,7 @@ internal static class SummaryTickDecisions
             return new DeferSummaryAction();
         }
 
-        if (!state.ScoreboardRevealCompleted)
+        if (!state.ScoreboardRevealCompleted || state.Raffles.IsDrawBlockingAutoAdvance)
         {
             return new DeferSummaryAction();
         }

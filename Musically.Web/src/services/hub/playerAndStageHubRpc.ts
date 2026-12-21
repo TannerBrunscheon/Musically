@@ -1,5 +1,9 @@
 import type { HubInvokeFn } from '@/services/hub/hubContracts';
-import type { RoomPlayersPageDto, RoomScoreboardsDto } from '@/types/game';
+import type {
+  RaffleDrawPublicDto,
+  RoomPlayersPageDto,
+  RoomScoreboardsDto,
+} from '@/types/game';
 
 export function createPlayerAndStageHubRpc(invoke: HubInvokeFn) {
   return {
@@ -38,5 +42,12 @@ export function createPlayerAndStageHubRpc(invoke: HubInvokeFn) {
       roundId: string,
     ): Promise<boolean> =>
       invoke<boolean>('PassCurrentSong', roomCode, playerSessionId, roundId),
+
+    claimRaffleTicket: (
+      roomCode: string,
+      playerSessionId: string,
+      ticketNumber: number,
+    ): Promise<RaffleDrawPublicDto> =>
+      invoke<RaffleDrawPublicDto>('ClaimRaffleTicket', roomCode, playerSessionId, ticketNumber),
   };
 }

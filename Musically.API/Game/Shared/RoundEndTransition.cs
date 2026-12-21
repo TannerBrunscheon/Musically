@@ -1,6 +1,7 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
+using Musically.API.Game.Raffles;
 
 namespace Musically.API.Game.Shared;
 
@@ -30,6 +31,9 @@ internal static class RoundEndTransition
             new RoundCompletedEvent(round.RoundId, activeRound, round.SongNumber, nextStatus, countAsPlayedSong),
             nowUtc);
 
+        IReadOnlyList<MintedRaffleTicketRecord> mintedTickets =
+            RaffleDecisions.MintTicketsForCompletedSong(state, round.RoundId, activeRound, round.SongNumber, nowUtc);
+
         IReadOnlyList<PlayerScoreSnapshotRecord> snapshots = state.BuildPlayerScoreSnapshots(activeRound);
         SummaryDetailsDto summary = state.LastSummaryDetails!;
 
@@ -41,6 +45,7 @@ internal static class RoundEndTransition
             summary,
             IsGameFinished: false,
             state.TotalRounds,
-            snapshots);
+            snapshots,
+            mintedTickets);
     }
 }

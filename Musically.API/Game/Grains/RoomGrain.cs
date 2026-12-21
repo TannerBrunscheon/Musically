@@ -13,7 +13,7 @@ namespace Musically.API.Game.Grains;
 /// while delegating turn logic to cohesive internal Layer 3 handlers without manual per-room mutexes.
 /// </summary>
 [EngineLayer(EngineTier.Host, "Orleans RoomGrain actor entrypoint, 250ms tick & 2s heartbeat timers")]
-internal sealed class RoomGrain(
+internal sealed partial class RoomGrain(
     ActiveRoomRegistry activeRooms,
     RoomGrainLifecycleHandler lifecycle,
     RoomGrainRoundHandler rounds,
@@ -440,7 +440,8 @@ internal sealed class RoomGrain(
         bool shouldTick = _state is not null && (
             _state.IsPlaying ||
             (_state.IsSummaryOrFinishedPhase && !_state.ScoreboardRevealCompleted) ||
-            (_state.IsSummaryPhase && _state.AutoAdvanceEnabled));
+            (_state.IsSummaryPhase && _state.AutoAdvanceEnabled) ||
+            _state.Raffles.ActiveDraw?.Status == RaffleDrawStatus.Spinning);
         SyncTimer(ref _tickTimer, shouldTick, TimeSpan.FromMilliseconds(250), OnGrainTickTimerAsync);
         SyncTimer(ref _heartbeatTimer, _state is { RequiresHeartbeatPersistence: true }, TimeSpan.FromSeconds(2), OnGrainHeartbeatTimerAsync);
         SyncTimer(ref _inactivityTimer, _state is { IsFinished: false }, lifecycle.TimeoutOptions.CheckInterval, OnGrainInactivityTimerAsync);

@@ -125,6 +125,15 @@ internal sealed class RecordingGameClient(
     public Task HostUpNextUpdated(HostUpNextSongDto? song)
         => Record("HostUpNextUpdated", song);
 
+    public Task RaffleHostLedgerUpdated(RaffleHostLedgerDto ledger)
+        => Record("RaffleHostLedgerUpdated", ledger);
+
+    public Task RaffleDrawUpdated(RaffleDrawPublicDto? draw)
+        => Record("RaffleDrawUpdated", draw);
+
+    public Task RaffleTicketsAwarded(RaffleTicketAwardNotificationDto award)
+        => Record("RaffleTicketsAwarded", award);
+
     public Task RoomQueueUpdated(RoomQueueDto queue)
         => Record("RoomQueueUpdated", queue);
 

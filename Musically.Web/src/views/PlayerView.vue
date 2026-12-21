@@ -3,6 +3,7 @@ import { onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
 import PlayerJoinForm from '@/components/player/PlayerJoinForm.vue';
+import PlayerRaffleDrawer from '@/components/player/PlayerRaffleDrawer.vue';
 import PlayerPlayingPanel from '@/components/player/PlayerPlayingPanel.vue';
 import PlayerSummaryPanel from '@/components/player/PlayerSummaryPanel.vue';
 import { PENDING_GUEST_CLAIM_KEY } from '@/composables/useGuestClaim';
@@ -159,6 +160,15 @@ defineExpose({
           </button>
         </div>
       </section>
+
+      <PlayerRaffleDrawer
+        :tickets="player.raffleTickets.value"
+        :active-draw="player.activeRaffleDraw.value"
+        :toast-message="player.raffleToastMessage.value"
+        :claiming="player.claimingRaffle.value"
+        @claim-ticket="player.claimRaffleTicket"
+        @dismiss-toast="player.dismissRaffleToast"
+      />
 
       <section
         v-if="player.status.value === RoomStatus.Lobby"

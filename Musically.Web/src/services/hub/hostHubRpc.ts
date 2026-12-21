@@ -4,6 +4,8 @@ import type {
   CreateRoomResultDto,
   DisplayTokenResultDto,
   MusicProviderType,
+  RaffleDrawPublicDto,
+  RaffleHostLedgerDto,
   RoomOptionsDto,
   RoundConfigInputDto,
   ScoringMode,
@@ -68,6 +70,18 @@ export function createHostHubRpc(invoke: HubInvokeFn) {
       showJoinQrOverlay: boolean,
     ): Promise<void> =>
       invoke<void>('SetStageJoinQrOverlay', roomCode, hostToken, showJoinQrOverlay),
+
+    getHostRaffleState: (roomCode: string, hostToken: string): Promise<RaffleHostLedgerDto> =>
+      invoke<RaffleHostLedgerDto>('GetHostRaffleState', roomCode, hostToken),
+
+    drawRaffleTicket: (roomCode: string, hostToken: string): Promise<RaffleDrawPublicDto> =>
+      invoke<RaffleDrawPublicDto>('DrawRaffleTicket', roomCode, hostToken),
+
+    markRaffleTokenHandedOut: (roomCode: string, hostToken: string): Promise<RaffleDrawPublicDto> =>
+      invoke<RaffleDrawPublicDto>('MarkRaffleTokenHandedOut', roomCode, hostToken),
+
+    voidRaffleDraw: (roomCode: string, hostToken: string): Promise<RaffleDrawPublicDto> =>
+      invoke<RaffleDrawPublicDto>('VoidRaffleDraw', roomCode, hostToken),
 
     confirmPlaybackStarted: (roomCode: string, hostToken: string, roundId: string): Promise<void> =>
       invoke<void>('ConfirmPlaybackStarted', roomCode, hostToken, roundId),

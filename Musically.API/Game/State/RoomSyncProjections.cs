@@ -101,7 +101,9 @@ public static class RoomSyncProjections
             state.TotalRevealSteps,
             state.ShowJoinQrOverlay,
             state.DisplayConnectionIds.Count,
-            includeHostPlayback ? state.BuildHostUpNextSong() : null);
+            includeHostPlayback ? state.BuildHostUpNextSong() : null,
+            state.Raffles.BuildPublicDraw(),
+            includeHostPlayback ? null : state.Raffles.BuildCallerTickets(callerPlayerSessionId));
     }
 
     public static IReadOnlyList<PlayerScoreSnapshotRecord> FinalizeRoundScores(

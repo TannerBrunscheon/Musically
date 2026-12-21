@@ -208,5 +208,7 @@ internal sealed class RoomGrainPlaybackHandler(
         {
             await host.RoomQueueUpdated(state.BuildRoomQueue());
         }
+
+        await RoomGrainRaffleHandler.BroadcastMintedTicketsAsync(broadcaster, state, end.MintedRaffleTickets);
     }
 }

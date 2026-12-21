@@ -18,6 +18,7 @@ public interface IGameClient
     Task RoomRosterUpdated(int activePlayerCount, IReadOnlyList<PlayerSummaryDto> topPlayers);
     Task HostSongMetadataUpdated(HostActiveSongDto song) => Task.CompletedTask;
     Task HostUpNextUpdated(HostUpNextSongDto? song) => Task.CompletedTask;
+    Task RaffleHostLedgerUpdated(RaffleHostLedgerDto ledger) => Task.CompletedTask;
     Task RoomQueueUpdated(RoomQueueDto queue) => Task.CompletedTask;
     Task DisplayConnectionCountUpdated(int displayConnectionCount) => Task.CompletedTask;
 
@@ -38,6 +39,7 @@ public interface IGameClient
     Task ScoreboardStepUpdated(int revealedStepIndex, int totalRevealSteps) => Task.CompletedTask;
     Task ScoreboardRevealCompleted() => Task.CompletedTask;
     Task StageJoinQrOverlayUpdated(bool showJoinQrOverlay) => Task.CompletedTask;
+    Task RaffleDrawUpdated(RaffleDrawPublicDto? draw) => Task.CompletedTask;
     Task RoomOptionsUpdated(RoomOptionsDto options) => Task.CompletedTask;
     Task GameEnded(int totalRounds, IReadOnlyList<PlayerSummaryDto> finalLeaderboard);
 
@@ -51,6 +53,7 @@ public interface IGameClient
         bool fullySolved);
     Task GuessRejected(Guid roundId, string reason, int cooldownMs);
     Task FullStateSync(RoomSyncSnapshotDto snapshot);
+    Task RaffleTicketsAwarded(RaffleTicketAwardNotificationDto award) => Task.CompletedTask;
     Task KickedFromRoom(string roomCode, string reason) => Task.CompletedTask;
     Task DisplayTokenRevoked(string roomCode) => Task.CompletedTask;
 }

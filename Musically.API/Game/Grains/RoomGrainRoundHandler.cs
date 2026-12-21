@@ -23,6 +23,8 @@ internal sealed class RoomGrainRoundHandler(
 {
     private readonly ILogger<RoomGrainRoundHandler> _logger = logger ?? NullLogger<RoomGrainRoundHandler>.Instance;
 
+    internal RoomBroadcaster Broadcaster => broadcaster;
+
     public static StartRoundPreparation PrepareStartNextRound(
         RoomRuntimeState? state,
         Guid hostUserId,
@@ -137,6 +139,12 @@ internal sealed class RoomGrainRoundHandler(
             }
 
             return new GrainTickStepResult(false);
+        }
+
+        if (state.IsSummaryOrFinishedPhase && state.Raffles.ActiveDraw?.Status == RaffleDrawStatus.Spinning)
+        {
+            RoomGrainRaffleHandler raffleHandler = new(broadcaster, timeProvider);
+            await raffleHandler.TryAdvanceSpinTickAsync(state, now, syncTickTimer);
         }
 
         if (state.IsSummaryOrFinishedPhase && !state.ScoreboardRevealCompleted)
