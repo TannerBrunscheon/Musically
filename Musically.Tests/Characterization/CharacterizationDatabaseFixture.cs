@@ -43,29 +43,8 @@ public sealed class CharacterizationDatabaseFixture : IAsyncLifetime
         ScopedConnectionString = csBuilder.ConnectionString;
         DataSource = new NpgsqlDataSourceBuilder(ScopedConnectionString).Build();
 
-        string migrationsDir = Path.Combine(ResolveRepoRoot(), "Musically.Database", "migrations");
-        string[] migrationFiles =
-        [
-            "V2__core_game_tables.sql",
-            "V3__room_music_source.sql",
-            "V4__sixty_second_rounds_and_dual_solve.sql",
-            "V5__unique_usernames.sql",
-            "V6__rounds_and_songs_hierarchy.sql",
-            "V7__stage_display_token.sql",
-            "V8__round_queued_tracks.sql",
-            "V9__room_moderation_and_blocklist.sql",
-            "V10__room_options_and_reveal_speed.sql",
-            "V11__room_events_and_snapshots.sql",
-            "V12__tracks_release_year.sql"
-        ];
-
         await using NpgsqlConnection schemaConn = await DataSource.OpenConnectionAsync();
-        foreach (string file in migrationFiles)
-        {
-            string sql = await File.ReadAllTextAsync(Path.Combine(migrationsDir, file));
-            await using NpgsqlCommand cmd = new(sql, schemaConn);
-            await cmd.ExecuteNonQueryAsync();
-        }
+        await Musically.Tests.Infrastructure.TestMigrationRunner.ApplyAllMigrationsAsync(schemaConn);
     }
 
     public async Task DisposeAsync()

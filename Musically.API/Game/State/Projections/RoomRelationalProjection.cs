@@ -72,6 +72,8 @@ public sealed record RoomRelationalProjection(
 
             RoundPlaylistUpdatedEvent rp => CapturePlan(state, rp.GameRoundNumber),
 
+            RoundThemeConfigUpdatedEvent rt => CapturePlan(state, rt.GameRoundNumber),
+
             RoundPlanAddedEvent => CaptureRoundPlansSync(state),
 
             RoundPlanRemovedEvent rpr => CaptureRoundPlansSync(
@@ -130,17 +132,7 @@ public sealed record RoomRelationalProjection(
             return null;
         }
 
-        return new RoomRelationalProjection(
-            UpdatedPlanSpec: new RoomRoundPlanSpec(
-                plan.GameRoundNumber,
-                plan.ProviderType,
-                plan.ExternalPlaylistId,
-                plan.PlaylistName,
-                plan.ConfiguredSongsCount,
-                plan.EffectiveSongsCount,
-                plan.IsCappedToPlaylist,
-                plan.PlaylistTrackIds is { Count: > 0 } ? [.. plan.PlaylistTrackIds] : null,
-                plan.QueuedTrackIds.Count > 0 ? [.. plan.QueuedTrackIds] : []));
+        return new RoomRelationalProjection(UpdatedPlanSpec: plan.ToSpec());
     }
 
     private static RoomRelationalProjection CaptureRoundPlansSync(

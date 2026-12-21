@@ -191,6 +191,9 @@ public sealed class RoomEventRelationalProjector(
             RoundQueueUpdatedEvent when proj?.UpdatedPlanSpec is { } updatedSpec =>
                 roundStore.UpdateRoundPlanConfigAsync(roomCode, updatedSpec, cancellationToken),
 
+            RoundThemeConfigUpdatedEvent when proj?.UpdatedPlanSpec is { } themeSpec =>
+                roundStore.UpdateRoundPlanConfigAsync(roomCode, themeSpec, cancellationToken),
+
             RoundPlaylistUpdatedEvent rp => roundStore.UpdateRoundPlanConfigAsync(
                 roomCode,
                 proj?.UpdatedPlanSpec ?? new RoomRoundPlanSpec(
