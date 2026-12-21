@@ -96,3 +96,34 @@ export interface LeagueHostLookupDto {
   userId: string;
   displayName: string;
 }
+
+export const LeagueTeamRole = {
+  Captain: 0,
+  Member: 1,
+} as const;
+export type LeagueTeamRole = (typeof LeagueTeamRole)[keyof typeof LeagueTeamRole];
+
+export interface LeagueTeamMemberDto {
+  userId: string;
+  displayName: string;
+  role: LeagueTeamRole;
+  joinedAtUtc: string;
+}
+
+export interface LeagueTeamDto {
+  teamId: string;
+  leagueId: string;
+  name: string;
+  captainUserId: string | null;
+  joinCode: string | null;
+  isArchived: boolean;
+  isSoloEntity: boolean;
+  createdAtUtc: string;
+  members: LeagueTeamMemberDto[];
+}
+
+export interface LeagueLeaveTeamResultDto {
+  teamId: string;
+  teamArchived: boolean;
+  requiresArchiveConfirmation: boolean;
+}

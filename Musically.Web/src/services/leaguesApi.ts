@@ -7,6 +7,9 @@ import type {
   LeagueMemberDto,
   LeagueSettingsDto,
   LeagueSummaryDto,
+  LeagueTeamDto,
+  LeagueLeaveTeamResultDto,
+  LeagueTeamRole,
 } from '@/types/leagues';
 
 const JSON_HEADERS: Record<string, string> = {
@@ -148,5 +151,103 @@ export const leaguesApi = {
       body: JSON.stringify({ token }),
     });
     return readJson<{ leagueSlug: string; leagueId: string }>(res);
+  },
+
+  async listTeams(slug: string): Promise<LeagueTeamDto[]> {
+    const res = await fetch(`/api/leagues/${encodeURIComponent(slug)}/teams`, { credentials: 'include' });
+    return readJson<LeagueTeamDto[]>(res);
+  },
+
+  async createTeam(slug: string, name: string, joinAsCaptain = true): Promise<LeagueTeamDto> {
+    const res = await fetch(`/api/leagues/${encodeURIComponent(slug)}/teams`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ name, joinAsCaptain }),
+    });
+    return readJson<LeagueTeamDto>(res);
+  },
+
+  async joinTeam(slug: string, joinCode: string): Promise<LeagueTeamDto> {
+    const res = await fetch(`/api/leagues/${encodeURIComponent(slug)}/teams/join`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ joinCode }),
+    });
+    return readJson<LeagueTeamDto>(res);
+  },
+
+  async addTeamMember(slug: string, teamId: string, userId: string, role: LeagueTeamRole = 1): Promise<LeagueTeamDto[]> {
+    const res = await fetch(
+      `/api/leagues/${encodeURIComponent(slug)}/teams/${encodeURIComponent(teamId)}/members`,
+      {
+        method: 'POST',
+        credentials: 'include',
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ userId, role }),
+      },
+    );
+    return readJson<LeagueTeamDto[]>(res);
+  },
+
+  async leaveTeam(
+    slug: string,
+    teamId: string,
+    confirmArchive = false,
+  ): Promise<{ ok: true; result: LeagueLeaveTeamResultDto } | { ok: false; needsConfirmArchive: boolean; message: string }> {
+    const res = await fetch(
+      `/api/leagues/${encodeURIComponent(slug)}/teams/${encodeURIComponent(teamId)}/leave`,
+      {
+        method: 'POST',
+        credentials: 'include',
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ confirmArchive }),
+      },
+    );
+    if (res.ok) {
+      return { ok: true, result: (await res.json()) as LeagueLeaveTeamResultDto };
+    }
+    let errorCode = '';
+    let message = `Request failed (${res.status})`;
+    try {
+      const payload = (await res.json()) as { error?: string; message?: string };
+      errorCode = payload.error ?? '';
+      message = payload.message ?? message;
+    } catch {
+      // Keep default message
+    }
+    return {
+      ok: false,
+      needsConfirmArchive: res.status === 409 && errorCode === 'archive_confirmation_required',
+      message,
+    };
+  },
+
+  async archiveTeam(slug: string, teamId: string, archived = true): Promise<void> {
+    const res = await fetch(
+      `/api/leagues/${encodeURIComponent(slug)}/teams/${encodeURIComponent(teamId)}/archive?archived=${archived}`,
+      {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      },
+    );
+    if (!res.ok) {
+      await readJson(res);
+    }
+  },
+
+  async transferCaptain(slug: string, teamId: string, userId: string): Promise<LeagueTeamDto[]> {
+    const res = await fetch(
+      `/api/leagues/${encodeURIComponent(slug)}/teams/${encodeURIComponent(teamId)}/captain`,
+      {
+        method: 'POST',
+        credentials: 'include',
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ userId }),
+      },
+    );
+    return readJson<LeagueTeamDto[]>(res);
   },
 };

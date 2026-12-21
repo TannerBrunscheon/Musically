@@ -9,7 +9,8 @@ using Npgsql;
 
 namespace Musically.Tests.Integration;
 
-public sealed class PostgresLeagueTests(PostgresDatabaseFixture db) : IClassFixture<PostgresDatabaseFixture>
+[Collection(nameof(PostgresPersistenceCollection))]
+public sealed class PostgresLeagueTests(PostgresDatabaseFixture db)
 {
     [Fact]
     public async Task LeagueLifecycle_SettingsRulesInvitesAndExactLookup_WorkEndToEnd()
