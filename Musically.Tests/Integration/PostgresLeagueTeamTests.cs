@@ -7,7 +7,8 @@ using Npgsql;
 
 namespace Musically.Tests.Integration;
 
-public sealed class PostgresLeagueTeamTests(PostgresDatabaseFixture db) : IClassFixture<PostgresDatabaseFixture>
+[Collection(nameof(PostgresPersistenceCollection))]
+public sealed class PostgresLeagueTeamTests(PostgresDatabaseFixture db)
 {
     [Fact]
     public async Task PersistentTeams_EnforceJoinCodeVisibilityMaxSizeTransferAndArchiveConfirmation()
