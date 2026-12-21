@@ -60,4 +60,10 @@ public sealed partial class GameHub
                 roundId,
                 guessText,
                 Context.ConnectionId);
+
+    public Task<bool> PassCurrentSong(string roomCode, string playerSessionId, Guid roundId) =>
+        grains.GetGrain<IRoomGrain>(RoomInputGuards.ValidateRoomCodeOrThrow(roomCode))
+            .PassCurrentSongAsync(
+                RoomInputGuards.ValidatePlayerSessionIdOrThrow(playerSessionId),
+                roundId);
 }

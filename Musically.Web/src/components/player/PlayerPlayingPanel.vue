@@ -17,7 +17,13 @@ const props = defineProps<{
   hasSolvedTitle: boolean;
   hasSolvedArtist: boolean;
   hasSolvedCurrentSong: boolean;
+  hasPassedCurrentSong?: boolean;
+  allowPlayerPass?: boolean;
   personalOutcome: PlayerSolveOutcome | null;
+}>();
+
+const emit = defineEmits<{
+  pass: [];
 }>();
 
 const guess = usePlayerGuess({
@@ -52,6 +58,12 @@ const rejectedMessage = computed(() => {
   if (reason === 'WrongGuess') {
     return 'Not quite — try again after cooldown.';
   }
+  if (reason === 'PlayerPassed') {
+    return 'You gave up on this song.';
+  }
+  if (reason === 'MaxGuessesReached') {
+    return 'You have reached the max guesses for this song.';
+  }
   return reason;
 });
 </script>
@@ -85,7 +97,7 @@ const rejectedMessage = computed(() => {
     </div>
 
     <div class="d-flex flex-column gap-3">
-      <div>
+      <div v-if="currentTitleMask.trim().length > 0">
         <div class="d-flex justify-content-between align-items-center mb-1">
           <span class="small text-uppercase text-secondary fw-semibold">
             <i class="bi bi-music-note me-1"></i>Song Title
@@ -107,7 +119,7 @@ const rejectedMessage = computed(() => {
         />
       </div>
 
-      <div>
+      <div v-if="currentArtistMask.trim().length > 0">
         <div class="d-flex justify-content-between align-items-center mb-1">
           <span class="small text-uppercase text-secondary fw-semibold">
             <i class="bi bi-person-fill me-1"></i>Artist
@@ -148,6 +160,24 @@ const rejectedMessage = computed(() => {
       </div>
     </div>
 
+    <div
+      v-else-if="hasPassedCurrentSong"
+      class="alert alert-secondary mb-0 d-flex justify-content-between align-items-center flex-wrap gap-2"
+      data-testid="player-passed-banner"
+    >
+      <div>
+        <div class="fw-bold">
+          <i class="bi bi-skip-forward-circle me-2"></i>You gave up on this song
+        </div>
+        <div class="small text-secondary">
+          <template v-if="personalOutcome">
+            Keeping earned partial points: <strong>+{{ personalOutcome.pointsAwarded }} pts</strong>
+          </template>
+          <template v-else>Waiting for other players to finish...</template>
+        </div>
+      </div>
+    </div>
+
     <form v-else class="d-flex flex-column gap-2" @submit.prevent="guess.submitGuess">
       <div class="input-group input-group-lg">
         <input
@@ -185,6 +215,18 @@ const rejectedMessage = computed(() => {
 
       <div v-if="guess.rejectedFeedback.value" class="text-danger small fw-semibold">
         <i class="bi bi-x-circle me-1"></i>{{ rejectedMessage }}
+      </div>
+
+      <div v-if="allowPlayerPass" class="d-flex justify-content-end">
+        <button
+          type="button"
+          class="btn btn-sm btn-outline-secondary"
+          :disabled="status !== RoomStatus.Playing"
+          data-testid="player-pass-button"
+          @click="emit('pass')"
+        >
+          <i class="bi bi-skip-forward me-1"></i>Give Up
+        </button>
       </div>
     </form>
   </section>

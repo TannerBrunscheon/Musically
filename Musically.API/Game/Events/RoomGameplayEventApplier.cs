@@ -11,15 +11,18 @@ internal static class RoomGameplayEventApplier
 {
     public static void ApplyRoundStarted(RoomRuntimeState state, RoomEventEnvelope env, RoundStartedEvent evt)
     {
-        string cleanTitle = string.IsNullOrWhiteSpace(evt.Track.CleanTitle)
-            ? TitleSanitizer.Sanitize(evt.Track.RawTitle)
-            : evt.Track.CleanTitle;
+        string cleanTitle = !state.Options.Matching.StripEditionTags
+            ? evt.Track.RawTitle
+            : string.IsNullOrWhiteSpace(evt.Track.CleanTitle)
+                ? TitleSanitizer.Sanitize(evt.Track.RawTitle)
+                : evt.Track.CleanTitle;
 
         CombinedRevealSchedule schedule = RevealScheduleBuilder.BuildCombined(
             cleanTitle,
             evt.Track.ArtistName,
             evt.Track.DurationMs,
-            new Random(evt.RevealSeed));
+            new Random(evt.RevealSeed),
+            state.Options.Reveals);
 
         RoomRoundConfig roundConfig = new(
             evt.RoundId,
@@ -73,9 +76,29 @@ internal static class RoomGameplayEventApplier
 
     public static void ApplyGuessRejected(RoomRuntimeState state, RoomEventEnvelope env, GuessRejectedEvent evt)
     {
-        if (string.Equals(evt.Reason, "WrongGuess", StringComparison.Ordinal))
+        if (!string.Equals(evt.Reason, "WrongGuess", StringComparison.Ordinal))
         {
-            state.RecordWrongGuessAttempt(evt.PlayerSessionId, env.OccurredAtUtc);
+            return;
+        }
+
+        state.RecordWrongGuessAttempt(evt.PlayerSessionId, env.OccurredAtUtc);
+        state.GuessAttemptsBySessionId[evt.PlayerSessionId] =
+            state.GuessAttemptsBySessionId.GetValueOrDefault(evt.PlayerSessionId, 0) + 1;
+
+        if (evt.PenaltyApplied > 0 && state.PlayersBySessionId.TryGetValue(evt.PlayerSessionId, out RoomPlayerState? player))
+        {
+            player.CurrentSongScore = Math.Max(0, player.CurrentSongScore - evt.PenaltyApplied);
+            player.CurrentRoundScore = Math.Max(0, player.CurrentRoundScore - evt.PenaltyApplied);
+            int roundKey = Math.Max(1, state.CurrentGameRoundNumber);
+            if (state.ScoringMode == ScoringMode.Absolute)
+            {
+                player.RoundScoresByRound[roundKey] = player.CurrentRoundScore;
+                state.RecomputeAllGameScores();
+            }
+            else
+            {
+                player.TotalScore = Math.Max(0, player.TotalScore - evt.PenaltyApplied);
+            }
         }
     }
 
@@ -111,6 +134,17 @@ internal static class RoomGameplayEventApplier
             player.TotalScore,
             evt.RankInRound,
             env.OccurredAtUtc);
+    }
+
+    public static void ApplyPlayerPassed(RoomRuntimeState state, RoomEventEnvelope env, PlayerPassedEvent evt)
+    {
+        if (!state.PlayersBySessionId.TryGetValue(evt.PlayerSessionId, out RoomPlayerState? player))
+        {
+            return;
+        }
+
+        state.PassedSessionIds.Add(evt.PlayerSessionId);
+        player.LastSeenUtc = env.OccurredAtUtc;
     }
 
     public static void ApplyPlaybackPaused(RoomRuntimeState state, RoomEventEnvelope env, PlaybackPausedEvent evt) =>

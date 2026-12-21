@@ -404,7 +404,13 @@ public sealed class RoomGrainSummaryAdvanceTests
             "Host",
             SecurityGuards.HashHostToken("tok"),
             2,
-            options: new RoomOptionsDto(AutoAdvanceEnabled: true, SummaryDurationMs: 5000));
+            options: new RoomOptionsDto(
+                new ScoringRulesDto(),
+                new RevealRulesDto(),
+                new MatchingRulesDto(),
+                new PacingRulesDto(),
+                AutoAdvanceEnabled: true,
+                SummaryDurationMs: 5000));
         CombinedRevealSchedule schedule = RevealScheduleBuilder.BuildCombined("Title", "Artist", 30000, new Random(5));
         RoomRoundConfig round = new(Guid.NewGuid(), 1, Guid.NewGuid(), "local", "/m/1", "Title", "Title", "Artist", null, 0, 30000, 1, schedule.InitialTitleMask, schedule.InitialArtistMask, schedule);
         state.BeginBufferingRound(round);

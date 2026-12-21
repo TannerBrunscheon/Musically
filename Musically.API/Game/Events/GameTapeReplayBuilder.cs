@@ -73,6 +73,7 @@ public static class GameTapeReplayBuilder
             return;
         }
 
+        RequiredTargets requiredTargets = state.Options.Matching.RequiredTargets;
         int dueElapsedMs = state.ComputeEffectiveElapsedMs(boundaryUtc);
         IReadOnlyList<RevealStep> steps = schedule.Steps;
         for (int i = 0; i < steps.Count; i++)
@@ -81,6 +82,12 @@ public static class GameTapeReplayBuilder
             if (step.AtMs > dueElapsedMs)
             {
                 break;
+            }
+
+            if ((requiredTargets == RequiredTargets.TitleOnly && step.Target == RevealTarget.Artist) ||
+                (requiredTargets == RequiredTargets.ArtistOnly && step.Target == RevealTarget.Title))
+            {
+                continue;
             }
 
             if (!state.TryApplyReveal(step.Target, step.Index, step.Char))

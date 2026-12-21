@@ -38,7 +38,8 @@ public sealed record GuessRejectedEvent(
     Guid RoundId,
     string PlayerSessionId,
     string Reason,
-    int CooldownRemainingMs);
+    int CooldownRemainingMs,
+    int PenaltyApplied = 0);
 
 /// <summary>
 /// [Layer 0] Causal event recorded when a player solves a song title or artist part.
@@ -55,6 +56,16 @@ public sealed record PartSolvedEvent(
     int SolveTimeMs,
     int PointsAwarded,
     int RankInRound);
+
+/// <summary>
+/// [Layer 0] Causal event recorded when a player chooses to give up on the active song.
+/// </summary>
+[EngineLayer(EngineTier.Kernel)]
+public sealed record PlayerPassedEvent(
+    Guid RoundId,
+    string PlayerSessionId,
+    Guid PublicPlayerId,
+    string DisplayName);
 
 /// <summary>
 /// [Layer 0] Causal event recorded when song playback pauses.

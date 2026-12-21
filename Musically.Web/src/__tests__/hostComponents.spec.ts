@@ -293,14 +293,12 @@ describe('Host panel components SSR rendering', () => {
     expect(kickedHtml).toContain('Join Another Room');
   });
 
-  it('renders HostSettingsPanel with preselected ms-choice-card--active states, auto-populated speaker default, dark-mode Lobby badge, and floating bottom-right Save bar on draft edit', async () => {
+  it('renders HostSettingsPanel with live AV/pacing controls, auto-populated speaker default, and floating bottom-right Save bar on draft edit', async () => {
     const lobbySettingsApp = createSSRApp({
       render: () =>
         h(HostSettingsPanel, {
           status: RoomStatus.Lobby,
           busyAction: false,
-          scoringMode: ScoringMode.Relative,
-          endSongEarlyEnabled: true,
           autoAdvanceEnabled: true,
           summaryDelaySeconds: 12,
           scoreboardRevealIntervalMs: 0,
@@ -315,14 +313,12 @@ describe('Host panel components SSR rendering', () => {
     const lobbyHtml = await renderToString(lobbySettingsApp);
     expect(lobbyHtml).toContain('Live Audio &amp; Pacing');
     expect(lobbyHtml).toContain('System Default Speaker');
-    expect(lobbyHtml).toContain('End Song Early When All Solved');
     expect(lobbyHtml).toContain('Auto-Advance Summary');
     expect(lobbyHtml).toContain('Stage Leaderboard Reveal Speed');
     expect(lobbyHtml).toContain('Instant');
     expect(lobbyHtml).toContain('Dramatic (2s)');
     expect(lobbyHtml).toContain('ms-choice-card--active');
     expect(lobbyHtml).toContain('Game Rules');
-    expect(lobbyHtml).toContain('Editable in Lobby');
     expect(lobbyHtml).not.toContain('text-success-emphasis');
     expect(lobbyHtml).not.toContain('Per-Round Setup');
     expect(lobbyHtml).not.toContain('Save Changes');
@@ -332,8 +328,6 @@ describe('Host panel components SSR rendering', () => {
         h(HostSettingsPanel, {
           status: RoomStatus.Lobby,
           busyAction: false,
-          scoringMode: ScoringMode.Absolute,
-          endSongEarlyEnabled: true,
           autoAdvanceEnabled: false,
           summaryDelaySeconds: 10,
           scoreboardRevealIntervalMs: 1500,
@@ -347,11 +341,11 @@ describe('Host panel components SSR rendering', () => {
     dirtySettingsApp.mixin({
       created(this: { $: ComponentInternalInstance }) {
         const exposed = this.$.exposed as unknown as {
-          draftScoringMode?: { value: ScoringMode };
+          draftAutoAdvance?: { value: boolean };
           draftRevealIntervalMs?: { value: number };
         };
-        if (exposed?.draftScoringMode && exposed?.draftRevealIntervalMs) {
-          exposed.draftScoringMode.value = ScoringMode.Relative;
+        if (exposed?.draftAutoAdvance && exposed?.draftRevealIntervalMs) {
+          exposed.draftAutoAdvance.value = true;
           exposed.draftRevealIntervalMs.value = 2000;
         }
       },
@@ -367,8 +361,6 @@ describe('Host panel components SSR rendering', () => {
         h(HostSettingsPanel, {
           status: RoomStatus.Playing,
           busyAction: false,
-          scoringMode: ScoringMode.Absolute,
-          endSongEarlyEnabled: false,
           autoAdvanceEnabled: false,
           summaryDelaySeconds: 10,
           scoreboardRevealIntervalMs: 1500,
@@ -381,7 +373,6 @@ describe('Host panel components SSR rendering', () => {
     });
 
     const liveHtml = await renderToString(liveSettingsApp);
-    expect(liveHtml).toContain('Locked once Round 1 begins');
     expect(liveHtml).toContain('Managed by OS');
     expect(liveHtml).toContain('Manual advance active');
 

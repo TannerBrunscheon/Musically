@@ -4,6 +4,7 @@ import type {
   CreateRoomResultDto,
   DisplayTokenResultDto,
   MusicProviderType,
+  RoomOptionsDto,
   RoundConfigInputDto,
   ScoringMode,
 } from '@/types/game';
@@ -29,6 +30,7 @@ export function createHostHubRpc(invoke: HubInvokeFn) {
       roundConfigs: RoundConfigInputDto[] | null = null,
       scoringMode: ScoringMode = 0,
       replaceExistingRoom = false,
+      roomOptions: RoomOptionsDto | null = null,
     ): Promise<CreateRoomResultDto> =>
       invoke<CreateRoomResultDto>(
         replaceExistingRoom ? 'ReplaceAndCreateGameRoom' : 'CreateGameRoom',
@@ -39,6 +41,7 @@ export function createHostHubRpc(invoke: HubInvokeFn) {
         externalPlaylistId,
         roundConfigs,
         scoringMode,
+        roomOptions,
       ),
 
     joinRoomAsHost: (roomCode: string, hostToken: string): Promise<void> =>

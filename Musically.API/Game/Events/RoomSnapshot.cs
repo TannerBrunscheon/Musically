@@ -345,7 +345,8 @@ public static class RoomSnapshotMapper
                 cleanTitle,
                 roundSnap.ArtistName,
                 roundSnap.DurationMs,
-                new Random(roundSnap.RevealSeed));
+                new Random(roundSnap.RevealSeed),
+                snapshot.Options.Reveals);
 
             RoomRoundConfig roundConfig = new(
                 roundSnap.RoundId,

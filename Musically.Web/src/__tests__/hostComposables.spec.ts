@@ -17,6 +17,7 @@ import { computeWithinRoundUpcomingOrder, useHostQueue } from '@/composables/use
 import { useRoomLiveState } from '@/composables/useRoomLiveState';
 import { useStageDisplay } from '@/composables/useStageDisplay';
 import { gameHubClient } from '@/services/gameHubClient';
+import { createDefaultRoomOptions } from '@/utils/gameRulePresets';
 import { RevealTarget, type RoomQueueDto, RoomStatus, ScoringMode } from '@/types/game';
 
 describe('host & room composables', () => {
@@ -199,8 +200,7 @@ describe('host & room composables', () => {
         revealedChars: [],
         topPlayers: [],
         roomOptions: {
-          scoringMode: ScoringMode.Absolute,
-          endSongEarlyEnabled: true,
+          ...createDefaultRoomOptions(),
           autoAdvanceEnabled: true,
           summaryDurationMs: 10000,
           scoreboardRevealIntervalMs: 0,
@@ -209,8 +209,7 @@ describe('host & room composables', () => {
       expect(stage.scoreboardRevealIntervalMs.value).toBe(0);
 
       registeredHandlers?.RoomOptionsUpdated?.({
-        scoringMode: ScoringMode.Absolute,
-        endSongEarlyEnabled: false,
+        ...createDefaultRoomOptions(),
         autoAdvanceEnabled: true,
         summaryDurationMs: 12000,
         scoreboardRevealIntervalMs: 2000,
@@ -218,8 +217,7 @@ describe('host & room composables', () => {
       expect(stage.scoreboardRevealIntervalMs.value).toBe(2000);
 
       registeredHandlers?.RoomOptionsUpdated?.({
-        scoringMode: ScoringMode.Absolute,
-        endSongEarlyEnabled: false,
+        ...createDefaultRoomOptions(),
         autoAdvanceEnabled: true,
         summaryDurationMs: 12000,
         scoreboardRevealIntervalMs: 9999,
@@ -259,14 +257,11 @@ describe('host & room composables', () => {
     const onSave = vi.fn();
     const status = shallowRef<RoomStatus>(RoomStatus.Lobby);
     const autoAdvance = shallowRef(false);
-    const scoringMode = shallowRef<ScoringMode>(ScoringMode.Absolute);
 
     const draft = useHostSettingsDraft(
       {
         status: () => status.value,
         busyAction: () => false,
-        scoringMode: () => scoringMode.value,
-        endSongEarlyEnabled: () => true,
         autoAdvanceEnabled: () => autoAdvance.value,
         summaryDelaySeconds: () => 10,
         scoreboardRevealIntervalMs: () => 1500,
@@ -281,13 +276,11 @@ describe('host & room composables', () => {
     expect(draft.summaryDelayDirty.value).toBe(false);
 
     draft.draftAutoAdvance.value = true;
-    draft.draftScoringMode.value = ScoringMode.Relative;
-    expect(draft.dirtyChangeCount.value).toBe(3);
+    expect(draft.dirtyChangeCount.value).toBe(2);
 
     draft.saveSettings();
     expect(onSave).toHaveBeenCalledWith({
       options: {
-        scoringMode: ScoringMode.Relative,
         autoAdvanceEnabled: true,
         summaryDurationMs: 18000,
       },
@@ -425,47 +418,43 @@ describe('host & room composables', () => {
 
       // Remote RoomOptionsUpdated enables autoAdvance (12s) -> countdown starts immediately
       roomOptions.applyRoomOptions({
-        scoringMode: ScoringMode.Absolute,
-        endSongEarlyEnabled: true,
+        ...createDefaultRoomOptions(),
         autoAdvanceEnabled: true,
         summaryDurationMs: 12000,
         scoreboardRevealIntervalMs: 1500,
       });
       expect(summary.summaryRemainingMs.value).toBe(12000);
 
-      // Advance 3s, then save an unrelated option (endSongEarlyEnabled) -> must NOT reset countdown
+      // Advance 3s, then save an unrelated option (scoreboardRevealIntervalMs) -> must NOT reset countdown
       vi.advanceTimersByTime(3000);
       const remainingBeforeUnrelated = summary.summaryRemainingMs.value;
       expect(remainingBeforeUnrelated).toBeLessThan(12000);
 
       updateSpy.mockResolvedValueOnce({
-        scoringMode: ScoringMode.Absolute,
-        endSongEarlyEnabled: false,
+        ...createDefaultRoomOptions(),
         autoAdvanceEnabled: true,
         summaryDurationMs: 12000,
-        scoreboardRevealIntervalMs: 1500,
+        scoreboardRevealIntervalMs: 1000,
       });
-      await roomOptions.handleUpdateRoomOptions({ endSongEarlyEnabled: false });
+      await roomOptions.handleUpdateRoomOptions({ scoreboardRevealIntervalMs: 1000 });
       expect(summary.summaryRemainingMs.value).toBe(remainingBeforeUnrelated);
 
       // Changing summaryDurationMs live restarts countdown to the new duration
       updateSpy.mockResolvedValueOnce({
-        scoringMode: ScoringMode.Absolute,
-        endSongEarlyEnabled: false,
+        ...createDefaultRoomOptions(),
         autoAdvanceEnabled: true,
         summaryDurationMs: 18000,
-        scoreboardRevealIntervalMs: 1500,
+        scoreboardRevealIntervalMs: 1000,
       });
       await roomOptions.handleUpdateRoomOptions({ summaryDurationMs: 18000 });
       expect(summary.summaryRemainingMs.value).toBe(18000);
 
       // Disabling autoAdvance stops the summary timer (remaining stops decaying)
       updateSpy.mockResolvedValueOnce({
-        scoringMode: ScoringMode.Absolute,
-        endSongEarlyEnabled: false,
+        ...createDefaultRoomOptions(),
         autoAdvanceEnabled: false,
         summaryDurationMs: 18000,
-        scoreboardRevealIntervalMs: 1500,
+        scoreboardRevealIntervalMs: 1000,
       });
       await roomOptions.handleUpdateRoomOptions({ autoAdvanceEnabled: false });
       const stoppedAt = summary.summaryRemainingMs.value;

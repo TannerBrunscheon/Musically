@@ -152,8 +152,8 @@ public sealed class RoomEventRelationalProjector(
             RoomOptionsUpdatedEvent ro => roomLifecycleStore.UpdateRoomOptionsAsync(
                 new RoomOptionsPersistenceRequest(
                     roomCode,
-                    ro.Options.ScoringMode,
-                    ro.Options.EndSongEarlyEnabled,
+                    ro.Options.Scoring.ScoringMode,
+                    ro.Options.Pacing.EndSongEarlyMode != EndSongEarlyMode.Off,
                     ro.Options.AutoAdvanceEnabled,
                     ro.Options.SummaryDurationMs,
                     ro.Options.ScoreboardRevealIntervalMs),

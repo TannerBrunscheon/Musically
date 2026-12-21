@@ -208,11 +208,14 @@ internal static class PostgresRoomQueryHelpers
             ScoringMode: scoringMode,
             RoundPlans: planDtos,
             RoomOptions: new RoomOptionsDto(
-                scoringMode,
-                room.EndSongEarlyEnabled,
-                room.AutoAdvanceEnabled,
-                RoomRuntimeState.ClampSummaryDurationMs(room.SummaryDurationMs),
-                ScoreCalculator.AllowedRevealStepIntervalsMs.Contains(room.ScoreboardRevealIntervalMs)
+                Scoring: new ScoringRulesDto(ScoringMode: scoringMode),
+                Reveals: new RevealRulesDto(),
+                Matching: new MatchingRulesDto(),
+                Pacing: new PacingRulesDto(
+                    EndSongEarlyMode: room.EndSongEarlyEnabled ? EndSongEarlyMode.AllSolved : EndSongEarlyMode.Off),
+                AutoAdvanceEnabled: room.AutoAdvanceEnabled,
+                SummaryDurationMs: RoomRuntimeState.ClampSummaryDurationMs(room.SummaryDurationMs),
+                ScoreboardRevealIntervalMs: ScoreCalculator.AllowedRevealStepIntervalsMs.Contains(room.ScoreboardRevealIntervalMs)
                     ? room.ScoreboardRevealIntervalMs
                     : ScoreCalculator.DefaultRevealStepIntervalMs));
     }

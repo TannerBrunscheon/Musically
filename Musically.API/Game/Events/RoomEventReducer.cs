@@ -61,6 +61,9 @@ public static class RoomEventReducer
             case PartSolvedEvent partSolved:
                 RoomGameplayEventApplier.ApplyPartSolved(state, envelope, partSolved);
                 break;
+            case PlayerPassedEvent playerPassed:
+                RoomGameplayEventApplier.ApplyPlayerPassed(state, envelope, playerPassed);
+                break;
             case PlaybackPausedEvent playbackPaused:
                 RoomGameplayEventApplier.ApplyPlaybackPaused(state, envelope, playbackPaused);
                 break;
@@ -122,6 +125,7 @@ public static class RoomEventReducer
             or PlaybackResumedEvent
             or PlaybackDriftAdjustedEvent
             or PartSolvedEvent
+            or PlayerPassedEvent
             or RoundCompletedEvent
             or ScoreboardRevealCompletedEvent
             or RoomOptionsUpdatedEvent

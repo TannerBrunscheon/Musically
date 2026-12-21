@@ -75,6 +75,7 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
 
   const hasSolvedTitle = shallowRef(false);
   const hasSolvedArtist = shallowRef(false);
+  const hasPassedCurrentSong = shallowRef(false);
   const hasSolvedCurrentSong = computed(() => hasSolvedTitle.value && hasSolvedArtist.value);
   const callerTotalScore = shallowRef(0);
   const callerRoundScore = shallowRef(0);
@@ -206,6 +207,7 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
           );
           hasSolvedTitle.value = false;
           hasSolvedArtist.value = false;
+          hasPassedCurrentSong.value = false;
           personalOutcome.value = null;
           callerSongScore.value = 0;
           startUiTimer();
@@ -283,6 +285,9 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
             void scoreboards.fetchFullScoreboards();
           }
         },
+        RoomOptionsUpdated: (options) => {
+          live.applyRoomOptions(options);
+        },
         KickedFromRoom: (_kickedRoomCode, reason) => {
           stopUiTimer();
           clearSavedActiveRoom();
@@ -350,6 +355,20 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
     }
   }
 
+  async function passCurrentSong(): Promise<void> {
+    if (!live.roomCode.value || !live.currentRoundId.value || hasPassedCurrentSong.value) {
+      return;
+    }
+    const accepted = await gameHubClient.player.passCurrentSong(
+      live.roomCode.value,
+      playerSessionId,
+      live.currentRoundId.value,
+    );
+    if (accepted) {
+      hasPassedCurrentSong.value = true;
+    }
+  }
+
   function clearPendingClaimFlag(): void {
     globalThis.sessionStorage?.removeItem(PENDING_GUEST_CLAIM_KEY);
   }
@@ -383,7 +402,10 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
     durationMs: live.durationMs,
     hasSolvedTitle,
     hasSolvedArtist,
+    hasPassedCurrentSong,
     hasSolvedCurrentSong,
+    allowPlayerPass: live.allowPlayerPass,
+    hideLiveScoresUntilSummary: live.hideLiveScoresUntilSummary,
     callerTotalScore,
     callerRoundScore,
     personalOutcome,
@@ -400,6 +422,7 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
     joinRoom,
     handleLeaveRoom,
     handleAdoptedDisplayName,
+    passCurrentSong,
     clearPendingClaimFlag,
   };
 }

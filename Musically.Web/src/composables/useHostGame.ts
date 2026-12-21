@@ -261,6 +261,7 @@ export function useHostGame(
       startUiTimer,
     },
     options: {
+      roomOptions: readonly(roomOptions.roomOptions),
       endSongEarlyEnabled: readonly(roomOptions.endSongEarlyEnabled),
       autoAdvanceEnabled: readonly(roomOptions.autoAdvanceEnabled),
       summaryDelaySeconds: readonly(roomOptions.summaryDelaySeconds),
@@ -342,6 +343,7 @@ export function useHostGame(
     topPlayers: live.topPlayers,
     finalStandings: live.finalStandings,
     scoreboardRevealed: summary.scoreboardRevealed,
+    roomOptions: roomOptions.roomOptions,
     autoAdvanceEnabled: roomOptions.autoAdvanceEnabled,
     summaryDelaySeconds: roomOptions.summaryDelaySeconds,
     endSongEarlyEnabled: roomOptions.endSongEarlyEnabled,

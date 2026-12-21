@@ -43,7 +43,8 @@ public sealed partial class GameHub(
         string providerType = "local",
         string? externalPlaylistId = null,
         IReadOnlyList<RoundConfigInputDto>? roundConfigs = null,
-        ScoringMode scoringMode = ScoringMode.Absolute) =>
+        ScoringMode scoringMode = ScoringMode.Absolute,
+        RoomOptionsDto? roomOptions = null) =>
         CreateRoomCoreAsync(
             hostName,
             totalRounds,
@@ -52,7 +53,8 @@ public sealed partial class GameHub(
             externalPlaylistId,
             roundConfigs,
             scoringMode,
-            replaceExistingRoom: false);
+            replaceExistingRoom: false,
+            roomOptions);
 
     [Authorize]
     public Task<CreateRoomResultDto> ReplaceAndCreateGameRoom(
@@ -62,7 +64,8 @@ public sealed partial class GameHub(
         string providerType = "local",
         string? externalPlaylistId = null,
         IReadOnlyList<RoundConfigInputDto>? roundConfigs = null,
-        ScoringMode scoringMode = ScoringMode.Absolute) =>
+        ScoringMode scoringMode = ScoringMode.Absolute,
+        RoomOptionsDto? roomOptions = null) =>
         CreateRoomCoreAsync(
             hostName,
             totalRounds,
@@ -71,7 +74,8 @@ public sealed partial class GameHub(
             externalPlaylistId,
             roundConfigs,
             scoringMode,
-            replaceExistingRoom: true);
+            replaceExistingRoom: true,
+            roomOptions);
 
     private async Task<CreateRoomResultDto> CreateRoomCoreAsync(
         string hostName,
@@ -81,7 +85,8 @@ public sealed partial class GameHub(
         string? externalPlaylistId,
         IReadOnlyList<RoundConfigInputDto>? roundConfigs,
         ScoringMode scoringMode,
-        bool replaceExistingRoom)
+        bool replaceExistingRoom,
+        RoomOptionsDto? roomOptions)
     {
         Guid hostUserId = RequireUserId();
         CreateRoomResultDto result = await roomLifecycle.CreateRoomAsync(
@@ -89,15 +94,16 @@ public sealed partial class GameHub(
             hostName,
             totalRounds,
             Context.ConnectionId,
-            autoAdvance: false,
-            summaryDurationMs: RoomRuntimeState.DefaultSummaryDurationMs,
+            autoAdvance: roomOptions?.AutoAdvanceEnabled ?? false,
+            summaryDurationMs: roomOptions?.SummaryDurationMs ?? RoomRuntimeState.DefaultSummaryDurationMs,
             providerType: providerType,
             externalPlaylistId: externalPlaylistId,
             songsPerRound: songsPerRound,
             roundConfigs: roundConfigs,
-            scoringMode: scoringMode,
+            scoringMode: roomOptions?.Scoring.ScoringMode ?? scoringMode,
             cancellationToken: Context.ConnectionAborted,
-            replaceExistingRoom: replaceExistingRoom);
+            replaceExistingRoom: replaceExistingRoom,
+            roomOptions: roomOptions);
 
         await Groups.AddToGroupAsync(
             Context.ConnectionId,

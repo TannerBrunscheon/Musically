@@ -204,7 +204,10 @@ defineExpose({
         :has-solved-title="player.hasSolvedTitle.value"
         :has-solved-artist="player.hasSolvedArtist.value"
         :has-solved-current-song="player.hasSolvedCurrentSong.value"
+        :has-passed-current-song="player.hasPassedCurrentSong.value"
+        :allow-player-pass="player.allowPlayerPass.value"
         :personal-outcome="player.personalOutcome.value"
+        @pass="player.passCurrentSong"
       />
 
       <PlayerSummaryPanel
@@ -230,6 +233,7 @@ defineExpose({
         :primary-board-players="player.primaryBoardPlayers.value"
         :secondary-board-players="player.secondaryBoardPlayers.value"
         :joined-display-name="player.joinedDisplayName.value"
+        :hide-live-scores-until-summary="player.hideLiveScoresUntilSummary.value"
         @leave-room="player.handleLeaveRoom"
         @adopted-display-name="player.handleAdoptedDisplayName"
       />

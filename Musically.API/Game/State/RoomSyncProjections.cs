@@ -140,7 +140,7 @@ public static class RoomSyncProjections
         {
             int roundScore = RoomLeaderboardProjections.GetPlayerRoundScore(state, player, gameRoundNumber);
             int gamePointsAwarded = state.ScoringMode == ScoringMode.Relative
-                ? ScoreCalculator.CalculateRelativeGameScore(roundScore, maxRoundScore)
+                ? ScoreCalculator.CalculateRelativeGameScore(roundScore, maxRoundScore, state.Options.Scoring.RelativeRoundTargetPoints)
                 : roundScore;
             snapshots.Add(new PlayerScoreSnapshotRecord(
                 player.PlayerSessionId,

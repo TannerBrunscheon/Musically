@@ -91,8 +91,10 @@ internal sealed class SimulationActionExecutor
                 totalRounds,
                 songsPerRound,
                 new RoomOptionsDto(
-                    scoringMode,
-                    endSongEarly,
+                    new ScoringRulesDto(ScoringMode: scoringMode),
+                    new RevealRulesDto(),
+                    new MatchingRulesDto(),
+                    new PacingRulesDto(EndSongEarlyMode: endSongEarly ? EndSongEarlyMode.AllSolved : EndSongEarlyMode.Off),
                     autoAdvance,
                     summaryDurationMs,
                     revealIntervalMs),

@@ -14,7 +14,8 @@ public sealed record UpdatedRoomOptionsDispatch(
     RoomOptionsDto UpdatedOptions);
 
 /// <summary>
-/// [Layer 2] Pure decision evaluator for host live room options mutations.
+/// [Layer 2] Pure decision evaluator for host room options mutations.
+/// All four `Game Rules` sub-records are Lobby-locked; AV/pacing fields remain live-editable.
 /// </summary>
 [EngineLayer(EngineTier.Feature, "Pure room options update decisions")]
 internal static class RoomOptionsDecisions
@@ -29,18 +30,30 @@ internal static class RoomOptionsDecisions
     {
         HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
 
-        ScoringMode nextScoringMode = state.ScoringMode;
-        if (options.ScoringMode.HasValue && options.ScoringMode.Value != state.ScoringMode)
-        {
-            if (!state.IsLobby)
-            {
-                throw new InvalidOperationException("Scoring mode cannot be changed once the game has started.");
-            }
+        ScoringRulesDto nextScoring = options.Scoring is not null
+            ? RoomRuntimeState.NormalizeScoringRules(options.Scoring)
+            : state.Options.Scoring;
+        RevealRulesDto nextReveals = options.Reveals is not null
+            ? RoomRuntimeState.NormalizeRevealRules(options.Reveals)
+            : state.Options.Reveals;
+        MatchingRulesDto nextMatching = options.Matching is not null
+            ? RoomRuntimeState.NormalizeMatchingRules(options.Matching)
+            : state.Options.Matching;
+        PacingRulesDto nextPacing = options.Pacing is not null
+            ? RoomRuntimeState.NormalizePacingRules(options.Pacing)
+            : state.Options.Pacing;
 
-            nextScoringMode = options.ScoringMode.Value;
+        bool gameRulesChanged =
+            nextScoring != state.Options.Scoring ||
+            nextReveals != state.Options.Reveals ||
+            nextMatching != state.Options.Matching ||
+            nextPacing != state.Options.Pacing;
+
+        if (gameRulesChanged && !state.IsLobby)
+        {
+            throw new InvalidOperationException("Game rules cannot be changed once the game has started.");
         }
 
-        bool nextEndSongEarly = options.EndSongEarlyEnabled ?? state.EndSongEarlyEnabled;
         int nextRevealIntervalMs = validatedRevealMs ?? state.ScoreboardRevealIntervalMs;
         bool wasAutoAdvance = state.AutoAdvanceEnabled;
         bool nextAutoAdvance = options.AutoAdvanceEnabled ?? state.AutoAdvanceEnabled;
@@ -51,8 +64,10 @@ internal static class RoomOptionsDecisions
         bool resetSummaryHoldTimer = resetAutoAdvancing && nextAutoAdvance && !wasAutoAdvance && state.IsSummaryPhase;
 
         RoomOptionsDto nextOptions = new(
-            nextScoringMode,
-            nextEndSongEarly,
+            nextScoring,
+            nextReveals,
+            nextMatching,
+            nextPacing,
             nextAutoAdvance,
             nextSummaryDurationMs,
             nextRevealIntervalMs);

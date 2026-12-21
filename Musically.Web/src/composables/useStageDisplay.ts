@@ -257,6 +257,7 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
           scoreboardRevealed.value = true;
         },
         RoomOptionsUpdated: (options) => {
+          live.applyRoomOptions(options);
           scoreboardRevealIntervalMs.value = clampRevealIntervalMs(
             options.scoreboardRevealIntervalMs,
           );
@@ -352,6 +353,8 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
     finalStandings: live.finalStandings,
     scoreboardRevealed,
     scoreboardRevealIntervalMs,
+    hideLiveScoresUntilSummary: live.hideLiveScoresUntilSummary,
+    showStageSolvers: live.showStageSolvers,
     lobbyPlayersPage,
     lobbyPage,
     lobbyTotalPages,

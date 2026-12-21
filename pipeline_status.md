@@ -8,7 +8,7 @@
 | **Mission State** | [MISSION COMPLETE] |
 | **Active Persona** | Archivist |
 | **Active Mission** | `(none)` |
-| **Pipeline Phase** | Idle — Hygiene Sweep 25 closed; PR #130 targeting `develop`, pending merge |
+| **Pipeline Phase** | Idle — `#121` complete (Slices 1–5 merged to `feat/121-game-rules`, PR targeting `develop`) |
 | **Coordination Files** | 01 ⬜  02 ⬜  03 ⬜  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
 | **Session Count** | 26 |
 | **Last Architecture Sweep** | 25 (2026-12-17) |
@@ -27,9 +27,9 @@
 5. **Skill Authority:** Brain types `/lfe-boot`, `/lfe-whats-next`, `/lfe-scout`, `/lfe-extract-domain`, or `LFE-FORCE`.
 
 ## 📜 Recent Missions (max 3 — full history: [.docs/quality/CHANGELOG.md](.docs/quality/CHANGELOG.md) → [.docs/archive/changelog-history.md](.docs/archive/changelog-history.md))
+- `#121` — Game-Wide Rules Configuration, Presets, 'Game Rules' Tab & Give Up (Slices 1–5 complete; nested `RoomOptionsDto`, 4 presets + `Custom`, `<InfoTooltip>` standard, configurable scoring/reveals/matching/`RequireFeaturedArtist`, `PlayerPassedEvent` + Give Up, `EndSongEarlyMode` thresholds, `LockRoomAfterStart`, `HideLiveScoresUntilSummary`, replay parity; `380/380` xUnit, `76/76` Vitest, Visual Sign-off `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#121` 2026-12-20)
 - **Hygiene Sweep 25** — Architecture deepening (`GameGroupNames` → `RoomDomainRules`, gateway slimming, join-binding verification, Postgres auth/read-model split), doc-warning cleanup & branch-linkage removal (`353/353` xUnit, `21/21` DAG+serializer, `69/69` Vitest; backend-only `VISUAL-OK` N/A) → `.docs/quality/CHANGELOG.md` (Hygiene Sweep 25 2026-12-17)
 - `#123` — Event & Snapshot Schema Versioning, Replay Compatibility & Legacy Adapter Cleanup (Slices 1–5 complete; final Deferral Sweep resolved Slice-2/3 ledger items, single-authority hydration/roster residuals, `hasSolvedCurrentSong` parity, Hub default `totalRounds = 3`, on-demand legacy-naming audit; `352/352` xUnit, `21/21` DAG+serializer, `69/69` Vitest, Visual Sign-off `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#123` 2026-12-17)
-- `#43` — Stuck & Abandoned Room Cleanup, Host End/Abandon, TTL Eviction & Layer 3 Mutation Guard (Slices 1–4 complete; Layer `1`/`2` `RecordAndApplyEvent` IL guard, uniform `* -> Finished`, `5m` Buffering skip / `1h` Paused & Summary / `3h` Lobby, proactive `/host` banner + `CloseOpenHostRoom` / `ReplaceAndCreateGameRoom`, `65m`/`3h` recovery; `352/352` xUnit, `69/69` Vitest, Visual Sign-off `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#43` 2026-12-14)
 
 ---
 

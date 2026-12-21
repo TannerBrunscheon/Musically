@@ -30,11 +30,12 @@ function createRoomLifecycleForTest() {
   const live = useRoomLiveState();
   const roomOptions = useHostRoomOptions({
     hub: gameHubClient,
-    live: { roomCode: live.roomCode },
-    hostToken,
-    busyAction,
-    errorMessage,
-    resetSummaryTimers: () => {},
+    roomCode: live.roomCode,
+    scoringMode: live.scoringMode,
+    requireHostToken: () => hostToken.value ?? '',
+    setErrorMessage: (msg) => {
+      errorMessage.value = msg;
+    },
   });
 
   const lifecycle = useHostRoomLifecycle({
@@ -148,6 +149,7 @@ describe('Host active room conflict prompt', () => {
       null,
       ScoringMode.Absolute,
       true,
+      null,
     );
     expect(lifecycle.activeHostConflict.value).toBeNull();
     expect(replace).toHaveBeenCalledWith({ name: 'host', params: { roomCode: 'WXYZ' } });

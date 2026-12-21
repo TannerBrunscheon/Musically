@@ -47,7 +47,8 @@ public sealed class RoomReplayIntegrationTests : ApiIntegrationTestBase
             "local",
             null,
             null,
-            ScoringMode.Absolute);
+            ScoringMode.Absolute,
+            (RoomOptionsDto?)null);
 
         HttpResponseMessage lobbyResp = await anonClient.GetAsync($"/api/rooms/{room.RoomCode}/replay");
         Assert.Equal(HttpStatusCode.Conflict, lobbyResp.StatusCode);
@@ -155,7 +156,8 @@ public sealed class PostgresRoomReplayIntegrationTests(PostgresDatabaseFixture f
                 "local",
                 null,
                 null,
-                ScoringMode.Absolute);
+                ScoringMode.Absolute,
+            (RoomOptionsDto?)null);
             roomCode = room.RoomCode;
             hostToken = room.HostToken;
             displayToken = room.DisplayToken;

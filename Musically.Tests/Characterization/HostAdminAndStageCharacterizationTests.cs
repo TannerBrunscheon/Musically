@@ -27,7 +27,8 @@ public sealed class HostAdminAndStageCharacterizationTests(CharacterizationDatab
             "local",
             null,
             null,
-            ScoringMode.Absolute);
+            ScoringMode.Absolute,
+            (RoomOptionsDto?)null);
 
         RoomQueueDto initial = await hostConn.InvokeAsync<RoomQueueDto>("GetUpcomingQueue", room.RoomCode, room.HostToken);
         Assert.Equal(2, initial.Rounds.Count);
@@ -132,7 +133,8 @@ public sealed class HostAdminAndStageCharacterizationTests(CharacterizationDatab
             "local",
             null,
             null,
-            ScoringMode.Absolute);
+            ScoringMode.Absolute,
+            (RoomOptionsDto?)null);
 
         string aliceSid = Guid.NewGuid().ToString("D");
         string bobSid = Guid.NewGuid().ToString("D");
@@ -208,7 +210,8 @@ public sealed class HostAdminAndStageCharacterizationTests(CharacterizationDatab
             "local",
             null,
             null,
-            ScoringMode.Absolute);
+            ScoringMode.Absolute,
+            (RoomOptionsDto?)null);
         DisplayTokenResultDto tokenResult = await hostConn.InvokeAsync<DisplayTokenResultDto>("GetDisplayToken", room.RoomCode, room.HostToken);
         Assert.Equal(room.DisplayToken, tokenResult.DisplayToken);
 
@@ -261,21 +264,22 @@ public sealed class HostAdminAndStageCharacterizationTests(CharacterizationDatab
             "local",
             null,
             null,
-            ScoringMode.Absolute);
+            ScoringMode.Absolute,
+            (RoomOptionsDto?)null);
 
-        // Lobby allows changing ScoringMode + live options via UpdateRoomOptions.
+        // Lobby allows changing Game Rules + live options via UpdateRoomOptions.
         RoomOptionsDto lobbyOptions = await hostConn.InvokeAsync<RoomOptionsDto>(
             "UpdateRoomOptions",
             room.RoomCode,
             room.HostToken,
             new UpdateRoomOptionsInputDto(
-                ScoringMode: ScoringMode.Relative,
-                EndSongEarlyEnabled: false,
+                Scoring: new ScoringRulesDto(ScoringMode: ScoringMode.Relative),
+                Pacing: new PacingRulesDto(EndSongEarlyMode: EndSongEarlyMode.Off),
                 AutoAdvanceEnabled: false,
                 SummaryDurationMs: 4000,
                 ScoreboardRevealIntervalMs: 1000));
-        Assert.Equal(ScoringMode.Relative, lobbyOptions.ScoringMode);
-        Assert.False(lobbyOptions.EndSongEarlyEnabled);
+        Assert.Equal(ScoringMode.Relative, lobbyOptions.Scoring.ScoringMode);
+        Assert.Equal(EndSongEarlyMode.Off, lobbyOptions.Pacing.EndSongEarlyMode);
 
         await hostConn.InvokeAsync(
             "UpdateRoomOptions",
@@ -285,15 +289,15 @@ public sealed class HostAdminAndStageCharacterizationTests(CharacterizationDatab
         await RecordingHubClient.WaitUntilAsync(() => hostEvents.RoomOptionsUpdates.Count >= 2);
         Assert.True(hostEvents.RoomOptionsUpdates.Last().AutoAdvanceEnabled);
 
-        // Once the game starts, ScoringMode becomes locked.
+        // Once the game starts, Game Rules become locked.
         await hostConn.InvokeAsync("StartNextRound", room.RoomCode, room.HostToken);
         HubException lockedEx = await Assert.ThrowsAsync<HubException>(() =>
             hostConn.InvokeAsync<RoomOptionsDto>(
                 "UpdateRoomOptions",
                 room.RoomCode,
                 room.HostToken,
-                new UpdateRoomOptionsInputDto(ScoringMode: ScoringMode.Absolute)));
-        Assert.Contains("Scoring mode", lockedEx.Message, StringComparison.OrdinalIgnoreCase);
+                new UpdateRoomOptionsInputDto(Scoring: new ScoringRulesDto(ScoringMode: ScoringMode.Absolute))));
+        Assert.Contains("Game rules", lockedEx.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -313,7 +317,8 @@ public sealed class HostAdminAndStageCharacterizationTests(CharacterizationDatab
                 "local",
                 null,
                 null,
-                ScoringMode.Absolute));
+                ScoringMode.Absolute,
+            (RoomOptionsDto?)null));
 
         (HubConnection host1, _) = await CharacterizationHubFixture.ConnectAsync(factory, hostUserId, "AuthHost");
         CreateRoomResultDto created = await host1.InvokeAsync<CreateRoomResultDto>(
@@ -324,7 +329,8 @@ public sealed class HostAdminAndStageCharacterizationTests(CharacterizationDatab
             "local",
             null,
             null,
-            ScoringMode.Absolute);
+            ScoringMode.Absolute,
+            (RoomOptionsDto?)null);
         await host1.DisposeAsync();
 
         (HubConnection host2, RecordingHubClient host2Events) =
@@ -387,7 +393,8 @@ public sealed class HostAdminAndStageCharacterizationTests(CharacterizationDatab
                 "local",
                 null,
                 null,
-                ScoringMode.Absolute);
+                ScoringMode.Absolute,
+            (RoomOptionsDto?)null);
             roomCode = room.RoomCode;
             hostToken = room.HostToken;
 

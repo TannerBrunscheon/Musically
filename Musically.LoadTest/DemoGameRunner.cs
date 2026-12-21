@@ -417,6 +417,7 @@ public static class DemoGameRunner
             null,
             null,
             ScoringMode.Absolute,
+            (RoomOptionsDto?)null,
             cancellationToken);
 
         List<DemoBotClient> bots = new(profiles.Count);

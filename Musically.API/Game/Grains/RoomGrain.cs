@@ -189,6 +189,9 @@ internal sealed class RoomGrain(
     public Task SubmitGuessAsync(string normalizedPlayerSessionId, Guid roundId, string guessText, string connectionId) =>
         playback.SubmitGuessAsync(RequireState(), normalizedPlayerSessionId, roundId, guessText, connectionId);
 
+    public Task<bool> PassCurrentSongAsync(string normalizedPlayerSessionId, Guid roundId) =>
+        Task.FromResult(playback.PassCurrentSong(RequireState(), normalizedPlayerSessionId, roundId));
+
     public Task<GrainTickStepResult> RunTickStepAsync()
     {
         if (_state is null)

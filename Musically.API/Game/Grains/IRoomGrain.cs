@@ -67,6 +67,8 @@ public interface IRoomGrain : IGrainWithStringKey
 
     Task SubmitGuessAsync(string normalizedPlayerSessionId, Guid roundId, string guessText, string connectionId);
 
+    Task<bool> PassCurrentSongAsync(string normalizedPlayerSessionId, Guid roundId);
+
     Task<GrainTickStepResult> RunTickStepAsync();
 
     // Stage display RPCs

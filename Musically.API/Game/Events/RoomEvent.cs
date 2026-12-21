@@ -22,6 +22,7 @@ public union RoomEvent(
     CharRevealedEvent,
     GuessRejectedEvent,
     PartSolvedEvent,
+    PlayerPassedEvent,
     PlaybackPausedEvent,
     PlaybackResumedEvent,
     PlaybackDriftAdjustedEvent,

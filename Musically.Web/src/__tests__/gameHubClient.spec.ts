@@ -47,7 +47,7 @@ describe('GameHubClient', () => {
     expect('createGameRoom' in client).toBe(false);
     expect('submitGuess' in client).toBe(false);
     expect(created).toEqual({ roomCode: 'ABCD', hostToken: 'tok-1' });
-    expect(invokeSpy).toHaveBeenCalledWith('CreateGameRoom', 'DJ Host', 10, 1, 'local', null, null, 0);
+    expect(invokeSpy).toHaveBeenCalledWith('CreateGameRoom', 'DJ Host', 10, 1, 'local', null, null, 0, null);
 
     reconnectedHandler?.('conn-2');
     expect(reconnectedSpy).toHaveBeenCalledWith('conn-2');
@@ -122,7 +122,6 @@ describe('GameHubClient', () => {
     await client.host.completeScoreboardReveal('ABCD', 'tok');
     await client.player.notifyStageRevealCompleted('ABCD', 'dt-1');
     await client.options.updateRoomOptions('ABCD', 'tok', {
-      endSongEarlyEnabled: false,
       scoreboardRevealIntervalMs: 1000,
     });
     await client.player.getRoomScoreboards('ABCD');
@@ -162,16 +161,47 @@ describe('GameHubClient', () => {
     expect(revealCompleteSpy).toHaveBeenCalledTimes(1);
 
     handlers.get('RoomOptionsUpdated')?.({
-      scoringMode: ScoringMode.Relative,
-      endSongEarlyEnabled: false,
+      scoring: {
+        scoringMode: ScoringMode.Relative,
+        maxSongPoints: 1000,
+        minFloorPoints: 150,
+        titlePointSharePercent: 50,
+        decayCurve: 0,
+        wrongGuessPenalty: 0,
+        relativeRoundTargetPoints: 1000,
+      },
+      reveals: {
+        maxRevealPercent: 100,
+        initialSilenceSeconds: 8,
+        finalRevealBufferSeconds: 4,
+        revealOrder: 0,
+        revealTargetMode: 0,
+        showWordStructure: 0,
+      },
+      matching: {
+        requiredTargets: 0,
+        wrongGuessCooldownMs: 1000,
+        maxGuessesPerSong: null,
+        typoTolerance: 1,
+        ignoreLeadingThe: true,
+        allowAmpersandSwap: true,
+        requireFeaturedArtist: false,
+        stripEditionTags: true,
+      },
+      pacing: {
+        allowPlayerPass: false,
+        endSongEarlyMode: 0,
+        endSongEarlyThreshold: 100,
+        lockRoomAfterStart: false,
+        hideLiveScoresUntilSummary: false,
+        showStageSolvers: true,
+      },
       autoAdvanceEnabled: true,
       summaryDurationMs: 6000,
       scoreboardRevealIntervalMs: 0,
     });
     expect(optionsUpdatedSpy).toHaveBeenCalledWith(
       expect.objectContaining({
-        scoringMode: ScoringMode.Relative,
-        endSongEarlyEnabled: false,
         scoreboardRevealIntervalMs: 0,
       }),
     );

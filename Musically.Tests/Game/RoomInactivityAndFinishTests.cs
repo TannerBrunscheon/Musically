@@ -42,8 +42,10 @@ public sealed class RoomInactivityAndFinishTests
             2,
             2,
             new RoomOptionsDto(
-                ScoringMode.Relative,
-                EndSongEarlyEnabled: true,
+                new ScoringRulesDto(ScoringMode: ScoringMode.Relative),
+                new RevealRulesDto(),
+                new MatchingRulesDto(),
+                new PacingRulesDto(EndSongEarlyMode: EndSongEarlyMode.AllSolved),
                 AutoAdvanceEnabled: false,
                 SummaryDurationMs: RoomRuntimeState.DefaultSummaryDurationMs,
                 ScoreboardRevealIntervalMs: ScoreCalculator.DefaultRevealStepIntervalMs),

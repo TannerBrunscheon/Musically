@@ -34,5 +34,12 @@ export function createPlayerAndStageHubRpc(invoke: HubInvokeFn) {
       guessText: string,
     ): Promise<void> =>
       invoke<void>('SubmitGuess', roomCode, playerSessionId, roundId, guessText),
+
+    passCurrentSong: (
+      roomCode: string,
+      playerSessionId: string,
+      roundId: string,
+    ): Promise<boolean> =>
+      invoke<boolean>('PassCurrentSong', roomCode, playerSessionId, roundId),
   };
 }

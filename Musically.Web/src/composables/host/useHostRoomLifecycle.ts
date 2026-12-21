@@ -41,6 +41,7 @@ export interface CreateGameRoomPayload {
   endSongEarlyEnabled?: boolean;
   scoreboardRevealIntervalMs?: number;
   replaceExistingRoom?: boolean;
+  roomOptions?: RoomOptionsDto;
 }
 
 export interface ActiveHostConflict {
@@ -116,6 +117,7 @@ export interface HostRoomLifecycleDeps {
       clampedSummaryMs: number,
       endSongEarly: boolean,
       revealIntervalMs: number,
+      fullOptions?: RoomOptionsDto,
     ) => void;
     applyRoomOptions: (options: RoomOptionsDto) => void;
   };
@@ -283,7 +285,18 @@ export function useHostRoomLifecycle(deps: HostRoomLifecycleDeps) {
         clampedSummaryMs,
         nextEndSongEarly,
         nextRevealIntervalMs,
+        payload.roomOptions,
       );
+
+      const optionsToSend = payload.roomOptions
+        ? {
+            ...payload.roomOptions,
+            scoring: { ...payload.roomOptions.scoring, scoringMode: payload.scoringMode },
+            autoAdvanceEnabled: payload.autoAdvance,
+            summaryDurationMs: clampedSummaryMs,
+            scoreboardRevealIntervalMs: nextRevealIntervalMs,
+          }
+        : null;
 
       const created = payload.replaceExistingRoom
         ? await deps.hub.host.createGameRoom(
@@ -295,6 +308,7 @@ export function useHostRoomLifecycle(deps: HostRoomLifecycleDeps) {
             payload.roundConfigs,
             payload.scoringMode,
             true,
+            optionsToSend,
           )
         : await deps.hub.host.createGameRoom(
             payload.hostName,
@@ -304,6 +318,8 @@ export function useHostRoomLifecycle(deps: HostRoomLifecycleDeps) {
             payload.externalPlaylistId,
             payload.roundConfigs,
             payload.scoringMode,
+            false,
+            optionsToSend,
           );
 
       setHostToken(created.roomCode, created.hostToken);
@@ -325,14 +341,14 @@ export function useHostRoomLifecycle(deps: HostRoomLifecycleDeps) {
       void deps.audio.refreshOutputDevices();
 
       if (
-        payload.autoAdvance ||
-        !nextEndSongEarly ||
-        nextRevealIntervalMs !== DEFAULT_REVEAL_INTERVAL_MS
+        !optionsToSend &&
+        (payload.autoAdvance ||
+          !nextEndSongEarly ||
+          nextRevealIntervalMs !== DEFAULT_REVEAL_INTERVAL_MS)
       ) {
         await deps.hub.options.updateRoomOptions(created.roomCode, created.hostToken, {
           autoAdvanceEnabled: payload.autoAdvance,
           summaryDurationMs: clampedSummaryMs,
-          endSongEarlyEnabled: nextEndSongEarly,
           scoreboardRevealIntervalMs: nextRevealIntervalMs,
         });
       }

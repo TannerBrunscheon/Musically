@@ -2,7 +2,6 @@ import { computed, shallowRef, watch } from 'vue';
 import {
   type RoomStatus,
   RoomStatus as RoomStatusValues,
-  type ScoringMode,
   type UpdateRoomOptionsInputDto,
 } from '@/types/game';
 import { MAX_SUMMARY_DURATION_MS, MIN_SUMMARY_DURATION_MS } from '@/utils/maskUtils';
@@ -10,8 +9,6 @@ import { MAX_SUMMARY_DURATION_MS, MIN_SUMMARY_DURATION_MS } from '@/utils/maskUt
 export interface HostSettingsDraftSource {
   status: () => RoomStatus;
   busyAction: () => boolean;
-  scoringMode: () => ScoringMode;
-  endSongEarlyEnabled: () => boolean;
   autoAdvanceEnabled: () => boolean;
   summaryDelaySeconds: () => number;
   scoreboardRevealIntervalMs: () => number;
@@ -25,8 +22,9 @@ export interface HostSettingsSavePayload {
 }
 
 /**
- * Tracks editable draft values for HostSettingsPanel, synchronizes unmodified drafts with
- * incoming server snapshots, and builds minimal option/speaker patches on save.
+ * Tracks editable live AV/pacing draft values for HostSettingsPanel, synchronizes unmodified
+ * drafts with incoming server snapshots, and builds minimal patches on save.
+ * Lobby-locked gameplay rules live in `HostGameRulesPanel.vue`.
  */
 export function useHostSettingsDraft(
   source: HostSettingsDraftSource,
@@ -37,11 +35,9 @@ export function useHostSettingsDraft(
   const normalizedSelectedSpeakerId = computed(() => source.selectedOutputDeviceId() || 'default');
 
   const draftSpeakerDeviceId = shallowRef(normalizedSelectedSpeakerId.value);
-  const draftEndSongEarly = shallowRef(source.endSongEarlyEnabled());
   const draftAutoAdvance = shallowRef(source.autoAdvanceEnabled());
   const draftSummaryDelaySeconds = shallowRef(source.summaryDelaySeconds());
   const draftRevealIntervalMs = shallowRef(source.scoreboardRevealIntervalMs());
-  const draftScoringMode = shallowRef(source.scoringMode());
 
   function bindCleanPropSync<T>(getter: () => T, draft: { value: T }): void {
     watch(getter, (next, prev) => {
@@ -51,27 +47,13 @@ export function useHostSettingsDraft(
     });
   }
 
-  bindCleanPropSync(source.scoringMode, draftScoringMode);
-  bindCleanPropSync(source.endSongEarlyEnabled, draftEndSongEarly);
   bindCleanPropSync(source.autoAdvanceEnabled, draftAutoAdvance);
   bindCleanPropSync(source.summaryDelaySeconds, draftSummaryDelaySeconds);
   bindCleanPropSync(source.scoreboardRevealIntervalMs, draftRevealIntervalMs);
   bindCleanPropSync(() => normalizedSelectedSpeakerId.value, draftSpeakerDeviceId);
 
-  watch(source.status, () => {
-    if (!isLobby.value) {
-      draftScoringMode.value = source.scoringMode();
-    }
-  });
-
   const speakerDirty = computed(
     () => source.canSelectSpeaker() && draftSpeakerDeviceId.value !== normalizedSelectedSpeakerId.value,
-  );
-  const scoringModeDirty = computed(
-    () => isLobby.value && draftScoringMode.value !== source.scoringMode(),
-  );
-  const endSongEarlyDirty = computed(
-    () => draftEndSongEarly.value !== source.endSongEarlyEnabled(),
   );
   const autoAdvanceDirty = computed(
     () => draftAutoAdvance.value !== source.autoAdvanceEnabled(),
@@ -88,8 +70,6 @@ export function useHostSettingsDraft(
   const dirtyChangeCount = computed(() => {
     const flags = [
       speakerDirty.value,
-      scoringModeDirty.value,
-      endSongEarlyDirty.value,
       autoAdvanceDirty.value,
       summaryDelayDirty.value,
       revealIntervalDirty.value,
@@ -113,11 +93,9 @@ export function useHostSettingsDraft(
 
   function discardChanges(): void {
     draftSpeakerDeviceId.value = normalizedSelectedSpeakerId.value;
-    draftEndSongEarly.value = source.endSongEarlyEnabled();
     draftAutoAdvance.value = source.autoAdvanceEnabled();
     draftSummaryDelaySeconds.value = source.summaryDelaySeconds();
     draftRevealIntervalMs.value = source.scoreboardRevealIntervalMs();
-    draftScoringMode.value = source.scoringMode();
   }
 
   function saveSettings(): void {
@@ -128,14 +106,6 @@ export function useHostSettingsDraft(
     const options: UpdateRoomOptionsInputDto = {};
     let hasOptionPatch = false;
 
-    if (scoringModeDirty.value) {
-      options.scoringMode = draftScoringMode.value;
-      hasOptionPatch = true;
-    }
-    if (endSongEarlyDirty.value) {
-      options.endSongEarlyEnabled = draftEndSongEarly.value;
-      hasOptionPatch = true;
-    }
     if (autoAdvanceDirty.value) {
       options.autoAdvanceEnabled = draftAutoAdvance.value;
       hasOptionPatch = true;
@@ -162,14 +132,10 @@ export function useHostSettingsDraft(
   return {
     isLobby,
     draftSpeakerDeviceId,
-    draftEndSongEarly,
     draftAutoAdvance,
     draftSummaryDelaySeconds,
     draftRevealIntervalMs,
-    draftScoringMode,
     speakerDirty,
-    scoringModeDirty,
-    endSongEarlyDirty,
     autoAdvanceDirty,
     summaryDelayDirty,
     revealIntervalDirty,
