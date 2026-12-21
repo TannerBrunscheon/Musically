@@ -159,7 +159,7 @@ await check('SignalR WebSocket /hubs/game connects (skipNegotiation) and enforce
     assert.equal(conn.state, signalR.HubConnectionState.Connected);
 
     await assert.rejects(
-      () => conn.invoke('CreateGameRoom', 'SmokeHost', 5, 1, 'local', null, null, 0),
+      () => conn.invoke('CreateGameRoom', 'SmokeHost', 5, 1, 'local', null, null, 0, null),
       /unauthorized/i,
     );
 

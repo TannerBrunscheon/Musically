@@ -422,6 +422,7 @@ internal sealed class SimulatedHostClient : IAsyncDisposable
                     null,
                     null,
                     0,
+                    (RoomOptionsDto?)null,
                     cts.Token);
                 RoomCode = result.RoomCode;
                 HostToken = result.HostToken;
@@ -1004,7 +1005,7 @@ public static class SignalRSwarmRunner
                     {
                         using CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
                         cts.CancelAfter(options.OperationTimeoutMs);
-                        await conn.InvokeAsync("CreateGameRoom", "UnauthStorm", 5, 1, "local", null, null, 0, cts.Token);
+                        await conn.InvokeAsync("CreateGameRoom", "UnauthStorm", 5, 1, "local", null, null, 0, (RoomOptionsDto?)null, cts.Token);
                         authzGuardRec.RecordFailure("UnexpectedAllow", isTimeout: false, Stopwatch.GetElapsedTime(authStart).TotalMilliseconds, authStart, Stopwatch.GetTimestamp());
                     }
                     catch (Exception ex) when (ex.Message.Contains("unauthorized", StringComparison.OrdinalIgnoreCase))
