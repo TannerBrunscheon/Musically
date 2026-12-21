@@ -51,6 +51,7 @@ services:
       Logto__ClientId: ${LOGTO_CLIENT_ID:-}
       Logto__ClientSecret: ${LOGTO_CLIENT_SECRET:-}
       Auth__BootstrapAdminEmail: ${BOOTSTRAP_ADMIN_EMAIL:-}
+      Auth__EnableDevLogin: ${ENABLE_DEV_LOGIN:-false}
       Spotify__ClientId: ${SPOTIFY_CLIENT_ID:-}
       Spotify__ClientSecret: ${SPOTIFY_CLIENT_SECRET:-}
       Cors__AllowedOrigins__0: http://localhost:8080

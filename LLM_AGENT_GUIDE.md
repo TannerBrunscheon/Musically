@@ -177,6 +177,7 @@ The framework relies on **agent discipline**, not a runtime sandbox. A family of
 - **Scratch Plans:** Active execution plans live under `.plans/<issue>[-s<N>]/` and are deleted by `lfe-archivist` during closeout.
 
 - **Production Isolation & Safety Hook:** All dev/verification runs in local Docker Compose (`build/docker-compose.yaml`) or Railway `test`. Never mutate Railway `production` without explicit human confirmation. [`.agents/hooks.json`](.agents/hooks.json) enforces [`.agents/scripts/pre-tool-guard.py`](.agents/scripts/pre-tool-guard.py).
+- **Browser E2E & Dev Auth Boundary:** Playwright E2E tests live in `Musically.Web/e2e/` (`npm --prefix Musically.Web run test:e2e`) and execute in [`.github/workflows/e2e.yml`](.github/workflows/e2e.yml) against Docker Compose booted with `ENABLE_DEV_LOGIN=true`. The helper endpoint `POST /api/dev/auth/login` is strictly dual-gated (`IsDevelopment() || IsEnvironment("Testing")` **and** `Auth:EnableDevLogin == true`), returns `404` everywhere else, and must **never** be enabled on Railway `test` or `production`. New major user-facing journeys must include or update a Playwright spec using `e2e-<suffix>` isolation, zero-5xx/console-error checks, dark-mode WCAG contrast assertions, and full leaderboard verification.
 
 ### Stack-Specific Global Skill Bindings (`~/.agents/skills/`)
 

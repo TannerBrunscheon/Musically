@@ -7,10 +7,10 @@
 | **Integrity Score** | 🟢 [Integrity: 100%] |
 | **Mission State** | [IDLE] |
 | **Active Persona** | None |
-| **Active Mission** | None (`#67` complete — PR stack `#147` → `#148` → `#149` → `#151`) |
+| **Active Mission** | None (`#150` PR opened on `chore/150-playwright-e2e` stacked on `feat/67-s4-standings-and-regulars`) |
 | **Pipeline Phase** | Idle (ready for next mission) |
 | **Coordination Files** | 01 ⬜  02 ⬜  03 ⬜  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
-| **Session Count** | 33 |
+| **Session Count** | 34 |
 | **Last Architecture Sweep** | 30 (2026-12-21) |
 | **Authorized Scope** | `(none)` |
 

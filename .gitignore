@@ -52,6 +52,12 @@ nunit-*.xml
 # Generated inventory files
 **/*.inventory.json
 
+# Playwright artifacts
+playwright-report/
+test-results/
+Musically.Web/playwright-report/
+Musically.Web/test-results/
+
 # Frontend (Node / Vite / TypeScript)
 node_modules/
 dist/
