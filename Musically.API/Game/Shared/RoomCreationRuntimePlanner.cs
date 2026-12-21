@@ -28,7 +28,7 @@ internal static class RoomCreationRuntimePlanner
         DateTimeOffset createdAtUtc,
         IRoomEventSink? eventSink = null)
     {
-        RoomOptionsDto normalizedOptions = RoomRuntimeState.NormalizeOptions(options);
+        RoomOptionsDto normalizedOptions = RoomOptionsNormalizer.NormalizeOptions(options);
         RoomRuntimeState state = new(
             roomCode,
             hostUserId,

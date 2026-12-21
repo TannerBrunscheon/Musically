@@ -23,7 +23,6 @@ public sealed partial class GameHub(
     RoomMembershipService roomMembership,
     ConnectionPresenceService connectionPresence,
     StageDisplayService stageDisplay,
-    RoomModerationService roomModeration,
     RoundQueueService roundQueue,
     GameFlowService gameFlow) : Hub<IGameClient>
 {

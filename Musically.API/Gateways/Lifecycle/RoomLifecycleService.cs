@@ -72,7 +72,7 @@ public sealed class RoomLifecycleService(
 
         int clampedRounds = RoomDomainRules.ClampTotalRounds(totalRounds);
         int clampedSongsPerRound = RoomDomainRules.ClampSongsPerRound(songsPerRound);
-        RoomOptionsDto initialOptions = RoomRuntimeState.NormalizeOptions(
+        RoomOptionsDto initialOptions = RoomOptionsNormalizer.NormalizeOptions(
             roomOptions ?? new RoomOptionsDto(
                 Scoring: new ScoringRulesDto(ScoringMode: scoringMode),
                 Reveals: new RevealRulesDto(),

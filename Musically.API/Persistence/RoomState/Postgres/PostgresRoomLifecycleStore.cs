@@ -204,7 +204,7 @@ public sealed class PostgresRoomLifecycleStore(NpgsqlDataSource dataSource) : IR
                     ScoringMode = options.ScoringMode.ToString(),
                     options.EndSongEarlyEnabled,
                     options.AutoAdvanceEnabled,
-                    SummaryDurationMs = RoomRuntimeState.ClampSummaryDurationMs(options.SummaryDurationMs),
+                    SummaryDurationMs = RoomOptionsNormalizer.ClampSummaryDurationMs(options.SummaryDurationMs),
                     ScoreboardRevealIntervalMs = ScoreCalculator.ValidateRevealStepIntervalMs(options.ScoreboardRevealIntervalMs)
                 },
                 cancellationToken: cancellationToken));

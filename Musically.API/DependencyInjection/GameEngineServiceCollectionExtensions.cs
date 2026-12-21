@@ -27,11 +27,9 @@ public static class GameEngineServiceCollectionExtensions
         services.AddSingleton<RoomLifecycleService>();
         services.AddSingleton<RoomMembershipService>();
         services.AddSingleton<StageDisplayService>();
-        services.AddSingleton<RoomModerationService>();
         services.AddSingleton<RoundQueueService>();
         services.AddSingleton<GameFlowService>();
         services.AddSingleton<PlaybackCoordinator>();
-        services.AddSingleton<GuessEvaluationService>();
         services.AddSingleton<RoomRecoveryService>();
         services.AddSingleton<IRoomRecoveryTrigger>(sp => sp.GetRequiredService<RoomRecoveryService>());
         services.AddSingleton<RoomReplayService>();

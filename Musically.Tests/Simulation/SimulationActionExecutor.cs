@@ -59,7 +59,7 @@ internal sealed class SimulationActionExecutor
         ScoringMode scoringMode = _rng.Next(2) == 0 ? ScoringMode.Absolute : ScoringMode.Relative;
         bool autoAdvance = _rng.Next(2) == 0;
         bool endSongEarly = _rng.Next(2) == 0;
-        int summaryDurationMs = RoomRuntimeState.ClampSummaryDurationMs(_rng.Next(3000, 12000));
+        int summaryDurationMs = RoomOptionsNormalizer.ClampSummaryDurationMs(_rng.Next(3000, 12000));
         int revealIntervalMs = ScoreCalculator.AllowedRevealStepIntervalsMs[_rng.Next(ScoreCalculator.AllowedRevealStepIntervalsMs.Length)];
         string roomCode = $"SIM{_rng.Next(100, 999)}";
 

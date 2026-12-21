@@ -449,7 +449,7 @@ internal sealed partial class RoomGrain(
         if (_state is { Status: RoomStatus.Finished } finished &&
             finished.HostConnectionIds.Count == 0 &&
             finished.DisplayConnectionIds.Count == 0 &&
-            finished.ActiveConnectedPlayerCount == 0)
+            finished.ActiveConnectedPlayerCount() == 0)
         {
             DisposeTimers();
             this.DeactivateOnIdle();

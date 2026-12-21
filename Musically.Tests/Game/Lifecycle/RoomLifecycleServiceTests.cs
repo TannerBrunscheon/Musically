@@ -366,8 +366,8 @@ public sealed class RoomLifecycleServiceTests
 
             Assert.True(harness.TryGetRoomState(roomA.RoomCode, out RoomRuntimeState? stateA));
             Assert.True(harness.TryGetRoomState(roomB.RoomCode, out RoomRuntimeState? stateB));
-            Assert.Equal(0, stateA!.ActiveConnectedPlayerCount);
-            Assert.Equal(1, stateB!.ActiveConnectedPlayerCount);
+            Assert.Equal(0, stateA!.ActiveConnectedPlayerCount());
+            Assert.Equal(1, stateB!.ActiveConnectedPlayerCount());
             Assert.Equal(roomB.RoomCode, harness.ConnectionBindings.Connections["conn-shared"].RoomCode);
             Assert.Contains(
                 hub.GetByMethod("RoomRosterUpdated"),
