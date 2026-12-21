@@ -181,7 +181,7 @@ function updateField<K extends keyof MatchEventSettingsDto>(
               role="switch"
               class="form-check-input"
               :checked="model.showTeamMembersOnStage"
-              :disabled="locked || disabled"
+              :disabled="disabled"
               @change="
                 updateField('showTeamMembersOnStage', ($event.target as HTMLInputElement).checked)
               "
@@ -190,7 +190,7 @@ function updateField<K extends keyof MatchEventSettingsDto>(
               Show Team Members on Stage
               <InfoTooltip
                 label="Show Team Members on Stage"
-                text="When off, the Stage Display shows only team names and scores without listing individual teammates underneath."
+                text="Live toggle (can be changed anytime). When off, the Stage Display shows only team names and scores without listing individual teammates underneath."
               />
             </label>
           </div>

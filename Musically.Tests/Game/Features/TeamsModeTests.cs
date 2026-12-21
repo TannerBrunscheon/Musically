@@ -94,6 +94,37 @@ public sealed class TeamsModeTests
     }
 
     [Fact]
+    public void MatchSettings_ShowTeamMembersOnStage_RemainsMutableAfterRound1Starts()
+    {
+        Guid hostId = Guid.NewGuid();
+        RoomRuntimeState state = CreateLobbyRoom(hostId);
+        state.HostTokenHash = Musically.API.Security.SecurityGuards.HashHostToken("tok");
+        state.MatchSettings = new MatchEventSettingsDto(
+            CompetitionFormat.Teams,
+            MaxTeamSize: 6,
+            ShowTeamMembersOnStage: true);
+        state.HydrateRecoveredStatus(RoomStatus.Playing);
+        state.CurrentGameRoundNumber = 1;
+
+        MatchEventSettingsDto toggled = TeamDecisions.DecideUpdateMatchSettings(
+            state,
+            hostId,
+            "tok",
+            state.MatchSettings with { ShowTeamMembersOnStage = false },
+            BaseTime);
+        Assert.False(toggled.ShowTeamMembersOnStage);
+        Assert.False(state.MatchSettings.ShowTeamMembersOnStage);
+
+        Assert.Throws<InvalidOperationException>(() =>
+            TeamDecisions.DecideUpdateMatchSettings(
+                state,
+                hostId,
+                "tok",
+                state.MatchSettings with { MaxTeamSize = 4 },
+                BaseTime));
+    }
+
+    [Fact]
     public void TeamScoring_MaxPerSong_RoundSum_AdjustPlayerScore_AndRelativeEntityRanking()
     {
         RoomRuntimeState state = CreateLobbyRoom(scoringMode: ScoringMode.Relative);

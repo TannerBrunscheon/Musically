@@ -69,12 +69,22 @@ public static class TeamDecisions
         DateTimeOffset nowUtc)
     {
         HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
+        MatchEventSettingsDto normalized = NormalizeMatchSettings(rawSettings);
         if (!state.IsLobby)
         {
-            throw new InvalidOperationException("Match / Event Settings are locked once Round 1 has started.");
+            MatchEventSettingsDto withoutLiveFlags = normalized with
+            {
+                ShowTeamMembersOnStage = state.MatchSettings.ShowTeamMembersOnStage,
+            };
+            if (withoutLiveFlags != state.MatchSettings)
+            {
+                throw new InvalidOperationException("Match / Event Settings are locked once Round 1 has started.");
+            }
+
+            state.RecordAndApplyEvent(new MatchSettingsUpdatedEvent(normalized, false), nowUtc);
+            return normalized;
         }
 
-        MatchEventSettingsDto normalized = NormalizeMatchSettings(rawSettings);
         bool clearTeams = state.MatchSettings.CompetitionFormat == CompetitionFormat.Teams &&
                           normalized.CompetitionFormat == CompetitionFormat.Solo &&
                           state.TeamsById.Count > 0;

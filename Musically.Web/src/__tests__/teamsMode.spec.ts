@@ -58,6 +58,9 @@ describe('Teams Mode UI (#56)', () => {
     expect(html.indexOf('Stage Leaderboard Reveal Speed')).toBeLessThan(
       html.indexOf('Match / Event Settings'),
     );
+    expect(html).toMatch(/id="settingsMatchShowMembersOnStage"[^>]*>/);
+    const showMembersTag = html.match(/<input[^>]*id="settingsMatchShowMembersOnStage"[^>]*>/)?.[0] ?? '';
+    expect(showMembersTag).not.toContain('disabled');
   });
 
   it('shows team-specific controls in MatchEventSettingsSection when Teams format is selected', async () => {
