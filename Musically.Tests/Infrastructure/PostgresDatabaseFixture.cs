@@ -28,7 +28,15 @@ public sealed class PostgresDatabaseFixture : IAsyncLifetime
             bool alreadyMigrated = await TableExistsAsync(conn, "room_players");
             if (!alreadyMigrated)
             {
-                await TestMigrationRunner.ApplyMigrationFilesAsync(conn, "V1__bootstrap.sql");
+                try
+                {
+                    await TestMigrationRunner.ApplyMigrationFilesAsync(conn, "V1__bootstrap.sql");
+                }
+                catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.UniqueViolation)
+                {
+                    // Another parallel test fixture initialized pgcrypto concurrently.
+                }
+
                 await TestMigrationRunner.ApplyMigrationFilesAsync(conn, "V2__core_game_tables.sql");
             }
 
