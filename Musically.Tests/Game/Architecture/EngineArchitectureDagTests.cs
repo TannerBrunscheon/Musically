@@ -29,6 +29,7 @@ public sealed class EngineArchitectureDagTests
             ["Musically.API.Game.Replay"] = 2,
             ["Musically.API.Game.Raffles"] = 2,
             ["Musically.API.Game.Teams"] = 2,
+            ["Musically.API.Game.Theme"] = 2,
             ["Musically.API.Game.Grains"] = 3,   // Orleans RoomGrain actor host sits at Layer 3 above pure feature rules & kernel
         };
 

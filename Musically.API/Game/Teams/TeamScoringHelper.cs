@@ -54,7 +54,7 @@ public static class TeamScoringHelper
         }
     }
 
-    public static int ComputeTeamRoundTotal(RoomRuntimeState state, Guid teamId, int gameRoundNumber)
+    public static int ComputeTeamBaseRoundTotal(RoomRuntimeState state, Guid teamId, int gameRoundNumber)
     {
         if (!state.TeamsById.TryGetValue(teamId, out RoomTeamState? team))
         {
@@ -65,9 +65,22 @@ public static class TeamScoringHelper
         return ComputeTeamRoundTotalFromState(team, gameRoundNumber, roundPrefix);
     }
 
+    public static int ComputeTeamRoundTotal(RoomRuntimeState state, Guid teamId, int gameRoundNumber)
+    {
+        if (!state.TeamsById.TryGetValue(teamId, out RoomTeamState? team))
+        {
+            return 0;
+        }
+
+        string roundPrefix = $"{Math.Max(1, gameRoundNumber)}:";
+        int baseTotal = ComputeTeamRoundTotalFromState(team, gameRoundNumber, roundPrefix);
+        int themeBonus = team.ThemeBonusByRound.GetValueOrDefault(gameRoundNumber, 0);
+        return Math.Max(0, baseTotal + themeBonus);
+    }
+
     public static int ComputeTeamGameTotal(RoomRuntimeState state, Guid teamId, int activeRoundNumber)
     {
-        if (!state.TeamsById.ContainsKey(teamId))
+        if (!state.TeamsById.TryGetValue(teamId, out RoomTeamState? team))
         {
             return 0;
         }
@@ -76,18 +89,19 @@ public static class TeamScoringHelper
         int total = 0;
         foreach (int roundNumber in rounds)
         {
-            int teamRoundScore = ComputeTeamRoundTotal(state, teamId, roundNumber);
+            int teamBaseRound = ComputeTeamBaseRoundTotal(state, teamId, roundNumber);
+            int themeBonus = team.ThemeBonusByRound.GetValueOrDefault(roundNumber, 0);
             if (state.ScoringMode == ScoringMode.Relative)
             {
                 int maxEntityRound = ComputeMaxEntityRoundScore(state, roundNumber);
                 total += ScoreCalculator.CalculateRelativeGameScore(
-                    teamRoundScore,
+                    teamBaseRound,
                     maxEntityRound,
-                    state.Options.Scoring.RelativeRoundTargetPoints);
+                    state.Options.Scoring.RelativeRoundTargetPoints) + themeBonus;
             }
             else
             {
-                total += teamRoundScore;
+                total += teamBaseRound + themeBonus;
             }
         }
 
@@ -99,7 +113,7 @@ public static class TeamScoringHelper
         int max = 0;
         foreach (RoomTeamState team in state.TeamsById.Values)
         {
-            int score = ComputeTeamRoundTotal(state, team.TeamId, gameRoundNumber);
+            int score = ComputeTeamBaseRoundTotal(state, team.TeamId, gameRoundNumber);
             if (score > max)
             {
                 max = score;
@@ -159,6 +173,11 @@ public static class TeamScoringHelper
             }
 
             foreach (int r in team.RoundAdjustmentsByRound.Keys)
+            {
+                rounds.Add(r);
+            }
+
+            foreach (int r in team.ThemeBonusByRound.Keys)
             {
                 rounds.Add(r);
             }

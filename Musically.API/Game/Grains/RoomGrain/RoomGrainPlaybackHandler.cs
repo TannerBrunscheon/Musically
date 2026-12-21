@@ -41,6 +41,7 @@ internal sealed class RoomGrainPlaybackHandler(
             dispatch.InitialArtistMask,
             dispatch.DurationMs);
         await clients.SongContextUpdated(dispatch.SongContext);
+        await clients.RoundThemeUpdated(state.Theme.BuildRoundThemeStateDto(state, state.CurrentGameRoundNumber));
     }
 
     public async Task PausePlaybackAsync(
@@ -192,6 +193,7 @@ internal sealed class RoomGrainPlaybackHandler(
 
         IGameClient clients = broadcaster.Room(state.RoomCode);
         await clients.StageSummaryUpdated(end.Summary);
+        await clients.RoundThemeUpdated(state.Theme.BuildRoundThemeStateDto(state, state.CurrentGameRoundNumber));
         if (end.IsGameFinished)
         {
             IReadOnlyList<PlayerSummaryDto> finalLeaderboard = state.BuildTopLeaderboard(RoomDomainRules.MaxLeaderboardEntries);

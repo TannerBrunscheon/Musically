@@ -1,4 +1,5 @@
 import {
+  DEFAULT_THEME_RULES,
   DecayCurve,
   EndSongEarlyMode,
   GameRulesPreset,
@@ -71,6 +72,7 @@ export function cloneRoomOptions(options: RoomOptionsDto): RoomOptionsDto {
           rules: (options.raffles.rules ?? DEFAULT_RAFFLE_RULES).map((r) => ({ ...r })),
         }
       : createDefaultRaffleOptions(true),
+    theme: options.theme ? { ...options.theme } : { ...DEFAULT_THEME_RULES },
   };
 }
 

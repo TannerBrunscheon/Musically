@@ -2,6 +2,8 @@ import type { HubInvokeFn } from '@/services/hub/hubContracts';
 import type {
   MatchEventSettingsDto,
   RoomOptionsDto,
+  RoundThemeConfigDto,
+  ThemeGuessDto,
   UpdateRoomOptionsInputDto,
 } from '@/types/game';
 
@@ -20,5 +22,34 @@ export function createOptionsHubRpc(invoke: HubInvokeFn) {
       matchSettings: MatchEventSettingsDto,
     ): Promise<MatchEventSettingsDto> =>
       invoke<MatchEventSettingsDto>('UpdateMatchSettings', roomCode, hostToken, matchSettings),
+
+    updateRoundThemeConfig: (
+      roomCode: string,
+      hostToken: string,
+      gameRoundNumber: number,
+      config: RoundThemeConfigDto,
+    ): Promise<RoundThemeConfigDto> =>
+      invoke<RoundThemeConfigDto>('UpdateRoundThemeConfig', roomCode, hostToken, gameRoundNumber, config),
+
+    getHostThemeGuesses: (
+      roomCode: string,
+      hostToken: string,
+      gameRoundNumber: number,
+    ): Promise<ThemeGuessDto[]> =>
+      invoke<ThemeGuessDto[]>('GetHostThemeGuesses', roomCode, hostToken, gameRoundNumber),
+
+    selectThemeWinner: (
+      roomCode: string,
+      hostToken: string,
+      guessId: string,
+    ): Promise<ThemeGuessDto> =>
+      invoke<ThemeGuessDto>('SelectThemeWinner', roomCode, hostToken, guessId),
+
+    unselectThemeWinner: (
+      roomCode: string,
+      hostToken: string,
+      guessId: string,
+    ): Promise<ThemeGuessDto> =>
+      invoke<ThemeGuessDto>('UnselectThemeWinner', roomCode, hostToken, guessId),
   };
 }

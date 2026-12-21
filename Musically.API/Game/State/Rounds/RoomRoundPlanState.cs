@@ -20,6 +20,10 @@ public sealed class RoomRoundPlanState
     public bool IsCappedToPlaylist { get; set; }
     public int PlayedSongsCount { get; set; }
     public bool IsCompleted { get; set; }
+    public bool IsThemeRound { get; set; }
+    public string? SecretThemeAnswer { get; set; }
+    public ThemeRevealTiming? ThemeRevealTimingOverride { get; set; }
+    public ThemeRewardType? ThemeRewardTypeOverride { get; set; }
 
     public static RoomRoundPlanState FromSpec(RoomRoundPlanSpec spec) => new()
     {
@@ -31,7 +35,11 @@ public sealed class RoomRoundPlanState
         EffectiveSongsCount = spec.EffectiveSongsCount,
         IsCappedToPlaylist = spec.IsCappedToPlaylist,
         PlaylistTrackIds = spec.PlaylistTrackIds is not null ? [.. spec.PlaylistTrackIds] : null,
-        QueuedTrackIds = spec.QueuedTrackIds is not null ? [.. spec.QueuedTrackIds] : []
+        QueuedTrackIds = spec.QueuedTrackIds is not null ? [.. spec.QueuedTrackIds] : [],
+        IsThemeRound = spec.IsThemeRound,
+        SecretThemeAnswer = spec.SecretThemeAnswer,
+        ThemeRevealTimingOverride = spec.ThemeRevealTimingOverride,
+        ThemeRewardTypeOverride = spec.ThemeRewardTypeOverride
     };
 
     public RoomRoundPlanSpec ToSpec() => new(
@@ -43,7 +51,11 @@ public sealed class RoomRoundPlanState
         EffectiveSongsCount,
         IsCappedToPlaylist,
         PlaylistTrackIds,
-        QueuedTrackIds.Count > 0 ? [.. QueuedTrackIds] : null);
+        QueuedTrackIds.Count > 0 ? [.. QueuedTrackIds] : null,
+        IsThemeRound,
+        SecretThemeAnswer,
+        ThemeRevealTimingOverride,
+        ThemeRewardTypeOverride);
 
     public RoomRoundPlanDto ToDto() => new(
         GameRoundNumber,
@@ -54,5 +66,9 @@ public sealed class RoomRoundPlanState
         EffectiveSongsCount,
         IsCappedToPlaylist,
         PlayedSongsCount,
-        IsCompleted);
+        IsCompleted,
+        IsThemeRound,
+        SecretThemeAnswer,
+        ThemeRevealTimingOverride,
+        ThemeRewardTypeOverride);
 }

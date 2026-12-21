@@ -41,7 +41,8 @@ public sealed record RoomPlayerSnapshot(
     bool IsConnected,
     DateTimeOffset LastSeenUtc,
     Dictionary<int, int> RoundScoresByRound,
-    Guid? TeamId = null);
+    Guid? TeamId = null,
+    Dictionary<int, int>? ThemeBonusByRound = null);
 
 /// <summary>
 /// [Layer 0] Serializable snapshot of a configured game round plan inside <see cref="RoomRuntimeSnapshot"/>.
@@ -108,7 +109,8 @@ public sealed record RoomRuntimeSnapshot(
     bool? ShowJoinQrOverlay = null,
     RoomRaffleSnapshot? Raffles = null,
     MatchEventSettingsDto? MatchSettings = null,
-    RoomTeamSnapshot[]? Teams = null)
+    RoomTeamSnapshot[]? Teams = null,
+    RoomThemeSnapshot? Theme = null)
 {
     public const int CurrentSchemaVersion = 2;
 }
@@ -124,7 +126,33 @@ public sealed record RoomTeamSnapshot(
     DateTimeOffset CreatedAtUtc,
     Dictionary<string, int> SongScoresByKey,
     Dictionary<int, int> RoundAdjustmentsByRound,
-    Dictionary<int, int> RoundTotalsByRound);
+    Dictionary<int, int> RoundTotalsByRound,
+    Dictionary<int, int>? ThemeBonusByRound = null);
+
+/// <summary>
+/// [Layer 0] Backward-compatible snapshot of Theme Round FIFO guesses and closed round flags.
+/// </summary>
+[EngineLayer(EngineTier.Kernel, "Serializable room Theme Round snapshot")]
+public sealed record RoomThemeGuessSnapshot(
+    Guid GuessId,
+    int GameRoundNumber,
+    int SongNumber,
+    string PlayerSessionId,
+    Guid PlayerId,
+    string DisplayName,
+    Guid? TeamId,
+    string? TeamName,
+    string GuessText,
+    DateTimeOffset SubmittedAtUtc,
+    bool IsWinner,
+    int BonusPointsAwarded,
+    int RaffleTicketsAwarded,
+    int[] MintedTicketNumbers);
+
+[EngineLayer(EngineTier.Kernel, "Serializable room Theme Round state snapshot")]
+public sealed record RoomThemeSnapshot(
+    RoomThemeGuessSnapshot[] Guesses,
+    Dictionary<int, bool> GuessesClosedByRound);
 
 /// <summary>
 /// [Layer 0] Backward-compatible snapshot of event-sourced drink raffle tickets, exclusions, and active draw.

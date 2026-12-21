@@ -24,6 +24,8 @@ import {
   type RoomRoundPlanDto,
   RoomStatus,
   type RoomTeamDto,
+  type RoundThemeConfigDto,
+  type ThemeGuessDto,
 } from '@/types/game';
 import { getHostToken } from '@/utils/sessionStorage';
 
@@ -46,6 +48,8 @@ export function useHostGame(
   const errorMessage = shallowRef<string | null>(null);
   const matchSettings = shallowRef<MatchEventSettingsDto>({ ...DEFAULT_MATCH_EVENT_SETTINGS });
   const teams = shallowRef<RoomTeamDto[]>([]);
+  const themeGuesses = shallowRef<ThemeGuessDto[]>([]);
+  const themeBusy = shallowRef(false);
   const unsubscribers: Array<() => void> = [];
 
   const live = useRoomLiveState();
@@ -216,6 +220,10 @@ export function useHostGame(
       }),
       gameHubClient.on('RoomTeamsUpdated', (nextTeams) => {
         teams.value = [...nextTeams];
+      }),
+      gameHubClient.on('RoundThemeUpdated', live.applyRoundThemeUpdated),
+      gameHubClient.on('HostThemeGuessesUpdated', (_roundNum, guesses) => {
+        themeGuesses.value = [...guesses];
       }),
       ...attachHostHubListeners({
         hub: gameHubClient,
@@ -425,6 +433,55 @@ export function useHostGame(
     matchSettings,
     teams,
     handleUpdateMatchSettings,
+    roundTheme: live.roundTheme,
+    themeGuesses,
+    themeBusy,
+    handleUpdateRoundThemeConfig: async (gameRoundNumber: number, config: RoundThemeConfigDto) => {
+      if (!live.roomCode.value || !hostToken.value) return;
+      themeBusy.value = true;
+      try {
+        await gameHubClient.options.updateRoundThemeConfig(
+          live.roomCode.value,
+          hostToken.value,
+          gameRoundNumber,
+          config,
+        );
+      } catch (err) {
+        errorMessage.value = err instanceof Error ? err.message : 'Unable to update theme settings.';
+      } finally {
+        themeBusy.value = false;
+      }
+    },
+    handleSelectThemeWinner: async (guessId: string) => {
+      if (!live.roomCode.value || !hostToken.value) return;
+      themeBusy.value = true;
+      try {
+        await gameHubClient.options.selectThemeWinner(
+          live.roomCode.value,
+          hostToken.value,
+          guessId,
+        );
+      } catch (err) {
+        errorMessage.value = err instanceof Error ? err.message : 'Unable to select theme winner.';
+      } finally {
+        themeBusy.value = false;
+      }
+    },
+    handleUnselectThemeWinner: async (guessId: string) => {
+      if (!live.roomCode.value || !hostToken.value) return;
+      themeBusy.value = true;
+      try {
+        await gameHubClient.options.unselectThemeWinner(
+          live.roomCode.value,
+          hostToken.value,
+          guessId,
+        );
+      } catch (err) {
+        errorMessage.value = err instanceof Error ? err.message : 'Unable to undo theme winner.';
+      } finally {
+        themeBusy.value = false;
+      }
+    },
     handleRevealScoreboard: summary.handleRevealScoreboard,
     openStageDisplay: stageLink.openStageDisplay,
     copyStageLink: stageLink.copyStageLink,

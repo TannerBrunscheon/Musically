@@ -160,13 +160,10 @@ describe('Host panel components SSR rendering', () => {
     expect(html).toContain('Remove song 2 from Round 1');
     expect(html).toContain('bi-trash3');
     expect(html).toContain('Each round must keep at least 1 song');
-    expect(html).toContain('id="queue-count-r1"');
-    expect(html).toContain('Shuffle songs in Round 1');
+    expect(html).toContain('data-testid="round-theme-gear-1"');
+    expect(html).toContain('data-testid="round-theme-gear-2"');
     expect(html).toContain('+ Add Song to Round 1');
     expect(html).toContain('All songs from this playlist are already in this round.');
-    expect(html).not.toContain('id="queue-playlist-r1"');
-    expect(html).toContain('id="queue-playlist-r2"');
-    expect(html).toContain('Classic Rock (80)');
   });
 
   it('renders HostModerationPanel with scores, solve status, moderation controls, and PlayerView kicked notice', async () => {

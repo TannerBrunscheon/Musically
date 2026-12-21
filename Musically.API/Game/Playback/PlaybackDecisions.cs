@@ -66,13 +66,14 @@ internal static class PlaybackDecisions
         state.RecordAndApplyEvent(new PlaybackStartedEvent(roundId), nowUtc);
 
         int activeGameRound = Math.Max(1, state.CurrentGameRoundNumber);
+        bool hidePlaylistNames = state.Options.Theme?.HidePlaylistNames ?? true;
         SongContextDto songContext = new(
             roundId,
             activeGameRound,
             state.TotalRounds,
             Math.Max(1, state.CurrentSongNumber),
             state.GetEffectiveSongsInRound(activeGameRound),
-            state.GetRoundPlan(activeGameRound)?.PlaylistName,
+            hidePlaylistNames ? null : state.GetRoundPlan(activeGameRound)?.PlaylistName,
             state.ScoringMode);
 
         return new ConfirmPlaybackDispatch(

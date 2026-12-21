@@ -40,6 +40,7 @@ public sealed class WireContractSnapshotTests
             "GetDisplayPlayersPage(String roomCode, String displayToken, Int32 page, Int32 pageSize) -> Task<RoomPlayersPageDto> [Authorize=False]",
             "GetDisplayToken(String roomCode, String hostToken) -> Task<DisplayTokenResultDto> [Authorize=True]",
             "GetHostRaffleState(String roomCode, String hostToken) -> Task<RaffleHostLedgerDto> [Authorize=True]",
+            "GetHostThemeGuesses(String roomCode, String hostToken, Int32 gameRoundNumber) -> Task<IReadOnlyList<ThemeGuessDto>> [Authorize=True]",
             "GetModerationRoster(String roomCode, String hostToken, String? search, Int32 page, Int32 pageSize) -> Task<ModerationRosterPageDto> [Authorize=True]",
             "GetRoomPlayersPage(String roomCode, Int32 page, Int32 pageSize) -> Task<RoomPlayersPageDto> [Authorize=True]",
             "GetRoomScoreboards(String roomCode) -> Task<RoomScoreboardsDto> [Authorize=False]",
@@ -63,16 +64,20 @@ public sealed class WireContractSnapshotTests
             "ReplaceQueuedTrack(String roomCode, String hostToken, Int32 gameRoundNumber, Int32 songNumber, Guid replacementTrackId) -> Task<RoomQueueDto> [Authorize=True]",
             "ResumePlayback(String roomCode, String hostToken, Guid roundId, Int32 audioCurrentTimeMs) -> Task [Authorize=True]",
             "SearchRoundPlaylistTracks(String roomCode, String hostToken, Int32 gameRoundNumber, String? query, Int32 limit) -> Task<IReadOnlyList<PlaylistTrackOptionDto>> [Authorize=True]",
+            "SelectThemeWinner(String roomCode, String hostToken, Guid guessId) -> Task<ThemeGuessDto> [Authorize=True]",
             "SetRoundSongCount(String roomCode, String hostToken, Int32 gameRoundNumber, Int32 targetSongCount) -> Task<RoomQueueDto> [Authorize=True]",
             "SetStageJoinQrOverlay(String roomCode, String hostToken, Boolean showJoinQrOverlay) -> Task [Authorize=True]",
             "ShuffleRoundQueue(String roomCode, String hostToken, Int32 gameRoundNumber) -> Task<RoomQueueDto> [Authorize=True]",
             "SkipCurrentSong(String roomCode, String hostToken, Guid roundId) -> Task [Authorize=True]",
             "StartNextRound(String roomCode, String hostToken) -> Task [Authorize=True]",
             "SubmitGuess(String roomCode, String playerSessionId, Guid roundId, String guessText) -> Task [Authorize=False]",
+            "SubmitThemeGuess(String roomCode, String playerSessionId, String guessText) -> Task<ThemeGuessDto> [Authorize=False]",
             "SyncPlaybackTime(String roomCode, String hostToken, Guid roundId, Int32 audioCurrentTimeMs) -> Task [Authorize=True]",
+            "UnselectThemeWinner(String roomCode, String hostToken, Guid guessId) -> Task<ThemeGuessDto> [Authorize=True]",
             "UpdateMatchSettings(String roomCode, String hostToken, MatchEventSettingsDto matchSettings) -> Task<MatchEventSettingsDto> [Authorize=True]",
             "UpdateRoomOptions(String roomCode, String hostToken, UpdateRoomOptionsInputDto options) -> Task<RoomOptionsDto> [Authorize=True]",
             "UpdateRoundPlaylist(String roomCode, String hostToken, Int32 gameRoundNumber, String providerType, String? externalPlaylistId, String? playlistName) -> Task<RoomQueueDto> [Authorize=True]",
+            "UpdateRoundThemeConfig(String roomCode, String hostToken, Int32 gameRoundNumber, RoundThemeConfigDto config) -> Task<RoundThemeConfigDto> [Authorize=True]",
             "VoidRaffleDraw(String roomCode, String hostToken) -> Task<RaffleDrawPublicDto> [Authorize=True]"
         ];
 
@@ -97,6 +102,7 @@ public sealed class WireContractSnapshotTests
             "GuessAccepted(Guid roundId, String target, Int32 pointsAwarded, Int32 totalScore, Int32 rankInRound, Boolean fullySolved) -> Task",
             "GuessRejected(Guid roundId, String reason, Int32 cooldownMs) -> Task",
             "HostSongMetadataUpdated(HostActiveSongDto song) -> Task",
+            "HostThemeGuessesUpdated(Int32 gameRoundNumber, IReadOnlyList<ThemeGuessDto> guesses) -> Task",
             "HostUpNextUpdated(HostUpNextSongDto? song) -> Task",
             "KickedFromRoom(String roomCode, String reason) -> Task",
             "LoadTrack(Guid roundId, String providerType, String playbackUri, Int32 startOffsetMs, Int32 durationMs) -> Task",
@@ -113,6 +119,7 @@ public sealed class WireContractSnapshotTests
             "RoundPaused(Guid roundId, Int32 elapsedMs) -> Task",
             "RoundResumed(Guid roundId, Int32 elapsedMs) -> Task",
             "RoundStarted(Guid roundId, Int32 roundNumber, Int32 totalRounds, String initialTitleMask, String initialArtistMask, Int32 durationMs) -> Task",
+            "RoundThemeUpdated(RoundThemeStateDto? theme) -> Task",
             "ScoreboardRevealCompleted() -> Task",
             "ScoreboardStepUpdated(Int32 revealedStepIndex, Int32 totalRevealSteps) -> Task",
             "SongContextUpdated(SongContextDto context) -> Task",
@@ -179,12 +186,18 @@ public sealed class WireContractSnapshotTests
             nameof(RoomTeamDto),
             nameof(RoundConfigInputDto),
             nameof(RoundQueueGroupDto),
+            nameof(RoundThemeConfigDto),
+            nameof(RoundThemeStateDto),
             nameof(ScoringMode),
             nameof(ScoringRulesDto),
             nameof(ShowWordStructure),
             nameof(SongContextDto),
             nameof(SummaryDetailsDto),
             nameof(SummaryKind),
+            nameof(ThemeGuessDto),
+            nameof(ThemeRevealTiming),
+            nameof(ThemeRewardType),
+            nameof(ThemeRulesDto),
             nameof(TypoTolerance),
             nameof(UpdateRoomOptionsInputDto)
         ];
@@ -250,10 +263,10 @@ public sealed class WireContractSnapshotTests
             """{"roomCode":"ABCD","displayToken":"dt"}""",
             Serialize(new DisplayTokenResultDto("ABCD", "dt")));
         const string expectedRoomOptionsJson =
-            """{"scoring":{"scoringMode":1,"maxSongPoints":1000,"minFloorPoints":150,"titlePointSharePercent":50,"decayCurve":0,"wrongGuessPenalty":0,"relativeRoundTargetPoints":1000},"reveals":{"maxRevealPercent":100,"initialSilenceSeconds":8,"finalRevealBufferSeconds":4,"revealOrder":0,"revealTargetMode":0,"showWordStructure":0},"matching":{"requiredTargets":0,"wrongGuessCooldownMs":1000,"maxGuessesPerSong":null,"typoTolerance":1,"ignoreLeadingThe":true,"allowAmpersandSwap":true,"requireFeaturedArtist":false,"stripEditionTags":true},"pacing":{"allowPlayerPass":false,"endSongEarlyMode":0,"endSongEarlyThreshold":100,"lockRoomAfterStart":false,"hideLiveScoresUntilSummary":false,"showStageSolvers":true},"autoAdvanceEnabled":true,"summaryDurationMs":7000,"scoreboardRevealIntervalMs":1000,"raffles":null}""";
+            """{"scoring":{"scoringMode":1,"maxSongPoints":1000,"minFloorPoints":150,"titlePointSharePercent":50,"decayCurve":0,"wrongGuessPenalty":0,"relativeRoundTargetPoints":1000},"reveals":{"maxRevealPercent":100,"initialSilenceSeconds":8,"finalRevealBufferSeconds":4,"revealOrder":0,"revealTargetMode":0,"showWordStructure":0},"matching":{"requiredTargets":0,"wrongGuessCooldownMs":1000,"maxGuessesPerSong":null,"typoTolerance":1,"ignoreLeadingThe":true,"allowAmpersandSwap":true,"requireFeaturedArtist":false,"stripEditionTags":true},"pacing":{"allowPlayerPass":false,"endSongEarlyMode":0,"endSongEarlyThreshold":100,"lockRoomAfterStart":false,"hideLiveScoresUntilSummary":false,"showStageSolvers":true},"autoAdvanceEnabled":true,"summaryDurationMs":7000,"scoreboardRevealIntervalMs":1000,"raffles":null,"theme":null}""";
         Assert.Equal(expectedRoomOptionsJson, Serialize(roomOptions));
         Assert.Equal(
-            """{"scoring":{"scoringMode":0,"maxSongPoints":1000,"minFloorPoints":150,"titlePointSharePercent":50,"decayCurve":0,"wrongGuessPenalty":0,"relativeRoundTargetPoints":1000},"reveals":null,"matching":null,"pacing":{"allowPlayerPass":false,"endSongEarlyMode":1,"endSongEarlyThreshold":100,"lockRoomAfterStart":false,"hideLiveScoresUntilSummary":false,"showStageSolvers":true},"autoAdvanceEnabled":false,"summaryDurationMs":4000,"scoreboardRevealIntervalMs":0,"raffles":null}""",
+            """{"scoring":{"scoringMode":0,"maxSongPoints":1000,"minFloorPoints":150,"titlePointSharePercent":50,"decayCurve":0,"wrongGuessPenalty":0,"relativeRoundTargetPoints":1000},"reveals":null,"matching":null,"pacing":{"allowPlayerPass":false,"endSongEarlyMode":1,"endSongEarlyThreshold":100,"lockRoomAfterStart":false,"hideLiveScoresUntilSummary":false,"showStageSolvers":true},"autoAdvanceEnabled":false,"summaryDurationMs":4000,"scoreboardRevealIntervalMs":0,"raffles":null,"theme":null}""",
             Serialize(new UpdateRoomOptionsInputDto(
                 Scoring: new ScoringRulesDto(ScoringMode: ScoringMode.Absolute),
                 Pacing: new PacingRulesDto(EndSongEarlyMode: EndSongEarlyMode.AllSolved),
@@ -264,7 +277,7 @@ public sealed class WireContractSnapshotTests
             """{"roundId":"11111111-1111-4111-8111-111111111111","cleanTitle":"Clean","rawTitle":"Raw","artistName":"Artist","albumArtUrl":null,"providerType":"local","gameRoundNumber":1,"songNumber":1,"effectiveSongsInRound":2,"releaseYear":null}""",
             Serialize(hostSong));
         Assert.Equal(
-            """{"roomCode":"ABCD","currentGameRoundNumber":1,"currentSongNumber":1,"rounds":[{"gameRoundNumber":1,"providerType":"local","externalPlaylistId":null,"playlistName":"Demo","configuredSongsCount":1,"effectiveSongsCount":1,"isCappedToPlaylist":false,"isStarted":false,"isCompleted":false,"songs":[{"songNumber":1,"trackId":"22222222-2222-4222-8222-222222222222","cleanTitle":"Clean","artistName":"Artist","albumArtUrl":null,"status":"Queued"}],"remainingPoolTracksCount":4}]}""",
+            """{"roomCode":"ABCD","currentGameRoundNumber":1,"currentSongNumber":1,"rounds":[{"gameRoundNumber":1,"providerType":"local","externalPlaylistId":null,"playlistName":"Demo","configuredSongsCount":1,"effectiveSongsCount":1,"isCappedToPlaylist":false,"isStarted":false,"isCompleted":false,"songs":[{"songNumber":1,"trackId":"22222222-2222-4222-8222-222222222222","cleanTitle":"Clean","artistName":"Artist","albumArtUrl":null,"status":"Queued"}],"remainingPoolTracksCount":4,"isThemeRound":false,"secretThemeAnswer":null,"themeRevealTimingOverride":null,"themeRewardTypeOverride":null}]}""",
             Serialize(new RoomQueueDto("ABCD", 1, 1, [group])));
         Assert.Equal(
             """{"trackId":"22222222-2222-4222-8222-222222222222","cleanTitle":"Clean","artistName":"Artist","albumArtUrl":null,"alreadyQueuedInRound":true}""",
@@ -273,7 +286,7 @@ public sealed class WireContractSnapshotTests
             """{"roomCode":"ABCD","currentGameRoundNumber":1,"scoringMode":1,"totalCount":1,"page":1,"pageSize":20,"totalPages":1,"players":[{"playerId":"11111111-1111-4111-8111-111111111111","displayName":"Alice","isRegistered":true,"isConnected":true,"currentSongScore":100,"currentRoundScore":250,"totalScore":500,"hasSolvedTitle":true,"hasSolvedArtist":false,"roundScores":{"1":250}}]}""",
             Serialize(new ModerationRosterPageDto("ABCD", 1, ScoringMode.Relative, 1, 1, 20, 1, [modPlayer])));
         Assert.Equal(
-            """{"roundNumber":1,"providerType":"local","externalPlaylistId":"pl","playlistName":"Demo","songsPerRound":5}""",
+            """{"roundNumber":1,"providerType":"local","externalPlaylistId":"pl","playlistName":"Demo","songsPerRound":5,"isThemeRound":false,"secretThemeAnswer":null,"themeRevealTimingOverride":null,"themeRewardTypeOverride":null}""",
             Serialize(new RoundConfigInputDto(1, "local", "pl", "Demo", 5)));
         Assert.Equal(
             """{"roundId":"11111111-1111-4111-8111-111111111111","gameRoundNumber":1,"totalGameRounds":2,"songNumber":1,"effectiveSongsInRound":2,"roundPlaylistName":"Demo","scoringMode":1}""",
@@ -285,7 +298,7 @@ public sealed class WireContractSnapshotTests
             """{"roomCode":"ABCD","totalCount":1,"page":1,"pageSize":10,"totalPages":1,"players":[{"playerId":"11111111-1111-4111-8111-111111111111","displayName":"Alice","totalScore":500,"lastSongPoints":250,"isRegistered":true,"isTeam":false,"teamCode":null,"teamMembers":null}]}""",
             Serialize(new RoomPlayersPageDto("ABCD", 1, 1, 10, 1, [playerSummary])));
         Assert.Equal(
-            $$"""{"roomCode":"ABCD","status":6,"roundNumber":1,"totalRounds":2,"currentRoundId":"11111111-1111-4111-8111-111111111111","currentTitleMask":"_","currentArtistMask":"_","elapsedMs":12000,"durationMs":60000,"hasSolvedTitle":true,"hasSolvedArtist":false,"callerTotalScore":500,"hostPlaybackProvider":"local","hostPlaybackUri":"/media/1","hostStartOffsetMs":0,"hostLastKnownAudioOffsetMs":12000,"topPlayers":[{"playerId":"11111111-1111-4111-8111-111111111111","displayName":"Alice","totalScore":500,"lastSongPoints":250,"isRegistered":true,"isTeam":false,"teamCode":null,"teamMembers":null}],"gameRoundNumber":1,"songsPerRound":2,"songNumber":1,"effectiveSongsInRound":2,"roundPlaylistName":"Demo","scoringMode":1,"callerRoundScore":250,"callerSongScore":100,"roundPlans":[{"gameRoundNumber":1,"providerType":"local","externalPlaylistId":null,"playlistName":"Demo","configuredSongsCount":2,"effectiveSongsCount":2,"isCappedToPlaylist":false,"playedSongsCount":1,"isCompleted":false}],"summaryDetails":{"roundId":"11111111-1111-4111-8111-111111111111","summaryKind":0,"status":6,"gameRoundNumber":1,"totalGameRounds":2,"songNumber":1,"effectiveSongsInRound":2,"roundPlaylistName":"Demo","scoringMode":1,"songTitle":"Clean","songArtist":"Artist","albumArtUrl":null,"primaryTitle":"Song Leaderboard","secondaryTitle":"Round Standings","totalPlayerCount":1,"primaryTop":[{"playerId":"11111111-1111-4111-8111-111111111111","displayName":"Alice","totalScore":500,"lastSongPoints":250,"isRegistered":true,"isTeam":false,"teamCode":null,"teamMembers":null}],"secondaryTop":[{"playerId":"11111111-1111-4111-8111-111111111111","displayName":"Alice","totalScore":500,"lastSongPoints":250,"isRegistered":true,"isTeam":false,"teamCode":null,"teamMembers":null}]},"hostActiveSong":{"roundId":"11111111-1111-4111-8111-111111111111","cleanTitle":"Clean","rawTitle":"Raw","artistName":"Artist","albumArtUrl":null,"providerType":"local","gameRoundNumber":1,"songNumber":1,"effectiveSongsInRound":2,"releaseYear":null},"scoreboardRevealCompleted":true,"roomOptions":{{expectedRoomOptionsJson}},"revealedStepIndex":0,"totalRevealSteps":0,"showJoinQrOverlay":false,"displayConnectionCount":0,"hostUpNextSong":null,"activeRaffleDraw":null,"callerRaffleTickets":null,"matchSettings":null,"teams":null,"callerTeamId":null}""",
+            $$"""{"roomCode":"ABCD","status":6,"roundNumber":1,"totalRounds":2,"currentRoundId":"11111111-1111-4111-8111-111111111111","currentTitleMask":"_","currentArtistMask":"_","elapsedMs":12000,"durationMs":60000,"hasSolvedTitle":true,"hasSolvedArtist":false,"callerTotalScore":500,"hostPlaybackProvider":"local","hostPlaybackUri":"/media/1","hostStartOffsetMs":0,"hostLastKnownAudioOffsetMs":12000,"topPlayers":[{"playerId":"11111111-1111-4111-8111-111111111111","displayName":"Alice","totalScore":500,"lastSongPoints":250,"isRegistered":true,"isTeam":false,"teamCode":null,"teamMembers":null}],"gameRoundNumber":1,"songsPerRound":2,"songNumber":1,"effectiveSongsInRound":2,"roundPlaylistName":"Demo","scoringMode":1,"callerRoundScore":250,"callerSongScore":100,"roundPlans":[{"gameRoundNumber":1,"providerType":"local","externalPlaylistId":null,"playlistName":"Demo","configuredSongsCount":2,"effectiveSongsCount":2,"isCappedToPlaylist":false,"playedSongsCount":1,"isCompleted":false,"isThemeRound":false,"secretThemeAnswer":null,"themeRevealTimingOverride":null,"themeRewardTypeOverride":null}],"summaryDetails":{"roundId":"11111111-1111-4111-8111-111111111111","summaryKind":0,"status":6,"gameRoundNumber":1,"totalGameRounds":2,"songNumber":1,"effectiveSongsInRound":2,"roundPlaylistName":"Demo","scoringMode":1,"songTitle":"Clean","songArtist":"Artist","albumArtUrl":null,"primaryTitle":"Song Leaderboard","secondaryTitle":"Round Standings","totalPlayerCount":1,"primaryTop":[{"playerId":"11111111-1111-4111-8111-111111111111","displayName":"Alice","totalScore":500,"lastSongPoints":250,"isRegistered":true,"isTeam":false,"teamCode":null,"teamMembers":null}],"secondaryTop":[{"playerId":"11111111-1111-4111-8111-111111111111","displayName":"Alice","totalScore":500,"lastSongPoints":250,"isRegistered":true,"isTeam":false,"teamCode":null,"teamMembers":null}]},"hostActiveSong":{"roundId":"11111111-1111-4111-8111-111111111111","cleanTitle":"Clean","rawTitle":"Raw","artistName":"Artist","albumArtUrl":null,"providerType":"local","gameRoundNumber":1,"songNumber":1,"effectiveSongsInRound":2,"releaseYear":null},"scoreboardRevealCompleted":true,"roomOptions":{{expectedRoomOptionsJson}},"revealedStepIndex":0,"totalRevealSteps":0,"showJoinQrOverlay":false,"displayConnectionCount":0,"hostUpNextSong":null,"activeRaffleDraw":null,"callerRaffleTickets":null,"matchSettings":null,"teams":null,"callerTeamId":null,"roundTheme":null}""",
             Serialize(new RoomSyncSnapshotDto(
                 "ABCD",
                 RoomStatus.SongSummary,

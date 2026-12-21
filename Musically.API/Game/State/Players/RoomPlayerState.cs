@@ -23,6 +23,7 @@ public sealed class RoomPlayerState
     public DateTimeOffset LastSeenUtc { get; set; }
     public HashSet<string> ConnectionIds { get; } = new(StringComparer.Ordinal);
     public Dictionary<int, int> RoundScoresByRound { get; } = [];
+    public Dictionary<int, int> ThemeBonusByRound { get; } = [];
 
     public bool IsRegistered => UserId.HasValue;
 

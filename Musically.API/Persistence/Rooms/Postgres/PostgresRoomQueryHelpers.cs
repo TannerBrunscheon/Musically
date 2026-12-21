@@ -41,6 +41,10 @@ internal static class PostgresRoomQueryHelpers
         public bool IsCappedToPlaylist { get; init; }
         public Guid[]? PlaylistTrackIds { get; init; }
         public Guid[]? QueuedTrackIds { get; init; }
+        public bool IsThemeRound { get; init; }
+        public string? SecretThemeAnswer { get; init; }
+        public int? ThemeRevealTiming { get; init; }
+        public int? ThemeRewardType { get; init; }
     }
 
     internal sealed record PlayerDbRow(Guid PlayerId, string DisplayName, int TotalScore, bool IsRegistered);
@@ -100,7 +104,11 @@ internal static class PostgresRoomQueryHelpers
                 effective_songs_count AS EffectiveSongsCount,
                 is_capped_to_playlist AS IsCappedToPlaylist,
                 playlist_track_ids AS PlaylistTrackIds,
-                queued_track_ids AS QueuedTrackIds
+                queued_track_ids AS QueuedTrackIds,
+                is_theme_round AS IsThemeRound,
+                secret_theme_answer AS SecretThemeAnswer,
+                theme_reveal_timing AS ThemeRevealTiming,
+                theme_reward_type AS ThemeRewardType
             FROM game_round_configs
             WHERE room_code = @RoomCode
             ORDER BY game_round_number ASC;
@@ -119,7 +127,11 @@ internal static class PostgresRoomQueryHelpers
                 r.EffectiveSongsCount,
                 r.IsCappedToPlaylist,
                 r.PlaylistTrackIds is { Length: > 0 } ? r.PlaylistTrackIds : null,
-                r.QueuedTrackIds is { Length: > 0 } ? r.QueuedTrackIds : null))
+                r.QueuedTrackIds is { Length: > 0 } ? r.QueuedTrackIds : null,
+                r.IsThemeRound,
+                r.SecretThemeAnswer,
+                r.ThemeRevealTiming.HasValue ? (ThemeRevealTiming)r.ThemeRevealTiming.Value : null,
+                r.ThemeRewardType.HasValue ? (ThemeRewardType)r.ThemeRewardType.Value : null))
             .ToArray();
     }
 

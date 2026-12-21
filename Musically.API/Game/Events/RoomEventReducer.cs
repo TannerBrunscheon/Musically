@@ -148,6 +148,18 @@ public static class RoomEventReducer
             case TeamRenamedEvent teamRenamed:
                 RoomTeamEventApplier.ApplyTeamRenamed(state, teamRenamed);
                 break;
+            case RoundThemeConfigUpdatedEvent themeConfigUpdated:
+                RoomThemeEventApplier.ApplyConfigUpdated(state, themeConfigUpdated);
+                break;
+            case ThemeGuessSubmittedEvent themeGuessSubmitted:
+                RoomThemeEventApplier.ApplyGuessSubmitted(state, envelope, themeGuessSubmitted);
+                break;
+            case ThemeWinnerSelectedEvent themeWinnerSelected:
+                RoomThemeEventApplier.ApplyWinnerSelected(state, envelope, themeWinnerSelected);
+                break;
+            case ThemeWinnerUnselectedEvent themeWinnerUnselected:
+                RoomThemeEventApplier.ApplyWinnerUnselected(state, themeWinnerUnselected);
+                break;
             default:
                 throw new InvalidOperationException($"Unsupported room event payload: {envelope.Payload.GetType().Name}.");
         }
@@ -193,5 +205,9 @@ public static class RoomEventReducer
             or TeamCreatedEvent
             or PlayerJoinedTeamEvent
             or PlayerLeftTeamEvent
-            or TeamRenamedEvent;
+            or TeamRenamedEvent
+            or RoundThemeConfigUpdatedEvent
+            or ThemeGuessSubmittedEvent
+            or ThemeWinnerSelectedEvent
+            or ThemeWinnerUnselectedEvent;
 }

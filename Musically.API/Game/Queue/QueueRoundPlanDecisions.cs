@@ -167,13 +167,14 @@ internal static class QueueRoundPlanDecisions
 
         RoomRoundPlanState? activePlan = state.GetRoundPlan(state.CurrentGameRoundNumber);
         int effectiveSongs = activePlan?.EffectiveSongsCount ?? state.SongsPerRound;
+        bool hidePlaylistNames = state.Options.Theme?.HidePlaylistNames ?? true;
         return new SongContextDto(
             state.CurrentRound?.RoundId ?? Guid.Empty,
             state.CurrentGameRoundNumber,
             state.TotalRounds,
             Math.Max(1, state.CurrentSongNumber),
             effectiveSongs,
-            activePlan?.PlaylistName,
+            hidePlaylistNames ? null : activePlan?.PlaylistName,
             state.ScoringMode);
     }
 }

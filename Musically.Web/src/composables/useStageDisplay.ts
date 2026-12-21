@@ -243,6 +243,7 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
         RaffleDrawUpdated: (draw) => {
           activeRaffleDraw.value = draw;
         },
+        RoundThemeUpdated: live.applyRoundThemeUpdated,
         MatchSettingsUpdated: (settings) => {
           eventTitle.value = settings.eventTitle ?? null;
           teamsMode.value = settings.competitionFormat === CompetitionFormat.Teams;
@@ -390,6 +391,7 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
     totalRevealSteps,
     showJoinQrOverlay,
     activeRaffleDraw,
+    roundTheme: live.roundTheme,
     eventTitle,
     teams,
     teamsMode,

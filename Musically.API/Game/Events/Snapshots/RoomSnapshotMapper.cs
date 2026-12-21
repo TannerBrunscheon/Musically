@@ -54,7 +54,8 @@ public static class RoomSnapshotMapper
                 p.IsConnected,
                 p.LastSeenUtc,
                 new Dictionary<int, int>(p.RoundScoresByRound),
-                p.TeamId))
+                p.TeamId,
+                p.ThemeBonusByRound.Count > 0 ? new Dictionary<int, int>(p.ThemeBonusByRound) : null))
             .ToArray();
 
         RoomRoundPlanSnapshot[] plans = state.RoundPlans
@@ -139,8 +140,26 @@ public static class RoomSnapshotMapper
                     t.CreatedAtUtc,
                     new Dictionary<string, int>(t.SongScoresByKey, StringComparer.Ordinal),
                     new Dictionary<int, int>(t.RoundAdjustmentsByRound),
-                    new Dictionary<int, int>(t.RoundTotalsByRound)))
-                .ToArray());
+                    new Dictionary<int, int>(t.RoundTotalsByRound),
+                    t.ThemeBonusByRound.Count > 0 ? new Dictionary<int, int>(t.ThemeBonusByRound) : null))
+                .ToArray(),
+            new RoomThemeSnapshot(
+                state.Theme.Guesses.Select(g => new RoomThemeGuessSnapshot(
+                    g.GuessId,
+                    g.GameRoundNumber,
+                    g.SongNumber,
+                    g.PlayerSessionId,
+                    g.PlayerId,
+                    g.DisplayName,
+                    g.TeamId,
+                    g.TeamName,
+                    g.GuessText,
+                    g.SubmittedAtUtc,
+                    g.IsWinner,
+                    g.BonusPointsAwarded,
+                    g.RaffleTicketsAwarded,
+                    [.. g.MintedTicketNumbers])).ToArray(),
+                new Dictionary<int, bool>(state.Theme.GuessesClosedByRound)));
     }
 
     public static string Serialize(RoomRuntimeSnapshot snapshot) =>
@@ -356,6 +375,13 @@ public static class RoomSnapshotMapper
             {
                 restored.RoundScoresByRound[rNum] = rScore;
             }
+            if (p.ThemeBonusByRound is { Count: > 0 })
+            {
+                foreach ((int rNum, int bonus) in p.ThemeBonusByRound)
+                {
+                    restored.ThemeBonusByRound[rNum] = bonus;
+                }
+            }
 
             state.PlayersBySessionId[p.PlayerSessionId] = restored;
         }
@@ -438,8 +464,48 @@ public static class RoomSnapshotMapper
                 {
                     restoredTeam.RoundTotalsByRound[r] = v;
                 }
+                if (t.ThemeBonusByRound is { Count: > 0 })
+                {
+                    foreach ((int r, int bonus) in t.ThemeBonusByRound)
+                    {
+                        restoredTeam.ThemeBonusByRound[r] = bonus;
+                    }
+                }
                 state.TeamsById[restoredTeam.TeamId] = restoredTeam;
                 state.TeamIdByCode[restoredTeam.TeamCode] = restoredTeam.TeamId;
+            }
+        }
+        state.Theme.Guesses.Clear();
+        state.Theme.GuessesClosedByRound.Clear();
+        if (snapshot.Theme is { } themeSnap)
+        {
+            foreach (RoomThemeGuessSnapshot g in themeSnap.Guesses)
+            {
+                ThemeGuessEntry entry = new()
+                {
+                    GuessId = g.GuessId,
+                    GameRoundNumber = g.GameRoundNumber,
+                    SongNumber = g.SongNumber,
+                    PlayerSessionId = g.PlayerSessionId,
+                    PlayerId = g.PlayerId,
+                    DisplayName = g.DisplayName,
+                    TeamId = g.TeamId,
+                    TeamName = g.TeamName,
+                    GuessText = g.GuessText,
+                    SubmittedAtUtc = g.SubmittedAtUtc,
+                    IsWinner = g.IsWinner,
+                    BonusPointsAwarded = g.BonusPointsAwarded,
+                    RaffleTicketsAwarded = g.RaffleTicketsAwarded
+                };
+                if (g.MintedTicketNumbers is { Length: > 0 })
+                {
+                    entry.MintedTicketNumbers.AddRange(g.MintedTicketNumbers);
+                }
+                state.Theme.Guesses.Add(entry);
+            }
+            foreach ((int r, bool closed) in themeSnap.GuessesClosedByRound)
+            {
+                state.Theme.GuessesClosedByRound[r] = closed;
             }
         }
         if (snapshot.Raffles is { } raffleSnap)

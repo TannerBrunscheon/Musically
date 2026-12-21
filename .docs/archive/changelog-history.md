@@ -7,6 +7,7 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
+| `#121` | 2026-12-20 | Game-Wide Rules Configuration, Presets, 'Game Rules' Tab & Give Up (`380/380` xUnit, `76/76` Vitest) | 32 |
 | `Hygiene Sweep 25` | 2026-12-17 | Architecture Deepening, Gateway Slimming & Doc-Warning Cleanup (`353/353` xUnit, `69/69` Vitest) | 31 |
 | `#123` Slice 5 (Final) | 2026-12-17 | Deferral Sweep & Mission Complete (`352/352` xUnit, `69/69` Vitest) | 30 |
 | `#123` Slice 4 | 2026-12-17 | Engine Projection Split, Group Boundary & Pre-Orleans Test Alignment (`349/349` xUnit, `69/69` Vitest) | 30 |

@@ -257,6 +257,73 @@ export interface RaffleHostLedgerDto {
   activeDraw: RaffleDrawPublicDto | null;
 }
 
+export enum ThemeRevealTiming {
+  OnSolve = 0,
+  EndOfRound = 1,
+  Never = 2,
+}
+
+export enum ThemeRewardType {
+  BonusPoints = 0,
+  RaffleTickets = 1,
+}
+
+export interface ThemeRulesDto {
+  hidePlaylistNames: boolean;
+  defaultRewardType: ThemeRewardType;
+  defaultBonusPoints: number;
+  defaultRaffleTickets: number;
+  revealTiming: ThemeRevealTiming;
+  closeThemeGuessesOnSolve: boolean;
+}
+
+export const DEFAULT_THEME_RULES: ThemeRulesDto = {
+  hidePlaylistNames: true,
+  defaultRewardType: ThemeRewardType.BonusPoints,
+  defaultBonusPoints: 500,
+  defaultRaffleTickets: 1,
+  revealTiming: ThemeRevealTiming.EndOfRound,
+  closeThemeGuessesOnSolve: true,
+};
+
+export interface RoundThemeConfigDto {
+  isThemeRound: boolean;
+  secretThemeAnswer?: string | null;
+  revealTimingOverride?: ThemeRevealTiming | null;
+  rewardTypeOverride?: ThemeRewardType | null;
+}
+
+export interface ThemeGuessDto {
+  guessId: string;
+  gameRoundNumber: number;
+  songNumber: number;
+  playerId: string;
+  displayName: string;
+  teamId?: string | null;
+  teamName?: string | null;
+  guessText: string;
+  submittedAtUtc: string;
+  isWinner: boolean;
+  bonusPointsAwarded: number;
+  raffleTicketsAwarded: number;
+}
+
+export interface RoundThemeStateDto {
+  gameRoundNumber: number;
+  isThemeRound: boolean;
+  guessesOpen: boolean;
+  hasAnyWinner: boolean;
+  revealedThemeAnswer?: string | null;
+  effectiveRevealTiming: ThemeRevealTiming;
+  effectiveRewardType: ThemeRewardType;
+  effectiveBonusPoints: number;
+  effectiveRaffleTickets: number;
+  winnerPlayerIds: string[];
+  winnerTeamIds: string[];
+  canUndoWinners: boolean;
+  hasCallerGuessedCurrentSong: boolean;
+}
+
 export interface RoomOptionsDto {
   scoring: ScoringRulesDto;
   reveals: RevealRulesDto;
@@ -266,6 +333,7 @@ export interface RoomOptionsDto {
   summaryDurationMs: number;
   scoreboardRevealIntervalMs: number;
   raffles?: RaffleOptionsDto | null;
+  theme?: ThemeRulesDto | null;
 }
 
 export interface UpdateRoomOptionsInputDto {
@@ -277,6 +345,7 @@ export interface UpdateRoomOptionsInputDto {
   summaryDurationMs?: number | null;
   scoreboardRevealIntervalMs?: number | null;
   raffles?: RaffleOptionsDto | null;
+  theme?: ThemeRulesDto | null;
 }
 
 export interface HostActiveSongDto {
@@ -327,6 +396,10 @@ export interface RoundQueueGroupDto {
   isCompleted: boolean;
   songs: QueuedSongSlotDto[];
   remainingPoolTracksCount: number;
+  isThemeRound?: boolean;
+  secretThemeAnswer?: string | null;
+  themeRevealTimingOverride?: ThemeRevealTiming | null;
+  themeRewardTypeOverride?: ThemeRewardType | null;
 }
 
 export interface RoomQueueDto {
@@ -399,6 +472,10 @@ export interface RoundConfigInputDto {
   externalPlaylistId: string | null;
   playlistName: string | null;
   songsPerRound: number | null;
+  isThemeRound?: boolean;
+  secretThemeAnswer?: string | null;
+  themeRevealTimingOverride?: ThemeRevealTiming | null;
+  themeRewardTypeOverride?: ThemeRewardType | null;
 }
 
 export interface RoomRoundPlanDto {
@@ -411,6 +488,10 @@ export interface RoomRoundPlanDto {
   isCappedToPlaylist: boolean;
   playedSongsCount: number;
   isCompleted: boolean;
+  isThemeRound?: boolean;
+  secretThemeAnswer?: string | null;
+  themeRevealTimingOverride?: ThemeRevealTiming | null;
+  themeRewardTypeOverride?: ThemeRewardType | null;
 }
 
 export interface SongContextDto {
@@ -498,6 +579,7 @@ export interface RoomSyncSnapshotDto {
   matchSettings?: MatchEventSettingsDto | null;
   teams?: RoomTeamDto[] | null;
   callerTeamId?: string | null;
+  roundTheme?: RoundThemeStateDto | null;
 }
 
 export interface AuthUser {

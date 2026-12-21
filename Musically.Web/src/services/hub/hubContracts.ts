@@ -17,8 +17,10 @@ import type {
   RoomQueueDto,
   RoomSyncSnapshotDto,
   RoomTeamDto,
+  RoundThemeStateDto,
   SongContextDto,
   SummaryDetailsDto,
+  ThemeGuessDto,
 } from '@/types/game';
 
 export const GAME_HUB_URL = '/hubs/game';
@@ -43,9 +45,11 @@ export interface GameClientEvents {
   ) => void;
   RoomRosterUpdated: (activePlayerCount: number, topPlayers: PlayerSummaryDto[]) => void;
   HostSongMetadataUpdated: (song: HostActiveSongDto) => void;
+  HostThemeGuessesUpdated: (gameRoundNumber: number, guesses: ThemeGuessDto[]) => void;
   HostUpNextUpdated: (song: HostUpNextSongDto | null) => void;
   RaffleHostLedgerUpdated: (ledger: RaffleHostLedgerDto) => void;
   RaffleDrawUpdated: (draw: RaffleDrawPublicDto | null) => void;
+  RoundThemeUpdated: (theme: RoundThemeStateDto | null) => void;
   RaffleTicketsAwarded: (award: RaffleTicketAwardNotificationDto) => void;
   MatchSettingsUpdated: (settings: MatchEventSettingsDto) => void;
   RoomTeamsUpdated: (teams: RoomTeamDto[]) => void;
@@ -99,9 +103,11 @@ export const SERVER_EVENT_NAMES: readonly GameClientEventName[] = [
   'PlayerSolvedNotification',
   'RoomRosterUpdated',
   'HostSongMetadataUpdated',
+  'HostThemeGuessesUpdated',
   'HostUpNextUpdated',
   'RaffleHostLedgerUpdated',
   'RaffleDrawUpdated',
+  'RoundThemeUpdated',
   'RaffleTicketsAwarded',
   'MatchSettingsUpdated',
   'RoomTeamsUpdated',

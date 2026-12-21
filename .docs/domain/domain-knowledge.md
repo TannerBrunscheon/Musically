@@ -11,6 +11,7 @@ Authoritative spec for Musically's state machine, sanitization, progressive reve
 - 6. Stage, Queue, Room Options & Moderation
 - 7. Single Authoritative Grain Hydration & Recovery
 - 8. Teams Mode & Match / Event Settings
+- 9. Theme Rounds & Playlist Privacy
 
 ## 1. Host-Led Paradigm & State Machine
 - **Single Audio Source:** Audio plays exclusively on the **Host** browser (`IHostAudioPlayer`). Player clients never stream audio or receive `playbackUri` / OAuth tokens.
@@ -81,3 +82,9 @@ Proportional to `durationMs` (default `60,000 ms`):
 - **Max-Score Rollup & Rankings:** A team's per-song score is `max(member song scores)` on that song. Round score is the sum of per-song team scores plus `AdjustPlayerScore` deltas for members (clamped `>= 0`). Song/Round/Game leaderboards rank 1 entry per team alongside solo players in both `Absolute` and `Relative` scoring modes. `PlayerSummaryDto.TeamMembers` is populated on full `RoomScoreboardsDto` pulls and stripped from `< 4 KB` `SummaryDetailsDto` push previews.
 - **Stage & Player Parity:** Stage Lobby pagination treats each team as 1 entity (member pills gated by `ShowTeamMembersOnStage`). Post-reveal Stage standings keep Top-3 podium pinned while ranks `#4..#N` auto-paginate. On `/play`, personal Song/Round/Game/Final rank resolves to the player's team rank via `myTeamId` (with `displayName` / `teamMembers` fallback).
 - **Drink Raffles Seam (`#55`):** `RaffleDecisions` passes `player.TeamId`, enabling single-mint `song_winner` tickets per winning team and team-level cooldown exclusions.
+
+## 9. Theme Rounds & Playlist Privacy
+- **Playlist Privacy (`ThemeRulesDto.HidePlaylistNames`, default `true`):** Keeps `roundPlaylistName` strictly **Host-only forever** on non-Theme rounds (`SongContextDto`, `SummaryDetailsDto`, and non-host `RoomSyncSnapshotDto` scrub it to `null`).
+- **Per-Round Authoring (`V13__round_theme_settings.sql`):** Stored on `game_round_configs` (`is_theme_round`, `secret_theme_answer`, `theme_reveal_timing`, `theme_reward_type`). Edited in the `Song Queue` Round Header Gear (`⚙`) dropdown (locked once the round starts).
+- **FIFO Guessing & Multi-Winner Awards:** 1 guess per player per song (even in Teams mode), zero automatic matching, Host may pick **multiple winning guesses**. Bonus Points (default `500`) and Raffle Tickets (default `1`) deduplicate per distinct winning `TeamId` in Teams mode. Theme Bonus points add **on top of** `RelativeRoundTargetPoints` (`1,000` pts).
+- **Reveal Timing & Undo:** `OnSolve` reveals immediately on `/stage`; `EndOfRound` reveals at `RoundSummary` and is the **only** mode allowing Undo/Reopen (until `RoundSummary` ends); `Never` keeps the theme hidden on `/stage`. `CloseThemeGuessesOnSolve` closes `/play` input after the first winner without spoiling `/stage`.

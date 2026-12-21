@@ -68,7 +68,11 @@ public static class RoomEventSerializer
         Create<TeamCreatedEvent>(e => e),
         Create<PlayerJoinedTeamEvent>(e => e),
         Create<PlayerLeftTeamEvent>(e => e),
-        Create<TeamRenamedEvent>(e => e)
+        Create<TeamRenamedEvent>(e => e),
+        Create<RoundThemeConfigUpdatedEvent>(e => e),
+        Create<ThemeGuessSubmittedEvent>(e => e),
+        Create<ThemeWinnerSelectedEvent>(e => e),
+        Create<ThemeWinnerUnselectedEvent>(e => e)
     ];
 
     private static readonly Dictionary<Type, EventCodecDescriptor> ByType =

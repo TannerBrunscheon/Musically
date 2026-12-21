@@ -52,8 +52,18 @@ public static class RoomSyncProjections
         int activeRound = Math.Max(0, state.CurrentGameRoundNumber);
         RoomRoundPlanState? activePlan = activeRound > 0 ? state.GetRoundPlan(activeRound) : null;
         int effectiveSongsInRound = activePlan?.EffectiveSongsCount ?? state.SongsPerRound;
+        bool hidePlaylistNames = !includeHostPlayback && (state.Options.Theme?.HidePlaylistNames ?? true);
         RoomRoundPlanDto[]? roundPlanDtos = state.RoundPlans.Count > 0
-            ? state.RoundPlans.OrderBy(p => p.GameRoundNumber).Select(p => p.ToDto()).ToArray()
+            ? state.RoundPlans
+                .OrderBy(p => p.GameRoundNumber)
+                .Select(p =>
+                {
+                    RoomRoundPlanDto dto = p.ToDto();
+                    return hidePlaylistNames
+                        ? dto with { PlaylistName = null, SecretThemeAnswer = null }
+                        : dto;
+                })
+                .ToArray()
             : null;
 
         SummaryDetailsDto? summaryDetails = state.LastSummaryDetails;
@@ -90,7 +100,7 @@ public static class RoomSyncProjections
             state.SongsPerRound,
             state.CurrentSongNumber,
             effectiveSongsInRound,
-            activePlan?.PlaylistName,
+            hidePlaylistNames ? null : activePlan?.PlaylistName,
             state.ScoringMode,
             callerRoundScore,
             callerSongScore,
@@ -108,7 +118,8 @@ public static class RoomSyncProjections
             includeHostPlayback ? null : state.Raffles.BuildCallerTickets(callerPlayerSessionId),
             state.MatchSettings,
             BuildTeamDtosForSnapshot(state),
-            callerTeamId);
+            callerTeamId,
+            state.Theme.BuildRoundThemeStateDto(state, state.CurrentGameRoundNumber, callerPlayerSessionId));
     }
 
     private static IReadOnlyList<RoomTeamDto>? BuildTeamDtosForSnapshot(RoomRuntimeState state)
@@ -234,7 +245,11 @@ public static class RoomSyncProjections
                 isStarted,
                 isCompleted,
                 slots,
-                remainingPoolTracksCount));
+                remainingPoolTracksCount,
+                plan.IsThemeRound,
+                plan.SecretThemeAnswer,
+                plan.ThemeRevealTimingOverride,
+                plan.ThemeRewardTypeOverride));
         }
 
         return new RoomQueueDto(

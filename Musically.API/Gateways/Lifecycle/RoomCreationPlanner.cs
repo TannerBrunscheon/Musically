@@ -152,7 +152,11 @@ internal static class RoomCreationPlanner
                 effectiveSongs,
                 isCapped,
                 roundTrackIds,
-                roundQueuedIds);
+                roundQueuedIds,
+                roundCfg?.IsThemeRound ?? false,
+                string.IsNullOrWhiteSpace(roundCfg?.SecretThemeAnswer) ? null : roundCfg.SecretThemeAnswer.Trim(),
+                roundCfg?.ThemeRevealTimingOverride,
+                roundCfg?.ThemeRewardTypeOverride);
             roundPlanSpecs.Add(spec);
             roundPlanStates.Add(RoomRoundPlanState.FromSpec(spec));
         }
