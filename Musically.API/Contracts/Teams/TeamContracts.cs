@@ -22,7 +22,9 @@ public sealed record MatchEventSettingsDto(
     [property: Id(3)] bool RequireTeamCode = false,
     [property: Id(4)] string? EventTitle = null,
     [property: Id(5)] bool RequireRegisteredAccount = false,
-    [property: Id(6)] bool ShowTeamMembersOnStage = true)
+    [property: Id(6)] bool ShowTeamMembersOnStage = true,
+    [property: Id(7)] Guid? LeagueId = null,
+    [property: Id(8)] bool CountsTowardStandings = true)
 {
     public const int MinMaxTeamSize = 2;
     public const int MaxMaxTeamSize = 12;

@@ -110,7 +110,7 @@ defineExpose({
 
     <!-- Live Read-Only Stage Display -->
     <template v-else-if="stage.roomCode.value">
-      <header class="ms-card px-4 py-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
+      <header class="ms-card px-4 py-3 ms-stage-header">
         <div class="d-flex align-items-center gap-3 flex-wrap">
           <div class="d-flex align-items-center gap-2 fw-bold fs-5">
             <i class="bi bi-music-note-beamed text-warning"></i>
@@ -120,17 +120,32 @@ defineExpose({
           <div>
             <span class="small text-uppercase text-secondary me-2">Room</span>
             <span class="ms-room-code text-warning fs-3">{{ stage.roomCode.value }}</span>
-            <span
-              v-if="stage.eventTitle.value"
-              class="ms-3 fs-5 fw-semibold text-light"
-              data-testid="stage-event-title"
-            >
-              {{ stage.eventTitle.value }}
-            </span>
           </div>
         </div>
 
-        <div class="d-flex align-items-center gap-3 flex-wrap text-secondary">
+        <div
+          v-if="stage.eventTitle.value || stage.leagueName.value"
+          class="text-center px-2 ms-stage-header-center"
+          data-testid="stage-header-center"
+        >
+          <div
+            v-if="stage.eventTitle.value"
+            class="fs-4 fw-bold text-light lh-sm"
+            data-testid="stage-event-title"
+          >
+            {{ stage.eventTitle.value }}
+          </div>
+          <div
+            v-if="stage.leagueName.value"
+            :class="stage.eventTitle.value ? 'small text-warning fw-semibold' : 'fs-4 fw-bold text-light lh-sm'"
+            data-testid="stage-league-name"
+          >
+            {{ stage.leagueName.value }}
+          </div>
+        </div>
+        <div v-else class="d-none d-lg-block"></div>
+
+        <div class="d-flex align-items-center gap-3 flex-wrap text-secondary justify-content-lg-end">
           <span v-if="stage.status.value !== RoomStatus.Lobby" class="fs-5 fw-semibold text-light">
             Round {{ stage.gameRoundNumber.value || 1 }} / {{ stage.totalRounds.value }} &middot;
             Song {{ stage.songNumber.value || 1 }} / {{ stage.effectiveSongsInRound.value }}
@@ -138,33 +153,24 @@ defineExpose({
           <span v-if="stage.roundPlaylistName.value" class="fs-6 text-light">
             &middot; {{ stage.roundPlaylistName.value }}
           </span>
-          <span
-            v-if="stage.roundTheme.value?.isThemeRound"
-            class="badge"
-            :class="
-              stage.roundTheme.value.revealedThemeAnswer
-                ? 'text-bg-warning text-dark'
-                : stage.roundTheme.value.hasAnyWinner
-                  ? 'text-bg-success'
-                  : 'bg-dark border border-warning text-warning'
-            "
-            data-testid="stage-theme-badge"
-          >
-            <i class="bi bi-question-diamond-fill me-1"></i>
-            <template v-if="stage.roundTheme.value.revealedThemeAnswer">
-              Theme: {{ stage.roundTheme.value.revealedThemeAnswer }}
-            </template>
-            <template v-else-if="stage.roundTheme.value.hasAnyWinner">
-              Theme Solved!
-            </template>
-            <template v-else>
-              Theme Round
-            </template>
-          </span>
           <span class="fs-6">{{ stage.activePlayerCount.value }} players</span>
           <span v-if="stage.reconnecting.value" class="text-warning small">Reconnecting...</span>
         </div>
       </header>
+
+      <div
+        v-if="stage.roundTheme.value?.isThemeRound && (stage.roundTheme.value.revealedThemeAnswer || stage.roundTheme.value.hasAnyWinner)"
+        class="ms-card px-4 py-2 text-center fw-bold fs-5"
+        :class="
+          stage.roundTheme.value.revealedThemeAnswer
+            ? 'border-warning text-warning'
+            : 'border-success text-success'
+        "
+        data-testid="stage-theme-banner"
+      >
+        <i class="bi bi-question-diamond-fill me-2"></i>
+        {{ stage.roundTheme.value.revealedThemeAnswer ? `Round Theme: ${stage.roundTheme.value.revealedThemeAnswer}` : 'Theme Solved!' }}
+      </div>
 
       <!-- LOBBY: Room Code + QR + Auto-Scrolling Paginated Roster -->
       <div v-if="stage.status.value === RoomStatus.Lobby" class="row g-4 flex-grow-1">
@@ -416,6 +422,22 @@ defineExpose({
 .ms-stage-shell {
   max-width: 90rem;
   min-height: calc(100vh - 2rem);
+}
+
+.ms-stage-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+@media (min-width: 992px) {
+  .ms-stage-header {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+  }
 }
 
 .ms-stage-room-code {

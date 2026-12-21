@@ -20,6 +20,9 @@ internal static class RoomLifecycleEventApplier
         state.ProviderType = string.IsNullOrWhiteSpace(evt.ProviderType) ? "local" : evt.ProviderType;
         state.ExternalPlaylistId = evt.ExternalPlaylistId;
         state.PlaylistTrackIds = evt.PlaylistTrackIds;
+        state.LeagueId = evt.LeagueId;
+        state.LeagueName = evt.LeagueName;
+        state.CountsTowardStandings = evt.CountsTowardStandings;
 
         if (state.RoundPlans.Count == 0 && evt.RoundPlans is { Count: > 0 })
         {

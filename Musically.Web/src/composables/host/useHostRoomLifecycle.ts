@@ -44,6 +44,8 @@ export interface CreateGameRoomPayload {
   replaceExistingRoom?: boolean;
   roomOptions?: RoomOptionsDto;
   matchSettings?: MatchEventSettingsDto;
+  leagueId?: string | null;
+  countsTowardStandings?: boolean;
 }
 
 export interface ActiveHostConflict {
@@ -309,6 +311,22 @@ export function useHostRoomLifecycle(deps: HostRoomLifecycleDeps) {
           }
         : null;
 
+      const matchSettingsToSend = payload.leagueId
+        ? {
+            ...(payload.matchSettings ?? {
+              competitionFormat: 0,
+              maxTeamSize: 6,
+              allowTeamCreationInLobby: true,
+              requireTeamCode: false,
+              eventTitle: null,
+              requireRegisteredAccount: false,
+              showTeamMembersOnStage: true,
+            }),
+            leagueId: payload.leagueId,
+            countsTowardStandings: payload.countsTowardStandings ?? true,
+          }
+        : (payload.matchSettings ?? null);
+
       const created = payload.replaceExistingRoom
         ? await deps.hub.host.createGameRoom(
             payload.hostName,
@@ -320,7 +338,7 @@ export function useHostRoomLifecycle(deps: HostRoomLifecycleDeps) {
             payload.scoringMode,
             true,
             optionsToSend,
-            payload.matchSettings ?? null,
+            matchSettingsToSend,
           )
         : await deps.hub.host.createGameRoom(
             payload.hostName,
@@ -332,7 +350,7 @@ export function useHostRoomLifecycle(deps: HostRoomLifecycleDeps) {
             payload.scoringMode,
             false,
             optionsToSend,
-            payload.matchSettings ?? null,
+            matchSettingsToSend,
           );
 
       setHostToken(created.roomCode, created.hostToken);

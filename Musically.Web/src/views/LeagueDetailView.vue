@@ -5,13 +5,14 @@ import LeagueRosterTab from '@/components/leagues/LeagueRosterTab.vue';
 import { leaguesApi } from '@/services/leaguesApi';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { CompetitionFormat } from '@/types/game';
-import { type LeagueDetailDto, LeagueMemberRole, type LeagueTeamDto } from '@/types/leagues';
+import { type LeagueDetailDto, LeagueMemberRole, type LeagueRecentMatchDto, type LeagueTeamDto } from '@/types/leagues';
 
 const route = useRoute();
 const authStore = useAuthStore();
 const slug = computed(() => String(route.params.slug ?? ''));
 const league = ref<LeagueDetailDto | null>(null);
 const teams = ref<LeagueTeamDto[]>([]);
+const recentMatches = ref<LeagueRecentMatchDto[]>([]);
 const loading = ref(true);
 const error = ref('');
 const activeTab = ref<'standings' | 'roster' | 'matches'>('standings');
@@ -36,7 +37,11 @@ async function load() {
   error.value = '';
   try {
     league.value = await leaguesApi.getBySlug(slug.value);
-    await loadTeams();
+    const [, matches] = await Promise.all([
+      loadTeams(),
+      leaguesApi.listRecentMatches(slug.value),
+    ]);
+    recentMatches.value = matches;
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'League not found.';
   } finally {
@@ -123,12 +128,49 @@ onMounted(load);
         @refresh="loadTeams"
       />
 
+      <div v-else-if="activeTab === 'matches'" class="ms-card p-3 p-md-4 text-light">
+        <div v-if="recentMatches.length === 0" class="text-body-secondary text-center py-3">
+          No completed League matches yet.
+        </div>
+        <div v-else class="table-responsive">
+          <table class="table table-dark table-sm align-middle mb-0">
+            <thead>
+              <tr>
+                <th>Room</th>
+                <th>Winner</th>
+                <th class="text-end">Points</th>
+                <th class="text-end">Entries</th>
+                <th>Type</th>
+                <th class="text-end">Played</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="match in recentMatches" :key="match.roomCode">
+                <td>
+                  <RouterLink :to="`/replay/${match.roomCode}`" class="text-warning text-decoration-none fw-semibold">
+                    {{ match.roomCode }}
+                  </RouterLink>
+                </td>
+                <td>{{ match.winnerName || '—' }}</td>
+                <td class="text-end">{{ match.winnerPoints.toLocaleString() }}</td>
+                <td class="text-end">{{ match.entryCount }}</td>
+                <td>
+                  <span class="badge" :class="match.countsTowardStandings ? 'bg-success' : 'bg-secondary'">
+                    {{ match.countsTowardStandings ? 'Standings' : 'Exhibition' }}
+                  </span>
+                </td>
+                <td class="text-end small text-body-secondary">
+                  {{ new Date(match.playedAtUtc).toLocaleDateString() }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       <div v-else class="ms-card p-4 text-light opacity-75">
-        <p v-if="activeTab === 'standings'" class="mb-0">
+        <p class="mb-0">
           League standings populate automatically after completed matches (Slice 4).
-        </p>
-        <p v-else class="mb-0">
-          Recent completed League matches will appear here after Slice 3.
         </p>
       </div>
     </template>

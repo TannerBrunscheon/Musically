@@ -127,3 +127,13 @@ export interface LeagueLeaveTeamResultDto {
   teamArchived: boolean;
   requiresArchiveConfirmation: boolean;
 }
+
+export interface LeagueRecentMatchDto {
+  roomCode: string;
+  countsTowardStandings: boolean;
+  competitionFormat: CompetitionFormat;
+  entryCount: number;
+  winnerName: string | null;
+  winnerPoints: number;
+  playedAtUtc: string;
+}

@@ -95,6 +95,9 @@ public sealed class RoomRuntimeState
     public int SongsPerRound { get; internal set; }
     public RoomOptionsDto Options { get; internal set; }
     public MatchEventSettingsDto MatchSettings { get; internal set; } = MatchEventSettingsDto.Default;
+    public Guid? LeagueId { get; internal set; }
+    public string? LeagueName { get; internal set; }
+    public bool CountsTowardStandings { get; internal set; } = true;
     public Dictionary<Guid, RoomTeamState> TeamsById { get; } = [];
     public Dictionary<string, Guid> TeamIdByCode { get; } = new(StringComparer.OrdinalIgnoreCase);
     public RoomThemeState Theme { get; } = new();

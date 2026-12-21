@@ -121,4 +121,7 @@ public sealed record RoomSyncSnapshotDto(
     [property: Id(37)] MatchEventSettingsDto? MatchSettings = null,
     [property: Id(38)] IReadOnlyList<RoomTeamDto>? Teams = null,
     [property: Id(39)] Guid? CallerTeamId = null,
-    [property: Id(40)] RoundThemeStateDto? RoundTheme = null);
+    [property: Id(40)] RoundThemeStateDto? RoundTheme = null,
+    [property: Id(41)] Guid? LeagueId = null,
+    [property: Id(42)] string? LeagueName = null,
+    [property: Id(43)] bool CountsTowardStandings = true);

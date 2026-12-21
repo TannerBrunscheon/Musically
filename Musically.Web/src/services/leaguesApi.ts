@@ -5,6 +5,7 @@ import type {
   LeagueHostInviteDto,
   LeagueHostLookupDto,
   LeagueMemberDto,
+  LeagueRecentMatchDto,
   LeagueSettingsDto,
   LeagueSummaryDto,
   LeagueTeamDto,
@@ -249,5 +250,10 @@ export const leaguesApi = {
       },
     );
     return readJson<LeagueTeamDto[]>(res);
+  },
+
+  async listRecentMatches(slug: string): Promise<LeagueRecentMatchDto[]> {
+    const res = await fetch(`/api/leagues/${encodeURIComponent(slug)}/matches`, { credentials: 'include' });
+    return readJson<LeagueRecentMatchDto[]>(res);
   },
 };

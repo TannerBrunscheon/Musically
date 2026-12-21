@@ -3,6 +3,7 @@ using Musically.API.Game;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Grains;
 using Musically.API.Music;
+using Musically.API.Persistence.Leagues;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.RoomState;
 using Musically.API.Persistence.Shared;
@@ -21,7 +22,8 @@ public sealed class RoomLifecycleService(
     IRoomLifecycleStore roomLifecycle,
     ConnectionPresenceService presence,
     GameTimeProvider timeProvider,
-    IMusicProviderRegistry? providerRegistry = null)
+    IMusicProviderRegistry? providerRegistry = null,
+    ILeagueStore? leagueStore = null)
 {
     public Task<CreateRoomResultDto> CreateRoomAsync(
         Guid hostUserId,
@@ -64,7 +66,9 @@ public sealed class RoomLifecycleService(
         int scoreboardRevealIntervalMs = ScoreCalculator.DefaultRevealStepIntervalMs,
         bool replaceExistingRoom = false,
         RoomOptionsDto? roomOptions = null,
-        MatchEventSettingsDto? matchSettings = null)
+        MatchEventSettingsDto? matchSettings = null,
+        Guid? leagueId = null,
+        bool countsTowardStandings = true)
     {
         IReadOnlyList<string> priorOpenCodes = await ProbePriorHostRoomsAsync(
             hostUserId,
@@ -136,6 +140,19 @@ public sealed class RoomLifecycleService(
             playerSessionId: null,
             cancellationToken);
 
+        string? leagueName = null;
+        if (leagueId.HasValue && leagueStore is not null)
+        {
+            LeagueMemberRole? role = await leagueStore.GetMemberRoleAsync(leagueId.Value, hostUserId, cancellationToken);
+            if (role is null)
+            {
+                throw new InvalidOperationException("You must be an authorized League Host or Admin to create a League match.");
+            }
+
+            IReadOnlyList<LeagueSummaryDto> leagues = await leagueStore.ListForUserAsync(hostUserId, cancellationToken);
+            leagueName = leagues.FirstOrDefault(l => l.LeagueId == leagueId.Value)?.Name;
+        }
+
         InitializeCreatedRoomRequest grainRequest = new(
             result.RoomCode,
             hostUserId,
@@ -153,7 +170,10 @@ public sealed class RoomLifecycleService(
             built.AllResolvedSelectedTracks,
             timeProvider.GetUtcNow(),
             connectionId,
-            matchSettings);
+            matchSettings,
+            leagueId,
+            leagueName,
+            countsTowardStandings);
 
         await grains.GetGrain<IRoomGrain>(result.RoomCode).InitializeCreatedRoomAsync(grainRequest);
         return result;

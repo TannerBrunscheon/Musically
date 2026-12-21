@@ -20,7 +20,8 @@ public sealed record RoomRelationalProjection(
     ScoreAdjustmentProjection? ScoreAdjustment = null,
     PlayerKickProjection? PlayerKick = null,
     RoomRoundPlanSpec? UpdatedPlanSpec = null,
-    RoundPlansSyncProjection? RoundPlansSync = null)
+    RoundPlansSyncProjection? RoundPlansSync = null,
+    LeagueMatchResultsProjection? LeagueMatchResults = null)
 {
     public static RoomRelationalProjection? Capture(RoomRuntimeState state, RoomEvent payload)
     {
@@ -73,6 +74,8 @@ public sealed record RoomRelationalProjection(
             RoundPlaylistUpdatedEvent rp => CapturePlan(state, rp.GameRoundNumber),
 
             RoundThemeConfigUpdatedEvent rt => CapturePlan(state, rt.GameRoundNumber),
+
+            GameFinishedEvent => CaptureLeagueMatchResults(state),
 
             RoundPlanAddedEvent => CaptureRoundPlansSync(state),
 
@@ -148,7 +151,117 @@ public sealed record RoomRelationalProjection(
             RoundCompletion: completion,
             RoundPlansSync: new RoundPlansSyncProjection(state.TotalRounds, specs));
     }
+
+    private static RoomRelationalProjection? CaptureLeagueMatchResults(RoomRuntimeState state)
+    {
+        if (!state.LeagueId.HasValue)
+        {
+            return null;
+        }
+
+        Guid leagueId = state.LeagueId.Value;
+        bool isTeamFormat = state.MatchSettings.CompetitionFormat == CompetitionFormat.Teams;
+        List<LeagueMatchResultEntryProjection> entries = [];
+
+        if (isTeamFormat)
+        {
+            var rankedTeams = state.TeamsById.Values
+                .Select(t => new
+                {
+                    Team = t,
+                    Total = t.RoundTotalsByRound.Values.Sum() + t.ThemeBonusByRound.Values.Sum(),
+                    Members = state.PlayersBySessionId.Values
+                        .Where(p => p.TeamId == t.TeamId && p.UserId.HasValue)
+                        .Select(p => p.UserId!.Value)
+                        .Distinct()
+                        .ToArray()
+                })
+                .OrderByDescending(x => x.Total)
+                .ThenBy(x => x.Team.Name, StringComparer.Ordinal)
+                .ToList();
+
+            int rank = 1;
+            foreach (var row in rankedTeams)
+            {
+                entries.Add(new LeagueMatchResultEntryProjection(
+                    LeagueEntityType.Team,
+                    row.Team.TeamId,
+                    row.Team.Name,
+                    row.Total,
+                    rank++,
+                    row.Members,
+                    IsSoloEntity: row.Members.Length <= 1));
+            }
+
+            // Players not assigned to a team in a Team League compete as a team of 1.
+            var soloInTeamLeague = state.PlayersBySessionId.Values
+                .Where(p => !p.TeamId.HasValue && p.UserId.HasValue)
+                .OrderByDescending(p => p.TotalScore)
+                .ToList();
+            foreach (RoomPlayerState solo in soloInTeamLeague)
+            {
+                entries.Add(new LeagueMatchResultEntryProjection(
+                    LeagueEntityType.Team,
+                    solo.UserId!.Value,
+                    solo.DisplayName,
+                    solo.TotalScore,
+                    rank++,
+                    [solo.UserId.Value],
+                    IsSoloEntity: true));
+            }
+        }
+        else
+        {
+            var rankedPlayers = state.PlayersBySessionId.Values
+                .Where(p => p.UserId.HasValue)
+                .OrderByDescending(p => p.TotalScore)
+                .ThenBy(p => p.DisplayName, StringComparer.Ordinal)
+                .ToList();
+
+            int rank = 1;
+            foreach (RoomPlayerState p in rankedPlayers)
+            {
+                entries.Add(new LeagueMatchResultEntryProjection(
+                    LeagueEntityType.Player,
+                    p.UserId!.Value,
+                    p.DisplayName,
+                    p.TotalScore,
+                    rank++,
+                    [p.UserId.Value],
+                    IsSoloEntity: true));
+            }
+        }
+
+        return entries.Count == 0
+            ? null
+            : new RoomRelationalProjection(
+                LeagueMatchResults: new LeagueMatchResultsProjection(
+                    leagueId,
+                    state.CountsTowardStandings,
+                    state.MatchSettings.CompetitionFormat,
+                    entries));
+    }
 }
+
+/// <summary>
+/// [Layer 0] Idempotent snapshot of final League match results emitted with <see cref="GameFinishedEvent"/>.
+/// </summary>
+[EngineLayer(EngineTier.Kernel)]
+public sealed record LeagueMatchResultEntryProjection(
+    LeagueEntityType EntityType,
+    Guid EntityId,
+    string EntityName,
+    int FinalPoints,
+    int FinalRank,
+    IReadOnlyList<Guid> ParticipantUserIds,
+    bool IsSoloEntity);
+
+[EngineLayer(EngineTier.Kernel)]
+public sealed record LeagueMatchResultsProjection(
+    Guid LeagueId,
+    bool CountsTowardStandings,
+    CompetitionFormat CompetitionFormat,
+    IReadOnlyList<LeagueMatchResultEntryProjection> Entries);
 
 /// <summary>
 /// [Layer 0] Snapshot of updated total rounds and sequential round plans emitted when rounds are added or removed.

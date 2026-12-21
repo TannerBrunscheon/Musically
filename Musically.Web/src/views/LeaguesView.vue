@@ -42,7 +42,7 @@ async function createLeague() {
         competitionFormat: newFormat.value,
       },
     });
-    await router.push(`/leagues/${created.slug}/manage`);
+    await router.push({ path: `/leagues/${created.slug}/manage`, query: { setup: '1' } });
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Could not create league.';
   } finally {

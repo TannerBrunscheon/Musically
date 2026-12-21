@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import HostGameRulesPanel from '@/components/host/rules/HostGameRulesPanel.vue';
 import LeagueHostsSection from '@/components/leagues/LeagueHostsSection.vue';
 import LeagueSettingsForm from '@/components/leagues/LeagueSettingsForm.vue';
@@ -15,6 +15,7 @@ import {
 } from '@/types/leagues';
 
 const route = useRoute();
+const router = useRouter();
 const slug = computed(() => String(route.params.slug ?? ''));
 const league = ref<LeagueDetailDto | null>(null);
 const draftName = ref('');
@@ -64,6 +65,9 @@ async function saveSettings() {
     draftName.value = league.value.name;
     draftSettings.value = { ...league.value.settings };
     statusMessage.value = 'League settings saved.';
+    if (route.query.setup === '1') {
+      await router.push(`/leagues/${slug.value}`);
+    }
   } catch (err) {
     error.value = err instanceof Error ? err.message : 'Failed to save settings.';
   } finally {

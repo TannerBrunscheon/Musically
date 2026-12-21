@@ -138,6 +138,8 @@ export interface MatchEventSettingsDto {
   eventTitle?: string | null;
   requireRegisteredAccount: boolean;
   showTeamMembersOnStage: boolean;
+  leagueId?: string | null;
+  countsTowardStandings?: boolean;
 }
 
 export const DEFAULT_MATCH_EVENT_SETTINGS: MatchEventSettingsDto = {
@@ -580,6 +582,9 @@ export interface RoomSyncSnapshotDto {
   teams?: RoomTeamDto[] | null;
   callerTeamId?: string | null;
   roundTheme?: RoundThemeStateDto | null;
+  leagueId?: string | null;
+  leagueName?: string | null;
+  countsTowardStandings?: boolean;
 }
 
 export interface AuthUser {

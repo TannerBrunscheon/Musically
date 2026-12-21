@@ -110,7 +110,10 @@ public sealed record RoomRuntimeSnapshot(
     RoomRaffleSnapshot? Raffles = null,
     MatchEventSettingsDto? MatchSettings = null,
     RoomTeamSnapshot[]? Teams = null,
-    RoomThemeSnapshot? Theme = null)
+    RoomThemeSnapshot? Theme = null,
+    Guid? LeagueId = null,
+    string? LeagueName = null,
+    bool CountsTowardStandings = true)
 {
     public const int CurrentSchemaVersion = 2;
 }
