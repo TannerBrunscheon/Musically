@@ -15,6 +15,8 @@
 - Backend: `dotnet test Musically.Tests` (**`400/400` passed**, `0` failed, `0` skipped; `DrinkRafflesTests` `5/5` after default `11` → `song_score_contains`).
 - Frontend: `oxlint` (**0 warnings / 0 errors**), `vue-tsc` + `vite build` (**clean**, `560ms`), Vitest (**`21/21` files, `89/89` tests passed**).
 - Visual Sign-off: `VISUAL-OK 2026-12-21T07:32:10-06:00 — "approve"`.
+### Fixed (Session 31 — Scout)
+- **CI Replay Crash-Recovery Flake (`GameTapeReplayBuilderTests.cs`):** Moved `await sink.DrainAsync()` after disposing `origin` in `RoomReplayService_CrashRecoveredTailPlusPersistedPrefix_BuildsCompleteReplay` so `origin`'s 250ms tick timer cannot enqueue a stale heartbeat-timeout `PlaybackPausedEvent` (`HostHeartbeatTimeoutMs = 6000`) after `takeover` hydrates from `InMemoryRoomEventStore`, preventing the `seq` collision that dropped `RoundCompletedEvent` in `develop` CI run `50815877033`.
 
 ## [#57] Host 'Up Next' Preview, Distinct Round Summary & Inline Next-Round Queue — 2026-12-20
 ### Changed
