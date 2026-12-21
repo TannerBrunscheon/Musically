@@ -164,6 +164,12 @@ public interface IRoomGrain : IGrainWithStringKey
 
     Task EnsureHostAndUnstartedRoundAsync(Guid hostUserId, string hostToken, int gameRoundNumber);
 
+    Task EnsureHostCanAddRoundAsync(Guid hostUserId, string hostToken);
+
+    Task<RoomQueueDto> AddGameRoundAsync(AddGameRoundRequest request);
+
+    Task<RoomQueueDto> RemoveGameRoundAsync(Guid hostUserId, string hostToken, int gameRoundNumber);
+
     Task<RoomQueueDto> CommitUpdatedRoundPlaylistAsync(CommitUpdatedPlaylistRequest request);
 
     // Recovery, Heartbeat & Replay RPCs
@@ -177,3 +183,18 @@ public interface IRoomGrain : IGrainWithStringKey
 
     Task<GrainLiveReplayOutcome> GetLiveReplaySnapshotAsync();
 }
+
+/// <summary>
+/// [Layer 3] Grain request payload for dynamically appending an unstarted future game round mid-game.
+/// </summary>
+[EngineLayer(EngineTier.Host)]
+[GenerateSerializer]
+public sealed record AddGameRoundRequest(
+    [property: Id(0)] Guid HostUserId,
+    [property: Id(1)] string HostToken,
+    [property: Id(2)] string ProviderType,
+    [property: Id(3)] string? ExternalPlaylistId,
+    [property: Id(4)] string? PlaylistName,
+    [property: Id(5)] int SongCount,
+    [property: Id(6)] IReadOnlyList<SelectedTrack> ResolvedTracks,
+    [property: Id(7)] Guid[] DistinctIds);

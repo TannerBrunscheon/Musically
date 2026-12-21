@@ -224,7 +224,7 @@ public sealed class RoomPriorCleanupAndEvictionTests
         await harness.Membership.JoinRoomAsPlayerAsync(room.RoomCode, guestSid, userId: null, "Guest One", "conn-p1");
 
         // Finish game and disconnect both clients.
-        await harness.Lifecycle.FinishGameAsync(room.RoomCode, hostId, room.HostToken);
+        await harness.Flow.FinishGameAsync(room.RoomCode, hostId, room.HostToken);
         await harness.DrainEventSinkAsync();
 
         await harness.Grains.GetGrain<IRoomGrain>(room.RoomCode)

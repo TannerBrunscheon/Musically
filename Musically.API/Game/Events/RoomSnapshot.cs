@@ -99,7 +99,9 @@ public sealed record RoomRuntimeSnapshot(
     SelectedTrack[] TrackMetadata,
     DateTimeOffset? LastActivityUtc = null,
     int SongsPlayed = 0,
-    DateTimeOffset? LastHostConnectionLostUtc = null)
+    DateTimeOffset? LastHostConnectionLostUtc = null,
+    Dictionary<string, int>? GuessAttemptsBySessionId = null,
+    string[]? PassedSessionIds = null)
 {
     public const int CurrentSchemaVersion = 2;
 }
@@ -199,7 +201,9 @@ public static class RoomSnapshotMapper
             [.. state.TrackMetadataById.Values],
             state.LastActivityUtc,
             state.SongsPlayed,
-            state.LastHostConnectionLostUtc);
+            state.LastHostConnectionLostUtc,
+            new Dictionary<string, int>(state.GuessAttemptsBySessionId, StringComparer.Ordinal),
+            [.. state.PassedSessionIds]);
     }
 
     public static string Serialize(RoomRuntimeSnapshot snapshot) =>
@@ -430,6 +434,22 @@ public static class RoomSnapshotMapper
         foreach ((string sid, DateTimeOffset ts) in snapshot.WrongGuessLastAttemptUtc)
         {
             state.WrongGuessLastAttemptUtc[sid] = ts;
+        }
+
+        if (snapshot.GuessAttemptsBySessionId is { Count: > 0 })
+        {
+            foreach ((string sid, int count) in snapshot.GuessAttemptsBySessionId)
+            {
+                state.GuessAttemptsBySessionId[sid] = count;
+            }
+        }
+
+        if (snapshot.PassedSessionIds is { Length: > 0 })
+        {
+            foreach (string sid in snapshot.PassedSessionIds)
+            {
+                state.PassedSessionIds.Add(sid);
+            }
         }
 
         state.LastSummaryDetails = snapshot.LastSummaryDetails;

@@ -49,6 +49,8 @@ public static class RoomEventSerializer
             RoundQueueUpdatedEvent e => (nameof(RoundQueueUpdatedEvent), JsonSerializer.Serialize(e, JsonOptions)),
             RoundPlaylistUpdatedEvent e => (nameof(RoundPlaylistUpdatedEvent), JsonSerializer.Serialize(e, JsonOptions)),
             QueueShrunkSummaryCompletedEvent e => (nameof(QueueShrunkSummaryCompletedEvent), JsonSerializer.Serialize(e, JsonOptions)),
+            RoundPlanAddedEvent e => (nameof(RoundPlanAddedEvent), JsonSerializer.Serialize(e, JsonOptions)),
+            RoundPlanRemovedEvent e => (nameof(RoundPlanRemovedEvent), JsonSerializer.Serialize(e, JsonOptions)),
             _ => throw new InvalidOperationException($"Unsupported room event type '{payload.Value?.GetType().Name}'.")
         };
     }
@@ -94,6 +96,8 @@ public static class RoomEventSerializer
             nameof(RoundQueueUpdatedEvent) => Deserialize<RoundQueueUpdatedEvent>(upgradedJson),
             nameof(RoundPlaylistUpdatedEvent) => Deserialize<RoundPlaylistUpdatedEvent>(upgradedJson),
             nameof(QueueShrunkSummaryCompletedEvent) => Deserialize<QueueShrunkSummaryCompletedEvent>(upgradedJson),
+            nameof(RoundPlanAddedEvent) => Deserialize<RoundPlanAddedEvent>(upgradedJson),
+            nameof(RoundPlanRemovedEvent) => Deserialize<RoundPlanRemovedEvent>(upgradedJson),
             _ => throw new InvalidOperationException($"Unknown persisted room event type '{eventType}'.")
         };
     }

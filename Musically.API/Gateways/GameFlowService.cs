@@ -16,8 +16,25 @@ namespace Musically.API.Gateways;
 public sealed class GameFlowService(
     IGrainFactory grains,
     IRoundStore roundStore,
-    IMusicProviderRegistry? providerRegistry = null)
+    IMusicProviderRegistry? providerRegistry = null,
+    ActiveRoomRegistry? activeRooms = null)
 {
+    public async Task FinishGameAsync(
+        string roomCode,
+        Guid hostUserId,
+        string hostToken,
+        CancellationToken cancellationToken = default)
+    {
+        _ = cancellationToken;
+        string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
+        if (activeRooms is not null && !activeRooms.IsActive(normalizedCode))
+        {
+            throw new InvalidOperationException($"Room '{normalizedCode}' was not found.");
+        }
+
+        await grains.GetGrain<IRoomGrain>(normalizedCode).FinishGameAsync(hostUserId, hostToken, allowAutoAdvance: false);
+    }
+
     public Task StartNextRoundAsync(
         string roomCode,
         Guid hostUserId,

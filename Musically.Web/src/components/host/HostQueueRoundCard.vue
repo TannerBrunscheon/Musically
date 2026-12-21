@@ -24,6 +24,7 @@ const props = defineProps<{
   pickerQuery: string;
   pickerResults: PlaylistTrackOptionDto[];
   pickerLoading: boolean;
+  canRemoveRound?: boolean;
   isSlotLocked: (slot: QueuedSongSlotDto) => boolean;
   isDropTarget: (gameRoundNumber: number, songNumber: number) => boolean;
 }>();
@@ -39,6 +40,7 @@ const emit = defineEmits<{
     externalPlaylistId: string | null,
     playlistName: string | null,
   ];
+  'remove-round': [gameRoundNumber: number];
   'open-swap-picker': [gameRoundNumber: number, songNumber: number];
   'open-add-picker': [gameRoundNumber: number];
   'close-picker': [];
@@ -255,6 +257,19 @@ function slotStatusLabel(slot: QueuedSongSlotDto): string {
             </optgroup>
           </select>
         </div>
+
+        <button
+          v-if="!round.isStarted && canRemoveRound"
+          type="button"
+          class="btn btn-sm btn-outline-danger py-1 px-2 d-inline-flex align-items-center gap-1"
+          :disabled="busy"
+          :aria-label="`Remove Round ${round.gameRoundNumber}`"
+          :data-testid="`remove-round-${round.gameRoundNumber}`"
+          @click="emit('remove-round', round.gameRoundNumber)"
+        >
+          <i class="bi bi-trash3"></i>
+          <span>Remove Round</span>
+        </button>
       </div>
     </div>
 

@@ -12,7 +12,7 @@ internal sealed class InMemoryRoomEntry
     public required Guid HostUserId { get; set; }
     public required string HostTokenHash { get; set; }
     public string? DisplayTokenHash { get; set; }
-    public required int TotalRounds { get; init; }
+    public required int TotalRounds { get; set; }
     public int SongsPerRound { get; set; } = 1;
     public ScoringMode ScoringMode { get; set; } = ScoringMode.Absolute;
     public bool EndSongEarlyEnabled { get; set; } = true;

@@ -156,6 +156,79 @@ public sealed class PostgresRoundStore(NpgsqlDataSource dataSource) : IRoundStor
             cancellationToken);
     }
 
+    public async Task SyncRoundPlansAndTotalRoundsAsync(
+        string roomCode,
+        int totalRounds,
+        IReadOnlyList<RoomRoundPlanSpec> plans,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(plans);
+        string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
+
+        await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+        await connection.ExecuteAsync(
+            new CommandDefinition(
+                "UPDATE rooms SET total_rounds = @TotalRounds WHERE room_code = @RoomCode;",
+                new { RoomCode = normalizedCode, TotalRounds = totalRounds },
+                transaction: transaction,
+                cancellationToken: cancellationToken));
+
+        await connection.ExecuteAsync(
+            new CommandDefinition(
+                "DELETE FROM game_round_configs WHERE room_code = @RoomCode;",
+                new { RoomCode = normalizedCode },
+                transaction: transaction,
+                cancellationToken: cancellationToken));
+
+        const string insertSql = """
+            INSERT INTO game_round_configs (
+                room_code, game_round_number, provider_type, external_playlist_id,
+                playlist_name, configured_songs_count, effective_songs_count,
+                is_capped_to_playlist, playlist_track_ids, queued_track_ids
+            ) VALUES (
+                @RoomCode, @GameRoundNumber, @ProviderType, @ExternalPlaylistId,
+                @PlaylistName, @ConfiguredSongsCount, @EffectiveSongsCount,
+                @IsCappedToPlaylist, @PlaylistTrackIds, @QueuedTrackIds
+            );
+            """;
+
+        foreach (RoomRoundPlanSpec plan in plans)
+        {
+            await connection.ExecuteAsync(
+                new CommandDefinition(
+                    insertSql,
+                    new
+                    {
+                        RoomCode = normalizedCode,
+                        plan.GameRoundNumber,
+                        ProviderType = string.IsNullOrWhiteSpace(plan.ProviderType)
+                            ? "local"
+                            : plan.ProviderType.Trim().ToLowerInvariant(),
+                        ExternalPlaylistId = string.IsNullOrWhiteSpace(plan.ExternalPlaylistId)
+                            ? null
+                            : plan.ExternalPlaylistId.Trim(),
+                        PlaylistName = string.IsNullOrWhiteSpace(plan.PlaylistName)
+                            ? null
+                            : plan.PlaylistName.Trim(),
+                        plan.ConfiguredSongsCount,
+                        plan.EffectiveSongsCount,
+                        plan.IsCappedToPlaylist,
+                        PlaylistTrackIds = plan.PlaylistTrackIds is { Count: > 0 }
+                            ? plan.PlaylistTrackIds.Distinct().ToArray()
+                            : null,
+                        QueuedTrackIds = plan.QueuedTrackIds is { Count: > 0 }
+                            ? plan.QueuedTrackIds.ToArray()
+                            : null
+                    },
+                    transaction: transaction,
+                    cancellationToken: cancellationToken));
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<SelectedTrack>> GetTracksByIdsAsync(
         IReadOnlyCollection<Guid> trackIds,
         CancellationToken cancellationToken = default)

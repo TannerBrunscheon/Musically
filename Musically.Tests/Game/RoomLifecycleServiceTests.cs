@@ -78,7 +78,7 @@ public sealed class RoomLifecycleServiceTests
         Assert.Equal(hostId2, state2!.HostUserId);
 
         // FinishGame succeeds on room 1 (HostUserId properly populated)
-        await harness.Lifecycle.FinishGameAsync(created.RoomCode, hostId, created.HostToken);
+        await harness.Flow.FinishGameAsync(created.RoomCode, hostId, created.HostToken);
         Assert.Equal(RoomStatus.Finished, state.Status);
         _ = recovered2;
     }

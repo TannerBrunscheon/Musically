@@ -25,6 +25,7 @@ public sealed class WireContractSnapshotTests
 
         string[] expectedMethods =
         [
+            "AddGameRound(String roomCode, String hostToken, String providerType, String? externalPlaylistId, String? playlistName, Int32 songCount) -> Task<RoomQueueDto> [Authorize=True]",
             "AddTrackToRoundQueue(String roomCode, String hostToken, Int32 gameRoundNumber, Guid trackId) -> Task<RoomQueueDto> [Authorize=True]",
             "AdjustPlayerScore(String roomCode, String hostToken, Guid playerId, Int32 gameRoundNumber, Int32 deltaPoints, String? reason) -> Task<ModerationPlayerDto> [Authorize=True]",
             "CloseOpenHostRoom(String roomCode) -> Task [Authorize=True]",
@@ -48,6 +49,7 @@ public sealed class WireContractSnapshotTests
             "PausePlayback(String roomCode, String hostToken, Guid roundId) -> Task [Authorize=True]",
             "RecoverHostToken(String roomCode) -> Task<CreateRoomResultDto> [Authorize=True]",
             "RegenerateDisplayToken(String roomCode, String hostToken) -> Task<DisplayTokenResultDto> [Authorize=True]",
+            "RemoveGameRound(String roomCode, String hostToken, Int32 gameRoundNumber) -> Task<RoomQueueDto> [Authorize=True]",
             "RemoveQueuedTrack(String roomCode, String hostToken, Int32 gameRoundNumber, Int32 songNumber) -> Task<RoomQueueDto> [Authorize=True]",
             "ReorderRoundQueue(String roomCode, String hostToken, Int32 gameRoundNumber, IReadOnlyList<Guid> orderedUpcomingTrackIds) -> Task<RoomQueueDto> [Authorize=True]",
             "ReplaceAndCreateGameRoom(String hostName, Int32 totalRounds, Int32 songsPerRound, String providerType, String? externalPlaylistId, IReadOnlyList<RoundConfigInputDto>? roundConfigs, ScoringMode scoringMode, RoomOptionsDto? roomOptions) -> Task<CreateRoomResultDto> [Authorize=True]",

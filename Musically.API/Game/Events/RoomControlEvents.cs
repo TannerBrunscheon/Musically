@@ -74,3 +74,30 @@ public sealed record RoundPlaylistUpdatedEvent(
 public sealed record QueueShrunkSummaryCompletedEvent(
     int GameRoundNumber,
     RoomStatus NextStatus);
+
+/// <summary>
+/// [Layer 0] Causal event recorded when the host appends a new unstarted future game round mid-game.
+/// </summary>
+[EngineLayer(EngineTier.Kernel)]
+public sealed record RoundPlanAddedEvent(
+    int GameRoundNumber,
+    int NewTotalRounds,
+    string ProviderType,
+    string? ExternalPlaylistId,
+    string? PlaylistName,
+    IReadOnlyList<Guid> PlaylistTrackIds,
+    IReadOnlyList<Guid> QueuedTrackIds,
+    int ConfiguredSongsCount,
+    int EffectiveSongsCount,
+    bool IsCappedToPlaylist,
+    IReadOnlyList<SelectedTrack> ResolvedTracks);
+
+/// <summary>
+/// [Layer 0] Causal event recorded when the host removes an unstarted future game round mid-game
+/// and sequentially renumbers any later unstarted rounds.
+/// </summary>
+[EngineLayer(EngineTier.Kernel)]
+public sealed record RoundPlanRemovedEvent(
+    int RemovedGameRoundNumber,
+    int NewTotalRounds,
+    RoomStatus? TransitionToStatus = null);

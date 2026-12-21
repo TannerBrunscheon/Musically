@@ -131,6 +131,63 @@ internal static class RoomControlEventApplier
         state.LastSummaryDetails = summary;
     }
 
+    public static void ApplyRoundPlanAdded(RoomRuntimeState state, RoundPlanAddedEvent evt)
+    {
+        foreach (SelectedTrack track in evt.ResolvedTracks)
+        {
+            state.TrackMetadataById[track.TrackId] = track;
+        }
+
+        state.TotalRounds = evt.NewTotalRounds;
+        RoomRoundPlanState newPlan = new()
+        {
+            GameRoundNumber = evt.GameRoundNumber,
+            ProviderType = evt.ProviderType,
+            ExternalPlaylistId = evt.ExternalPlaylistId,
+            PlaylistName = evt.PlaylistName,
+            ConfiguredSongsCount = evt.ConfiguredSongsCount,
+            EffectiveSongsCount = evt.EffectiveSongsCount,
+            IsCappedToPlaylist = evt.IsCappedToPlaylist,
+            PlaylistTrackIds = evt.PlaylistTrackIds.Count > 0 ? [.. evt.PlaylistTrackIds] : [],
+            QueuedTrackIds = evt.QueuedTrackIds.Count > 0 ? [.. evt.QueuedTrackIds] : []
+        };
+        state.RoundPlans.RemoveAll(p => p.GameRoundNumber == evt.GameRoundNumber);
+        state.RoundPlans.Add(newPlan);
+        state.RoundPlans.Sort((a, b) => a.GameRoundNumber.CompareTo(b.GameRoundNumber));
+        RefreshSummaryIfInSummaryPhase(state);
+    }
+
+    public static void ApplyRoundPlanRemoved(
+        RoomRuntimeState state,
+        RoomEventEnvelope env,
+        RoundPlanRemovedEvent evt)
+    {
+        state.RoundPlans.RemoveAll(p => p.GameRoundNumber == evt.RemovedGameRoundNumber);
+        foreach (RoomRoundPlanState plan in state.RoundPlans)
+        {
+            if (plan.GameRoundNumber > evt.RemovedGameRoundNumber)
+            {
+                plan.GameRoundNumber--;
+            }
+        }
+        state.RoundPlans.Sort((a, b) => a.GameRoundNumber.CompareTo(b.GameRoundNumber));
+        state.TotalRounds = evt.NewTotalRounds;
+
+        if (evt.TransitionToStatus == RoomStatus.Finished)
+        {
+            int activeRound = Math.Max(1, state.CurrentGameRoundNumber);
+            state.FinalizeRoundScores(activeRound, markCompleted: true);
+            state.CompleteSummaryOnShrink(RoomStatus.Finished, summaryEnteredAtUtc: null);
+            (SummaryDetailsDto summary, _) = state.BuildDualScoreboards(SummaryKind.Game, RoomStatus.Finished, state.CurrentRound);
+            state.LastSummaryDetails = summary;
+            _ = env;
+        }
+        else
+        {
+            RefreshSummaryIfInSummaryPhase(state);
+        }
+    }
+
     private static void RefreshSummaryIfInSummaryPhase(RoomRuntimeState state)
     {
         if (!state.IsSummaryOrFinishedPhase)

@@ -35,4 +35,6 @@ public union RoomEvent(
     PlayerKickedEvent,
     RoundQueueUpdatedEvent,
     RoundPlaylistUpdatedEvent,
-    QueueShrunkSummaryCompletedEvent);
+    QueueShrunkSummaryCompletedEvent,
+    RoundPlanAddedEvent,
+    RoundPlanRemovedEvent);
