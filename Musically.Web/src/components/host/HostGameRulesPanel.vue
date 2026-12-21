@@ -605,17 +605,17 @@ defineExpose({
               </div>
               <div class="form-check form-switch mb-0">
                 <input
-                  id="ruleAcceptFeaturedArtist"
+                  id="ruleRequireFeaturedArtist"
                   class="form-check-input"
                   type="checkbox"
                   role="switch"
-                  :checked="localOptions.matching.acceptFeaturedArtist"
+                  :checked="localOptions.matching.requireFeaturedArtist"
                   :disabled="isDisabled"
-                  @change="updateMatching({ acceptFeaturedArtist: ($event.target as HTMLInputElement).checked })"
+                  @change="updateMatching({ requireFeaturedArtist: ($event.target as HTMLInputElement).checked })"
                 />
-                <label class="form-check-label small" for="ruleAcceptFeaturedArtist">
-                  Accept featured artists
-                  <InfoTooltip label="Accept featured artists" text="Allows matching any individually credited artist on collaborations (comma or feat./ft.)." />
+                <label class="form-check-label small" for="ruleRequireFeaturedArtist">
+                  Require featured artists
+                  <InfoTooltip label="Require featured artists" text="When on, players must include featured or collaborating artists (e.g. 'Daft Punk feat. Pharrell'). When off, naming any individually credited artist counts." />
                 </label>
               </div>
               <div class="form-check form-switch mb-0">

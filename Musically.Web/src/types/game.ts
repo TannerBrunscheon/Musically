@@ -95,7 +95,7 @@ export interface MatchingRulesDto {
   typoTolerance: TypoTolerance;
   ignoreLeadingThe: boolean;
   allowAmpersandSwap: boolean;
-  acceptFeaturedArtist: boolean;
+  requireFeaturedArtist: boolean;
   stripEditionTags: boolean;
 }
 

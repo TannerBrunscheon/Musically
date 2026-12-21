@@ -132,7 +132,7 @@ public static partial class GuessMatcher
             return true;
         }
 
-        if (!rules.AcceptFeaturedArtist)
+        if (rules.RequireFeaturedArtist)
         {
             return false;
         }

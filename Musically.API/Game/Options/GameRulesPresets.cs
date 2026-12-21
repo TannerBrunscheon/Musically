@@ -55,7 +55,7 @@ public static class GameRulesPresets
                 TypoTolerance: TypoTolerance.Standard,
                 IgnoreLeadingThe: true,
                 AllowAmpersandSwap: true,
-                AcceptFeaturedArtist: true,
+                RequireFeaturedArtist: false,
                 StripEditionTags: true),
             Pacing: new PacingRulesDto(
                 AllowPlayerPass: false,

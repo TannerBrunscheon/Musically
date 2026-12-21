@@ -124,7 +124,7 @@ public sealed record MatchingRulesDto(
     [property: Id(3)] TypoTolerance TypoTolerance = TypoTolerance.Standard,
     [property: Id(4)] bool IgnoreLeadingThe = true,
     [property: Id(5)] bool AllowAmpersandSwap = true,
-    [property: Id(6)] bool AcceptFeaturedArtist = true,
+    [property: Id(6)] bool RequireFeaturedArtist = false,
     [property: Id(7)] bool StripEditionTags = true);
 
 /// <summary>

@@ -185,7 +185,7 @@ describe('GameHubClient', () => {
         typoTolerance: 1,
         ignoreLeadingThe: true,
         allowAmpersandSwap: true,
-        acceptFeaturedArtist: true,
+        requireFeaturedArtist: false,
         stripEditionTags: true,
       },
       pacing: {

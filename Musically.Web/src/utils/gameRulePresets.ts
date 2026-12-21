@@ -93,7 +93,7 @@ export const CLASSIC_ROOM_OPTIONS: RoomOptionsDto = {
     typoTolerance: TypoTolerance.Standard,
     ignoreLeadingThe: true,
     allowAmpersandSwap: true,
-    acceptFeaturedArtist: true,
+    requireFeaturedArtist: false,
     stripEditionTags: true,
   },
   pacing: {

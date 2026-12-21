@@ -30,8 +30,9 @@ public sealed class ConfigurableMatchingTests
         Assert.True(GuessMatcher.IsMatch("Simon and Garfunkel", "Simon & Garfunkel", new MatchingRulesDto(AllowAmpersandSwap: true)));
         Assert.False(GuessMatcher.IsMatch("Simon and Garfunkel", "Simon & Garfunkel", new MatchingRulesDto(AllowAmpersandSwap: false, TypoTolerance: TypoTolerance.Strict)));
 
-        Assert.True(GuessMatcher.IsArtistMatch("Daft Punk", "Daft Punk feat. Pharrell", new MatchingRulesDto(AcceptFeaturedArtist: true)));
-        Assert.False(GuessMatcher.IsArtistMatch("Daft Punk", "Daft Punk feat. Pharrell", new MatchingRulesDto(AcceptFeaturedArtist: false, TypoTolerance: TypoTolerance.Strict)));
+        Assert.True(GuessMatcher.IsArtistMatch("Daft Punk", "Daft Punk feat. Pharrell", new MatchingRulesDto(RequireFeaturedArtist: false)));
+        Assert.False(GuessMatcher.IsArtistMatch("Daft Punk", "Daft Punk feat. Pharrell", new MatchingRulesDto(RequireFeaturedArtist: true, TypoTolerance: TypoTolerance.Strict)));
+        Assert.True(GuessMatcher.IsArtistMatch("Daft Punk feat. Pharrell", "Daft Punk feat. Pharrell", new MatchingRulesDto(RequireFeaturedArtist: true, TypoTolerance: TypoTolerance.Strict)));
     }
 
     [Fact]
