@@ -201,8 +201,11 @@ public sealed class GameTapeReplayBuilderTests
             await origin.Playback.ConfirmPlaybackStartedAsync(roomCode, hostId, created.HostToken, roundId);
             time.Advance(TimeSpan.FromSeconds(10));
             await origin.Guessing.SubmitGuessAsync(roomCode, playerSid, roundId, state.CurrentRound.CleanTitle, connectionId: "conn-p1");
-            await sink.DrainAsync();
         }
+
+        // Drain after disposing origin so its 250ms tick timer cannot enqueue a stale
+        // heartbeat-timeout PlaybackPausedEvent after takeover hydrates from the store.
+        await sink.DrainAsync();
 
         // Simulate crash recovery into a fresh grain silo where EventStream holds only post-snapshot tail seq > 1
         using EngineTestHarness takeover = stores.CreateHarness(

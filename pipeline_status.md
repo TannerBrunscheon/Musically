@@ -10,7 +10,7 @@
 | **Active Mission** | `(none)` |
 | **Pipeline Phase** | Idle — Hygiene & folder reorg sweep 30 (`chore/hygiene-sweep-30-folder-reorg`) |
 | **Coordination Files** | 01 ⬜  02 ⬜  03 ⬜  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
-| **Session Count** | 30 |
+| **Session Count** | 31 |
 | **Last Architecture Sweep** | 30 (2026-12-21) |
 | **Authorized Scope** | `(none)` |
 
