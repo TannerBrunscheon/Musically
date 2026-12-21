@@ -26,4 +26,8 @@ public interface ILeagueStandingsStore
         Guid leagueId,
         int limit = 20,
         CancellationToken cancellationToken = default);
+
+    Task<LeagueStandingsResponseDto> GetStandingsAsync(
+        LeagueDetailDto league,
+        CancellationToken cancellationToken = default);
 }

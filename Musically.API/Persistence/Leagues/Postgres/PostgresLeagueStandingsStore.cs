@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Dapper;
 using Musically.API.Contracts;
+using Musically.API.Game.Leagues;
 using Npgsql;
 
 namespace Musically.API.Persistence.Leagues.Postgres;
@@ -92,6 +93,118 @@ public sealed class PostgresLeagueStandingsStore(NpgsqlDataSource dataSource) : 
             new DateTimeOffset(DateTime.SpecifyKind(r.PlayedAtUtc, DateTimeKind.Utc)))).ToArray();
     }
 
+    public async Task<LeagueStandingsResponseDto> GetStandingsAsync(
+        LeagueDetailDto league,
+        CancellationToken cancellationToken = default)
+    {
+        const string resultsSql = """
+            SELECT
+                room_code AS RoomCode,
+                entity_type AS EntityType,
+                entity_id AS EntityId,
+                counts_toward_standings AS CountsTowardStandings,
+                competition_format AS CompetitionFormat,
+                entity_name AS EntityName,
+                final_points AS FinalPoints,
+                final_rank AS FinalRank,
+                played_at_utc AS PlayedAtUtc,
+                participants_json::text AS ParticipantsJson
+            FROM league_match_results
+            WHERE league_id = @LeagueId
+            ORDER BY played_at_utc DESC;
+            """;
+
+        const string teamMetaSql = """
+            SELECT
+                team_id AS TeamId,
+                is_solo_entity AS IsSoloEntity
+            FROM league_teams
+            WHERE league_id = @LeagueId;
+            """;
+
+        const string activeMembersSql = """
+            SELECT
+                tm.team_id AS TeamId,
+                tm.user_id AS UserId,
+                u.display_name AS DisplayName,
+                tm.role AS Role
+            FROM league_team_members tm
+            INNER JOIN league_teams t ON t.team_id = tm.team_id
+            INNER JOIN users u ON u.user_id = tm.user_id
+            WHERE tm.league_id = @LeagueId
+              AND t.is_archived = false
+            ORDER BY tm.role ASC, u.display_name ASC;
+            """;
+
+        await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(cancellationToken);
+        IEnumerable<ResultRow> rows = await conn.QueryAsync<ResultRow>(
+            new CommandDefinition(resultsSql, new { league.LeagueId }, cancellationToken: cancellationToken));
+
+        Dictionary<Guid, bool> teamSoloMap = [];
+        Dictionary<Guid, List<ActiveMemberRow>> activeMembersByTeam = [];
+        if (league.Settings.CompetitionFormat == CompetitionFormat.Teams)
+        {
+            IEnumerable<TeamMetaRow> metaRows = await conn.QueryAsync<TeamMetaRow>(
+                new CommandDefinition(teamMetaSql, new { league.LeagueId }, cancellationToken: cancellationToken));
+            foreach (TeamMetaRow m in metaRows)
+            {
+                teamSoloMap[m.TeamId] = m.IsSoloEntity;
+            }
+
+            IEnumerable<ActiveMemberRow> memberRows = await conn.QueryAsync<ActiveMemberRow>(
+                new CommandDefinition(activeMembersSql, new { league.LeagueId }, cancellationToken: cancellationToken));
+            foreach (ActiveMemberRow m in memberRows)
+            {
+                if (!activeMembersByTeam.TryGetValue(m.TeamId, out List<ActiveMemberRow>? list))
+                {
+                    list = [];
+                    activeMembersByTeam[m.TeamId] = list;
+                }
+                list.Add(m);
+            }
+        }
+
+        LeagueMatchResultFact[] facts = rows.Select(r => new LeagueMatchResultFact(
+            RoomCode: r.RoomCode,
+            LeagueId: league.LeagueId,
+            CountsTowardStandings: r.CountsTowardStandings,
+            CompetitionFormat: (CompetitionFormat)r.CompetitionFormat,
+            EntityType: (LeagueEntityType)r.EntityType,
+            EntityId: r.EntityId,
+            EntityName: r.EntityName,
+            FinalPoints: r.FinalPoints,
+            FinalRank: r.FinalRank,
+            PlayedAtUtc: new DateTimeOffset(DateTime.SpecifyKind(r.PlayedAtUtc, DateTimeKind.Utc)),
+            ParticipantUserIds: ParseParticipants(r.ParticipantsJson),
+            IsSoloEntity: teamSoloMap.GetValueOrDefault(r.EntityId, false))).ToArray();
+
+        return LeagueStandingsAggregator.Build(
+            league,
+            facts,
+            activeMembersByTeam.ToDictionary(
+                kvp => kvp.Key,
+                kvp => (IReadOnlyList<LeagueStandingsMemberSource>)kvp.Value
+                    .Select(m => new LeagueStandingsMemberSource(m.UserId, m.DisplayName, (LeagueTeamRole)m.Role))
+                    .ToArray()));
+    }
+
+    private static IReadOnlyList<Guid> ParseParticipants(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return [];
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<Guid[]>(json) ?? [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+
     private sealed class RecentMatchRow
     {
         public string RoomCode { get; set; } = string.Empty;
@@ -101,5 +214,33 @@ public sealed class PostgresLeagueStandingsStore(NpgsqlDataSource dataSource) : 
         public string? WinnerName { get; set; }
         public int WinnerPoints { get; set; }
         public DateTime PlayedAtUtc { get; set; }
+    }
+
+    private sealed class ResultRow
+    {
+        public string RoomCode { get; set; } = string.Empty;
+        public int EntityType { get; set; }
+        public Guid EntityId { get; set; }
+        public bool CountsTowardStandings { get; set; }
+        public int CompetitionFormat { get; set; }
+        public string EntityName { get; set; } = string.Empty;
+        public int FinalPoints { get; set; }
+        public int FinalRank { get; set; }
+        public DateTime PlayedAtUtc { get; set; }
+        public string? ParticipantsJson { get; set; }
+    }
+
+    private sealed class TeamMetaRow
+    {
+        public Guid TeamId { get; set; }
+        public bool IsSoloEntity { get; set; }
+    }
+
+    private sealed class ActiveMemberRow
+    {
+        public Guid TeamId { get; set; }
+        public Guid UserId { get; set; }
+        public string DisplayName { get; set; } = string.Empty;
+        public int Role { get; set; }
     }
 }

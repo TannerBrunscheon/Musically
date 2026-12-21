@@ -107,7 +107,10 @@ public sealed class ProfileController(
                 stats.GamesPlayed,
                 stats.RoundsSolved,
                 stats.TotalPoints,
-                stats.AverageSolveTimeMs
+                stats.AverageSolveTimeMs,
+                stats.MatchWins,
+                stats.FirstPlaceFinishes,
+                stats.AvgPointsPerGuessedSong
             })
         };
 

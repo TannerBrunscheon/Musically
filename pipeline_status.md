@@ -5,12 +5,12 @@
 | Category | Status / Value |
 | :--- | :--- |
 | **Integrity Score** | 🟢 [Integrity: 100%] |
-| **Mission State** | [IN-FLIGHT: architect] |
-| **Active Persona** | Architect |
-| **Active Mission** | #67 — Weekly Leagues, Multi-Host Management, Team Rosters & Regular Badges |
-| **Pipeline Phase** | Phase 1 — Architect (Slice 3 PR open; ready for Slice 4 planning) |
-| **Coordination Files** | 01 ✅  02 ✅  03 ✅  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
-| **Session Count** | 32 |
+| **Mission State** | [IDLE] |
+| **Active Persona** | None |
+| **Active Mission** | None (`#67` complete — PR stack `#147` → `#148` → `#149` → `#151`) |
+| **Pipeline Phase** | Idle (ready for next mission) |
+| **Coordination Files** | 01 ⬜  02 ⬜  03 ⬜  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
+| **Session Count** | 33 |
 | **Last Architecture Sweep** | 30 (2026-12-21) |
 | **Authorized Scope** | `(none)` |
 
@@ -27,9 +27,9 @@
 5. **Skill Authority:** Brain types `/lfe-boot`, `/lfe-whats-next`, `/lfe-scout`, `/lfe-extract-domain`, or `LFE-FORCE`.
 
 ## 📜 Recent Missions (max 3 — full history: [.docs/quality/CHANGELOG.md](.docs/quality/CHANGELOG.md) → [.docs/archive/changelog-history.md](.docs/archive/changelog-history.md))
+- `#67` — Weekly Leagues, Multi-Host Management, Team Rosters & Regular Badges (Slices 1–4 shipped as stacked PRs `#147` → `#148` → `#149` → `#151`: `V14` schema, `LeagueSettingsNormalizer`, SHA-256 invites, persistent teams & Captain hand-off, `MatchEventSettingsDto` binding, idempotent `league_match_results`, Stage dead-center title & solved Theme banner, `RegularBadgeEvaluator`, live Standings, `/profile` wins & `AvgPointsPerGuessedSong` + auto guest claim; `427/427` xUnit, `101/101` Vitest, `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#67` 2026-12-21)
 - `#69` — Guess the Theme Bonus Round & Playlist Privacy (`V13` round theme columns, `ThemeRulesDto`, privacy scrubbing on non-host snapshots/summaries, event-sourced FIFO guesses, multi-winner + Team dedup + `Relative` on-top bonus, `EndOfRound` Undo, started-round lock, gear dropdown consolidating Playlist/Songs/Shuffle/Theme/Remove, `X` dismiss triage, `Add Rule` fix; `414/414` xUnit, `98/98` Vitest, `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#69` 2026-12-21)
 - `#56` — Teams Mode, Match Settings, Raffles Wiring & Nested Leaderboards (numeric `CompetitionFormat`, atomic `CreateGameRoom` `matchSettings`, `RoomGrain.Timers.cs` + `RoomEventSerializer` descriptor map, `#55` team-raffle seam, Host `Hide offline` toggle, Stage entity pagination & auto-scroll podium, `RenameTeam`, team-rank fix; `409/409` xUnit, `94/94` Vitest, `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#56` 2026-12-21)
-- `#55` — Drink Raffles: Ticket Rules, Live Stage Draw & Mobile Claim Flow (descriptor-driven `IRaffleTicketRule` + `RAFFLE_RULE_DESCRIPTORS`, `song_participation`/`song_winner`/`song_score_suffix`/`song_score_contains` with default `11` contains & `111` suffix, enabled on all presets except Hardcore Purist, event-sourced `RoomRaffleState`, 3.5s spoiler-safe spin & `AutoAdvance` pause, Host/Stage/Player UI; `400/400` xUnit, `89/89` Vitest, `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#55` 2026-12-21)
 
 ---
 

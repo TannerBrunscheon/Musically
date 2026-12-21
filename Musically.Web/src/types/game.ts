@@ -620,6 +620,9 @@ export interface PlayerStats {
   roundsSolved: number;
   totalPoints: number;
   averageSolveTimeMs: number;
+  matchWins?: number;
+  firstPlaceFinishes?: number;
+  avgPointsPerGuessedSong?: number;
 }
 
 export interface ClaimGuestRequest {

@@ -106,6 +106,20 @@ public sealed class LeaguesController(
         return Ok(matches);
     }
 
+    [AllowAnonymous]
+    [HttpGet("{slug}/standings")]
+    public async Task<IActionResult> GetStandingsAsync(string slug, CancellationToken cancellationToken)
+    {
+        LeagueDetailDto? league = await leagueStore.GetBySlugAsync(slug, GetUserId(), cancellationToken);
+        if (league is null)
+        {
+            return NotFound(new { error = "league_not_found", message = "League not found." });
+        }
+
+        LeagueStandingsResponseDto standings = await standingsStore.GetStandingsAsync(league, cancellationToken);
+        return Ok(standings);
+    }
+
     [HttpPost]
     public async Task<IActionResult> CreateLeagueAsync(
         [FromBody] CreateLeagueRequest request,

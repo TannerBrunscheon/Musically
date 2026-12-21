@@ -28,7 +28,10 @@ public sealed record PlayerStatsRecord(
     int GamesPlayed,
     int RoundsSolved,
     long TotalPoints,
-    int AverageSolveTimeMs);
+    int AverageSolveTimeMs,
+    int MatchWins = 0,
+    int FirstPlaceFinishes = 0,
+    int AvgPointsPerGuessedSong = 0);
 
 public sealed class UsernameAlreadyTakenException(string displayName)
     : Exception($"Username '{displayName}' is already taken.");

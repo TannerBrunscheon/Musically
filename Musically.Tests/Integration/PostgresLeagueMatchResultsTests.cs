@@ -7,7 +7,8 @@ using Npgsql;
 
 namespace Musically.Tests.Integration;
 
-public sealed class PostgresLeagueMatchResultsTests(PostgresDatabaseFixture db) : IClassFixture<PostgresDatabaseFixture>
+[Collection(nameof(PostgresPersistenceCollection))]
+public sealed class PostgresLeagueMatchResultsTests(PostgresDatabaseFixture db)
 {
     [Fact]
     public async Task PersistMatchResults_IsIdempotentOnConflictDoNothing_AndPreservesExhibitionFlag()
