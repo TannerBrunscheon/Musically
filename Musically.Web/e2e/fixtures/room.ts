@@ -35,11 +35,11 @@ export async function createHostRoom(
   }
 
   if (options.totalRounds !== undefined) {
-    await hostPage.getByRole('spinbutton', { name: /Game Rounds/i }).fill(String(options.totalRounds));
+    await hostPage.getByRole('slider', { name: /Game Rounds/i }).fill(String(options.totalRounds));
   }
 
   if (options.songsPerRound !== undefined) {
-    await hostPage.getByRole('spinbutton', { name: /Songs per Round/i }).fill(String(options.songsPerRound));
+    await hostPage.getByRole('slider', { name: /Songs per Round/i }).fill(String(options.songsPerRound));
   }
 
   if (options.countsTowardStandings === false) {
