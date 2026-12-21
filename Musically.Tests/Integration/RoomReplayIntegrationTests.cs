@@ -171,6 +171,10 @@ public sealed class PostgresRoomReplayIntegrationTests(PostgresDatabaseFixture f
             await guestConn.StartAsync();
             await guestConn.InvokeAsync("JoinRoomAsPlayer", roomCode, guestSessionId, "Pg Guest");
 
+            await using HubConnection stageConn = CreateHubConnection(firstServer);
+            await stageConn.StartAsync();
+            await stageConn.InvokeAsync("JoinRoomAsDisplay", roomCode, displayToken!);
+
             userContext.IsAuthenticated = true;
             await hostConn.InvokeAsync("StartNextRound", roomCode, hostToken);
             Guid round1Id = await loadTrackTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));

@@ -375,7 +375,7 @@ public sealed class MusicProviderHubAndPostgresTests(MusicProvidersDatabaseFixtu
             Assert.NotNull(coldState.PlaylistTrackIds);
             Assert.Equal(expectedPlaylistIds, coldState.PlaylistTrackIds.OrderBy(id => id).ToArray());
 
-            await coldHarness.Flow.StartNextRoundAsync(spRoom.RoomCode, host.UserId, spRoom.HostToken);
+            await coldHarness.StartNextRoundWithStageAsync(spRoom.RoomCode, host.UserId, spRoom.HostToken);
             Assert.NotNull(coldState.CurrentRound);
             Assert.Equal("spotify", coldState.CurrentRound.ProviderType);
             Assert.Contains(coldState.CurrentRound.TrackId, expectedPlaylistIds);

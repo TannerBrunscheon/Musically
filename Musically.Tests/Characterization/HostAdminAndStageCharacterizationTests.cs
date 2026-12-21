@@ -411,6 +411,11 @@ public sealed class HostAdminAndStageCharacterizationTests(CharacterizationDatab
             await using HubConnection _playerA = playerA;
             await playerA.InvokeAsync("JoinRoomAsPlayer", roomCode, playerSid, "CrashSurvivor");
 
+            (HubConnection stageA, _) =
+                await CharacterizationHubFixture.ConnectAsync(factoryA);
+            await using HubConnection _stageA = stageA;
+            await stageA.InvokeAsync("JoinRoomAsDisplay", roomCode, room.DisplayToken!);
+
             await hostA.InvokeAsync("StartNextRound", roomCode, hostToken);
             await RecordingHubClient.WaitUntilAsync(() => hostEventsA.HostSongMetadataUpdates.Count == 1);
 
