@@ -1,10 +1,7 @@
 import { RevealTarget, type CharRevealDto } from '@/types/game';
 
-export const MIN_TOTAL_ROUNDS = 5;
-export const MAX_TOTAL_ROUNDS = 20;
-export const DEFAULT_TOTAL_ROUNDS = 10;
-
 export const MIN_GAME_ROUNDS = 1;
+export const MAX_GAME_ROUNDS = 20;
 export const DEFAULT_GAME_ROUNDS = 3;
 export const MIN_SONGS_PER_ROUND = 1;
 export const MAX_SONGS_PER_ROUND = 50;
@@ -159,17 +156,6 @@ export function buildHostRevealRow(mask: string, answer?: string | null): HostRe
 }
 
 /**
- * Clamps requested round count to the valid `[5, 20]` range.
- */
-export function clampTotalRounds(totalRounds: number): number {
-  if (!Number.isFinite(totalRounds)) {
-    return DEFAULT_TOTAL_ROUNDS;
-  }
-
-  return Math.min(MAX_TOTAL_ROUNDS, Math.max(MIN_TOTAL_ROUNDS, Math.round(totalRounds)));
-}
-
-/**
  * Clamps configurable Game rounds to `[1, 20]`.
  */
 export function clampGameRounds(totalRounds: number): number {
@@ -177,7 +163,7 @@ export function clampGameRounds(totalRounds: number): number {
     return DEFAULT_GAME_ROUNDS;
   }
 
-  return Math.min(MAX_TOTAL_ROUNDS, Math.max(MIN_GAME_ROUNDS, Math.round(totalRounds)));
+  return Math.min(MAX_GAME_ROUNDS, Math.max(MIN_GAME_ROUNDS, Math.round(totalRounds)));
 }
 
 /**

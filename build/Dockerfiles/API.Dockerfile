@@ -14,6 +14,8 @@ WORKDIR "/src/Musically.API"
 RUN dotnet publish "./Musically.API.csproj" -c $BUILD_CONFIGURATION -o /app/publish /p:UseAppHost=false
 
 FROM base AS final
+ENV DOTNET_gcServer=0 \
+    DOTNET_GCConserveMemory=9
 WORKDIR /app
 COPY --from=build /app/publish .
 ENTRYPOINT ["dotnet", "Musically.API.dll"]

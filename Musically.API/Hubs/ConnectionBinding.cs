@@ -8,4 +8,5 @@ namespace Musically.API.Hubs;
 public sealed record ConnectionBinding(
     string RoomCode,
     ConnectionRole Role,
-    string? PlayerSessionId);
+    string? PlayerSessionId,
+    Guid? PublicPlayerId = null);

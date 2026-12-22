@@ -3,10 +3,12 @@ import type { GameHubClient } from '@/services/gameHubClient';
 import type {
   AudioOutputDeviceOption,
   HostActiveSongDto,
+  HostUpNextSongDto,
   HostAudioStatus,
   LiveSolveFeedEntry,
   MusicProviderType,
   PlayerSummaryDto,
+  RoomOptionsDto,
   RoomStatus,
   ScoringMode,
   UpdateRoomOptionsInputDto,
@@ -63,6 +65,7 @@ export interface HostSessionContext {
   };
 
   options: {
+    roomOptions: ReadonlyRef<RoomOptionsDto>;
     endSongEarlyEnabled: ReadonlyRef<boolean>;
     autoAdvanceEnabled: ReadonlyRef<boolean>;
     summaryDelaySeconds: ReadonlyRef<number>;
@@ -72,12 +75,16 @@ export interface HostSessionContext {
 
   summary: {
     hostActiveSong: ReadonlyRef<HostActiveSongDto | null>;
+    hostUpNextSong: ReadonlyRef<HostUpNextSongDto | null>;
     liveSolveFeed: ReadonlyRef<readonly Readonly<LiveSolveFeedEntry>[]>;
     scoreboardRevealed: ReadonlyRef<boolean>;
+    showJoinQrOverlay: ReadonlyRef<boolean>;
+    displayConnectionCount: ReadonlyRef<number>;
     summaryRemainingMs: ReadonlyRef<number>;
     applyScoreboardRevealedLocally: () => void;
     stopSummaryTimer: () => void;
     revealScoreboard: () => Promise<void>;
+    toggleJoinQrOverlay: () => Promise<void>;
   };
 
   scoreboards: {

@@ -32,6 +32,28 @@ public sealed class PostgresRoomLifecycleStore(NpgsqlDataSource dataSource) : IR
             : PostgresPersistenceHelpers.ParseRoomStatus(rawStatus);
     }
 
+    public async Task<IReadOnlyList<string>> GetOpenRoomCodesByHostAsync(
+        Guid hostUserId,
+        CancellationToken cancellationToken = default)
+    {
+        if (hostUserId == Guid.Empty)
+        {
+            return [];
+        }
+
+        const string sql = """
+            SELECT room_code
+            FROM rooms
+            WHERE host_user_id = @HostUserId
+              AND status NOT IN ('Finished', '5')
+            ORDER BY heartbeat_utc DESC, room_code ASC;
+            """;
+
+        await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        return (await connection.QueryAsync<string>(
+            new CommandDefinition(sql, new { HostUserId = hostUserId }, cancellationToken: cancellationToken))).ToArray();
+    }
+
     public async Task FinishRoomAsync(
         string roomCode,
         CancellationToken cancellationToken = default)
@@ -43,6 +65,12 @@ public sealed class PostgresRoomLifecycleStore(NpgsqlDataSource dataSource) : IR
             SET status = @Status,
                 heartbeat_utc = now()
             WHERE room_code = @RoomCode;
+
+            UPDATE rounds
+            SET ended_at_utc = now()
+            WHERE room_code = @RoomCode
+              AND started_at_utc IS NOT NULL
+              AND ended_at_utc IS NULL;
             """;
 
         await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
@@ -176,7 +204,7 @@ public sealed class PostgresRoomLifecycleStore(NpgsqlDataSource dataSource) : IR
                     ScoringMode = options.ScoringMode.ToString(),
                     options.EndSongEarlyEnabled,
                     options.AutoAdvanceEnabled,
-                    SummaryDurationMs = RoomRuntimeState.ClampSummaryDurationMs(options.SummaryDurationMs),
+                    SummaryDurationMs = RoomOptionsNormalizer.ClampSummaryDurationMs(options.SummaryDurationMs),
                     ScoreboardRevealIntervalMs = ScoreCalculator.ValidateRevealStepIntervalMs(options.ScoreboardRevealIntervalMs)
                 },
                 cancellationToken: cancellationToken));

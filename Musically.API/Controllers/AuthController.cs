@@ -58,8 +58,9 @@ public sealed class AuthController(IOptions<LogtoOptions> logtoOptions) : Contro
 
     [Authorize]
     [HttpPost("logout")]
-    public async Task<IActionResult> LogoutAsync()
+    public async Task<IActionResult> LogoutAsync(CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         string? idToken = await HttpContext.GetTokenAsync("id_token");
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
 

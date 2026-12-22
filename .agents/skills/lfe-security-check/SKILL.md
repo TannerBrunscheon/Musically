@@ -25,7 +25,7 @@ Systematically examine the implementation diff for security vulnerabilities usin
 1. `.plans/builder_done.md` — list of changed files
 2. `.plans/tdd_report.md` — context on what was implemented
 3. `.plans/active_plan.md` — scope boundary
-4. `.docs/engineering/engineering-standards.md` (if present) — project security baseline
+4. `.docs/architecture/engineering-standards.md` (if present) — project security baseline
 
 ## Workflow
 

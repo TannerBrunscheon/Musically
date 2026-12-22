@@ -23,4 +23,5 @@ public sealed record RoomRoundConfig(
     string InitialArtistMask,
     CombinedRevealSchedule Schedule,
     int GameRoundNumber = 1,
-    int SongNumber = 1);
+    int SongNumber = 1,
+    int? ReleaseYear = null);

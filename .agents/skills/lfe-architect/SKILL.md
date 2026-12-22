@@ -22,8 +22,15 @@ Convert intent into a rigorous plan in `.plans/active_plan.md`. You are the gate
 3. **Complexity Gate**: You must confirm if the user chose "Full Pipeline" or "Scout Mode" during boot.
 4. **File-Based Handoffs**: Each step reads the previous step's coordination file, not the conversation.
 
+## Deferral Triage (orchestrator pickup)
+At each slice start, read `.plans/deferrals.md`. Triage every item:
+(a) cheap + in-slice → fold into the current `active_plan.md`;
+(b) otherwise → append to the trailing Deferral Sweep slice checklist in `.plans/03_slices.md` and re-run `python3 .agents/scripts/gh_project.py sync-slices --parent <num>`;
+(c) `structural` → propose a separate issue to the Brain (the only path to a new card).
+The issue may not close until every checkbox in the running deferral checklist is checked.
+
 ## Workflow
-1. **Issue Status & Branch Prep**: When starting a mission linked to GitHub Issue `#<num>`, immediately set `#<num>` to **`In Progress`** (`python3 .agents/scripts/gh_project.py move <num> --status in-progress`) and confirm work is on a dedicated feature/fix branch off `origin/develop`.
+1. . **Issue Status & Branch Prep**: When starting a mission linked to GitHub Issue `#<num>`, confirm `.plans/branch_prep.md` exists for the current slice. If it is missing, dispatch `/lfe-github-project` **Mission Setup** (issue → `In Progress`, work branch via `git checkout -b`, `branch_prep.md` written) before drafting the plan; if it already exists, read it to confirm the branch and issue status from disk. Never branch off `develop`, `main`, or an older merged branch — a multi-slice issue's branch that stacks on an unmerged prior slice is expected.
 2. **Design Tree**: Visualize the impact. Identify every module that will be touched.
 3. **The Grill Phase (Mandatory)**: Run `/lfe-grill-with-docs` first; propose a plan only once shared understanding is reached and `01_grill_summary.md` is written.
 4. **PRD Phase**: Run `/lfe-to-prd` to synthesize the grill output into a structured PRD.

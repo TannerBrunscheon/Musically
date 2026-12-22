@@ -25,7 +25,7 @@ function makePlayers(count: number) {
     playerId: `p-${idx + 1}`,
     displayName: `Player_${idx + 1}`,
     totalScore: (count - idx) * 100,
-    lastRoundPoints: 100,
+    lastSongPoints: 100,
     isRegistered: false,
   }));
 }
@@ -128,24 +128,48 @@ describe('sessionStorage & fetchJson helpers', () => {
 });
 
 describe('scoreboardReveal helpers', () => {
-  it('chunks ranks #6..#N in remainder-first bottom-up groups of 5 followed by #5..#1 individually', () => {
-    const steps23 = buildBottomUpRevealSteps(makePlayers(23));
-    expect(steps23.map((s) => s.label)).toEqual([
-      '#21–#23',
-      '#16–#20',
-      '#11–#15',
-      '#6–#10',
-      '#5',
-      '#4',
+  it('chunks ranks #4..#N in bottom-up groups of 10 anchored at multiples of 10, followed by #3, #2, #1', () => {
+    const steps50 = buildBottomUpRevealSteps(makePlayers(50));
+    expect(steps50.map((s) => s.label)).toEqual([
+      '#41–#50',
+      '#31–#40',
+      '#21–#30',
+      '#11–#20',
+      '#4–#10',
       '#3',
       '#2',
       '#1',
     ]);
-    expect(steps23[0]!.entries.map((e) => e.rank)).toEqual([21, 22, 23]);
-    expect(steps23[4]!.isTopFiveSolo).toBe(true);
+    expect(steps50[0]!.entries.map((e) => e.rank)).toEqual([
+      41, 42, 43, 44, 45, 46, 47, 48, 49, 50,
+    ]);
+    expect(steps50[5]!.isTopThreeSolo).toBe(true);
+
+    const steps51 = buildBottomUpRevealSteps(makePlayers(51));
+    expect(steps51.map((s) => s.label)).toEqual([
+      '#51',
+      '#41–#50',
+      '#31–#40',
+      '#21–#30',
+      '#11–#20',
+      '#4–#10',
+      '#3',
+      '#2',
+      '#1',
+    ]);
+
+    const steps23 = buildBottomUpRevealSteps(makePlayers(23));
+    expect(steps23.map((s) => s.label)).toEqual([
+      '#21–#23',
+      '#11–#20',
+      '#4–#10',
+      '#3',
+      '#2',
+      '#1',
+    ]);
 
     const steps7 = buildBottomUpRevealSteps(makePlayers(7));
-    expect(steps7.map((s) => s.label)).toEqual(['#6–#7', '#5', '#4', '#3', '#2', '#1']);
+    expect(steps7.map((s) => s.label)).toEqual(['#4–#7', '#3', '#2', '#1']);
 
     const steps3 = buildBottomUpRevealSteps(makePlayers(3));
     expect(steps3.map((s) => s.label)).toEqual(['#3', '#2', '#1']);
@@ -154,7 +178,8 @@ describe('scoreboardReveal helpers', () => {
     expect(computeScoreboardRevealDurationMs(0)).toBe(0);
     expect(computeScoreboardRevealDurationMs(1)).toBe(0);
     expect(computeScoreboardRevealDurationMs(2)).toBe(1500);
-    expect(computeScoreboardRevealDurationMs(23)).toBe(8 * 1500);
+    expect(computeScoreboardRevealDurationMs(50)).toBe(7 * 1500);
+    expect(computeScoreboardRevealDurationMs(51)).toBe(8 * 1500);
 
     expect(clampRevealIntervalMs(0)).toBe(0);
     expect(clampRevealIntervalMs(1000)).toBe(1000);

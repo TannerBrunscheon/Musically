@@ -5,9 +5,12 @@ import { useRoomLiveState } from '@/composables/useRoomLiveState';
 import { useScoreboards } from '@/composables/useScoreboards';
 import { gameHubClient } from '@/services/gameHubClient';
 import {
+  CompetitionFormat,
   type PlayerSummaryDto,
+  type RaffleDrawPublicDto,
   RoomStatus,
   type RoomSyncSnapshotDto,
+  type RoomTeamDto,
   type SummaryDetailsDto,
 } from '@/types/game';
 import { clampRevealIntervalMs, DEFAULT_REVEAL_INTERVAL_MS } from '@/utils/scoreboardReveal';
@@ -28,6 +31,16 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
   const errorMessage = shallowRef<string | null>(null);
 
   const scoreboardRevealed = shallowRef(false);
+  const revealedStepIndex = shallowRef(0);
+  const totalRevealSteps = shallowRef(0);
+  const showJoinQrOverlay = shallowRef(false);
+  const activeRaffleDraw = shallowRef<RaffleDrawPublicDto | null>(null);
+  const eventTitle = shallowRef<string | null>(null);
+  const leagueName = shallowRef<string | null>(null);
+  const countsTowardStandings = shallowRef<boolean>(true);
+  const teams = shallowRef<RoomTeamDto[]>([]);
+  const teamsMode = shallowRef(false);
+  const showTeamMembersOnStage = shallowRef(true);
   const scoreboardRevealIntervalMs = shallowRef(DEFAULT_REVEAL_INTERVAL_MS);
   const lobbyPlayersPage = shallowRef<PlayerSummaryDto[]>([]);
   const lobbyPage = shallowRef(1);
@@ -133,6 +146,16 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
       snapshot.topPlayers.length,
     );
     scoreboardRevealed.value = Boolean(snapshot.scoreboardRevealCompleted);
+    revealedStepIndex.value = snapshot.revealedStepIndex ?? (scoreboardRevealed.value ? (snapshot.totalRevealSteps ?? 0) : 0);
+    totalRevealSteps.value = snapshot.totalRevealSteps ?? 0;
+    showJoinQrOverlay.value = Boolean(snapshot.showJoinQrOverlay);
+    activeRaffleDraw.value = snapshot.activeRaffleDraw ?? null;
+    eventTitle.value = snapshot.matchSettings?.eventTitle ?? null;
+    leagueName.value = snapshot.leagueName ?? null;
+    countsTowardStandings.value = snapshot.countsTowardStandings ?? true;
+    teamsMode.value = snapshot.matchSettings?.competitionFormat === CompetitionFormat.Teams;
+    showTeamMembersOnStage.value = snapshot.matchSettings?.showTeamMembersOnStage ?? true;
+    teams.value = snapshot.teams ? [...snapshot.teams] : [];
     if (snapshot.roomOptions) {
       scoreboardRevealIntervalMs.value = clampRevealIntervalMs(
         snapshot.roomOptions.scoreboardRevealIntervalMs,
@@ -205,6 +228,9 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
         ) => {
           stopLobbyAutoScroll();
           scoreboardRevealed.value = false;
+          revealedStepIndex.value = 0;
+          totalRevealSteps.value = 0;
+          showJoinQrOverlay.value = false;
           live.applyRoundStarted(
             roundId,
             roundNum,
@@ -218,6 +244,18 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
         },
         SongContextUpdated: live.applySongContextUpdated,
         RevealCharacters: live.applyRevealCharacters,
+        RaffleDrawUpdated: (draw) => {
+          activeRaffleDraw.value = draw;
+        },
+        RoundThemeUpdated: live.applyRoundThemeUpdated,
+        MatchSettingsUpdated: (settings) => {
+          eventTitle.value = settings.eventTitle ?? null;
+          teamsMode.value = settings.competitionFormat === CompetitionFormat.Teams;
+          showTeamMembersOnStage.value = settings.showTeamMembersOnStage ?? true;
+        },
+        RoomTeamsUpdated: (nextTeams) => {
+          teams.value = [...nextTeams];
+        },
         RoundPaused: (roundId, pausedElapsedMs) => {
           if (live.applyRoundPaused(roundId, pausedElapsedMs)) {
             stopUiTimer();
@@ -226,14 +264,6 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
         RoundResumed: (roundId, resumedElapsedMs) => {
           if (live.applyRoundResumed(roundId, resumedElapsedMs)) {
             startUiTimer();
-          }
-        },
-        RoundEnded: (roundId, title, artist, albumArtUrl, leaderboard) => {
-          stopUiTimer();
-          if (
-            live.applyRoundEnded(roundId, title, artist, albumArtUrl, leaderboard, scoreboards)
-          ) {
-            scoreboardRevealed.value = false;
           }
         },
         StageSummaryUpdated: (summary: SummaryDetailsDto) => {
@@ -245,6 +275,8 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
             live.songNumber.value !== summary.songNumber;
           if (isNewSummary) {
             scoreboardRevealed.value = false;
+            revealedStepIndex.value = 1;
+            showJoinQrOverlay.value = false;
           }
           live.applyStageSummaryUpdated(summary, scoreboards);
           void scoreboards.fetchFullScoreboards();
@@ -261,10 +293,24 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
             void scoreboards.fetchFullScoreboards();
           }
         },
+        ScoreboardStepUpdated: (stepIndex, totalSteps) => {
+          revealedStepIndex.value = stepIndex;
+          totalRevealSteps.value = totalSteps;
+          if (totalSteps === 0 || stepIndex >= totalSteps) {
+            scoreboardRevealed.value = true;
+          }
+        },
         ScoreboardRevealCompleted: () => {
           scoreboardRevealed.value = true;
+          if (totalRevealSteps.value > 0) {
+            revealedStepIndex.value = totalRevealSteps.value;
+          }
+        },
+        StageJoinQrOverlayUpdated: (visible) => {
+          showJoinQrOverlay.value = visible;
         },
         RoomOptionsUpdated: (options) => {
+          live.applyRoomOptions(options);
           scoreboardRevealIntervalMs.value = clampRevealIntervalMs(
             options.scoreboardRevealIntervalMs,
           );
@@ -274,6 +320,8 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
           stopUiTimer();
           if (live.status.value !== RoomStatus.Finished) {
             scoreboardRevealed.value = false;
+            revealedStepIndex.value = 1;
+            showJoinQrOverlay.value = false;
           }
           live.applyGameEnded(totalRoundsCount, finalLeaderboard);
           void scoreboards.fetchFullScoreboards();
@@ -307,22 +355,6 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
         }
       }),
     );
-  }
-
-  async function notifyRevealCompleted(): Promise<void> {
-    if (
-      !live.roomCode.value ||
-      !displayToken.value ||
-      scoreboardRevealed.value ||
-      (!live.isSummaryStage.value && live.status.value !== RoomStatus.Finished)
-    ) {
-      return;
-    }
-    try {
-      await gameHubClient.player.notifyStageRevealCompleted(live.roomCode.value, displayToken.value);
-    } catch {
-      // Ignore transient disconnect/race when advancing summary stages.
-    }
   }
 
   onScopeDispose(() => {
@@ -359,7 +391,20 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
     topPlayers: live.topPlayers,
     finalStandings: live.finalStandings,
     scoreboardRevealed,
+    revealedStepIndex,
+    totalRevealSteps,
+    showJoinQrOverlay,
+    activeRaffleDraw,
+    roundTheme: live.roundTheme,
+    eventTitle,
+    leagueName,
+    countsTowardStandings,
+    teams,
+    teamsMode,
+    showTeamMembersOnStage,
     scoreboardRevealIntervalMs,
+    hideLiveScoresUntilSummary: live.hideLiveScoresUntilSummary,
+    showStageSolvers: live.showStageSolvers,
     lobbyPlayersPage,
     lobbyPage,
     lobbyTotalPages,
@@ -370,6 +415,5 @@ export function useStageDisplay(route: RouteLocationNormalizedLoaded) {
     loadLobbyPlayersPage,
     registerHubListeners,
     connectFromRoute,
-    notifyRevealCompleted,
   };
 }

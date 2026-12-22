@@ -23,7 +23,8 @@ public static class LocalDemoTrackCatalog
             0,
             60000,
             true,
-            DateTimeOffset.UnixEpoch),
+            DateTimeOffset.UnixEpoch,
+            ReleaseYear: 2021),
         new(
             Guid.Parse("00000000-0000-4000-8000-000000000002"),
             "local",
@@ -36,7 +37,8 @@ public static class LocalDemoTrackCatalog
             0,
             60000,
             true,
-            DateTimeOffset.UnixEpoch),
+            DateTimeOffset.UnixEpoch,
+            ReleaseYear: 2019),
         new(
             Guid.Parse("00000000-0000-4000-8000-000000000003"),
             "local",
@@ -49,7 +51,8 @@ public static class LocalDemoTrackCatalog
             0,
             60000,
             true,
-            DateTimeOffset.UnixEpoch),
+            DateTimeOffset.UnixEpoch,
+            ReleaseYear: 2022),
         new(
             Guid.Parse("00000000-0000-4000-8000-000000000004"),
             "local",
@@ -62,7 +65,8 @@ public static class LocalDemoTrackCatalog
             0,
             60000,
             true,
-            DateTimeOffset.UnixEpoch),
+            DateTimeOffset.UnixEpoch,
+            ReleaseYear: 2020),
         new(
             Guid.Parse("00000000-0000-4000-8000-000000000005"),
             "local",
@@ -75,7 +79,8 @@ public static class LocalDemoTrackCatalog
             0,
             60000,
             true,
-            DateTimeOffset.UnixEpoch)
+            DateTimeOffset.UnixEpoch,
+            ReleaseYear: 2024)
     ];
 
     public static readonly IReadOnlyList<SelectedTrack> SelectedTracks =
@@ -88,7 +93,8 @@ public static class LocalDemoTrackCatalog
             t.ProviderType,
             t.AudioUrl ?? $"/media/{t.TrackId:D}",
             t.StartOffsetMs,
-            t.DurationMs)).ToArray();
+            t.DurationMs,
+            t.ReleaseYear)).ToArray();
 
     private static readonly FrozenDictionary<Guid, string> MediaFileMap =
         Tracks.ToFrozenDictionary(t => t.TrackId, t => $"{t.TrackId:D}.mp3");

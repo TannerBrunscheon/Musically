@@ -1,3 +1,16 @@
+import type { ScoringMode, ScoringRulesDto, RevealRulesDto, MatchingRulesDto, PacingRulesDto } from './rules';
+import type { RaffleOptionsDto, RaffleTicketDto, RaffleDrawPublicDto } from './raffle';
+import type { ThemeRevealTiming, ThemeRewardType, ThemeRulesDto, RoundThemeStateDto } from './theme';
+import type { ChatOptionsDto } from './chat';
+import type { MusicProviderType } from './auth';
+
+export * from './rules';
+export * from './raffle';
+export * from './theme';
+export * from './chat';
+export * from './queue';
+export * from './auth';
+
 export enum RoomStatus {
   Lobby = 0,
   Buffering = 1,
@@ -8,10 +21,6 @@ export enum RoomStatus {
   SongSummary = 6,
 }
 
-export enum ScoringMode {
-  Absolute = 0,
-  Relative = 1,
-}
 
 export enum SummaryKind {
   Song = 0,
@@ -30,12 +39,50 @@ export interface CharRevealDto {
   target?: RevealTarget | 'Title' | 'Artist' | 'title' | 'artist';
 }
 
+export enum CompetitionFormat {
+  Solo = 0,
+  Teams = 1,
+}
+
+export interface MatchEventSettingsDto {
+  competitionFormat: CompetitionFormat;
+  maxTeamSize: number;
+  allowTeamCreationInLobby: boolean;
+  requireTeamCode: boolean;
+  eventTitle?: string | null;
+  requireRegisteredAccount: boolean;
+  showTeamMembersOnStage: boolean;
+  leagueId?: string | null;
+  countsTowardStandings?: boolean;
+}
+
+export const DEFAULT_MATCH_EVENT_SETTINGS: MatchEventSettingsDto = {
+  competitionFormat: CompetitionFormat.Solo,
+  maxTeamSize: 6,
+  allowTeamCreationInLobby: true,
+  requireTeamCode: false,
+  eventTitle: null,
+  requireRegisteredAccount: false,
+  showTeamMembersOnStage: true,
+};
+
+export interface RoomTeamDto {
+  teamId: string;
+  name: string;
+  teamCode: string;
+  memberCount: number;
+  memberPlayerIds: string[];
+}
+
 export interface PlayerSummaryDto {
   playerId: string;
   displayName: string;
   totalScore: number;
-  lastRoundPoints: number | null;
+  lastSongPoints: number | null;
   isRegistered: boolean;
+  isTeam?: boolean;
+  teamCode?: string | null;
+  teamMembers?: readonly PlayerSummaryDto[] | null;
 }
 
 export interface CreateRoomResultDto {
@@ -44,25 +91,42 @@ export interface CreateRoomResultDto {
   displayToken?: string | null;
 }
 
+export interface ActiveHostRoomDto {
+  roomCode: string;
+  status: RoomStatus;
+  hasLiveConnection: boolean;
+}
+
 export interface DisplayTokenResultDto {
   roomCode: string;
   displayToken: string;
 }
 
+
 export interface RoomOptionsDto {
-  scoringMode: ScoringMode;
-  endSongEarlyEnabled: boolean;
+  scoring: ScoringRulesDto;
+  reveals: RevealRulesDto;
+  matching: MatchingRulesDto;
+  pacing: PacingRulesDto;
   autoAdvanceEnabled: boolean;
   summaryDurationMs: number;
   scoreboardRevealIntervalMs: number;
+  raffles?: RaffleOptionsDto | null;
+  theme?: ThemeRulesDto | null;
+  chat?: ChatOptionsDto | null;
 }
 
 export interface UpdateRoomOptionsInputDto {
-  scoringMode?: ScoringMode | null;
-  endSongEarlyEnabled?: boolean | null;
+  scoring?: ScoringRulesDto | null;
+  reveals?: RevealRulesDto | null;
+  matching?: MatchingRulesDto | null;
+  pacing?: PacingRulesDto | null;
   autoAdvanceEnabled?: boolean | null;
   summaryDurationMs?: number | null;
   scoreboardRevealIntervalMs?: number | null;
+  raffles?: RaffleOptionsDto | null;
+  theme?: ThemeRulesDto | null;
+  chat?: ChatOptionsDto | null;
 }
 
 export interface HostActiveSongDto {
@@ -75,71 +139,21 @@ export interface HostActiveSongDto {
   gameRoundNumber: number;
   songNumber: number;
   effectiveSongsInRound: number;
+  releaseYear?: number | null;
 }
 
-export type QueuedSongSlotStatus = 'played' | 'playing' | 'upcoming';
-
-export interface QueuedSongSlotDto {
-  songNumber: number;
+export interface HostUpNextSongDto {
   trackId: string;
   cleanTitle: string;
   artistName: string;
   albumArtUrl: string | null;
-  status: QueuedSongSlotStatus;
-}
-
-export interface RoundQueueGroupDto {
-  gameRoundNumber: number;
+  releaseYear?: number | null;
   providerType: MusicProviderType;
-  externalPlaylistId: string | null;
-  playlistName: string | null;
-  configuredSongsCount: number;
-  effectiveSongsCount: number;
-  isCappedToPlaylist: boolean;
-  isStarted: boolean;
-  isCompleted: boolean;
-  songs: QueuedSongSlotDto[];
-  remainingPoolTracksCount: number;
+  gameRoundNumber: number;
+  songNumber: number;
+  isNextRound: boolean;
 }
 
-export interface RoomQueueDto {
-  roomCode: string;
-  currentGameRoundNumber: number;
-  currentSongNumber: number;
-  rounds: RoundQueueGroupDto[];
-}
-
-export interface PlaylistTrackOptionDto {
-  trackId: string;
-  cleanTitle: string;
-  artistName: string;
-  albumArtUrl: string | null;
-  alreadyQueuedInRound: boolean;
-}
-
-export interface ModerationPlayerDto {
-  playerId: string;
-  displayName: string;
-  isRegistered: boolean;
-  isConnected: boolean;
-  currentSongScore: number;
-  currentRoundScore: number;
-  totalScore: number;
-  hasSolvedTitle: boolean;
-  hasSolvedArtist: boolean;
-  roundScores: Record<string, number>;
-}
-
-export interface ModerationRosterPageDto {
-  roomCode: string;
-  currentGameRoundNumber: number;
-  scoringMode: ScoringMode;
-  totalCount: number;
-  page: number;
-  pageSize: number;
-  totalPages: number;
-  players: ModerationPlayerDto[];
-}
 
 export interface AudioOutputDeviceOption {
   deviceId: string;
@@ -172,6 +186,10 @@ export interface RoundConfigInputDto {
   externalPlaylistId: string | null;
   playlistName: string | null;
   songsPerRound: number | null;
+  isThemeRound?: boolean;
+  secretThemeAnswer?: string | null;
+  themeRevealTimingOverride?: ThemeRevealTiming | null;
+  themeRewardTypeOverride?: ThemeRewardType | null;
 }
 
 export interface RoomRoundPlanDto {
@@ -184,6 +202,10 @@ export interface RoomRoundPlanDto {
   isCappedToPlaylist: boolean;
   playedSongsCount: number;
   isCompleted: boolean;
+  isThemeRound?: boolean;
+  secretThemeAnswer?: string | null;
+  themeRevealTimingOverride?: ThemeRevealTiming | null;
+  themeRewardTypeOverride?: ThemeRewardType | null;
 }
 
 export interface SongContextDto {
@@ -238,12 +260,10 @@ export interface RoomSyncSnapshotDto {
   currentRoundId: string | null;
   currentTitleMask: string | null;
   currentArtistMask: string | null;
-  currentMask?: string | null;
   elapsedMs: number;
   durationMs: number;
   hasSolvedTitle: boolean;
   hasSolvedArtist: boolean;
-  hasSolvedCurrentRound: boolean;
   callerTotalScore: number;
   hostPlaybackProvider: string | null;
   hostPlaybackUri: string | null;
@@ -261,72 +281,24 @@ export interface RoomSyncSnapshotDto {
   roundPlans?: RoomRoundPlanDto[] | null;
   summaryDetails?: SummaryDetailsDto | null;
   hostActiveSong?: HostActiveSongDto | null;
+  hostUpNextSong?: HostUpNextSongDto | null;
   scoreboardRevealCompleted?: boolean;
   roomOptions?: RoomOptionsDto | null;
+  revealedStepIndex?: number;
+  totalRevealSteps?: number;
+  showJoinQrOverlay?: boolean;
+  displayConnectionCount?: number;
+  activeRaffleDraw?: RaffleDrawPublicDto | null;
+  callerRaffleTickets?: RaffleTicketDto[] | null;
+  matchSettings?: MatchEventSettingsDto | null;
+  teams?: RoomTeamDto[] | null;
+  callerTeamId?: string | null;
+  roundTheme?: RoundThemeStateDto | null;
+  leagueId?: string | null;
+  leagueName?: string | null;
+  countsTowardStandings?: boolean;
 }
 
-export interface AuthUser {
-  userId: string | null;
-  displayName: string;
-  avatarUrl: string | null;
-  isAdmin: boolean;
-}
-
-export type AuthMeResponse =
-  | { authenticated: false }
-  | ({ authenticated: true } & AuthUser);
-
-export interface LogoutResponse {
-  loggedOut: boolean;
-  endSessionUrl: string | null;
-}
-
-export interface UserProfile {
-  userId: string;
-  email: string | null;
-  displayName: string;
-  avatarUrl: string | null;
-  isAdmin: boolean;
-}
-
-export interface UpdateProfileRequest {
-  displayName: string;
-}
-
-export interface PlayerStats {
-  gamesPlayed: number;
-  roundsSolved: number;
-  totalPoints: number;
-  averageSolveTimeMs: number;
-}
-
-export interface ClaimGuestRequest {
-  playerSessionId: string;
-  adoptGuestDisplayName?: boolean;
-}
-
-export interface ClaimGuestResponse {
-  claimedRooms: number;
-  claimedRoundResults: number;
-  displayName?: string | null;
-}
-
-export type MusicProviderType = 'local' | 'spotify' | (string & {});
-
-export interface MusicProviderInfo {
-  providerType: MusicProviderType;
-  displayName: string;
-  configured: boolean;
-  connected: boolean;
-}
-
-export interface SpotifyPlaylistSummary {
-  id: string;
-  name: string;
-  trackCount: number;
-  imageUrl?: string | null;
-  ownerName?: string | null;
-}
 
 export interface PlayerSolvedNotificationPayload {
   playerId: string;

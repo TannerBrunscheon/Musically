@@ -21,7 +21,8 @@ public sealed class PostgresRoundStore(NpgsqlDataSource dataSource) : IRoundStor
             t.provider_type AS ProviderType,
             COALESCE(NULLIF(t.audio_url, ''), NULLIF(t.external_track_id, ''), '') AS PlaybackUri,
             t.start_offset_ms AS StartOffsetMs,
-            t.duration_ms AS DurationMs
+            t.duration_ms AS DurationMs,
+            t.release_year AS ReleaseYear
         FROM tracks t
         WHERE t.track_id = ANY(@TrackIds);
         """;
@@ -110,11 +111,13 @@ public sealed class PostgresRoundStore(NpgsqlDataSource dataSource) : IRoundStor
             INSERT INTO game_round_configs (
                 room_code, game_round_number, provider_type, external_playlist_id,
                 playlist_name, configured_songs_count, effective_songs_count,
-                is_capped_to_playlist, playlist_track_ids, queued_track_ids
+                is_capped_to_playlist, playlist_track_ids, queued_track_ids,
+                is_theme_round, secret_theme_answer, theme_reveal_timing, theme_reward_type
             ) VALUES (
                 @RoomCode, @GameRoundNumber, @ProviderType, @ExternalPlaylistId,
                 @PlaylistName, @ConfiguredSongsCount, @EffectiveSongsCount,
-                @IsCappedToPlaylist, @PlaylistTrackIds, @QueuedTrackIds
+                @IsCappedToPlaylist, @PlaylistTrackIds, @QueuedTrackIds,
+                @IsThemeRound, @SecretThemeAnswer, @ThemeRevealTiming, @ThemeRewardType
             )
             ON CONFLICT (room_code, game_round_number) DO UPDATE
             SET provider_type = EXCLUDED.provider_type,
@@ -124,7 +127,11 @@ public sealed class PostgresRoundStore(NpgsqlDataSource dataSource) : IRoundStor
                 effective_songs_count = EXCLUDED.effective_songs_count,
                 is_capped_to_playlist = EXCLUDED.is_capped_to_playlist,
                 playlist_track_ids = EXCLUDED.playlist_track_ids,
-                queued_track_ids = EXCLUDED.queued_track_ids;
+                queued_track_ids = EXCLUDED.queued_track_ids,
+                is_theme_round = EXCLUDED.is_theme_round,
+                secret_theme_answer = EXCLUDED.secret_theme_answer,
+                theme_reveal_timing = EXCLUDED.theme_reveal_timing,
+                theme_reward_type = EXCLUDED.theme_reward_type;
             """;
 
         await PostgresPersistenceHelpers.ExecuteInTransactionAsync(
@@ -151,9 +158,104 @@ public sealed class PostgresRoundStore(NpgsqlDataSource dataSource) : IRoundStor
                     : null,
                 QueuedTrackIds = updatedPlan.QueuedTrackIds is { Count: > 0 }
                     ? updatedPlan.QueuedTrackIds.ToArray()
-                    : null
+                    : null,
+                updatedPlan.IsThemeRound,
+                SecretThemeAnswer = string.IsNullOrWhiteSpace(updatedPlan.SecretThemeAnswer)
+                    ? null
+                    : updatedPlan.SecretThemeAnswer.Trim(),
+                ThemeRevealTiming = updatedPlan.ThemeRevealTimingOverride.HasValue
+                    ? (int)updatedPlan.ThemeRevealTimingOverride.Value
+                    : (int?)null,
+                ThemeRewardType = updatedPlan.ThemeRewardTypeOverride.HasValue
+                    ? (int)updatedPlan.ThemeRewardTypeOverride.Value
+                    : (int?)null
             },
             cancellationToken);
+    }
+
+    public async Task SyncRoundPlansAndTotalRoundsAsync(
+        string roomCode,
+        int totalRounds,
+        IReadOnlyList<RoomRoundPlanSpec> plans,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(plans);
+        string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
+
+        await using NpgsqlConnection connection = await dataSource.OpenConnectionAsync(cancellationToken);
+        await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+        await connection.ExecuteAsync(
+            new CommandDefinition(
+                "UPDATE rooms SET total_rounds = @TotalRounds WHERE room_code = @RoomCode;",
+                new { RoomCode = normalizedCode, TotalRounds = totalRounds },
+                transaction: transaction,
+                cancellationToken: cancellationToken));
+
+        await connection.ExecuteAsync(
+            new CommandDefinition(
+                "DELETE FROM game_round_configs WHERE room_code = @RoomCode;",
+                new { RoomCode = normalizedCode },
+                transaction: transaction,
+                cancellationToken: cancellationToken));
+
+        const string insertSql = """
+            INSERT INTO game_round_configs (
+                room_code, game_round_number, provider_type, external_playlist_id,
+                playlist_name, configured_songs_count, effective_songs_count,
+                is_capped_to_playlist, playlist_track_ids, queued_track_ids,
+                is_theme_round, secret_theme_answer, theme_reveal_timing, theme_reward_type
+            ) VALUES (
+                @RoomCode, @GameRoundNumber, @ProviderType, @ExternalPlaylistId,
+                @PlaylistName, @ConfiguredSongsCount, @EffectiveSongsCount,
+                @IsCappedToPlaylist, @PlaylistTrackIds, @QueuedTrackIds,
+                @IsThemeRound, @SecretThemeAnswer, @ThemeRevealTiming, @ThemeRewardType
+            );
+            """;
+
+        foreach (RoomRoundPlanSpec plan in plans)
+        {
+            await connection.ExecuteAsync(
+                new CommandDefinition(
+                    insertSql,
+                    new
+                    {
+                        RoomCode = normalizedCode,
+                        plan.GameRoundNumber,
+                        ProviderType = string.IsNullOrWhiteSpace(plan.ProviderType)
+                            ? "local"
+                            : plan.ProviderType.Trim().ToLowerInvariant(),
+                        ExternalPlaylistId = string.IsNullOrWhiteSpace(plan.ExternalPlaylistId)
+                            ? null
+                            : plan.ExternalPlaylistId.Trim(),
+                        PlaylistName = string.IsNullOrWhiteSpace(plan.PlaylistName)
+                            ? null
+                            : plan.PlaylistName.Trim(),
+                        plan.ConfiguredSongsCount,
+                        plan.EffectiveSongsCount,
+                        plan.IsCappedToPlaylist,
+                        PlaylistTrackIds = plan.PlaylistTrackIds is { Count: > 0 }
+                            ? plan.PlaylistTrackIds.Distinct().ToArray()
+                            : null,
+                        QueuedTrackIds = plan.QueuedTrackIds is { Count: > 0 }
+                            ? plan.QueuedTrackIds.ToArray()
+                            : null,
+                        plan.IsThemeRound,
+                        SecretThemeAnswer = string.IsNullOrWhiteSpace(plan.SecretThemeAnswer)
+                            ? null
+                            : plan.SecretThemeAnswer.Trim(),
+                        ThemeRevealTiming = plan.ThemeRevealTimingOverride.HasValue
+                            ? (int)plan.ThemeRevealTimingOverride.Value
+                            : (int?)null,
+                        ThemeRewardType = plan.ThemeRewardTypeOverride.HasValue
+                            ? (int)plan.ThemeRewardTypeOverride.Value
+                            : (int?)null
+                    },
+                    transaction: transaction,
+                    cancellationToken: cancellationToken));
+        }
+
+        await transaction.CommitAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<SelectedTrack>> GetTracksByIdsAsync(

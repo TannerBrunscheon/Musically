@@ -61,6 +61,9 @@ public static class RoomEventReducer
             case PartSolvedEvent partSolved:
                 RoomGameplayEventApplier.ApplyPartSolved(state, envelope, partSolved);
                 break;
+            case PlayerPassedEvent playerPassed:
+                RoomGameplayEventApplier.ApplyPlayerPassed(state, envelope, playerPassed);
+                break;
             case PlaybackPausedEvent playbackPaused:
                 RoomGameplayEventApplier.ApplyPlaybackPaused(state, envelope, playbackPaused);
                 break;
@@ -72,6 +75,9 @@ public static class RoomEventReducer
                 break;
             case RoundCompletedEvent roundCompleted:
                 RoomGameplayEventApplier.ApplyRoundCompleted(state, envelope, roundCompleted);
+                break;
+            case ScoreboardRevealStepAdvancedEvent stepAdvanced:
+                RoomGameplayEventApplier.ApplyScoreboardRevealStepAdvanced(state, envelope, stepAdvanced);
                 break;
             case ScoreboardRevealCompletedEvent:
                 RoomGameplayEventApplier.ApplyScoreboardRevealCompleted(state, envelope);
@@ -100,8 +106,108 @@ public static class RoomEventReducer
             case QueueShrunkSummaryCompletedEvent shrinkCompleted:
                 RoomControlEventApplier.ApplyQueueShrunkSummaryCompleted(state, envelope, shrinkCompleted);
                 break;
+            case RoundPlanAddedEvent planAdded:
+                RoomControlEventApplier.ApplyRoundPlanAdded(state, planAdded);
+                break;
+            case RoundPlanRemovedEvent planRemoved:
+                RoomControlEventApplier.ApplyRoundPlanRemoved(state, envelope, planRemoved);
+                break;
+            case StageJoinQrOverlaySetEvent qrOverlaySet:
+                RoomControlEventApplier.ApplyStageJoinQrOverlaySet(state, qrOverlaySet);
+                break;
+            case RaffleTicketsMintedEvent raffleMinted:
+                RoomRaffleEventApplier.ApplyTicketsMinted(state, raffleMinted);
+                break;
+            case RaffleDrawStartedEvent raffleStarted:
+                RoomRaffleEventApplier.ApplyDrawStarted(state, envelope, raffleStarted);
+                break;
+            case RaffleDrawWinnerRevealedEvent raffleRevealed:
+                RoomRaffleEventApplier.ApplyDrawWinnerRevealed(state, raffleRevealed);
+                break;
+            case RaffleTicketClaimedEvent raffleClaimed:
+                RoomRaffleEventApplier.ApplyTicketClaimed(state, raffleClaimed);
+                break;
+            case RaffleDrawResolvedEvent raffleResolved:
+                RoomRaffleEventApplier.ApplyDrawResolved(state, raffleResolved);
+                break;
+            case RaffleDrawVoidedEvent raffleVoided:
+                RoomRaffleEventApplier.ApplyDrawVoided(state, raffleVoided);
+                break;
+            case MatchSettingsUpdatedEvent matchSettingsUpdated:
+                RoomTeamEventApplier.ApplyMatchSettingsUpdated(state, matchSettingsUpdated);
+                break;
+            case TeamCreatedEvent teamCreated:
+                RoomTeamEventApplier.ApplyTeamCreated(state, envelope, teamCreated);
+                break;
+            case PlayerJoinedTeamEvent playerJoinedTeam:
+                RoomTeamEventApplier.ApplyPlayerJoinedTeam(state, playerJoinedTeam);
+                break;
+            case PlayerLeftTeamEvent playerLeftTeam:
+                RoomTeamEventApplier.ApplyPlayerLeftTeam(state, playerLeftTeam);
+                break;
+            case TeamRenamedEvent teamRenamed:
+                RoomTeamEventApplier.ApplyTeamRenamed(state, teamRenamed);
+                break;
+            case RoundThemeConfigUpdatedEvent themeConfigUpdated:
+                RoomThemeEventApplier.ApplyConfigUpdated(state, themeConfigUpdated);
+                break;
+            case ThemeGuessSubmittedEvent themeGuessSubmitted:
+                RoomThemeEventApplier.ApplyGuessSubmitted(state, envelope, themeGuessSubmitted);
+                break;
+            case ThemeWinnerSelectedEvent themeWinnerSelected:
+                RoomThemeEventApplier.ApplyWinnerSelected(state, envelope, themeWinnerSelected);
+                break;
+            case ThemeWinnerUnselectedEvent themeWinnerUnselected:
+                RoomThemeEventApplier.ApplyWinnerUnselected(state, themeWinnerUnselected);
+                break;
             default:
                 throw new InvalidOperationException($"Unsupported room event payload: {envelope.Payload.GetType().Name}.");
         }
+
+        if (IsActivityEvent(envelope.Payload))
+        {
+            state.LastActivityUtc = envelope.OccurredAtUtc;
+        }
     }
+
+    private static bool IsActivityEvent(RoomEvent payload) =>
+        payload.Value is RoomCreatedEvent
+            or HostJoinedEvent
+            or HostTokenRecoveredEvent
+            or DisplayJoinedEvent
+            or PlayerJoinedEvent
+            or PlayerClaimedEvent
+            or RoundStartedEvent
+            or PlaybackStartedEvent
+            or PlaybackResumedEvent
+            or PlaybackDriftAdjustedEvent
+            or PartSolvedEvent
+            or PlayerPassedEvent
+            or RoundCompletedEvent
+            or ScoreboardRevealStepAdvancedEvent
+            or ScoreboardRevealCompletedEvent
+            or RoomOptionsUpdatedEvent
+            or ScoreAdjustedEvent
+            or PlayerKickedEvent
+            or RoundQueueUpdatedEvent
+            or RoundPlaylistUpdatedEvent
+            or QueueShrunkSummaryCompletedEvent
+            or RoundPlanAddedEvent
+            or RoundPlanRemovedEvent
+            or StageJoinQrOverlaySetEvent
+            or RaffleTicketsMintedEvent
+            or RaffleDrawStartedEvent
+            or RaffleDrawWinnerRevealedEvent
+            or RaffleTicketClaimedEvent
+            or RaffleDrawResolvedEvent
+            or RaffleDrawVoidedEvent
+            or MatchSettingsUpdatedEvent
+            or TeamCreatedEvent
+            or PlayerJoinedTeamEvent
+            or PlayerLeftTeamEvent
+            or TeamRenamedEvent
+            or RoundThemeConfigUpdatedEvent
+            or ThemeGuessSubmittedEvent
+            or ThemeWinnerSelectedEvent
+            or ThemeWinnerUnselectedEvent;
 }

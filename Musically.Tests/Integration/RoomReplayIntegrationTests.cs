@@ -40,11 +40,16 @@ public sealed class RoomReplayIntegrationTests : ApiIntegrationTestBase
         hostConn.On<Guid, string, string, int, int>("LoadTrack", (roundId, _, _, _, _) => loadTrackTcs.TrySetResult(roundId));
         await hostConn.StartAsync();
         CreateRoomResultDto room = await hostConn.InvokeAsync<CreateRoomResultDto>(
-            "CreateRoom",
+            "CreateGameRoom",
             "Integration Host",
             2,
+            1,
             "local",
-            null);
+            null,
+            null,
+            ScoringMode.Absolute,
+            (RoomOptionsDto?)null,
+            (MatchEventSettingsDto?)null);
 
         HttpResponseMessage lobbyResp = await anonClient.GetAsync($"/api/rooms/{room.RoomCode}/replay");
         Assert.Equal(HttpStatusCode.Conflict, lobbyResp.StatusCode);
@@ -54,6 +59,10 @@ public sealed class RoomReplayIntegrationTests : ApiIntegrationTestBase
         await using HubConnection guestConn = CreateHubConnection(factory);
         await guestConn.StartAsync();
         await guestConn.InvokeAsync("JoinRoomAsPlayer", room.RoomCode, guestSessionId, "Anon Guest");
+
+        await using HubConnection stageConn = CreateHubConnection(factory);
+        await stageConn.StartAsync();
+        await stageConn.InvokeAsync("JoinRoomAsDisplay", room.RoomCode, room.DisplayToken!);
 
         userContext.IsAuthenticated = true;
         await hostConn.InvokeAsync("StartNextRound", room.RoomCode, room.HostToken);
@@ -144,7 +153,17 @@ public sealed class PostgresRoomReplayIntegrationTests(PostgresDatabaseFixture f
             await using HubConnection hostConn = CreateHubConnection(firstServer);
             hostConn.On<Guid, string, string, int, int>("LoadTrack", (roundId, _, _, _, _) => loadTrackTcs.TrySetResult(roundId));
             await hostConn.StartAsync();
-            CreateRoomResultDto room = await hostConn.InvokeAsync<CreateRoomResultDto>("CreateRoom", "Pg Replay Host", 2, "local", null);
+            CreateRoomResultDto room = await hostConn.InvokeAsync<CreateRoomResultDto>(
+                "CreateGameRoom",
+                "Pg Replay Host",
+                2,
+                1,
+                "local",
+                null,
+                null,
+                ScoringMode.Absolute,
+            (RoomOptionsDto?)null,
+            (MatchEventSettingsDto?)null);
             roomCode = room.RoomCode;
             hostToken = room.HostToken;
             displayToken = room.DisplayToken;
@@ -153,6 +172,10 @@ public sealed class PostgresRoomReplayIntegrationTests(PostgresDatabaseFixture f
             await using HubConnection guestConn = CreateHubConnection(firstServer);
             await guestConn.StartAsync();
             await guestConn.InvokeAsync("JoinRoomAsPlayer", roomCode, guestSessionId, "Pg Guest");
+
+            await using HubConnection stageConn = CreateHubConnection(firstServer);
+            await stageConn.StartAsync();
+            await stageConn.InvokeAsync("JoinRoomAsDisplay", roomCode, displayToken!);
 
             userContext.IsAuthenticated = true;
             await hostConn.InvokeAsync("StartNextRound", roomCode, hostToken);

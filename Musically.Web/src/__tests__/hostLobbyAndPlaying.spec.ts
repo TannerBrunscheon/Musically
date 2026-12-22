@@ -53,7 +53,7 @@ describe('HostView, StageView & PlayerView live state rendering', () => {
             playerId: 'p-13',
             displayName: 'Page2Player',
             totalScore: 0,
-            lastRoundPoints: null,
+            lastSongPoints: null,
             isRegistered: false,
           },
         ],
@@ -90,7 +90,7 @@ describe('HostView, StageView & PlayerView live state rendering', () => {
           playerId: 'p-1',
           displayName: 'StalePage1Player',
           totalScore: 0,
-          lastRoundPoints: null,
+          lastSongPoints: null,
           isRegistered: false,
         },
       ],
@@ -165,12 +165,12 @@ describe('HostView, StageView & PlayerView live state rendering', () => {
 
   it('renders compact dual scoreboards on HostView during SongSummary with Next Song controls', async () => {
     const songBoard: PlayerSummaryDto[] = [
-      { playerId: 'p1', displayName: 'Alice', totalScore: 950, lastRoundPoints: 950, isRegistered: false },
-      { playerId: 'p2', displayName: 'Bob', totalScore: 700, lastRoundPoints: 700, isRegistered: false },
+      { playerId: 'p1', displayName: 'Alice', totalScore: 950, lastSongPoints: 950, isRegistered: false },
+      { playerId: 'p2', displayName: 'Bob', totalScore: 700, lastSongPoints: 700, isRegistered: false },
     ];
     const roundBoard: PlayerSummaryDto[] = [
-      { playerId: 'p1', displayName: 'Alice', totalScore: 1850, lastRoundPoints: 950, isRegistered: false },
-      { playerId: 'p2', displayName: 'Bob', totalScore: 1200, lastRoundPoints: 700, isRegistered: false },
+      { playerId: 'p1', displayName: 'Alice', totalScore: 1850, lastSongPoints: 950, isRegistered: false },
+      { playerId: 'p2', displayName: 'Bob', totalScore: 1200, lastSongPoints: 700, isRegistered: false },
     ];
 
     const { html } = await renderViewWithExposed<{
@@ -213,6 +213,8 @@ describe('HostView, StageView & PlayerView live state rendering', () => {
     expect(html).toContain('1,850 pts');
     expect(html).toContain('1,200 pts');
     expect(html).toContain('950 pts');
+    expect(html).toContain('+950');
+    expect(html).toContain('+700');
   });
 
   it('hides global navbar on /stage/:roomCode and renders StageView across Lobby, Active Play, Summary, and Revoked states', async () => {
@@ -240,7 +242,7 @@ describe('HostView, StageView & PlayerView live state rendering', () => {
       exposed.connected.value = true;
       exposed.status.value = RoomStatus.Lobby;
       exposed.lobbyPlayersPage.value = [
-        { playerId: 'p-1', displayName: 'StageGuest', totalScore: 0, lastRoundPoints: null, isRegistered: false },
+        { playerId: 'p-1', displayName: 'StageGuest', totalScore: 0, lastSongPoints: null, isRegistered: false },
       ];
     });
     expect(lobbyHtml).toContain('DEMO');
@@ -287,12 +289,12 @@ describe('HostView, StageView & PlayerView live state rendering', () => {
         primaryTitle: 'Song 1 Results',
         secondaryTitle: 'Round 1 Standings (Song 1/5)',
         primaryLeaderboard: [
-          { playerId: 'p1', displayName: 'Alice', totalScore: 950, lastRoundPoints: 950, isRegistered: false },
-          { playerId: 'p2', displayName: 'Bob', totalScore: 700, lastRoundPoints: 700, isRegistered: false },
+          { playerId: 'p1', displayName: 'Alice', totalScore: 950, lastSongPoints: 950, isRegistered: false },
+          { playerId: 'p2', displayName: 'Bob', totalScore: 700, lastSongPoints: 700, isRegistered: false },
         ],
         secondaryLeaderboard: [
-          { playerId: 'p1', displayName: 'Alice', totalScore: 1850, lastRoundPoints: 950, isRegistered: false },
-          { playerId: 'p2', displayName: 'Bob', totalScore: 1200, lastRoundPoints: 700, isRegistered: false },
+          { playerId: 'p1', displayName: 'Alice', totalScore: 1850, lastSongPoints: 950, isRegistered: false },
+          { playerId: 'p2', displayName: 'Bob', totalScore: 1200, lastSongPoints: 700, isRegistered: false },
         ],
       };
     });
@@ -327,12 +329,12 @@ describe('HostView, StageView & PlayerView live state rendering', () => {
         primaryTitle: 'Round 1 Results',
         secondaryTitle: 'Overall Game Standings',
         primaryLeaderboard: [
-          { playerId: 'p1', displayName: 'Alice', totalScore: 1000, lastRoundPoints: 1000, isRegistered: false },
-          { playerId: 'p2', displayName: 'Bob', totalScore: 700, lastRoundPoints: 700, isRegistered: false },
+          { playerId: 'p1', displayName: 'Alice', totalScore: 1000, lastSongPoints: 1000, isRegistered: false },
+          { playerId: 'p2', displayName: 'Bob', totalScore: 700, lastSongPoints: 700, isRegistered: false },
         ],
         secondaryLeaderboard: [
-          { playerId: 'p1', displayName: 'Alice', totalScore: 1850, lastRoundPoints: 1000, isRegistered: false },
-          { playerId: 'p2', displayName: 'Bob', totalScore: 1200, lastRoundPoints: 700, isRegistered: false },
+          { playerId: 'p1', displayName: 'Alice', totalScore: 1850, lastSongPoints: 1000, isRegistered: false },
+          { playerId: 'p2', displayName: 'Bob', totalScore: 1200, lastSongPoints: 700, isRegistered: false },
         ],
       };
     });
@@ -353,14 +355,14 @@ describe('HostView, StageView & PlayerView live state rendering', () => {
       playerId: `sp-${idx + 1}`,
       displayName: `SongPlayer_${idx + 1}`,
       totalScore: (18 - idx) * 50,
-      lastRoundPoints: (18 - idx) * 50,
+      lastSongPoints: (18 - idx) * 50,
       isRegistered: false,
     }));
     const roundBoard: PlayerSummaryDto[] = Array.from({ length: 18 }, (_, idx) => ({
       playerId: `rp-${idx + 1}`,
       displayName: `SongPlayer_${idx + 1}`,
       totalScore: (18 - idx) * 100,
-      lastRoundPoints: (18 - idx) * 50,
+      lastSongPoints: (18 - idx) * 50,
       isRegistered: false,
     }));
 
@@ -421,7 +423,7 @@ describe('HostView, StageView & PlayerView live state rendering', () => {
       playerId: `p-${idx + 1}`,
       displayName: `InstantPlayer_${idx + 1}`,
       totalScore: (8 - idx) * 100,
-      lastRoundPoints: 100,
+      lastSongPoints: 100,
       isRegistered: false,
     }));
 

@@ -8,6 +8,14 @@ This document lists **industry-standard enhancements** that you can implement in
 > **Why are these optional?**
 > For solo founders or rapid prototypes, these configurations can introduce unnecessary overhead. Adopt these standards only when the project reaches a maturity level that requires strict, platform-level governance.
 
+## Index
+- 1. Automated Cloud Inspector (CI/CD)
+- 2. Repository Governance Templates
+- 3. Zero-Trust Benchmark via CODEOWNERS
+- 4. Local Pre-commit Hooks
+- 5. Automated Secret Scanning
+- 6. MCP-Ready Tool Gateways (Physical Tool-Locking), incl. Enforcement-Gate Family
+
 ---
 
 ## 1. Automated Cloud Inspector (CI/CD)

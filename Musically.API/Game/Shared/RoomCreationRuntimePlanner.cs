@@ -17,13 +17,9 @@ internal static class RoomCreationRuntimePlanner
         string hostTokenHash,
         int clampedRounds,
         int clampedSongsPerRound,
-        ScoringMode scoringMode,
+        RoomOptionsDto options,
         string displayToken,
         string displayTokenHash,
-        bool autoAdvance,
-        int clampedSummaryDurationMs,
-        bool endSongEarlyEnabled,
-        int validatedRevealIntervalMs,
         string normalizedDefaultProvider,
         string? normalizedDefaultPlaylistId,
         IReadOnlyList<Guid>? primaryPlaylistTrackIds,
@@ -32,6 +28,7 @@ internal static class RoomCreationRuntimePlanner
         DateTimeOffset createdAtUtc,
         IRoomEventSink? eventSink = null)
     {
+        RoomOptionsDto normalizedOptions = RoomOptionsNormalizer.NormalizeOptions(options);
         RoomRuntimeState state = new(
             roomCode,
             hostUserId,
@@ -39,8 +36,8 @@ internal static class RoomCreationRuntimePlanner
             hostTokenHash,
             clampedRounds,
             clampedSongsPerRound,
-            scoringMode,
-            createdAtUtc);
+            createdAtUtc: createdAtUtc,
+            options: normalizedOptions);
 
         state.AttachEventSink(eventSink);
 
@@ -50,20 +47,17 @@ internal static class RoomCreationRuntimePlanner
             hostTokenHash,
             clampedRounds,
             clampedSongsPerRound,
-            scoringMode,
+            normalizedOptions,
             displayToken,
             displayTokenHash,
             normalizedDefaultProvider,
             normalizedDefaultPlaylistId,
             primaryPlaylistTrackIds,
-            autoAdvance,
-            clampedSummaryDurationMs,
-            endSongEarlyEnabled,
-            validatedRevealIntervalMs,
             roundPlans,
             allResolvedSelectedTracks);
 
         state.RecordAndApplyEvent(createdEvent, createdAtUtc);
+        state.RecordAndApplyEvent(new HostJoinedEvent(hostUserId, hostTokenHash), createdAtUtc);
         return state;
     }
 }

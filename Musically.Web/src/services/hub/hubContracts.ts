@@ -6,13 +6,24 @@ import {
 } from '@microsoft/signalr';
 import type {
   CharRevealDto,
+  ChatMessageRejectedDto,
   HostActiveSongDto,
+  HostUpNextSongDto,
+  MatchEventSettingsDto,
   PlayerSummaryDto,
+  RaffleDrawPublicDto,
+  RaffleHostLedgerDto,
+  RaffleTicketAwardNotificationDto,
+  RoomChatMessageDto,
+  RoomChatMuteUpdatedDto,
   RoomOptionsDto,
   RoomQueueDto,
   RoomSyncSnapshotDto,
+  RoomTeamDto,
+  RoundThemeStateDto,
   SongContextDto,
   SummaryDetailsDto,
+  ThemeGuessDto,
 } from '@/types/game';
 
 export const GAME_HUB_URL = '/hubs/game';
@@ -37,7 +48,16 @@ export interface GameClientEvents {
   ) => void;
   RoomRosterUpdated: (activePlayerCount: number, topPlayers: PlayerSummaryDto[]) => void;
   HostSongMetadataUpdated: (song: HostActiveSongDto) => void;
+  HostThemeGuessesUpdated: (gameRoundNumber: number, guesses: ThemeGuessDto[]) => void;
+  HostUpNextUpdated: (song: HostUpNextSongDto | null) => void;
+  RaffleHostLedgerUpdated: (ledger: RaffleHostLedgerDto) => void;
+  RaffleDrawUpdated: (draw: RaffleDrawPublicDto | null) => void;
+  RoundThemeUpdated: (theme: RoundThemeStateDto | null) => void;
+  RaffleTicketsAwarded: (award: RaffleTicketAwardNotificationDto) => void;
+  MatchSettingsUpdated: (settings: MatchEventSettingsDto) => void;
+  RoomTeamsUpdated: (teams: RoomTeamDto[]) => void;
   RoomQueueUpdated: (queue: RoomQueueDto) => void;
+  DisplayConnectionCountUpdated: (displayConnectionCount: number) => void;
   RoundStarted: (
     roundId: string,
     roundNumber: number,
@@ -50,19 +70,14 @@ export interface GameClientEvents {
   RevealCharacters: (roundId: string, reveals: CharRevealDto[]) => void;
   RoundPaused: (roundId: string, elapsedMs: number) => void;
   RoundResumed: (roundId: string, elapsedMs: number) => void;
-  RoundEnded: (
-    roundId: string,
-    title: string,
-    artist: string,
-    albumArtUrl: string | null,
-    leaderboard: PlayerSummaryDto[],
-  ) => void;
   StageSummaryUpdated: (summary: SummaryDetailsDto) => void;
   StandingsUpdated: (
     summary: SummaryDetailsDto | null,
     topPlayers: PlayerSummaryDto[],
   ) => void;
+  ScoreboardStepUpdated: (revealedStepIndex: number, totalRevealSteps: number) => void;
   ScoreboardRevealCompleted: () => void;
+  StageJoinQrOverlayUpdated: (showJoinQrOverlay: boolean) => void;
   RoomOptionsUpdated: (options: RoomOptionsDto) => void;
   GameEnded: (totalRounds: number, finalLeaderboard: PlayerSummaryDto[]) => void;
   GuessAccepted: (
@@ -77,6 +92,11 @@ export interface GameClientEvents {
   FullStateSync: (snapshot: RoomSyncSnapshotDto) => void;
   KickedFromRoom: (roomCode: string, reason: string) => void;
   DisplayTokenRevoked: (roomCode: string) => void;
+  RoomChatMessageReceived: (message: RoomChatMessageDto) => void;
+  DirectChatMessageReceived: (message: RoomChatMessageDto) => void;
+  DirectChatMessageResolved: (messageId: string, isResolved: boolean) => void;
+  ChatMessageRejected: (rejection: ChatMessageRejectedDto) => void;
+  RoomChatMuteUpdated: (mute: RoomChatMuteUpdatedDto) => void;
 }
 
 export type GameClientEventName = keyof GameClientEvents;
@@ -91,16 +111,26 @@ export const SERVER_EVENT_NAMES: readonly GameClientEventName[] = [
   'PlayerSolvedNotification',
   'RoomRosterUpdated',
   'HostSongMetadataUpdated',
+  'HostThemeGuessesUpdated',
+  'HostUpNextUpdated',
+  'RaffleHostLedgerUpdated',
+  'RaffleDrawUpdated',
+  'RoundThemeUpdated',
+  'RaffleTicketsAwarded',
+  'MatchSettingsUpdated',
+  'RoomTeamsUpdated',
   'RoomQueueUpdated',
+  'DisplayConnectionCountUpdated',
   'RoundStarted',
   'SongContextUpdated',
   'RevealCharacters',
   'RoundPaused',
   'RoundResumed',
-  'RoundEnded',
   'StageSummaryUpdated',
   'StandingsUpdated',
+  'ScoreboardStepUpdated',
   'ScoreboardRevealCompleted',
+  'StageJoinQrOverlayUpdated',
   'RoomOptionsUpdated',
   'GameEnded',
   'GuessAccepted',
@@ -108,6 +138,11 @@ export const SERVER_EVENT_NAMES: readonly GameClientEventName[] = [
   'FullStateSync',
   'KickedFromRoom',
   'DisplayTokenRevoked',
+  'RoomChatMessageReceived',
+  'DirectChatMessageReceived',
+  'DirectChatMessageResolved',
+  'ChatMessageRejected',
+  'RoomChatMuteUpdated',
 ];
 
 export function createPinnedGameHubConnection(): HubConnection {

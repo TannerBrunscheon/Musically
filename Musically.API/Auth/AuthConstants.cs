@@ -48,4 +48,10 @@ public sealed class AuthOptions
     public const string SectionName = "Auth";
 
     public string? BootstrapAdminEmail { get; set; }
+
+    /// <summary>
+    /// Enables the local/CI dev login helper (<c>POST /api/dev/auth/login</c>).
+    /// Strictly ignored outside <c>Development</c> and <c>Testing</c> environments.
+    /// </summary>
+    public bool EnableDevLogin { get; set; }
 }

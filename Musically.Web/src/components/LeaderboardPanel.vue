@@ -7,7 +7,7 @@ const props = withDefaults(
     players: readonly PlayerSummaryDto[];
     title?: string;
     emptyText?: string;
-    showLastRoundPoints?: boolean;
+    showLastSongPoints?: boolean;
     showPodium?: boolean;
     highlightDisplayName?: string | null;
     maxEntries?: number;
@@ -15,7 +15,7 @@ const props = withDefaults(
   {
     title: 'Standings',
     emptyText: 'No players on the board yet.',
-    showLastRoundPoints: false,
+    showLastSongPoints: false,
     showPodium: false,
     highlightDisplayName: null,
     maxEntries: 15,
@@ -38,7 +38,15 @@ function isHighlighted(player: PlayerSummaryDto): boolean {
   if (!props.highlightDisplayName) {
     return false;
   }
-  return player.displayName.trim().toLowerCase() === props.highlightDisplayName.trim().toLowerCase();
+  const target = props.highlightDisplayName.trim().toLowerCase();
+  if (player.displayName.trim().toLowerCase() === target) {
+    return true;
+  }
+  return (
+    player.isTeam === true &&
+    Array.isArray(player.teamMembers) &&
+    player.teamMembers.some((member) => member.displayName.trim().toLowerCase() === target)
+  );
 }
 
 function podiumIconColor(rank: number): string {
@@ -74,6 +82,11 @@ function podiumLabel(rank: number): string {
             <i class="bi bi-trophy-fill me-1"></i>{{ podiumLabel(entry.rank) }}
           </div>
           <div class="fw-bold text-truncate">
+            <i
+              v-if="entry.player.isTeam"
+              class="bi bi-people-fill text-warning me-1 small"
+              title="Team"
+            ></i>
             {{ entry.player.displayName }}
             <i
               v-if="entry.player.isRegistered"
@@ -84,6 +97,20 @@ function podiumLabel(rank: number): string {
           <div class="fs-5 fw-bold text-warning mt-1">
             {{ entry.player.totalScore.toLocaleString() }} <span class="fs-6 fw-normal">pts</span>
           </div>
+          <ul
+            v-if="entry.player.isTeam && entry.player.teamMembers?.length"
+            class="list-unstyled mb-0 mt-2 small text-secondary text-start"
+            data-testid="podium-team-members"
+          >
+            <li
+              v-for="member in entry.player.teamMembers"
+              :key="member.playerId"
+              class="d-flex justify-content-between gap-2 text-truncate"
+            >
+              <span class="text-truncate">{{ member.displayName }}</span>
+              <span class="font-monospace flex-shrink-0">{{ member.totalScore.toLocaleString() }}</span>
+            </li>
+          </ul>
         </div>
       </div>
     </div>
@@ -96,34 +123,55 @@ function podiumLabel(rank: number): string {
       <div
         v-for="(player, idx) in rankedPlayers"
         :key="player.playerId"
-        class="ms-leaderboard-row px-3 py-2 d-flex align-items-center justify-content-between gap-2"
+        class="ms-leaderboard-row px-3 py-2 d-flex flex-column gap-1"
         :class="{ 'ms-leaderboard-row--highlight': isHighlighted(player) }"
       >
-        <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">
-          <span
-            class="small font-monospace fw-bold flex-shrink-0"
-            :class="idx === 0 ? 'text-warning' : 'text-secondary'"
-            style="min-width: 1.75rem"
-          >
-            #{{ idx + 1 }}
-          </span>
-          <span class="fw-semibold text-truncate">{{ player.displayName }}</span>
-          <i
-            v-if="player.isRegistered"
-            class="bi bi-patch-check-fill text-info small flex-shrink-0"
-            title="Registered account"
-          ></i>
-        </div>
+        <div class="d-flex align-items-center justify-content-between gap-2">
+          <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">
+            <span
+              class="small font-monospace fw-bold flex-shrink-0"
+              :class="idx === 0 ? 'text-warning' : 'text-secondary'"
+              style="min-width: 1.75rem"
+            >
+              #{{ idx + 1 }}
+            </span>
+            <i
+              v-if="player.isTeam"
+              class="bi bi-people-fill text-warning small flex-shrink-0"
+              title="Team"
+            ></i>
+            <span class="fw-semibold text-truncate">{{ player.displayName }}</span>
+            <i
+              v-if="player.isRegistered"
+              class="bi bi-patch-check-fill text-info small flex-shrink-0"
+              title="Registered account"
+            ></i>
+          </div>
 
-        <div class="d-flex align-items-center gap-2 flex-shrink-0">
-          <span
-            v-if="showLastRoundPoints && player.lastRoundPoints && player.lastRoundPoints > 0"
-            class="small fw-semibold text-success font-monospace"
-          >
-            +{{ player.lastRoundPoints }}
-          </span>
-          <span class="fw-bold text-light font-monospace">{{ player.totalScore.toLocaleString() }} pts</span>
+          <div class="d-flex align-items-center gap-2 flex-shrink-0">
+            <span
+              v-if="showLastSongPoints && player.lastSongPoints && player.lastSongPoints > 0"
+              class="small fw-semibold text-success font-monospace"
+            >
+              +{{ player.lastSongPoints }}
+            </span>
+            <span class="fw-bold text-light font-monospace">{{ player.totalScore.toLocaleString() }} pts</span>
+          </div>
         </div>
+        <ul
+          v-if="player.isTeam && player.teamMembers?.length"
+          class="list-unstyled mb-0 ps-4 small text-secondary"
+          data-testid="leaderboard-team-members"
+        >
+          <li
+            v-for="member in player.teamMembers"
+            :key="member.playerId"
+            class="d-flex justify-content-between gap-2"
+          >
+            <span class="text-truncate">{{ member.displayName }}</span>
+            <span class="font-monospace flex-shrink-0">{{ member.totalScore.toLocaleString() }} pts</span>
+          </li>
+        </ul>
       </div>
     </div>
   </div>

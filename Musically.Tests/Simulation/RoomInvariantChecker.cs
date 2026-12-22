@@ -1,7 +1,6 @@
 using Musically.API.Contracts;
 using Musically.API.Game;
 using Musically.API.Game.Events;
-using Musically.API.Hubs;
 using Musically.API.Persistence.RoomState;
 
 namespace Musically.Tests.Simulation;
@@ -155,12 +154,13 @@ internal static class RoomInvariantChecker
                 }
             }
 
-            if (state.ScoringMode == ScoringMode.Relative && player.TotalScore > state.TotalRounds * 1000)
+            int maxRelativeTotal = state.TotalRounds * state.Options.Scoring.RelativeRoundTargetPoints;
+            if (state.ScoringMode == ScoringMode.Relative && player.TotalScore > maxRelativeTotal)
             {
                 throw new SimulationInvariantException(
                     seed,
                     step,
-                    $"Relative TotalScore={player.TotalScore} exceeds max possible {state.TotalRounds * 1000} for '{sid}'.");
+                    $"Relative TotalScore={player.TotalScore} exceeds max possible {maxRelativeTotal} for '{sid}'.");
             }
         }
 
@@ -177,7 +177,7 @@ internal static class RoomInvariantChecker
         {
             if (plan.QueuedTrackIds.Count != plan.EffectiveSongsCount ||
                 plan.EffectiveSongsCount < 1 ||
-                plan.EffectiveSongsCount > GameGroupNames.MaxSongsPerRound)
+                plan.EffectiveSongsCount > RoomDomainRules.MaxSongsPerRound)
             {
                 throw new SimulationInvariantException(
                     seed,

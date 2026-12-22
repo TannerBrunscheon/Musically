@@ -1,0 +1,199 @@
+{
+  "roomCode": "GOLDV1",
+  "schemaVersion": 1,
+  "events": [
+    {
+      "seq": 1,
+      "occurredAtUtc": "2026-12-16T20:00:00Z",
+      "schemaVersion": 1,
+      "eventType": "RoomCreatedEvent",
+      "payload": {
+        "hostUserId": "11111111-1111-4111-8111-111111111111",
+        "hostName": "Golden Host",
+        "hostTokenHash": "host-hash-v1",
+        "totalRounds": 1,
+        "songsPerRound": 1,
+        "options": {
+          "scoringMode": "Absolute",
+          "endSongEarlyEnabled": true,
+          "autoAdvanceEnabled": false,
+          "summaryDurationMs": 10000,
+          "scoreboardRevealIntervalMs": 1500
+        },
+        "displayToken": null,
+        "displayTokenHash": "disp-hash-v1",
+        "providerType": "local",
+        "externalPlaylistId": null,
+        "playlistTrackIds": ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"],
+        "roundPlans": [],
+        "initialTracks": null
+      }
+    },
+    {
+      "seq": 2,
+      "occurredAtUtc": "2026-12-16T20:00:05Z",
+      "schemaVersion": 1,
+      "eventType": "PlayerJoinedEvent",
+      "payload": {
+        "playerSessionId": "sess-gold-1",
+        "publicPlayerId": "22222222-2222-4222-8222-222222222222",
+        "userId": null,
+        "displayName": "Alice",
+        "connectionId": "conn-p1"
+      }
+    },
+    {
+      "seq": 3,
+      "occurredAtUtc": "2026-12-16T20:00:10Z",
+      "schemaVersion": 1,
+      "eventType": "RoundStartedEvent",
+      "payload": {
+        "roundId": "33333333-3333-4333-8333-333333333333",
+        "roundNumber": 1,
+        "gameRoundNumber": 1,
+        "songNumber": 1,
+        "track": {
+          "trackId": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "title": "Golden Song",
+          "sanitizedTitle": "Golden Song",
+          "artist": "Golden Artist",
+          "albumArtUrl": null,
+          "providerType": "local",
+          "playbackUri": "/media/golden.mp3",
+          "previewStartMs": 0,
+          "durationMs": 30000
+        },
+        "revealSeed": 42
+      }
+    },
+    {
+      "seq": 4,
+      "occurredAtUtc": "2026-12-16T20:00:12Z",
+      "schemaVersion": 1,
+      "eventType": "PlaybackStartedEvent",
+      "payload": {
+        "roundId": "33333333-3333-4333-8333-333333333333"
+      }
+    },
+    {
+      "seq": 5,
+      "occurredAtUtc": "2026-12-16T20:00:17Z",
+      "schemaVersion": 1,
+      "eventType": "PartSolvedEvent",
+      "payload": {
+        "roundId": "33333333-3333-4333-8333-333333333333",
+        "gameRoundNumber": 1,
+        "songNumber": 1,
+        "playerSessionId": "sess-gold-1",
+        "publicPlayerId": "22222222-2222-4222-8222-222222222222",
+        "userId": null,
+        "displayName": "Alice",
+        "target": "Title",
+        "pointsAwarded": 850,
+        "solveTimeMs": 5000,
+        "rankInRound": 1
+      }
+    },
+    {
+      "seq": 6,
+      "occurredAtUtc": "2026-12-16T20:00:25Z",
+      "schemaVersion": 1,
+      "eventType": "RoomOptionsUpdatedEvent",
+      "payload": {
+        "options": {
+          "scoringMode": "Absolute",
+          "endSongEarlyEnabled": true,
+          "autoAdvanceEnabled": true,
+          "summaryDurationMs": 10000,
+          "scoreboardRevealIntervalMs": 1500
+        },
+        "resetAutoAdvancing": true,
+        "resetSummaryHoldTimer": false
+      }
+    },
+    {
+      "seq": 7,
+      "occurredAtUtc": "2026-12-16T20:00:30Z",
+      "schemaVersion": 1,
+      "eventType": "RoundCompletedEvent",
+      "payload": {
+        "roundId": "33333333-3333-4333-8333-333333333333",
+        "gameRoundNumber": 1,
+        "songNumber": 1,
+        "nextStatus": "RoundSummary"
+      }
+    },
+    {
+      "seq": 8,
+      "occurredAtUtc": "2026-12-16T20:00:40Z",
+      "schemaVersion": 1,
+      "eventType": "GameFinishedEvent",
+      "payload": {}
+    }
+  ],
+  "snapshot": {
+    "roomCode": "GOLDV1",
+    "hostUserId": "11111111-1111-4111-8111-111111111111",
+    "hostName": "Golden Host",
+    "hostTokenHash": "host-hash-v1",
+    "displayTokenHash": "disp-hash-v1",
+    "totalRounds": 1,
+    "songsPerRound": 1,
+    "options": {
+      "scoringMode": "Absolute",
+      "endSongEarlyEnabled": true,
+      "autoAdvanceEnabled": true,
+      "summaryDurationMs": 10000,
+      "scoreboardRevealIntervalMs": 1500
+    },
+    "providerType": "local",
+    "externalPlaylistId": null,
+    "playlistTrackIds": ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"],
+    "createdAtUtc": "2026-12-16T20:00:00Z",
+    "status": "Finished",
+    "currentRoundNumber": 1,
+    "currentGameRoundNumber": 1,
+    "currentSongNumber": 1,
+    "currentRound": null,
+    "lastSummaryDetails": null,
+    "startedAtUtc": null,
+    "pausedAtUtc": null,
+    "pausedDurationMs": 0,
+    "driftAdjustmentMs": 0,
+    "lastKnownAudioOffsetMs": 0,
+    "lastHostHeartbeatUtc": "2026-12-16T20:00:40Z",
+    "hostDisconnectedAtUtc": null,
+    "lastHeartbeatPersistedUtc": "2026-12-16T20:00:00Z",
+    "roundEndDispatched": true,
+    "roundSummaryEnteredAtUtc": "2026-12-16T20:00:30Z",
+    "scoreboardRevealCompleted": false,
+    "scoreboardRevealCompletedAtUtc": null,
+    "revealedTitleIndices": [],
+    "revealedArtistIndices": [],
+    "players": [
+      {
+        "playerSessionId": "sess-gold-1",
+        "publicPlayerId": "22222222-2222-4222-8222-222222222222",
+        "userId": null,
+        "displayName": "Alice",
+        "totalScore": 850,
+        "currentRoundScore": 850,
+        "currentSongScore": 850,
+        "lastSongPoints": 850,
+        "isConnected": true,
+        "lastSeenUtc": "2026-12-16T20:00:17Z",
+        "roundScoresByRound": { "1": 850 }
+      }
+    ],
+    "solvedTitlePlayers": [],
+    "solvedArtistPlayers": [],
+    "wrongGuessLastAttemptUtc": {},
+    "kickedSessionIds": [],
+    "kickedUserIds": [],
+    "roundPlans": [],
+    "trackMetadata": [],
+    "lastActivityUtc": "2026-12-16T20:00:40Z",
+    "songsPlayed": 1,
+    "lastHostConnectionLostUtc": null
+  }
+}

@@ -3,6 +3,8 @@ import QRCode from 'qrcode';
 import { onMounted, shallowRef, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import ChunkedLeaderboardReveal from '@/components/ChunkedLeaderboardReveal.vue';
+import StageJoinQrOverlay from '@/components/stage/StageJoinQrOverlay.vue';
+import StageRaffleDrawOverlay from '@/components/stage/StageRaffleDrawOverlay.vue';
 import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
 import PaginatedLobbyRoster from '@/components/PaginatedLobbyRoster.vue';
 import RevealBoard from '@/components/RevealBoard.vue';
@@ -63,6 +65,9 @@ defineExpose({
   revoked: stage.revoked,
   status: stage.status,
   scoreboardRevealed: stage.scoreboardRevealed,
+  revealedStepIndex: stage.revealedStepIndex,
+  totalRevealSteps: stage.totalRevealSteps,
+  showJoinQrOverlay: stage.showJoinQrOverlay,
   scoreboardRevealIntervalMs: stage.scoreboardRevealIntervalMs,
   currentTitleMask: stage.currentTitleMask,
   currentArtistMask: stage.currentArtistMask,
@@ -105,7 +110,7 @@ defineExpose({
 
     <!-- Live Read-Only Stage Display -->
     <template v-else-if="stage.roomCode.value">
-      <header class="ms-card px-4 py-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
+      <header class="ms-card px-4 py-3 ms-stage-header">
         <div class="d-flex align-items-center gap-3 flex-wrap">
           <div class="d-flex align-items-center gap-2 fw-bold fs-5">
             <i class="bi bi-music-note-beamed text-warning"></i>
@@ -118,7 +123,29 @@ defineExpose({
           </div>
         </div>
 
-        <div class="d-flex align-items-center gap-3 flex-wrap text-secondary">
+        <div
+          v-if="stage.eventTitle.value || stage.leagueName.value"
+          class="text-center px-2 ms-stage-header-center"
+          data-testid="stage-header-center"
+        >
+          <div
+            v-if="stage.eventTitle.value"
+            class="fs-4 fw-bold text-light lh-sm"
+            data-testid="stage-event-title"
+          >
+            {{ stage.eventTitle.value }}
+          </div>
+          <div
+            v-if="stage.leagueName.value"
+            :class="stage.eventTitle.value ? 'small text-warning fw-semibold' : 'fs-4 fw-bold text-light lh-sm'"
+            data-testid="stage-league-name"
+          >
+            {{ stage.leagueName.value }}
+          </div>
+        </div>
+        <div v-else class="d-none d-lg-block"></div>
+
+        <div class="d-flex align-items-center gap-3 flex-wrap text-secondary justify-content-lg-end">
           <span v-if="stage.status.value !== RoomStatus.Lobby" class="fs-5 fw-semibold text-light">
             Round {{ stage.gameRoundNumber.value || 1 }} / {{ stage.totalRounds.value }} &middot;
             Song {{ stage.songNumber.value || 1 }} / {{ stage.effectiveSongsInRound.value }}
@@ -131,11 +158,27 @@ defineExpose({
         </div>
       </header>
 
+      <div
+        v-if="stage.roundTheme.value?.isThemeRound && (stage.roundTheme.value.revealedThemeAnswer || stage.roundTheme.value.hasAnyWinner)"
+        class="ms-card px-4 py-2 text-center fw-bold fs-5"
+        :class="
+          stage.roundTheme.value.revealedThemeAnswer
+            ? 'border-warning text-warning'
+            : 'border-success text-success'
+        "
+        data-testid="stage-theme-banner"
+      >
+        <i class="bi bi-question-diamond-fill me-2"></i>
+        {{ stage.roundTheme.value.revealedThemeAnswer ? `Round Theme: ${stage.roundTheme.value.revealedThemeAnswer}` : 'Theme Solved!' }}
+      </div>
+
       <!-- LOBBY: Room Code + QR + Auto-Scrolling Paginated Roster -->
       <div v-if="stage.status.value === RoomStatus.Lobby" class="row g-4 flex-grow-1">
         <div class="col-12 col-lg-5">
           <section class="ms-card p-4 p-md-5 text-center h-100 d-flex flex-column justify-content-center align-items-center gap-3">
-            <div class="small text-uppercase text-secondary fw-semibold">Join the Game</div>
+            <div class="small text-uppercase text-secondary fw-semibold">
+              {{ stage.eventTitle.value || 'Join the Game' }}
+            </div>
             <div class="ms-stage-room-code text-warning fw-bold">{{ stage.roomCode.value }}</div>
             <div v-if="qrCodeDataUrl" class="ms-qr-frame">
               <img
@@ -160,6 +203,9 @@ defineExpose({
               :page="stage.lobbyPage.value"
               :total-pages="stage.lobbyTotalPages.value"
               :page-size="STAGE_LOBBY_PAGE_SIZE"
+              :teams-mode="stage.teamsMode.value"
+              :teams="stage.teams.value"
+              :show-team-members="stage.showTeamMembersOnStage.value"
               empty-text="Waiting for players to scan the QR code or enter the room code..."
               @update:page="stage.loadLobbyPlayersPage"
             />
@@ -208,7 +254,7 @@ defineExpose({
           </div>
 
           <div class="d-flex flex-column gap-4">
-            <div>
+            <div v-if="stage.currentTitleMask.value.trim().length > 0">
               <div class="text-uppercase text-secondary fw-semibold mb-2">
                 <i class="bi bi-music-note me-1"></i>Song Title
               </div>
@@ -219,7 +265,7 @@ defineExpose({
               />
             </div>
 
-            <div>
+            <div v-if="stage.currentArtistMask.value.trim().length > 0">
               <div class="text-uppercase text-secondary fw-semibold mb-2">
                 <i class="bi bi-person-fill me-1"></i>Artist
               </div>
@@ -242,13 +288,26 @@ defineExpose({
         class="row g-4"
       >
         <div class="col-12 col-lg-5 d-flex flex-column gap-4">
-          <section class="ms-card p-4">
-            <div class="small text-uppercase text-warning fw-semibold mb-2">
-              {{
-                stage.status.value === RoomStatus.SongSummary
-                  ? `Song ${stage.songNumber.value || 1} Answer`
-                  : `Round ${stage.gameRoundNumber.value || stage.roundNumber.value} Final Song Answer`
-              }}
+          <section
+            class="ms-card p-4"
+            :class="stage.status.value === RoomStatus.RoundSummary ? 'border-warning' : ''"
+            :data-testid="
+              stage.status.value === RoomStatus.RoundSummary
+                ? 'stage-round-summary-banner'
+                : 'stage-song-summary-banner'
+            "
+          >
+            <div class="mb-2">
+              <span
+                class="small text-uppercase fw-semibold"
+                :class="stage.status.value === RoomStatus.RoundSummary ? 'text-warning' : 'text-info'"
+              >
+                {{
+                  stage.status.value === RoomStatus.SongSummary
+                    ? `Song ${stage.songNumber.value || 1} Answer`
+                    : `Round ${stage.gameRoundNumber.value || stage.roundNumber.value} Complete`
+                }}
+              </span>
             </div>
             <div class="d-flex align-items-center gap-3">
               <img
@@ -271,37 +330,62 @@ defineExpose({
             </div>
           </section>
 
-          <section class="ms-card p-4 flex-grow-1">
+          <section
+            v-if="
+              !(
+                stage.status.value === RoomStatus.SongSummary &&
+                stage.hideLiveScoresUntilSummary.value
+              )
+            "
+            class="ms-card p-4 flex-grow-1"
+          >
             <LeaderboardPanel
               :players="stage.primaryBoardPlayers.value"
               :title="stage.primaryBoardTitle.value"
               :max-entries="Math.max(15, stage.primaryBoardPlayers.value.length)"
-              show-last-round-points
+              show-last-song-points
             />
           </section>
         </div>
 
         <div class="col-12 col-lg-7">
-          <section class="ms-card p-4 h-100">
+          <section
+            v-if="
+              stage.status.value === RoomStatus.SongSummary &&
+              stage.hideLiveScoresUntilSummary.value
+            "
+            class="ms-card p-5 h-100 d-flex flex-column justify-content-center align-items-center text-center text-secondary"
+            data-testid="stage-hidden-standings-notice"
+          >
+            <i class="bi bi-eye-slash display-5 mb-3 text-warning"></i>
+            <h3 class="h4 fw-bold text-light mb-2">Standings Hidden</h3>
+            <p class="mb-0">Scores will be revealed at the end of this round.</p>
+          </section>
+          <section v-else class="ms-card p-4 h-100">
             <ChunkedLeaderboardReveal
               :key="`summary-${stage.gameRoundNumber.value}-${stage.songNumber.value}-${stage.status.value}`"
               :players="stage.secondaryBoardPlayers.value"
               :title="stage.secondaryBoardTitle.value"
-              :step-interval-ms="stage.scoreboardRevealIntervalMs.value"
+              :revealed-step-index="stage.revealedStepIndex.value"
               :immediate="stage.scoreboardRevealed.value || stage.scoreboardRevealIntervalMs.value === 0"
-              @reveal-complete="stage.notifyRevealCompleted"
+              :auto-paginate-after-complete="true"
+              :show-team-members="stage.showTeamMembersOnStage.value"
+              show-podium
             />
           </section>
         </div>
       </div>
 
-      <!-- FINISHED: Final Podium + Dual Scoreboards -->
+      <!-- FINISHED: Overall Game Final Standings (2-1-3 Podium + Chunked Leaderboard) -->
       <section
         v-else-if="stage.status.value === RoomStatus.Finished"
-        class="ms-card p-4 p-md-5 d-flex flex-column gap-4"
+        class="ms-card border-warning p-4 p-md-5 d-flex flex-column gap-4"
+        data-testid="stage-finished-screen"
       >
         <div class="text-center">
-          <div class="small text-uppercase text-warning fw-semibold mb-1">Game Complete</div>
+          <div class="small text-uppercase text-warning fw-semibold mb-1">
+            Game Ended
+          </div>
           <h1 class="display-6 fw-bold mb-0">
             Final Standings ({{ stage.totalRounds.value }} Round{{
               stage.totalRounds.value === 1 ? '' : 's'
@@ -309,34 +393,28 @@ defineExpose({
           </h1>
         </div>
 
-        <div class="row g-4">
-          <div class="col-12 col-lg-5">
-            <div class="ms-subcard p-3 h-100">
-              <LeaderboardPanel
-                :players="stage.primaryBoardPlayers.value"
-                :title="stage.primaryBoardTitle.value"
-                :max-entries="Math.max(15, stage.primaryBoardPlayers.value.length)"
-                show-last-round-points
-              />
-            </div>
-          </div>
-          <div class="col-12 col-lg-7">
-            <div class="ms-subcard p-3 h-100">
-              <ChunkedLeaderboardReveal
-                :key="`finished-${stage.totalRounds.value}`"
-                :players="stage.secondaryBoardPlayers.value"
-                :title="stage.secondaryBoardTitle.value"
-                :step-interval-ms="stage.scoreboardRevealIntervalMs.value"
-                :immediate="stage.scoreboardRevealed.value || stage.scoreboardRevealIntervalMs.value === 0"
-                show-podium-on-complete
-                empty-text="No players scored in this game."
-                @reveal-complete="stage.notifyRevealCompleted"
-              />
-            </div>
-          </div>
+        <div class="ms-subcard p-3 mx-auto w-100" style="max-width: 64rem">
+          <ChunkedLeaderboardReveal
+            :key="`finished-${stage.totalRounds.value}`"
+            :players="stage.secondaryBoardPlayers.value"
+            :title="stage.secondaryBoardTitle.value"
+            :revealed-step-index="stage.revealedStepIndex.value"
+            :immediate="stage.scoreboardRevealed.value || stage.scoreboardRevealIntervalMs.value === 0"
+            :auto-paginate-after-complete="true"
+            :show-team-members="stage.showTeamMembersOnStage.value"
+            show-podium
+            empty-text="No players scored in this game."
+          />
         </div>
       </section>
     </template>
+
+    <StageJoinQrOverlay
+      v-if="stage.showJoinQrOverlay.value && stage.roomCode.value"
+      :room-code="stage.roomCode.value"
+      :join-url="stage.joinUrl.value"
+    />
+    <StageRaffleDrawOverlay :draw="stage.activeRaffleDraw.value" />
   </div>
 </template>
 
@@ -344,6 +422,22 @@ defineExpose({
 .ms-stage-shell {
   max-width: 90rem;
   min-height: calc(100vh - 2rem);
+}
+
+.ms-stage-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+@media (min-width: 992px) {
+  .ms-stage-header {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+  }
 }
 
 .ms-stage-room-code {

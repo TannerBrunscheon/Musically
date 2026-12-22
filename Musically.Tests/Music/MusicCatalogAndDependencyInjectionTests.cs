@@ -85,7 +85,6 @@ public sealed class MusicCatalogAndDependencyInjectionTests
         Assert.NotNull(provider.GetRequiredService<RoomMembershipService>());
         Assert.NotNull(provider.GetRequiredService<GameFlowService>());
         Assert.NotNull(provider.GetRequiredService<PlaybackCoordinator>());
-        Assert.NotNull(provider.GetRequiredService<GuessEvaluationService>());
         Assert.NotNull(provider.GetRequiredService<ActiveRoomRegistry>());
         Assert.NotNull(provider.GetRequiredService<RoomGrainLifecycleHandler>());
         Assert.NotNull(provider.GetRequiredService<RoomGrainPlaybackHandler>());

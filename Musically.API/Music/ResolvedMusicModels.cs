@@ -14,7 +14,8 @@ public sealed record CatalogTrackRecord(
     int StartOffsetMs,
     int DurationMs,
     bool IsActive,
-    DateTimeOffset CreatedAtUtc);
+    DateTimeOffset CreatedAtUtc,
+    int? ReleaseYear = null);
 
 [GenerateSerializer]
 public sealed record ResolvedMusicTrack(
@@ -28,7 +29,8 @@ public sealed record ResolvedMusicTrack(
     [property: Id(7)] string? AudioUrl,
     [property: Id(8)] string PlaybackUri,
     [property: Id(9)] int StartOffsetMs,
-    [property: Id(10)] int DurationMs)
+    [property: Id(10)] int DurationMs,
+    [property: Id(11)] int? ReleaseYear = null)
 {
     public SelectedTrack ToSelectedTrack() =>
         new(
@@ -40,7 +42,8 @@ public sealed record ResolvedMusicTrack(
             ProviderType,
             PlaybackUri,
             StartOffsetMs,
-            DurationMs);
+            DurationMs,
+            ReleaseYear);
 }
 
 public sealed record ResolvedPlayback(

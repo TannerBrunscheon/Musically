@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Musically.API.Contracts;
 using Musically.API.Game;
 using Musically.API.Game.Events;
+using Musically.API.Persistence.Leagues;
 using Musically.API.Persistence.RoomState;
 using Npgsql;
 
@@ -19,7 +20,9 @@ public sealed class RoomEventRelationalProjector(
     IRoomLifecycleStore roomLifecycleStore,
     IModerationStore moderationStore,
     IPlayerPresenceStore playerPresenceStore,
-    ILogger<RoomEventRelationalProjector>? logger = null) : IRoomEventRelationalProjector
+    ILogger<RoomEventRelationalProjector>? logger = null,
+    ILeagueStandingsStore? leagueStandingsStore = null,
+    ISeasonStore? seasonStore = null) : IRoomEventRelationalProjector
 {
     private readonly ILogger<RoomEventRelationalProjector> _logger = logger ?? NullLogger<RoomEventRelationalProjector>.Instance;
 
@@ -152,11 +155,11 @@ public sealed class RoomEventRelationalProjector(
             RoomOptionsUpdatedEvent ro => roomLifecycleStore.UpdateRoomOptionsAsync(
                 new RoomOptionsPersistenceRequest(
                     roomCode,
-                    ro.ScoringMode,
-                    ro.EndSongEarlyEnabled,
-                    ro.AutoAdvanceEnabled,
-                    ro.SummaryDurationMs,
-                    ro.ScoreboardRevealIntervalMs),
+                    ro.Options.Scoring.ScoringMode,
+                    ro.Options.Pacing.EndSongEarlyMode != EndSongEarlyMode.Off,
+                    ro.Options.AutoAdvanceEnabled,
+                    ro.Options.SummaryDurationMs,
+                    ro.Options.ScoreboardRevealIntervalMs),
                 cancellationToken),
 
             ScoreAdjustedEvent sa when proj?.ScoreAdjustment is { } adj => moderationStore.PersistScoreAdjustmentAsync(
@@ -191,6 +194,9 @@ public sealed class RoomEventRelationalProjector(
             RoundQueueUpdatedEvent when proj?.UpdatedPlanSpec is { } updatedSpec =>
                 roundStore.UpdateRoundPlanConfigAsync(roomCode, updatedSpec, cancellationToken),
 
+            RoundThemeConfigUpdatedEvent when proj?.UpdatedPlanSpec is { } themeSpec =>
+                roundStore.UpdateRoundPlanConfigAsync(roomCode, themeSpec, cancellationToken),
+
             RoundPlaylistUpdatedEvent rp => roundStore.UpdateRoundPlanConfigAsync(
                 roomCode,
                 proj?.UpdatedPlanSpec ?? new RoomRoundPlanSpec(
@@ -205,6 +211,11 @@ public sealed class RoomEventRelationalProjector(
                     rp.QueuedTrackIds),
                 cancellationToken),
 
+            RoundPlanAddedEvent when proj?.RoundPlansSync is { } syncAdd =>
+                roundStore.SyncRoundPlansAndTotalRoundsAsync(roomCode, syncAdd.TotalRounds, syncAdd.Plans, cancellationToken),
+
+            RoundPlanRemovedEvent => ProjectRoundPlanRemovedAsync(roomCode, env.OccurredAtUtc, proj, cancellationToken),
+
             PlayerDisconnectedEvent pd => playerPresenceStore.UpdatePlayerConnectionAsync(
                 roomCode, pd.PlayerSessionId, isConnected: false, cancellationToken),
 
@@ -218,9 +229,90 @@ public sealed class RoomEventRelationalProjector(
             DisplayTokenRotatedEvent dtr => roomLifecycleStore.UpdateDisplayTokenHashAsync(
                 roomCode, dtr.DisplayTokenHash, cancellationToken),
 
-            GameFinishedEvent => roomLifecycleStore.FinishRoomAsync(roomCode, cancellationToken),
+            GameFinishedEvent => ProjectGameFinishedAsync(roomCode, env.OccurredAtUtc, proj, cancellationToken),
 
             _ => Task.CompletedTask
         };
+    }
+
+    private async Task ProjectGameFinishedAsync(
+        string roomCode,
+        DateTimeOffset occurredAtUtc,
+        RoomRelationalProjection? proj,
+        CancellationToken cancellationToken)
+    {
+        await roomLifecycleStore.FinishRoomAsync(roomCode, cancellationToken);
+
+        if (leagueStandingsStore is not null && proj?.LeagueMatchResults is { Entries.Count: > 0 } lmr)
+        {
+            LeagueMatchResultFact[] facts = lmr.Entries
+                .Select(e => new LeagueMatchResultFact(
+                    roomCode,
+                    lmr.LeagueId,
+                    lmr.CountsTowardStandings,
+                    lmr.CompetitionFormat,
+                    e.EntityType,
+                    e.EntityId,
+                    e.EntityName,
+                    e.FinalPoints,
+                    e.FinalRank,
+                    occurredAtUtc,
+                    e.ParticipantUserIds,
+                    e.IsSoloEntity))
+                .ToArray();
+
+            await leagueStandingsStore.PersistMatchResultsAsync(facts, cancellationToken);
+
+            if (seasonStore is not null)
+            {
+                SeasonSummaryDto? openSeason = await seasonStore.GetOpenSeasonAsync(lmr.LeagueId, cancellationToken);
+                if (openSeason is not null)
+                {
+                    LeagueDetailDto syntheticLeague = new(
+                        lmr.LeagueId,
+                        Guid.Empty,
+                        string.Empty,
+                        string.Empty,
+                        null,
+                        new LeagueSettingsDto(CompetitionFormat: lmr.CompetitionFormat, LeagueAutoEnroll: true, SeasonsEnabled: true),
+                        new RoomOptionsDto(),
+                        occurredAtUtc,
+                        occurredAtUtc);
+                    await seasonStore.AttachAndLockOnMatchCompletedAsync(
+                        syntheticLeague,
+                        roomCode,
+                        lmr.CountsTowardStandings,
+                        facts,
+                        cancellationToken);
+                }
+            }
+        }
+    }
+
+    private async Task ProjectRoundPlanRemovedAsync(
+        string roomCode,
+        DateTimeOffset occurredAtUtc,
+        RoomRelationalProjection? proj,
+        CancellationToken cancellationToken)
+    {
+        if (proj?.RoundPlansSync is { } sync)
+        {
+            await roundStore.SyncRoundPlansAndTotalRoundsAsync(roomCode, sync.TotalRounds, sync.Plans, cancellationToken);
+        }
+
+        if (proj?.RoundCompletion is { RoundId: var compRoundId } comp && compRoundId != Guid.Empty)
+        {
+            await roundStore.CompleteRoundAsync(
+                roomCode,
+                compRoundId,
+                occurredAtUtc,
+                new CompleteRoundPersistenceOptions(
+                    comp.NextRoomStatus,
+                    comp.GameRoundNumber,
+                    comp.SongNumber,
+                    comp.PersistRoundSummaryScores,
+                    comp.PlayerScores),
+                cancellationToken);
+        }
     }
 }

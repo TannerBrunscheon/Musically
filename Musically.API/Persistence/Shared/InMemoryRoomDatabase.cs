@@ -212,7 +212,8 @@ public sealed class InMemoryRoomDatabase
         string artistName,
         string? albumArtUrl,
         int startOffsetMs,
-        int durationMs)
+        int durationMs,
+        int? releaseYear = null)
     {
         lock (_tracksLock)
         {
@@ -232,7 +233,8 @@ public sealed class InMemoryRoomDatabase
                     AudioUrl = null,
                     StartOffsetMs = startOffsetMs,
                     DurationMs = durationMs,
-                    IsActive = true
+                    IsActive = true,
+                    ReleaseYear = releaseYear ?? existing.ReleaseYear
                 };
                 _tracks[index] = updated;
                 return updated;
@@ -250,7 +252,8 @@ public sealed class InMemoryRoomDatabase
                 startOffsetMs,
                 durationMs,
                 true,
-                DateTimeOffset.UtcNow);
+                DateTimeOffset.UtcNow,
+                releaseYear);
             _tracks.Add(created);
             return created;
         }
@@ -391,7 +394,8 @@ public sealed class InMemoryRoomDatabase
             track.ProviderType,
             !string.IsNullOrWhiteSpace(track.AudioUrl) ? track.AudioUrl : track.ExternalTrackId ?? string.Empty,
             track.StartOffsetMs,
-            track.DurationMs);
+            track.DurationMs,
+            track.ReleaseYear);
 
     private static CatalogTrackRecord ToCatalogRecord(SelectedTrack track) =>
         new(
@@ -406,5 +410,6 @@ public sealed class InMemoryRoomDatabase
             Math.Max(0, track.StartOffsetMs),
             Math.Max(1, track.DurationMs),
             true,
-            DateTimeOffset.UtcNow);
+            DateTimeOffset.UtcNow,
+            track.ReleaseYear);
 }

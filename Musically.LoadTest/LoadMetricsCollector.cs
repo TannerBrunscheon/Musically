@@ -29,7 +29,7 @@ public sealed record PayloadBudgetSummary(
     int MaxRevealBytes,
     int P95RevealBytes,
     long ViolationsOver1Kb,
-    long RoundEndedAndRosterCount,
+    long StageSummaryAndRosterCount,
     int MaxSummaryOrRosterBytes,
     long ViolationsOver4Kb);
 
@@ -333,7 +333,7 @@ public sealed class LoadMetricsCollector
         }
     }
 
-    public void RecordSummaryOrRosterPayloadBytes(int byteCount)
+    public void RecordStageSummaryOrRosterPayloadBytes(int byteCount)
     {
         lock (_payloadLock)
         {

@@ -10,7 +10,8 @@ public sealed record CreateTrackInput(
     string? AudioUrl,
     int StartOffsetMs = 0,
     int DurationMs = 60000,
-    bool IsActive = true);
+    bool IsActive = true,
+    int? ReleaseYear = null);
 
 public sealed record UpdateTrackInput(
     string? RawTitle = null,
@@ -20,7 +21,8 @@ public sealed record UpdateTrackInput(
     string? AudioUrl = null,
     int? StartOffsetMs = null,
     int? DurationMs = null,
-    bool? IsActive = null);
+    bool? IsActive = null,
+    int? ReleaseYear = null);
 
 public sealed record UpsertExternalTrackInput(
     string ProviderType,
@@ -30,7 +32,8 @@ public sealed record UpsertExternalTrackInput(
     string ArtistName,
     string? AlbumArtUrl,
     int StartOffsetMs,
-    int DurationMs);
+    int DurationMs,
+    int? ReleaseYear = null);
 
 public sealed record TrackValidationError(string ErrorCode, string Message);
 

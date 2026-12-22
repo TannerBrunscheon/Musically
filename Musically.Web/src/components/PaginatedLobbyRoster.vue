@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import type { PlayerSummaryDto } from '@/types/game';
+import type { PlayerSummaryDto, RoomTeamDto } from '@/types/game';
 
 const props = withDefaults(
   defineProps<{
@@ -11,11 +11,17 @@ const props = withDefaults(
     pageSize?: number;
     emptyText?: string;
     autoScrollIntervalMs?: number;
+    teamsMode?: boolean;
+    teams?: readonly RoomTeamDto[];
+    showTeamMembers?: boolean;
   }>(),
   {
     pageSize: 10,
     emptyText: 'Waiting for players to scan the QR code or enter the room code...',
     autoScrollIntervalMs: 4500,
+    teamsMode: false,
+    teams: () => [],
+    showTeamMembers: true,
   },
 );
 
@@ -30,6 +36,7 @@ let autoTimerId: ReturnType<typeof setInterval> | null = null;
 const safeTotalPages = computed(() => Math.max(1, props.totalPages));
 const safePage = computed(() => Math.min(safeTotalPages.value, Math.max(1, props.page)));
 const startIndex = computed(() => (safePage.value - 1) * props.pageSize);
+const hasTeamRows = computed(() => props.teamsMode || props.players.some((p) => p.isTeam));
 
 function goToPage(next: number): void {
   const clamped = ((next - 1 + safeTotalPages.value) % safeTotalPages.value) + 1;
@@ -93,7 +100,7 @@ onUnmounted(() => {
     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
       <div class="d-flex align-items-baseline gap-2">
         <h3 class="h6 text-secondary fw-semibold mb-0">
-          Joined Players
+          {{ hasTeamRows ? 'Joined Teams & Players' : 'Joined Players' }}
         </h3>
         <span class="small text-secondary font-monospace">
           {{ totalCount }}
@@ -105,6 +112,7 @@ onUnmounted(() => {
           type="button"
           class="btn btn-sm btn-outline-secondary"
           :title="autoScrollPaused ? 'Resume auto-scroll' : 'Pause auto-scroll'"
+          :aria-label="autoScrollPaused ? 'Resume auto-scroll' : 'Pause auto-scroll'"
           @click="toggleAutoScroll"
         >
           <i class="bi" :class="autoScrollPaused ? 'bi-play-fill' : 'bi-pause-fill'"></i>
@@ -137,24 +145,56 @@ onUnmounted(() => {
       {{ emptyText }}
     </div>
 
-    <ul v-else class="list-unstyled d-flex flex-column gap-2 mb-0">
+    <ul v-else class="list-unstyled d-flex flex-column gap-2 mb-0" data-testid="stage-lobby-roster-list">
       <li
         v-for="(player, idx) in players"
         :key="player.playerId"
-        class="ms-leaderboard-row d-flex align-items-center justify-content-between px-3 py-2 rounded-3"
+        class="ms-leaderboard-row d-flex flex-column gap-2 px-3 py-2 rounded-3"
       >
-        <div class="d-flex align-items-center gap-2 min-w-0">
-          <span class="small font-monospace text-secondary" style="min-width: 2rem">
-            #{{ startIndex + idx + 1 }}
+        <div class="d-flex align-items-center justify-content-between gap-2">
+          <div class="d-flex align-items-center gap-2 min-w-0">
+            <span class="small font-monospace text-secondary" style="min-width: 2rem">
+              #{{ startIndex + idx + 1 }}
+            </span>
+            <i
+              v-if="player.isTeam"
+              class="bi bi-people-fill text-warning small flex-shrink-0"
+              title="Team"
+            ></i>
+            <span class="fw-semibold text-truncate">{{ player.displayName }}</span>
+            <span
+              v-if="player.isTeam && player.teamCode"
+              class="badge bg-dark border border-warning text-warning font-monospace small flex-shrink-0"
+            >
+              {{ player.teamCode }}
+            </span>
+            <i
+              v-if="player.isRegistered"
+              class="bi bi-patch-check-fill text-info small"
+              title="Verified Registered Account"
+            ></i>
+          </div>
+          <span class="small text-secondary flex-shrink-0">
+            {{
+              player.isTeam
+                ? `${player.teamMembers?.length ?? 0} member${(player.teamMembers?.length ?? 0) === 1 ? '' : 's'}`
+                : 'Ready'
+            }}
           </span>
-          <span class="fw-semibold text-truncate">{{ player.displayName }}</span>
-          <i
-            v-if="player.isRegistered"
-            class="bi bi-patch-check-fill text-info small"
-            title="Verified Registered Account"
-          ></i>
         </div>
-        <span class="small text-secondary">Ready</span>
+        <div
+          v-if="props.showTeamMembers && player.isTeam && player.teamMembers?.length"
+          class="d-flex flex-wrap gap-2 ps-4"
+          data-testid="stage-lobby-team-members"
+        >
+          <span
+            v-for="member in player.teamMembers"
+            :key="member.playerId"
+            class="badge bg-dark border border-secondary text-light fw-normal"
+          >
+            {{ member.displayName }}
+          </span>
+        </div>
       </li>
     </ul>
   </div>

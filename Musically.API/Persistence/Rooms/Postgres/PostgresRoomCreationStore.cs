@@ -1,7 +1,6 @@
 using Dapper;
 using Musically.API.Contracts;
 using Musically.API.Game;
-using Musically.API.Hubs;
 using Musically.API.Persistence.Shared;
 using Musically.API.Security;
 using Npgsql;
@@ -24,12 +23,12 @@ public sealed class PostgresRoomCreationStore(NpgsqlDataSource dataSource) : IRo
         CancellationToken cancellationToken = default)
     {
         string sanitizedHostName = RoomInputGuards.NormalizeDisplayName(hostName, "Host");
-        int clampedRounds = GameGroupNames.ClampTotalRounds(totalRounds);
-        int clampedSongsPerRound = GameGroupNames.ClampSongsPerRound(hierarchyOptions?.SongsPerRound ?? 1);
+        int clampedRounds = RoomDomainRules.ClampTotalRounds(totalRounds);
+        int clampedSongsPerRound = RoomDomainRules.ClampSongsPerRound(hierarchyOptions?.SongsPerRound ?? 1);
         ScoringMode scoringMode = hierarchyOptions?.ScoringMode ?? ScoringMode.Absolute;
         bool endSongEarlyEnabled = hierarchyOptions?.EndSongEarlyEnabled ?? true;
         bool autoAdvanceEnabled = hierarchyOptions?.AutoAdvanceEnabled ?? false;
-        int summaryDurationMs = RoomRuntimeState.ClampSummaryDurationMs(
+        int summaryDurationMs = RoomOptionsNormalizer.ClampSummaryDurationMs(
             hierarchyOptions?.SummaryDurationMs ?? RoomRuntimeState.DefaultSummaryDurationMs);
         int scoreboardRevealIntervalMs = ScoreCalculator.ValidateRevealStepIntervalMs(
             hierarchyOptions?.ScoreboardRevealIntervalMs ?? ScoreCalculator.DefaultRevealStepIntervalMs);
@@ -71,11 +70,13 @@ public sealed class PostgresRoomCreationStore(NpgsqlDataSource dataSource) : IRo
             INSERT INTO game_round_configs (
                 room_code, game_round_number, provider_type, external_playlist_id,
                 playlist_name, configured_songs_count, effective_songs_count,
-                is_capped_to_playlist, playlist_track_ids, queued_track_ids
+                is_capped_to_playlist, playlist_track_ids, queued_track_ids,
+                is_theme_round, secret_theme_answer, theme_reveal_timing, theme_reward_type
             ) VALUES (
                 @RoomCode, @GameRoundNumber, @ProviderType, @ExternalPlaylistId,
                 @PlaylistName, @ConfiguredSongsCount, @EffectiveSongsCount,
-                @IsCappedToPlaylist, @PlaylistTrackIds, @QueuedTrackIds
+                @IsCappedToPlaylist, @PlaylistTrackIds, @QueuedTrackIds,
+                @IsThemeRound, @SecretThemeAnswer, @ThemeRevealTiming, @ThemeRewardType
             );
             """;
 
@@ -83,7 +84,7 @@ public sealed class PostgresRoomCreationStore(NpgsqlDataSource dataSource) : IRo
 
         for (int attempt = 0; attempt < 8; attempt++)
         {
-            string roomCode = GameGroupNames.GenerateRoomCode();
+            string roomCode = RoomDomainRules.GenerateRoomCode();
             await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(cancellationToken);
             string? inserted = await connection.ExecuteScalarAsync<string?>(
                 new CommandDefinition(
@@ -143,7 +144,17 @@ public sealed class PostgresRoomCreationStore(NpgsqlDataSource dataSource) : IRo
                                     plan.EffectiveSongsCount,
                                     plan.IsCappedToPlaylist,
                                     PlaylistTrackIds = planTracks,
-                                    QueuedTrackIds = queuedTracks
+                                    QueuedTrackIds = queuedTracks,
+                                    plan.IsThemeRound,
+                                    SecretThemeAnswer = string.IsNullOrWhiteSpace(plan.SecretThemeAnswer)
+                                        ? null
+                                        : plan.SecretThemeAnswer.Trim(),
+                                    ThemeRevealTiming = plan.ThemeRevealTimingOverride.HasValue
+                                        ? (int)plan.ThemeRevealTimingOverride.Value
+                                        : (int?)null,
+                                    ThemeRewardType = plan.ThemeRewardTypeOverride.HasValue
+                                        ? (int)plan.ThemeRewardTypeOverride.Value
+                                        : (int?)null
                                 },
                                 transaction: transaction,
                                 cancellationToken: cancellationToken));

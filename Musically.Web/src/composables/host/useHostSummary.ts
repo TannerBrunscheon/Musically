@@ -3,6 +3,7 @@ import { useSummaryCountdown } from '@/composables/useGameTimers';
 import type { GameHubClient } from '@/services/gameHubClient';
 import {
   type HostActiveSongDto,
+  type HostUpNextSongDto,
   type LiveSolveFeedEntry,
   RoomStatus,
 } from '@/types/game';
@@ -27,8 +28,11 @@ export interface UseHostSummaryOptions {
  */
 export function useHostSummary(options: UseHostSummaryOptions) {
   const hostActiveSong = shallowRef<HostActiveSongDto | null>(null);
+  const hostUpNextSong = shallowRef<HostUpNextSongDto | null>(null);
   const liveSolveFeed = shallowRef<LiveSolveFeedEntry[]>([]);
   const scoreboardRevealed = shallowRef(false);
+  const showJoinQrOverlay = shallowRef(false);
+  const displayConnectionCount = shallowRef(0);
 
   let solveEntrySeq = 0;
 
@@ -107,23 +111,53 @@ export function useHostSummary(options: UseHostSummaryOptions) {
     }
   }
 
+  async function handleToggleJoinQrOverlay(): Promise<void> {
+    if (!options.roomCode.value) {
+      return;
+    }
+    const nextValue = !showJoinQrOverlay.value;
+    options.setBusyAction(true);
+    options.setErrorMessage(null);
+    try {
+      await options.hub.host.setStageJoinQrOverlay(
+        options.roomCode.value,
+        options.requireHostToken(),
+        nextValue,
+      );
+      showJoinQrOverlay.value = nextValue;
+    } catch (err) {
+      options.setErrorMessage(
+        err instanceof Error ? err.message : 'Failed to toggle Stage Join QR overlay.',
+      );
+    } finally {
+      options.setBusyAction(false);
+    }
+  }
+
   function resetSummaryState(): void {
     hostActiveSong.value = null;
+    hostUpNextSong.value = null;
     liveSolveFeed.value = [];
     scoreboardRevealed.value = false;
+    showJoinQrOverlay.value = false;
+    displayConnectionCount.value = 0;
     stopSummaryTimer();
   }
 
   return {
     hostActiveSong,
+    hostUpNextSong,
     liveSolveFeed,
     scoreboardRevealed,
+    showJoinQrOverlay,
+    displayConnectionCount,
     summaryRemainingMs,
     startSummaryCountdown,
     stopSummaryTimer,
     recordSolveNotification,
     applyScoreboardRevealedLocally,
     handleRevealScoreboard,
+    handleToggleJoinQrOverlay,
     resetSummaryState,
   };
 }

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
+import { seasonsApi } from '@/services/seasonsApi';
 import { useAuthStore } from '@/stores/useAuthStore';
+import type { ProfileSeasonTrophyDto } from '@/types/seasons';
 import { getOrCreatePlayerSessionId, HttpError } from '@/utils/sessionStorage';
 
 const authStore = useAuthStore();
@@ -15,6 +17,8 @@ const claiming = ref(false);
 const claimSuccessMessage = ref<string | null>(null);
 const claimErrorMessage = ref<string | null>(null);
 const loadingData = ref(false);
+const seasonTrophies = ref<ProfileSeasonTrophyDto[]>([]);
+let autoClaimAttempted = false;
 
 const formattedAverageSolve = computed(() => {
   const stats = authStore.stats;
@@ -24,6 +28,15 @@ const formattedAverageSolve = computed(() => {
   return `${(stats.averageSolveTimeMs / 1000).toFixed(1)}s`;
 });
 
+const formattedAvgPointsPerSong = computed(() => {
+  const stats = authStore.stats;
+  if (!stats || stats.roundsSolved === 0) {
+    return '—';
+  }
+  const value = stats.avgPointsPerGuessedSong ?? 0;
+  return value.toLocaleString();
+});
+
 const maskedSessionId = computed(() => {
   if (playerSessionId.length < 12) {
     return playerSessionId;
@@ -31,14 +44,36 @@ const maskedSessionId = computed(() => {
   return `${playerSessionId.slice(0, 8)}...${playerSessionId.slice(-4)}`;
 });
 
+async function tryAutoClaimGuestHistory(): Promise<void> {
+  if (autoClaimAttempted || !authStore.isAuthenticated || !playerSessionId) {
+    return;
+  }
+  autoClaimAttempted = true;
+  try {
+    const result = await authStore.claimGuest(playerSessionId, false);
+    if (result.claimedRooms > 0 || result.claimedRoundResults > 0) {
+      claimSuccessMessage.value = `Automatically linked ${result.claimedRooms} room(s) and ${result.claimedRoundResults} round result(s) from this device.`;
+      await authStore.fetchStats();
+    }
+  } catch {
+    // Silent best-effort auto-claim; user can always click the manual button.
+  }
+}
+
 async function loadProfileAndStats(): Promise<void> {
   if (!authStore.isAuthenticated) {
     return;
   }
   loadingData.value = true;
   try {
-    const [profile] = await Promise.all([authStore.fetchProfile(), authStore.fetchStats()]);
+    const [profile, , trophies] = await Promise.all([
+      authStore.fetchProfile(),
+      authStore.fetchStats(),
+      seasonsApi.getMyTrophies().catch(() => [] as ProfileSeasonTrophyDto[]),
+    ]);
     displayNameInput.value = profile.displayName;
+    seasonTrophies.value = trophies;
+    await tryAutoClaimGuestHistory();
   } catch (err) {
     nameErrorMessage.value = err instanceof Error ? err.message : 'Unable to load profile.';
   } finally {
@@ -224,30 +259,73 @@ onMounted(() => {
         </h2>
 
         <div class="row g-3">
-          <div class="col-6 col-md-3">
-            <div class="ms-subcard p-3 text-center h-100">
-              <div class="small text-secondary mb-1">Games Played</div>
-              <div class="fs-3 fw-bold">{{ authStore.stats?.gamesPlayed ?? 0 }}</div>
-            </div>
-          </div>
-          <div class="col-6 col-md-3">
+          <div class="col-6 col-md-4">
             <div class="ms-subcard p-3 text-center h-100">
               <div class="small text-secondary mb-1">Rounds Solved</div>
               <div class="fs-3 fw-bold text-info">{{ authStore.stats?.roundsSolved ?? 0 }}</div>
             </div>
           </div>
-          <div class="col-6 col-md-3">
+          <div class="col-6 col-md-4">
             <div class="ms-subcard p-3 text-center h-100">
-              <div class="small text-secondary mb-1">Total Points</div>
-              <div class="fs-3 fw-bold text-warning">
-                {{ (authStore.stats?.totalPoints ?? 0).toLocaleString() }}
-              </div>
+              <div class="small text-secondary mb-1">Match Wins</div>
+              <div class="fs-3 fw-bold text-warning">{{ authStore.stats?.matchWins ?? 0 }}</div>
             </div>
           </div>
-          <div class="col-6 col-md-3">
+          <div class="col-6 col-md-4">
+            <div class="ms-subcard p-3 text-center h-100">
+              <div class="small text-secondary mb-1">1st-Place Finishes</div>
+              <div class="fs-3 fw-bold text-warning">{{ authStore.stats?.firstPlaceFinishes ?? 0 }}</div>
+            </div>
+          </div>
+          <div class="col-6 col-md-4">
             <div class="ms-subcard p-3 text-center h-100">
               <div class="small text-secondary mb-1">Avg Solve Speed</div>
               <div class="fs-3 fw-bold text-success">{{ formattedAverageSolve }}</div>
+            </div>
+          </div>
+          <div class="col-6 col-md-4">
+            <div class="ms-subcard p-3 text-center h-100">
+              <div class="small text-secondary mb-1">Avg Pts / Guessed Song</div>
+              <div class="fs-3 fw-bold text-info">{{ formattedAvgPointsPerSong }}</div>
+            </div>
+          </div>
+          <div class="col-6 col-md-4">
+            <div class="ms-subcard p-3 text-center h-100">
+              <div class="small text-secondary mb-1">Games Played</div>
+              <div class="fs-3 fw-bold">{{ authStore.stats?.gamesPlayed ?? 0 }}</div>
+            </div>
+          </div>
+          <div class="col-12">
+            <div class="ms-subcard p-2 px-3 d-flex justify-content-between align-items-center">
+              <span class="small text-secondary">Total Points (All-Time)</span>
+              <span class="fw-bold text-light">
+                {{ (authStore.stats?.totalPoints ?? 0).toLocaleString() }}
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Season Trophies -->
+      <section v-if="seasonTrophies.length > 0" class="ms-card p-4">
+        <h2 class="h5 fw-bold mb-3">
+          <i class="bi bi-trophy-fill text-warning me-2"></i>Season Trophies
+        </h2>
+        <div class="row g-3">
+          <div v-for="trophy in seasonTrophies" :key="`${trophy.seasonId}-${trophy.entityId}`" class="col-md-6">
+            <div class="ms-subcard p-3 h-100 d-flex flex-column gap-1">
+              <div class="d-flex justify-content-between align-items-center gap-2">
+                <span class="badge bg-warning text-dark">Season Champion</span>
+                <span class="small text-light opacity-75">
+                  {{ new Date(trophy.awardedAtUtc).toLocaleDateString() }}
+                </span>
+              </div>
+              <div class="fw-semibold text-warning mt-1">
+                {{ trophy.leagueName }} — {{ trophy.seasonName }}
+              </div>
+              <div class="small text-light">
+                {{ trophy.entityName }} · {{ trophy.finalPoints.toLocaleString() }} pts
+              </div>
             </div>
           </div>
         </div>

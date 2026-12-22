@@ -1,6 +1,7 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
+using Musically.API.Game.Raffles;
 
 namespace Musically.API.Game;
 
@@ -15,12 +16,9 @@ public sealed class RoomRuntimeState
     public const int DriftThresholdMs = 400;
     public const int HostDisconnectGraceMs = 3000;
     public const int HostHeartbeatTimeoutMs = 6000;
-    public const int DefaultSummaryDurationMs = 10000;
-    public const int MinSummaryDurationMs = 3000;
-    public const int MaxSummaryDurationMs = 30000;
-
-    public static int ClampSummaryDurationMs(int summaryDurationMs) =>
-        Math.Clamp(summaryDurationMs, MinSummaryDurationMs, MaxSummaryDurationMs);
+    public const int DefaultSummaryDurationMs = RoomOptionsNormalizer.DefaultSummaryDurationMs;
+    public const int MinSummaryDurationMs = RoomOptionsNormalizer.MinSummaryDurationMs;
+    public const int MaxSummaryDurationMs = RoomOptionsNormalizer.MaxSummaryDurationMs;
 
     private readonly char[] _emptyMask = [];
     private char[] _currentTitleMaskChars = [];
@@ -34,7 +32,8 @@ public sealed class RoomRuntimeState
         int totalRounds,
         int songsPerRound = 1,
         ScoringMode scoringMode = ScoringMode.Absolute,
-        DateTimeOffset? createdAtUtc = null)
+        DateTimeOffset? createdAtUtc = null,
+        RoomOptionsDto? options = null)
     {
         RoomCode = roomCode;
         HostUserId = hostUserId;
@@ -42,8 +41,13 @@ public sealed class RoomRuntimeState
         HostTokenHash = hostTokenHash;
         TotalRounds = totalRounds;
         SongsPerRound = Math.Max(1, songsPerRound);
-        ScoringMode = scoringMode;
+        Options = RoomOptionsNormalizer.NormalizeOptions(options ?? new RoomOptionsDto(
+            Scoring: new ScoringRulesDto(ScoringMode: scoringMode),
+            Reveals: new RevealRulesDto(),
+            Matching: new MatchingRulesDto(),
+            Pacing: new PacingRulesDto()));
         CreatedAtUtc = createdAtUtc ?? DateTimeOffset.UtcNow;
+        LastActivityUtc = CreatedAtUtc;
         LastHeartbeatPersistedUtc = CreatedAtUtc;
     }
 
@@ -87,9 +91,17 @@ public sealed class RoomRuntimeState
     public string HostTokenHash { get; internal set; }
     public string? DisplayToken { get; internal set; }
     public string? DisplayTokenHash { get; internal set; }
-    public int TotalRounds { get; }
+    public int TotalRounds { get; internal set; }
     public int SongsPerRound { get; internal set; }
-    public ScoringMode ScoringMode { get; internal set; }
+    public RoomOptionsDto Options { get; internal set; }
+    public MatchEventSettingsDto MatchSettings { get; internal set; } = MatchEventSettingsDto.Default;
+    public Guid? LeagueId { get; internal set; }
+    public string? LeagueName { get; internal set; }
+    public bool CountsTowardStandings { get; internal set; } = true;
+    public Dictionary<Guid, RoomTeamState> TeamsById { get; } = [];
+    public Dictionary<string, Guid> TeamIdByCode { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public RoomThemeState Theme { get; } = new();
+    public ScoringMode ScoringMode => Options.Scoring.ScoringMode;
     public string ProviderType { get; internal set; } = "local";
     public string? ExternalPlaylistId { get; internal set; }
     public IReadOnlyList<Guid>? PlaylistTrackIds { get; internal set; }
@@ -106,8 +118,11 @@ public sealed class RoomRuntimeState
     public bool IsSummaryPhase => Status is RoomStatus.SongSummary or RoomStatus.RoundSummary;
     public bool IsSummaryOrFinishedPhase => Status is RoomStatus.SongSummary or RoomStatus.RoundSummary or RoomStatus.Finished;
     public bool RequiresHeartbeatPersistence =>
-        Status is RoomStatus.Buffering or RoomStatus.Playing or RoomStatus.Paused or RoomStatus.SongSummary or RoomStatus.RoundSummary;
+        Status is RoomStatus.Buffering or RoomStatus.Playing or RoomStatus.SongSummary or RoomStatus.RoundSummary ||
+        (Status == RoomStatus.Paused && HostConnectionIds.Count > 0);
     public bool IsFinished => Status == RoomStatus.Finished;
+    public DateTimeOffset LastActivityUtc { get; internal set; }
+    public int SongsPlayed { get; internal set; }
     public int CurrentRoundNumber { get; internal set; }
     public int CurrentGameRoundNumber { get; internal set; }
     public int CurrentSongNumber { get; internal set; }
@@ -122,16 +137,21 @@ public sealed class RoomRuntimeState
     public int LastKnownAudioOffsetMs { get; internal set; }
     public DateTimeOffset? LastHostHeartbeatUtc { get; internal set; }
     public DateTimeOffset? HostDisconnectedAtUtc { get; internal set; }
+    public DateTimeOffset? LastHostConnectionLostUtc { get; internal set; }
     public DateTimeOffset LastHeartbeatPersistedUtc { get; internal set; }
     public bool RoundEndDispatched { get; internal set; }
     public bool IsStartingRound { get; internal set; }
-    public bool AutoAdvanceEnabled { get; internal set; }
-    public int SummaryDurationMs { get; internal set; } = DefaultSummaryDurationMs;
-    public bool EndSongEarlyEnabled { get; internal set; } = true;
-    public int ScoreboardRevealIntervalMs { get; internal set; } = ScoreCalculator.DefaultRevealStepIntervalMs;
+    public bool AutoAdvanceEnabled => Options.AutoAdvanceEnabled;
+    public int SummaryDurationMs => Options.SummaryDurationMs;
+    public bool EndSongEarlyEnabled => Options.Pacing.EndSongEarlyMode != EndSongEarlyMode.Off;
+    public int ScoreboardRevealIntervalMs => Options.ScoreboardRevealIntervalMs;
     public DateTimeOffset? RoundSummaryEnteredAtUtc { get; internal set; }
+    public int RevealedStepIndex { get; internal set; }
+    public int TotalRevealSteps { get; internal set; }
+    public DateTimeOffset? LastRevealStepAdvancedAtUtc { get; internal set; }
     public bool ScoreboardRevealCompleted { get; internal set; }
     public DateTimeOffset? ScoreboardRevealCompletedAtUtc { get; internal set; }
+    public bool ShowJoinQrOverlay { get; internal set; }
     public bool IsAutoAdvancing { get; internal set; }
 
     // Reveal tracking (dedupes backward drift so characters never un-reveal or re-emit)
@@ -144,6 +164,9 @@ public sealed class RoomRuntimeState
     public Dictionary<string, RoundSolveRecord> SolvedArtistPlayers { get; } = new(StringComparer.Ordinal);
     public Dictionary<string, RoundSolveRecord> SolvedPlayers => SolvedTitlePlayers;
     public Dictionary<string, DateTimeOffset> WrongGuessLastAttemptUtc { get; } = new(StringComparer.Ordinal);
+    public Dictionary<string, int> GuessAttemptsBySessionId { get; } = new(StringComparer.Ordinal);
+    public HashSet<string> PassedSessionIds { get; } = new(StringComparer.Ordinal);
+    public RoomRaffleState Raffles { get; } = new();
     public HashSet<string> KickedSessionIds { get; } = new(StringComparer.Ordinal);
     public HashSet<Guid> KickedUserIds { get; } = [];
     public HashSet<string> HostConnectionIds { get; } = new(StringComparer.Ordinal);
@@ -166,17 +189,35 @@ public sealed class RoomRuntimeState
         return null;
     }
 
-    public string? GetCurrentMask() => GetCurrentTitleMask();
+    public string? GetCurrentTitleMask()
+    {
+        if (CurrentRound is null)
+        {
+            return null;
+        }
 
-    public string? GetCurrentTitleMask() =>
-        CurrentRound is null
-            ? null
-            : new string(_currentTitleMaskChars.Length > 0 ? _currentTitleMaskChars : _emptyMask);
+        if (Options.Matching.RequiredTargets == RequiredTargets.ArtistOnly)
+        {
+            return string.Empty;
+        }
 
-    public string? GetCurrentArtistMask() =>
-        CurrentRound is null
-            ? null
-            : new string(_currentArtistMaskChars.Length > 0 ? _currentArtistMaskChars : _emptyMask);
+        return new string(_currentTitleMaskChars.Length > 0 ? _currentTitleMaskChars : _emptyMask);
+    }
+
+    public string? GetCurrentArtistMask()
+    {
+        if (CurrentRound is null)
+        {
+            return null;
+        }
+
+        if (Options.Matching.RequiredTargets == RequiredTargets.TitleOnly)
+        {
+            return string.Empty;
+        }
+
+        return new string(_currentArtistMaskChars.Length > 0 ? _currentArtistMaskChars : _emptyMask);
+    }
 
     public RoomRoundPlanState? GetRoundPlan(int gameRoundNumber)
     {
@@ -194,7 +235,14 @@ public sealed class RoomRuntimeState
     public int GetEffectiveSongsInRound(int gameRoundNumber) =>
         GetRoundPlan(gameRoundNumber)?.EffectiveSongsCount ?? SongsPerRound;
 
-    public void HydrateRecoveredStatus(RoomStatus recoveredStatus) => Status = recoveredStatus;
+    public void HydrateRecoveredStatus(RoomStatus recoveredStatus)
+    {
+        Status = recoveredStatus;
+        if (recoveredStatus is RoomStatus.Playing or RoomStatus.Paused or RoomStatus.SongSummary or RoomStatus.RoundSummary)
+        {
+            SongsPlayed = Math.Max(SongsPlayed, Math.Max(1, CurrentRoundNumber));
+        }
+    }
 
     public void BeginBufferingRound(RoomRoundConfig roundConfig)
     {
@@ -211,6 +259,7 @@ public sealed class RoomRuntimeState
     public void StartPlaying(DateTimeOffset nowUtc)
     {
         TransitionTo(RoomStatus.Playing, "start playback");
+        SongsPlayed++;
         StartedAtUtc = nowUtc;
         PausedAtUtc = null;
         PausedDurationMs = 0;
@@ -236,7 +285,7 @@ public sealed class RoomRuntimeState
         LastHostHeartbeatUtc = nowUtc;
     }
 
-    public void CompleteActiveSong(RoomStatus targetStatus, DateTimeOffset? summaryEnteredAtUtc)
+    public void CompleteActiveSong(RoomStatus targetStatus, DateTimeOffset? summaryEnteredAtUtc, bool countAsPlayedSong = true)
     {
         if (targetStatus is not (RoomStatus.SongSummary or RoomStatus.RoundSummary or RoomStatus.Finished))
         {
@@ -244,8 +293,33 @@ public sealed class RoomRuntimeState
         }
 
         TransitionTo(targetStatus, "complete active song");
+        if (countAsPlayedSong && SongsPlayed < Math.Max(1, CurrentRoundNumber))
+        {
+            SongsPlayed = Math.Max(SongsPlayed + 1, CurrentRoundNumber);
+        }
         RoundEndDispatched = true;
         RoundSummaryEnteredAtUtc = summaryEnteredAtUtc;
+    }
+
+    public void InitializeRevealProgress(DateTimeOffset nowUtc)
+    {
+        int totalSteps = ScoreCalculator.ComputeScoreboardRevealStepCount(PlayersBySessionId.Count);
+        TotalRevealSteps = totalSteps;
+        LastRevealStepAdvancedAtUtc = nowUtc;
+        ShowJoinQrOverlay = false;
+
+        if (totalSteps <= 1 || ScoreboardRevealIntervalMs <= 0)
+        {
+            RevealedStepIndex = totalSteps;
+            ScoreboardRevealCompleted = true;
+            ScoreboardRevealCompletedAtUtc = nowUtc;
+        }
+        else
+        {
+            RevealedStepIndex = 1;
+            ScoreboardRevealCompleted = false;
+            ScoreboardRevealCompletedAtUtc = null;
+        }
     }
 
     public void CompleteSummaryOnShrink(RoomStatus targetStatus, DateTimeOffset? summaryEnteredAtUtc)
@@ -257,17 +331,18 @@ public sealed class RoomRuntimeState
 
         TransitionTo(targetStatus, "finalize summary on queue shrink");
         RoundSummaryEnteredAtUtc = summaryEnteredAtUtc;
-        ScoreboardRevealCompleted = false;
-        ScoreboardRevealCompletedAtUtc = null;
+        InitializeRevealProgress(summaryEnteredAtUtc ?? LastActivityUtc);
     }
 
-    public void FinishFromSummary()
+    public void FinishGame()
     {
         TransitionTo(RoomStatus.Finished, "finish game");
+        PausedAtUtc = null;
+        RoundEndDispatched = false;
+        IsStartingRound = false;
         RoundSummaryEnteredAtUtc = null;
-        ScoreboardRevealCompleted = false;
-        ScoreboardRevealCompletedAtUtc = null;
         IsAutoAdvancing = false;
+        InitializeRevealProgress(LastActivityUtc);
     }
 
     private void TransitionTo(RoomStatus targetStatus, string operation)
@@ -293,8 +368,12 @@ public sealed class RoomRuntimeState
         HostDisconnectedAtUtc = null;
         RoundEndDispatched = false;
         RoundSummaryEnteredAtUtc = null;
+        RevealedStepIndex = 0;
+        TotalRevealSteps = 0;
+        LastRevealStepAdvancedAtUtc = null;
         ScoreboardRevealCompleted = false;
         ScoreboardRevealCompletedAtUtc = null;
+        ShowJoinQrOverlay = false;
         IsAutoAdvancing = false;
         LastSummaryDetails = null;
 
@@ -305,12 +384,13 @@ public sealed class RoomRuntimeState
         SolvedTitlePlayers.Clear();
         SolvedArtistPlayers.Clear();
         WrongGuessLastAttemptUtc.Clear();
+        GuessAttemptsBySessionId.Clear();
+        PassedSessionIds.Clear();
 
         foreach (RoomPlayerState player in PlayersBySessionId.Values)
         {
             player.CurrentSongScore = 0;
             player.LastSongPoints = null;
-            player.LastRoundPoints = null;
             if (startingNewGameRound)
             {
                 player.CurrentRoundScore = 0;
@@ -338,10 +418,6 @@ public sealed class RoomRuntimeState
         maskChars[index] = revealedChar;
         return true;
     }
-
-    public bool HasPlayerSolvedBoth(string normalizedPlayerSessionId) =>
-        SolvedTitlePlayers.ContainsKey(normalizedPlayerSessionId) &&
-        SolvedArtistPlayers.ContainsKey(normalizedPlayerSessionId);
 
     public int ComputeEffectiveElapsedMs(DateTimeOffset nowUtc)
     {
@@ -388,55 +464,6 @@ public sealed class RoomRuntimeState
         return false;
     }
 
-    public int GetRemainingWrongGuessCooldownMs(string normalizedPlayerSessionId, DateTimeOffset nowUtc)
-    {
-        if (!WrongGuessLastAttemptUtc.TryGetValue(normalizedPlayerSessionId, out DateTimeOffset lastAttemptUtc))
-        {
-            return 0;
-        }
-
-        double elapsedMs = (nowUtc - lastAttemptUtc).TotalMilliseconds;
-        int remainingMs = WrongGuessCooldownMs - (int)Math.Floor(elapsedMs);
-        return remainingMs > 0 ? remainingMs : 0;
-    }
-
     public void RecordWrongGuessAttempt(string normalizedPlayerSessionId, DateTimeOffset nowUtc) =>
         WrongGuessLastAttemptUtc[normalizedPlayerSessionId] = nowUtc;
-
-    public int ActiveConnectedPlayerCount
-    {
-        get
-        {
-            int count = 0;
-            foreach (RoomPlayerState player in PlayersBySessionId.Values)
-            {
-                if (player.IsConnected)
-                {
-                    count++;
-                }
-            }
-
-            return count;
-        }
-    }
-
-    public bool HaveAllActivePlayersSolved()
-    {
-        int activeCount = 0;
-        foreach (RoomPlayerState player in PlayersBySessionId.Values)
-        {
-            if (!player.IsConnected)
-            {
-                continue;
-            }
-
-            activeCount++;
-            if (!HasPlayerSolvedBoth(player.PlayerSessionId))
-            {
-                return false;
-            }
-        }
-
-        return activeCount > 0;
-    }
 }

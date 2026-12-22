@@ -12,6 +12,42 @@ namespace Musically.API.Game.Flow;
 [EngineLayer(EngineTier.Feature, "Pure round and song flow state decisions")]
 internal static class GameFlowDecisions
 {
+    public static CommitStartedRoundDispatch DecideCommitStartedRound(
+        RoomRuntimeState state,
+        Guid hostUserId,
+        string? hostToken,
+        StartedRoundRecord started,
+        SelectedTrack resolvedTrack,
+        StartRoundPreparation prep,
+        DateTimeOffset nowUtc)
+    {
+        RoomRoundConfig roundConfig = BuildRoundConfig(started, resolvedTrack, prep);
+
+        if (state.HostUserId == Guid.Empty)
+        {
+            state.HostUserId = hostUserId;
+            if (!string.IsNullOrWhiteSpace(hostToken))
+            {
+                state.HostTokenHash = SecurityGuards.HashHostToken(hostToken);
+            }
+        }
+
+        state.RecordAndApplyEvent(
+            new RoundStartedEvent(
+                roundConfig.RoundId,
+                roundConfig.RoundNumber,
+                roundConfig.GameRoundNumber,
+                roundConfig.SongNumber,
+                resolvedTrack,
+                roundConfig.RevealSeed),
+            nowUtc);
+
+        HostActiveSongDto? hostActiveSong = state.BuildHostActiveSong();
+        HostUpNextSongDto? hostUpNextSong = state.BuildHostUpNextSong();
+        RoomQueueDto? updatedQueue = state.RoundPlans.Count > 0 ? state.BuildRoomQueue() : null;
+        return new CommitStartedRoundDispatch(roundConfig, hostActiveSong, updatedQueue, hostUpNextSong);
+    }
+
     public static void DecideCompleteScoreboardReveal(
         RoomRuntimeState state,
         Guid hostUserId,
@@ -26,24 +62,36 @@ internal static class GameFlowDecisions
         _ = hostToken;
     }
 
-    public static bool DecideNotifyStageRevealCompleted(
+    public static bool DecideSetStageJoinQrOverlay(
         RoomRuntimeState state,
-        string displayToken,
+        Guid hostUserId,
+        string hostToken,
+        bool showJoinQrOverlay,
         DateTimeOffset nowUtc)
     {
-        if (string.IsNullOrWhiteSpace(state.DisplayTokenHash) ||
-            !SecurityGuards.VerifyHostToken(displayToken, state.DisplayTokenHash))
+        _ = hostUserId;
+        _ = hostToken;
+
+        if (showJoinQrOverlay)
         {
-            throw new InvalidOperationException("Invalid or revoked stage display link.");
+            if (state.Options.Pacing.LockRoomAfterStart)
+            {
+                throw new InvalidOperationException("Cannot show the Join QR overlay while the room is locked after start.");
+            }
+
+            if (state.Status is not (RoomStatus.Paused or RoomStatus.SongSummary or RoomStatus.RoundSummary))
+            {
+                throw new InvalidOperationException("The Join QR overlay can only be shown during Paused, Song Summary, or Round Summary.");
+            }
         }
 
-        if (state.IsSummaryOrFinishedPhase && !state.ScoreboardRevealCompleted)
+        if (state.ShowJoinQrOverlay == showJoinQrOverlay)
         {
-            state.RecordAndApplyEvent(new ScoreboardRevealCompletedEvent(), nowUtc);
-            return true;
+            return false;
         }
 
-        return false;
+        state.RecordAndApplyEvent(new StageJoinQrOverlaySetEvent(showJoinQrOverlay), nowUtc);
+        return true;
     }
 
     public static RoomScoreboardsDto BuildRoomScoreboards(RoomRuntimeState state)
@@ -93,6 +141,11 @@ internal static class GameFlowDecisions
         int nextSongNumber;
         if (state.CurrentGameRoundNumber == 0)
         {
+            if (state.DisplayConnectionIds.Count == 0)
+            {
+                throw new InvalidOperationException("Connect a Stage Display before starting Round 1.");
+            }
+
             nextGameRoundNumber = 1;
             nextSongNumber = 1;
         }
@@ -183,6 +236,17 @@ internal static class GameFlowDecisions
             schedule.InitialArtistMask,
             schedule,
             effectiveGameRound,
-            effectiveSongNum);
+            effectiveSongNum,
+            resolvedTrack.ReleaseYear);
     }
 }
+
+/// <summary>
+/// [Layer 2] Commit-started-round outcome holding the resolved round configuration and host broadcast payloads.
+/// </summary>
+[EngineLayer(EngineTier.Feature, "Commit-started-round decision payload")]
+internal sealed record CommitStartedRoundDispatch(
+    RoomRoundConfig RoundConfig,
+    HostActiveSongDto? HostActiveSong,
+    RoomQueueDto? UpdatedQueue,
+    HostUpNextSongDto? HostUpNextSong = null);

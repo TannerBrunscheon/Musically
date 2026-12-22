@@ -59,7 +59,7 @@ internal sealed class SimulationActionExecutor
         ScoringMode scoringMode = _rng.Next(2) == 0 ? ScoringMode.Absolute : ScoringMode.Relative;
         bool autoAdvance = _rng.Next(2) == 0;
         bool endSongEarly = _rng.Next(2) == 0;
-        int summaryDurationMs = RoomRuntimeState.ClampSummaryDurationMs(_rng.Next(3000, 12000));
+        int summaryDurationMs = RoomOptionsNormalizer.ClampSummaryDurationMs(_rng.Next(3000, 12000));
         int revealIntervalMs = ScoreCalculator.AllowedRevealStepIntervalsMs[_rng.Next(ScoreCalculator.AllowedRevealStepIntervalsMs.Length)];
         string roomCode = $"SIM{_rng.Next(100, 999)}";
 
@@ -90,16 +90,19 @@ internal sealed class SimulationActionExecutor
                 HostTokenHash,
                 totalRounds,
                 songsPerRound,
-                scoringMode,
+                new RoomOptionsDto(
+                    new ScoringRulesDto(ScoringMode: scoringMode),
+                    new RevealRulesDto(),
+                    new MatchingRulesDto(),
+                    new PacingRulesDto(EndSongEarlyMode: endSongEarly ? EndSongEarlyMode.AllSolved : EndSongEarlyMode.Off),
+                    autoAdvance,
+                    summaryDurationMs,
+                    revealIntervalMs),
                 InitialDisplayToken,
                 InitialDisplayTokenHash,
                 "local",
                 null,
                 poolIds,
-                autoAdvance,
-                summaryDurationMs,
-                endSongEarly,
-                revealIntervalMs,
                 specs,
                 SimulationControlActions.CatalogTracks),
             now);
@@ -199,7 +202,7 @@ internal sealed class SimulationActionExecutor
         else if (roll < 0.62)
         {
             string displayConnId = $"conn-stage-{_stepCounter}";
-            StageDisplayDecisions.DecideJoinDisplay(state, InitialDisplayToken, displayConnId, _clock.UtcNow, null);
+            StageDisplayDecisions.DecideJoinDisplay(state, InitialDisplayToken, displayConnId, _clock.UtcNow);
             _connections[displayConnId] = new ConnectionBinding(state.RoomCode, ConnectionRole.Display, null);
             _displayConnected = true;
         }
@@ -364,6 +367,10 @@ internal sealed class SimulationActionExecutor
 
     private void StartNextRound(RoomRuntimeState state)
     {
+        if (state.CurrentGameRoundNumber == 0 && state.DisplayConnectionIds.Count == 0)
+        {
+            state.DisplayConnectionIds.Add("conn-stage-sim");
+        }
         StartRoundPreparation prep = GameFlowDecisions.PrepareStartNextRound(state, _hostUserId, _activeHostToken, allowAutoAdvance: false);
         Guid trackId = prep.PreferredTrackId ?? SimulationControlActions.CatalogTracks[0].TrackId;
         SelectedTrack track = state.TrackMetadataById.GetValueOrDefault(trackId) ?? SimulationControlActions.CatalogTracks[0];

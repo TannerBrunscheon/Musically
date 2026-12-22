@@ -1,32 +1,28 @@
 import type { HubInvokeFn } from '@/services/hub/hubContracts';
 import type {
+  ActiveHostRoomDto,
   CreateRoomResultDto,
   DisplayTokenResultDto,
+  MatchEventSettingsDto,
   MusicProviderType,
+  RaffleDrawPublicDto,
+  RaffleHostLedgerDto,
+  RoomOptionsDto,
   RoundConfigInputDto,
   ScoringMode,
 } from '@/types/game';
 import {
   DEFAULT_GAME_ROUNDS,
   DEFAULT_SONGS_PER_ROUND,
-  DEFAULT_TOTAL_ROUNDS,
 } from '@/utils/maskUtils';
 
 export function createHostHubRpc(invoke: HubInvokeFn) {
   return {
-    createRoom: (
-      hostName: string,
-      totalRounds = DEFAULT_TOTAL_ROUNDS,
-      providerType: MusicProviderType = 'local',
-      externalPlaylistId: string | null = null,
-    ): Promise<CreateRoomResultDto> =>
-      invoke<CreateRoomResultDto>(
-        'CreateRoom',
-        hostName,
-        totalRounds,
-        providerType,
-        externalPlaylistId,
-      ),
+    getActiveHostRoom: (): Promise<ActiveHostRoomDto | null> =>
+      invoke<ActiveHostRoomDto | null>('GetActiveHostRoom'),
+
+    closeOpenHostRoom: (roomCode: string): Promise<void> =>
+      invoke<void>('CloseOpenHostRoom', roomCode),
 
     createGameRoom: (
       hostName: string,
@@ -36,9 +32,12 @@ export function createHostHubRpc(invoke: HubInvokeFn) {
       externalPlaylistId: string | null = null,
       roundConfigs: RoundConfigInputDto[] | null = null,
       scoringMode: ScoringMode = 0,
+      replaceExistingRoom = false,
+      roomOptions: RoomOptionsDto | null = null,
+      matchSettings: MatchEventSettingsDto | null = null,
     ): Promise<CreateRoomResultDto> =>
       invoke<CreateRoomResultDto>(
-        'CreateGameRoom',
+        replaceExistingRoom ? 'ReplaceAndCreateGameRoom' : 'CreateGameRoom',
         hostName,
         totalRounds,
         songsPerRound,
@@ -46,6 +45,8 @@ export function createHostHubRpc(invoke: HubInvokeFn) {
         externalPlaylistId,
         roundConfigs,
         scoringMode,
+        roomOptions,
+        matchSettings,
       ),
 
     joinRoomAsHost: (roomCode: string, hostToken: string): Promise<void> =>
@@ -63,11 +64,27 @@ export function createHostHubRpc(invoke: HubInvokeFn) {
     startNextRound: (roomCode: string, hostToken: string): Promise<void> =>
       invoke<void>('StartNextRound', roomCode, hostToken),
 
-    startNextSong: (roomCode: string, hostToken: string): Promise<void> =>
-      invoke<void>('StartNextSong', roomCode, hostToken),
-
     completeScoreboardReveal: (roomCode: string, hostToken: string): Promise<void> =>
       invoke<void>('CompleteScoreboardReveal', roomCode, hostToken),
+
+    setStageJoinQrOverlay: (
+      roomCode: string,
+      hostToken: string,
+      showJoinQrOverlay: boolean,
+    ): Promise<void> =>
+      invoke<void>('SetStageJoinQrOverlay', roomCode, hostToken, showJoinQrOverlay),
+
+    getHostRaffleState: (roomCode: string, hostToken: string): Promise<RaffleHostLedgerDto> =>
+      invoke<RaffleHostLedgerDto>('GetHostRaffleState', roomCode, hostToken),
+
+    drawRaffleTicket: (roomCode: string, hostToken: string): Promise<RaffleDrawPublicDto> =>
+      invoke<RaffleDrawPublicDto>('DrawRaffleTicket', roomCode, hostToken),
+
+    markRaffleTokenHandedOut: (roomCode: string, hostToken: string): Promise<RaffleDrawPublicDto> =>
+      invoke<RaffleDrawPublicDto>('MarkRaffleTokenHandedOut', roomCode, hostToken),
+
+    voidRaffleDraw: (roomCode: string, hostToken: string): Promise<RaffleDrawPublicDto> =>
+      invoke<RaffleDrawPublicDto>('VoidRaffleDraw', roomCode, hostToken),
 
     confirmPlaybackStarted: (roomCode: string, hostToken: string, roundId: string): Promise<void> =>
       invoke<void>('ConfirmPlaybackStarted', roomCode, hostToken, roundId),

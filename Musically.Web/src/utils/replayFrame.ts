@@ -222,7 +222,7 @@ function initializePreGameRoster(finalLeaderboard: readonly PlayerSummaryDto[]):
   return finalLeaderboard.map((player) => ({
     ...player,
     totalScore: 0,
-    lastRoundPoints: null,
+    lastSongPoints: null,
   }));
 }
 

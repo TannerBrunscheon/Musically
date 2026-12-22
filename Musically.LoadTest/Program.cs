@@ -223,7 +223,7 @@ LoadTestReport report = new(
 
         if (payloads.ViolationsOver4Kb > 0)
         {
-            violations.Add($"RoundEnded/RoomRosterUpdated payload exceeded 4 KB budget {payloads.ViolationsOver4Kb} times (max {payloads.MaxSummaryOrRosterBytes} B).");
+            violations.Add($"StageSummaryUpdated/RoomRosterUpdated payload exceeded 4 KB budget {payloads.ViolationsOver4Kb} times (max {payloads.MaxSummaryOrRosterBytes} B).");
         }
 
         if (swarm.ScoreParityPassed == false)

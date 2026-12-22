@@ -12,7 +12,16 @@ All mutating cookie-authenticated `/api/*` endpoints verify `Origin` / `X-Reques
 | `GET /api/auth/me` | Optional Auth | Returns `{ authenticated: false }` or `{ authenticated: true, userId, displayName, avatarUrl, isAdmin }`. |
 | `GET /api/profile/me`, `PATCH /api/profile/me` | Auth Cookie | Reads profile or updates `display_name`. |
 | `GET /api/profile/me/stats` | Auth Cookie | Lifetime games played, rounds solved, total points, average solve time. |
+| `GET /api/profile/me/trophies` | Auth Cookie | Lists `Season Champion` trophies earned individually or as an active winning Team roster member at season close (`#122`). |
 | `POST /api/profile/claim-guest` | Auth + CSRF | Rate-limited; links unclaimed guest `playerSessionId` rows + active room state to user. |
+| `GET /api/leagues/{slug}/seasons/overview` | Anonymous | Returns `seasonsEnabled`, default Season Rules, open season detail, season list, and defending champions (`#122`). |
+| `GET /api/leagues/{slug}/seasons`, `GET /{seasonId}` | Anonymous | Lists seasons or fetches full season detail (standings, roster, matches including voided). |
+| `PUT /api/leagues/{slug}/seasons/default-rules` | League Admin + CSRF | Updates League default `SeasonRulesDto`. |
+| `POST /api/leagues/{slug}/seasons` | League Admin + CSRF | Creates a new season (at most one non-archived season per League; optional Season 1 backfill). |
+| `PATCH /api/leagues/{slug}/seasons/{seasonId}/rules` | League Admin + CSRF | Updates season metadata/rules while unlocked (`rules_locked_at_utc IS NULL`). |
+| `POST /api/leagues/{slug}/seasons/{seasonId}/activate`, `archive` | League Admin + CSRF | Activates a `RegistrationOpen` season or atomically archives and awards `season_champions`. |
+| `POST /api/leagues/{slug}/seasons/{seasonId}/register` | Auth + CSRF | Registers the caller or their Team for an open season (`FreshRegistration`). |
+| `POST /api/leagues/{slug}/matches/{roomCode}/void`, `restore` | League Admin + CSRF | Reversibly voids/restores a match from Season Standings and rolling `Regular` window (`rooms` / `room_events` untouched). |
 | `GET /api/players/suggest-name` | Anonymous | Generates non-colliding music-themed guest display name. |
 | `GET /api/rooms/{roomCode}/replay` | Anonymous (`Finished` only) | Returns public-safe Game Tape Replay timeline from `room_events` once `RoomStatus.Finished` (`409`/`404` while active; omits `playerSessionId` & `playbackUri`). |
 | `GET /media/{trackId}` | Anonymous | Range-enabled demo MP3 streaming (`EnableRangeProcessing: true`). |

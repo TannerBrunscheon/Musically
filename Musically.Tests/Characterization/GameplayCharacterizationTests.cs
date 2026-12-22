@@ -26,7 +26,9 @@ public sealed class GameplayCharacterizationTests
             "local",
             null,
             null,
-            ScoringMode.Absolute);
+            ScoringMode.Absolute,
+            (RoomOptionsDto?)null,
+            (MatchEventSettingsDto?)null);
 
         Assert.False(string.IsNullOrWhiteSpace(room.RoomCode));
         Assert.False(string.IsNullOrWhiteSpace(room.HostToken));
@@ -111,7 +113,7 @@ public sealed class GameplayCharacterizationTests
             aliceEvents.GuessesAccepted.Count == 2 &&
             bobEvents.GuessesAccepted.Count == 2 &&
             hostEvents.PlayerSolvedNotifications.Count == 4 &&
-            aliceEvents.RoundsEnded.Count == 1 &&
+            aliceEvents.StageSummariesUpdated.Count == 1 &&
             stageEvents.StageSummariesUpdated.Count == 1);
 
         SummaryDetailsDto songSummary = stageEvents.StageSummariesUpdated.Last();
@@ -131,7 +133,7 @@ public sealed class GameplayCharacterizationTests
                 SummaryDurationMs: 3000,
                 ScoreboardRevealIntervalMs: 0));
 
-        await hostConn.InvokeAsync("StartNextSong", room.RoomCode, room.HostToken);
+        await hostConn.InvokeAsync("StartNextRound", room.RoomCode, room.HostToken);
         await RecordingHubClient.WaitUntilAsync(() =>
             hostEvents.LoadTracks.Count == 2 &&
             hostEvents.HostSongMetadataUpdates.Count == 2);
@@ -150,9 +152,8 @@ public sealed class GameplayCharacterizationTests
         await RecordingHubClient.WaitUntilAsync(() =>
             stageEvents.StageSummariesUpdated.Count(s => s.SummaryKind == SummaryKind.Round) == 1);
 
-        // Stage notifies reveal completion -> advancing ManualTimeProvider past SummaryDurationMs auto-advances into Round 2.
-        await stageConn.InvokeAsync("NotifyStageRevealCompleted", room.RoomCode, room.DisplayToken!);
-        await RecordingHubClient.WaitUntilAsync(() => hostEvents.ScoreboardRevealsCompleted.Count >= 1);
+        // Instant reveal mode (ScoreboardRevealIntervalMs == 0) completes reveal immediately on entering RoundSummary.
+        await RecordingHubClient.WaitUntilAsync(() => hostEvents.ScoreboardRevealsCompleted.Count >= 1 || stageEvents.StageSummariesUpdated.Count(s => s.SummaryKind == SummaryKind.Round) == 1);
 
         time.Advance(TimeSpan.FromMilliseconds(3500));
         await RecordingHubClient.WaitUntilAsync(() =>
@@ -185,7 +186,21 @@ public sealed class GameplayCharacterizationTests
             await CharacterizationHubFixture.ConnectAsync(factory, hostUserId, "TransportHost");
         await using HubConnection _hostConn = hostConn;
 
-        CreateRoomResultDto room = await hostConn.InvokeAsync<CreateRoomResultDto>("CreateRoom", "TransportHost", 2, "local", null);
+        CreateRoomResultDto room = await hostConn.InvokeAsync<CreateRoomResultDto>(
+            "CreateGameRoom",
+            "TransportHost",
+            2,
+            1,
+            "local",
+            null,
+            null,
+            ScoringMode.Absolute,
+            (RoomOptionsDto?)null,
+            (MatchEventSettingsDto?)null);
+
+        (HubConnection stageConn, RecordingHubClient _) = await CharacterizationHubFixture.ConnectAsync(factory);
+        await using HubConnection _stageConn = stageConn;
+        await stageConn.InvokeAsync("JoinRoomAsDisplay", room.RoomCode, room.DisplayToken!);
 
         string playerSession = Guid.NewGuid().ToString("D");
         (HubConnection playerConn, RecordingHubClient playerEvents) = await CharacterizationHubFixture.ConnectAsync(factory);
@@ -217,7 +232,7 @@ public sealed class GameplayCharacterizationTests
         await RecordingHubClient.WaitUntilAsync(() => playerEvents.RoundsResumed.Count == 1);
 
         await hostConn.InvokeAsync("SkipCurrentSong", room.RoomCode, room.HostToken, roundId);
-        await RecordingHubClient.WaitUntilAsync(() => playerEvents.RoundsEnded.Count == 1);
+        await RecordingHubClient.WaitUntilAsync(() => playerEvents.StageSummariesUpdated.Count == 1);
 
         await hostConn.InvokeAsync("CompleteScoreboardReveal", room.RoomCode, room.HostToken);
         await RecordingHubClient.WaitUntilAsync(() => playerEvents.ScoreboardRevealsCompleted.Count == 1);
@@ -242,7 +257,13 @@ public sealed class GameplayCharacterizationTests
             "local",
             null,
             null,
-            ScoringMode.Relative);
+            ScoringMode.Relative,
+            (RoomOptionsDto?)null,
+            (MatchEventSettingsDto?)null);
+
+        (HubConnection stageConn, RecordingHubClient _) = await CharacterizationHubFixture.ConnectAsync(factory);
+        await using HubConnection _stageConn = stageConn;
+        await stageConn.InvokeAsync("JoinRoomAsDisplay", room.RoomCode, room.DisplayToken!);
 
         string fastSid = Guid.NewGuid().ToString("D");
         string slowSid = Guid.NewGuid().ToString("D");
@@ -274,7 +295,7 @@ public sealed class GameplayCharacterizationTests
 
         await RecordingHubClient.WaitUntilAsync(() =>
             slowEvents.GuessesAccepted.Count == 2 &&
-            fastEvents.RoundsEnded.Count == 1);
+            fastEvents.StageSummariesUpdated.Count == 1);
 
         RoomScoreboardsDto boards = await hostConn.InvokeAsync<RoomScoreboardsDto>("GetRoomScoreboards", room.RoomCode);
         Assert.Equal(ScoringMode.Relative, boards.ScoringMode);

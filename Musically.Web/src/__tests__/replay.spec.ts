@@ -4,9 +4,9 @@ import { computed, createSSRApp, defineComponent, h, shallowRef } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { MemoryStorage } from '@/__tests__/helpers/memoryStorage';
 import { createTestRouter } from '@/__tests__/helpers/testRouter';
-import HostAdminMonitorPanel from '@/components/host/HostAdminMonitorPanel.vue';
+import HostAdminMonitorPanel from '@/components/host/live/HostAdminMonitorPanel.vue';
 import PlayerSummaryPanel from '@/components/player/PlayerSummaryPanel.vue';
-import { REPLAY_TICK_INTERVAL_MS, useRoomReplay } from '@/composables/useRoomReplay';
+import { REPLAY_TICK_INTERVAL_MS, useRoomReplay } from '@/composables/replay/useRoomReplay';
 import { fetchRoomReplay } from '@/services/replayApi';
 import { RevealTarget, RoomStatus, ScoringMode } from '@/types/game';
 import { GameTapeEventKind, type GameTapeReplayDto } from '@/types/replay';
@@ -35,13 +35,12 @@ function buildSampleReplay(): GameTapeReplayDto {
     createdAtUtc: '2026-12-14T10:00:00Z',
     finishedAtUtc: '2026-12-14T10:02:00Z',
     finalLeaderboard: [
-      { playerId: bobId, displayName: 'Bob', totalScore: 1200, lastRoundPoints: 1000, isRegistered: true },
-      { playerId: aliceId, displayName: 'Alice', totalScore: 950, lastRoundPoints: 450, isRegistered: false },
+      { playerId: bobId, displayName: 'Bob', totalScore: 1200, lastSongPoints: 1000, isRegistered: true },
+      { playerId: aliceId, displayName: 'Alice', totalScore: 950, lastSongPoints: 450, isRegistered: false },
     ],
     rounds: [
       {
         roundId: round1Id,
-        roundNumber: 1,
         gameRoundNumber: 1,
         songNumber: 1,
         cleanTitle: 'Neon Lights',
@@ -56,13 +55,12 @@ function buildSampleReplay(): GameTapeReplayDto {
         startReplayOffsetMs: 0,
         endReplayOffsetMs: 12000,
         endOfRoundLeaderboard: [
-          { playerId: aliceId, displayName: 'Alice', totalScore: 500, lastRoundPoints: 500, isRegistered: false },
-          { playerId: bobId, displayName: 'Bob', totalScore: 200, lastRoundPoints: 200, isRegistered: true },
+          { playerId: aliceId, displayName: 'Alice', totalScore: 500, lastSongPoints: 500, isRegistered: false },
+          { playerId: bobId, displayName: 'Bob', totalScore: 200, lastSongPoints: 200, isRegistered: true },
         ],
       },
       {
         roundId: round2Id,
-        roundNumber: 2,
         gameRoundNumber: 2,
         songNumber: 1,
         cleanTitle: 'Silver Moon',
@@ -77,8 +75,8 @@ function buildSampleReplay(): GameTapeReplayDto {
         startReplayOffsetMs: 13000,
         endReplayOffsetMs: 25000,
         endOfRoundLeaderboard: [
-          { playerId: bobId, displayName: 'Bob', totalScore: 1200, lastRoundPoints: 1000, isRegistered: true },
-          { playerId: aliceId, displayName: 'Alice', totalScore: 950, lastRoundPoints: 450, isRegistered: false },
+          { playerId: bobId, displayName: 'Bob', totalScore: 1200, lastSongPoints: 1000, isRegistered: true },
+          { playerId: aliceId, displayName: 'Alice', totalScore: 950, lastSongPoints: 450, isRegistered: false },
         ],
       },
     ],
@@ -145,8 +143,8 @@ function buildSampleReplay(): GameTapeReplayDto {
         pointsAwarded: 450,
         rankInRound: 1,
         leaderboard: [
-          { playerId: aliceId, displayName: 'Alice', totalScore: 500, lastRoundPoints: 450, isRegistered: false },
-          { playerId: bobId, displayName: 'Bob', totalScore: 0, lastRoundPoints: null, isRegistered: true },
+          { playerId: aliceId, displayName: 'Alice', totalScore: 500, lastSongPoints: 450, isRegistered: false },
+          { playerId: bobId, displayName: 'Bob', totalScore: 0, lastSongPoints: null, isRegistered: true },
         ],
       },
       {
@@ -187,8 +185,8 @@ function buildSampleReplay(): GameTapeReplayDto {
         songNumber: 1,
         nextStatus: RoomStatus.Finished,
         leaderboard: [
-          { playerId: bobId, displayName: 'Bob', totalScore: 1200, lastRoundPoints: 1000, isRegistered: true },
-          { playerId: aliceId, displayName: 'Alice', totalScore: 950, lastRoundPoints: 450, isRegistered: false },
+          { playerId: bobId, displayName: 'Bob', totalScore: 1200, lastSongPoints: 1000, isRegistered: true },
+          { playerId: aliceId, displayName: 'Alice', totalScore: 950, lastSongPoints: 450, isRegistered: false },
         ],
       },
     ],
@@ -383,7 +381,7 @@ describe('Game Tape Replay logic, composable & UI', () => {
           songNumber: 1,
           roundSummary: null,
           personalOutcome: null,
-          hasSolvedCurrentRound: true,
+          hasSolvedCurrentSong: true,
           callerTotalScore: 950,
           callerRoundScore: 450,
           roundsSolvedCount: 2,
@@ -415,7 +413,7 @@ describe('Game Tape Replay logic, composable & UI', () => {
           songNumber: 1,
           roundSummary: null,
           personalOutcome: null,
-          hasSolvedCurrentRound: true,
+          hasSolvedCurrentSong: true,
           callerTotalScore: 500,
           callerRoundScore: 500,
           roundsSolvedCount: 1,

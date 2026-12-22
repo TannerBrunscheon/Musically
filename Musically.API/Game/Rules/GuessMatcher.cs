@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
+using Musically.API.Contracts;
 using Musically.API.Game.Engine;
 
 namespace Musically.API.Game;
@@ -11,13 +12,11 @@ namespace Musically.API.Game;
 [EngineLayer(EngineTier.Kernel, "Pure fuzzy guess matching rules")]
 public static partial class GuessMatcher
 {
+    private static readonly MatchingRulesDto DefaultRules = new();
+
     [GeneratedRegex(@"\s*(?:,|feat\.|ft\.|featuring)\s+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ArtistCollaborationSplitRegex();
 
-    /// <summary>
-    /// Normalizes a guess or target title/artist: lowercases, strips FormD diacritic non-spacing marks,
-    /// removes specified punctuation (', ., !, ?, -, &amp;, ,, :, $), collapses whitespace, and trims.
-    /// </summary>
     public static string Normalize(string? input)
     {
         if (string.IsNullOrWhiteSpace(input))
@@ -63,31 +62,31 @@ public static partial class GuessMatcher
         return builder.ToString().Normalize(NormalizationForm.FormC);
     }
 
-    /// <summary>
-    /// Evaluates whether <paramref name="guess"/> matches <paramref name="cleanTitle"/>
-    /// using normalized Damerau-Levenshtein distance against both space-collapsed and space-stripped
-    /// forms of the full title and the title without a leading "the ".
-    /// </summary>
-    public static bool IsMatch(string? guess, string? cleanTitle)
+    public static bool IsMatch(string? guess, string? cleanTitle) =>
+        IsMatch(guess, cleanTitle, DefaultRules);
+
+    public static bool IsMatch(string? guess, string? cleanTitle, MatchingRulesDto rules)
     {
-        if (IsSingleMatch(guess, cleanTitle))
+        ArgumentNullException.ThrowIfNull(rules);
+
+        if (IsSingleMatch(guess, cleanTitle, rules))
         {
             return true;
         }
 
-        // Allow players to type "and" in place of "&" (e.g. "glass and cedar" for "glass & cedar").
-        if (guess is not null && cleanTitle is not null &&
+        if (rules.AllowAmpersandSwap &&
+            guess is not null && cleanTitle is not null &&
             (guess.Contains('&') || cleanTitle.Contains('&')))
         {
             string expandedGuess = guess.Replace("&", " and ", StringComparison.Ordinal);
             string expandedTarget = cleanTitle.Replace("&", " and ", StringComparison.Ordinal);
-            return IsSingleMatch(expandedGuess, expandedTarget);
+            return IsSingleMatch(expandedGuess, expandedTarget, rules);
         }
 
         return false;
     }
 
-    private static bool IsSingleMatch(string? guess, string? cleanTitle)
+    private static bool IsSingleMatch(string? guess, string? cleanTitle, MatchingRulesDto rules)
     {
         string normGuess = Normalize(guess);
         string normTarget = Normalize(cleanTitle);
@@ -99,15 +98,15 @@ public static partial class GuessMatcher
 
         string compactGuess = normGuess.Replace(" ", string.Empty, StringComparison.Ordinal);
 
-        if (MatchesCandidate(normGuess, compactGuess, normTarget))
+        if (MatchesCandidate(normGuess, compactGuess, normTarget, rules.TypoTolerance))
         {
             return true;
         }
 
-        if (normTarget.StartsWith("the ", StringComparison.Ordinal) && normTarget.Length > 4)
+        if (rules.IgnoreLeadingThe && normTarget.StartsWith("the ", StringComparison.Ordinal) && normTarget.Length > 4)
         {
             string normTargetWithoutThe = normTarget[4..];
-            if (MatchesCandidate(normGuess, compactGuess, normTargetWithoutThe))
+            if (MatchesCandidate(normGuess, compactGuess, normTargetWithoutThe, rules.TypoTolerance))
             {
                 return true;
             }
@@ -116,20 +115,26 @@ public static partial class GuessMatcher
         return false;
     }
 
-    /// <summary>
-    /// Evaluates whether <paramref name="guess"/> matches the full <paramref name="artistName"/>
-    /// or any individually credited featured/comma-separated artist (while keeping "&amp;" band names intact).
-    /// </summary>
-    public static bool IsArtistMatch(string? guess, string? artistName)
+    public static bool IsArtistMatch(string? guess, string? artistName) =>
+        IsArtistMatch(guess, artistName, DefaultRules);
+
+    public static bool IsArtistMatch(string? guess, string? artistName, MatchingRulesDto rules)
     {
+        ArgumentNullException.ThrowIfNull(rules);
+
         if (string.IsNullOrWhiteSpace(guess) || string.IsNullOrWhiteSpace(artistName))
         {
             return false;
         }
 
-        if (IsMatch(guess, artistName))
+        if (IsMatch(guess, artistName, rules))
         {
             return true;
+        }
+
+        if (rules.RequireFeaturedArtist)
+        {
+            return false;
         }
 
         string[] segments = ArtistCollaborationSplitRegex().Split(artistName);
@@ -141,7 +146,7 @@ public static partial class GuessMatcher
         foreach (string segment in segments)
         {
             string trimmed = segment.Trim();
-            if (trimmed.Length > 0 && IsMatch(guess, trimmed))
+            if (trimmed.Length > 0 && IsMatch(guess, trimmed, rules))
             {
                 return true;
             }
@@ -150,10 +155,6 @@ public static partial class GuessMatcher
         return false;
     }
 
-    /// <summary>
-    /// Computes the true Damerau-Levenshtein edit distance (insertions, deletions,
-    /// substitutions, and adjacent transpositions) between two strings.
-    /// </summary>
     public static int DamerauLevenshtein(string source, string target)
     {
         ArgumentNullException.ThrowIfNull(source);
@@ -227,24 +228,33 @@ public static partial class GuessMatcher
         return matrix[((m + 1) * stride) + n + 1];
     }
 
-    private static bool MatchesCandidate(string normGuess, string compactGuess, string candidateTarget)
+    private static bool MatchesCandidate(string normGuess, string compactGuess, string candidateTarget, TypoTolerance tolerance)
     {
-        if (DamerauLevenshtein(normGuess, candidateTarget) <= GetMaxAllowedDistance(candidateTarget.Length))
+        if (DamerauLevenshtein(normGuess, candidateTarget) <= GetMaxAllowedDistance(candidateTarget.Length, tolerance))
         {
             return true;
         }
 
         string compactTarget = candidateTarget.Replace(" ", string.Empty, StringComparison.Ordinal);
-        return DamerauLevenshtein(compactGuess, compactTarget) <= GetMaxAllowedDistance(compactTarget.Length);
+        return DamerauLevenshtein(compactGuess, compactTarget) <= GetMaxAllowedDistance(compactTarget.Length, tolerance);
     }
 
-    private static int GetMaxAllowedDistance(int normalizedTargetLength) =>
-        normalizedTargetLength switch
+    private static int GetMaxAllowedDistance(int normalizedTargetLength, TypoTolerance tolerance)
+    {
+        if (tolerance == TypoTolerance.Strict)
+        {
+            return 0;
+        }
+
+        int baseAllowed = normalizedTargetLength switch
         {
             <= 4 => 0,
             <= 9 => 1,
             _ => 2
         };
+
+        return tolerance == TypoTolerance.Forgiving ? baseAllowed + 1 : baseAllowed;
+    }
 
     private static bool IsStrippedPunctuation(char c) =>
         c is '\'' or '.' or '!' or '?' or '-' or '&' or ',' or ':' or '$';

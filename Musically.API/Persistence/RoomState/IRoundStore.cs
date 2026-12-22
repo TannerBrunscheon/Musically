@@ -46,6 +46,12 @@ public interface IRoundStore
         RoomRoundPlanSpec updatedPlan,
         CancellationToken cancellationToken = default);
 
+    Task SyncRoundPlansAndTotalRoundsAsync(
+        string roomCode,
+        int totalRounds,
+        IReadOnlyList<RoomRoundPlanSpec> plans,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<SelectedTrack>> GetTracksByIdsAsync(
         IReadOnlyCollection<Guid> trackIds,
         CancellationToken cancellationToken = default);

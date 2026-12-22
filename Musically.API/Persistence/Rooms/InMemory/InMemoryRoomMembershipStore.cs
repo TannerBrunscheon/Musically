@@ -1,6 +1,5 @@
 using Musically.API.Game;
 using Musically.API.Contracts;
-using Musically.API.Hubs;
 using Musically.API.Persistence.Shared;
 using Musically.API.Security;
 
@@ -10,7 +9,7 @@ namespace Musically.API.Persistence.Rooms.InMemory;
 
 public sealed class InMemoryRoomMembershipStore(InMemoryRoomDatabase database) : IRoomMembershipStore
 {
-    public Task<(RoomSyncSnapshotDto Snapshot, RoomMusicSourceMetadata MusicSource)> JoinRoomAsHostWithMetadataAsync(
+    public Task<string> JoinRoomAsHostAsync(
         string roomCode,
         string hostToken,
         Guid callerUserId,
@@ -25,15 +24,10 @@ public sealed class InMemoryRoomMembershipStore(InMemoryRoomDatabase database) :
             throw new InvalidOperationException("Invalid host credentials for this room.");
         }
 
-        lock (room)
-        {
-            return Task.FromResult((
-                InMemoryRoomSnapshotHelper.BuildSnapshot(room, 0),
-                InMemoryRoomSnapshotHelper.ToMusicSource(room)));
-        }
+        return Task.FromResult(room.RoomCode);
     }
 
-    public Task<(CreateRoomResultDto Credentials, RoomSyncSnapshotDto Snapshot, RoomMusicSourceMetadata MusicSource)> RecoverHostTokenWithMetadataAsync(
+    public Task<CreateRoomResultDto> RecoverHostTokenAsync(
         string roomCode,
         Guid callerUserId,
         CancellationToken cancellationToken = default)
@@ -49,14 +43,11 @@ public sealed class InMemoryRoomMembershipStore(InMemoryRoomDatabase database) :
         {
             string newToken = SecurityGuards.GenerateHostToken();
             room.HostTokenHash = SecurityGuards.HashHostToken(newToken);
-            return Task.FromResult((
-                new CreateRoomResultDto(room.RoomCode, newToken),
-                InMemoryRoomSnapshotHelper.BuildSnapshot(room, 0),
-                InMemoryRoomSnapshotHelper.ToMusicSource(room)));
+            return Task.FromResult(new CreateRoomResultDto(room.RoomCode, newToken));
         }
     }
 
-    public Task<PlayerJoinResult> JoinRoomAsPlayerAsync(
+    public Task<PlayerJoinDirectoryResult> JoinRoomAsPlayerAsync(
         string roomCode,
         string playerSessionId,
         Guid? userId,
@@ -101,21 +92,15 @@ public sealed class InMemoryRoomMembershipStore(InMemoryRoomDatabase database) :
 
             room.PlayerConnections[normalizedSessionId] = true;
 
-            IReadOnlyList<PlayerSummaryDto> topPlayers = GameGroupNames.CapTopPlayers(
-                room.Players.Values.Select(p =>
-                    new PlayerSummaryDto(p.PublicPlayerId, p.DisplayName, p.TotalScore, null, p.UserId.HasValue)));
-
-            RoomSyncSnapshotDto snapshot = InMemoryRoomSnapshotHelper.BuildSnapshot(room, player.TotalScore, topPlayers);
-            return Task.FromResult(new PlayerJoinResult(
-                snapshot,
-                room.Players.Count,
-                topPlayers,
+            return Task.FromResult(new PlayerJoinDirectoryResult(
+                room.RoomCode,
                 player.PublicPlayerId,
-                InMemoryRoomSnapshotHelper.ToMusicSource(room)));
+                player.TotalScore,
+                room.Players.Count));
         }
     }
 
-    public Task<(RoomSyncSnapshotDto Snapshot, RoomMusicSourceMetadata MusicSource)> JoinRoomAsDisplayWithMetadataAsync(
+    public Task<RoomSyncSnapshotDto> JoinRoomAsDisplayAsync(
         string roomCode,
         string displayToken,
         CancellationToken cancellationToken = default)
@@ -134,9 +119,7 @@ public sealed class InMemoryRoomMembershipStore(InMemoryRoomDatabase database) :
                 throw new InvalidOperationException("Invalid or revoked stage display link.");
             }
 
-            return Task.FromResult((
-                InMemoryRoomSnapshotHelper.BuildSnapshot(room, 0),
-                InMemoryRoomSnapshotHelper.ToMusicSource(room)));
+            return Task.FromResult(InMemoryRoomSnapshotHelper.BuildSnapshot(room, 0));
         }
     }
 }

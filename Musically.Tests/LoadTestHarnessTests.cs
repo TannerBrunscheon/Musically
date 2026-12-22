@@ -34,11 +34,12 @@ public sealed class LoadTestHarnessTests
 
         collector.RecordRevealPayloadBytes(420);
         collector.RecordRevealPayloadBytes(1400);
-        collector.RecordSummaryOrRosterPayloadBytes(3500);
+        collector.RecordStageSummaryOrRosterPayloadBytes(3500);
         PayloadBudgetSummary payload = collector.BuildPayloadSummary();
         Assert.Equal(2, payload.RevealMessageCount);
         Assert.Equal(1, payload.ViolationsOver1Kb);
         Assert.Equal(0, payload.ViolationsOver4Kb);
+        Assert.Equal(1, payload.StageSummaryAndRosterCount);
     }
 
     [Fact]

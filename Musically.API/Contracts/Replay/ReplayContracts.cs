@@ -47,7 +47,6 @@ public sealed record GameTapeEventDto(
 /// </summary>
 public sealed record GameTapeRoundDto(
     Guid RoundId,
-    int RoundNumber,
     int GameRoundNumber,
     int SongNumber,
     string CleanTitle,

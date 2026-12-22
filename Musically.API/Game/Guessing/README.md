@@ -1,7 +1,7 @@
 # Shelf Index: `Musically.API/Game/Guessing`
 
 ## Directory Mission
-Pure Layer `2` (`EngineTier.Feature`) zero-DB hot-path guess matching, cooldown, and scoring decisions (`GuessEvaluationDecisions`) and `GuessOutcome` union. Edge guess routing (`GuessEvaluationService`) lives in [`Musically.API/Gateways`](../../Gateways/README.md).
+Pure Layer `2` (`EngineTier.Feature`) zero-DB hot-path guess matching, cooldown, and scoring decisions (`GuessEvaluationDecisions`) and `GuessOutcome` union.
 
 ## File Registry
 

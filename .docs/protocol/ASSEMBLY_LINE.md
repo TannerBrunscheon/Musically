@@ -2,6 +2,18 @@
 
 This document defines the lifecycle of a task within a Library-First Engineering (LFE) repository.
 
+## Index
+- Workflow diagram (full assembly line, including override lane)
+- Coordination Layer: `.plans/` as Transaction Log
+- Phase 0: The Complexity Gate (Start of Session) — Scout Mode vs. Full Pipeline
+- Phase 1: Architect Sub-Pipeline
+- Phase 2: Builder Sub-Pipeline
+- Phase 3: Inspector Sub-Pipeline
+- Phase 4: Archivist Sub-Pipeline
+- Phase 5: Hygiene Sub-Pipeline (every 5 sessions)
+- Failure Recovery
+- Emergency Protocol
+
 ```mermaid
 graph TD
     Start([Session Start]) --> Boot[lfe-boot]
@@ -98,6 +110,7 @@ Every skill writes its output to a physical file. The next skill reads that file
 ├── 01_grill_summary.md      ← Output of lfe-grill-with-docs
 ├── 02_prd.md                 ← Output of lfe-to-prd (reads 01)
 ├── 03_slices.md              ← Output of lfe-to-issues (reads 02)
+├── branch_prep.md            ← Output of lfe-github-project Mission Setup (issue status + work branch)
 ├── active_plan.md            ← Output of lfe-architect for current slice (reads 03)
 ├── plan_critique.md          ← Output of lfe-plan-critique (5-lens pre-build review)
 ├── builder_done.md           ← Output of lfe-builder (crash-recovery checkpoint)
@@ -127,7 +140,7 @@ The frontmatter contract for these files lives in [`COORDINATION_FILES.md`](COOR
 ---
 
 ## Phase 0: The Complexity Gate (Start of Session)
-Before any work begins, `lfe-boot` orients and asks:
+Before any work begins, `lfe-boot` orients and — once an issue `#<num>` is selected — runs `/lfe-github-project` **Mission Setup** (issue → `In progress`, work branch created locally with `git checkout -b`, slice tracker refreshed, result recorded to `.plans/branch_prep.md`). Branches are not linked to the issue via `gh issue develop`; the issue↔PR link is established at PR time through `Refs #<num>`. It then asks:
 
 > *"Is this a **Major Architectural Change** (Full Pipeline) or a **Minor Fix** (Scout Mode)?"*
 
@@ -149,6 +162,7 @@ Each step reads the previous step's coordination file.
 
 | Step | Skill | Input | Output | Gate |
 |---|---|---|---|---|
+| 0 | `/lfe-github-project` — Mission Setup | `#<num>` + `03_slices.md` | `.plans/branch_prep.md` (issue → `In progress`, work branch) | — |
 | 1 | `/lfe-grill-with-docs` | Conversation | `.plans/01_grill_summary.md` | — |
 | 2 | `/lfe-to-prd` | `01_grill_summary.md` | `.plans/02_prd.md` | — |
 | 3 | `/lfe-to-issues` | `02_prd.md` | `.plans/03_slices.md` | 🛑 Human approves slices |
@@ -183,7 +197,7 @@ Each step reads the previous step's coordination file.
 |---|---|---|---|
 | 1 | `/lfe-archivist` | `inspection_report.md` | Updated docs, CHANGELOG, pipeline_status |
 | 2 | Slice loop check | `03_slices.md` | Branch: Partial Cleanup (loop) or Full Cleanup (proceed) |
-| 3a | Partial Cleanup *(more slices)* | Execution files | Delete `plan_critique / active_plan / builder_done / tdd_report / checks/ / critique / inspection_report / diagnosis_report`; keep `01 / 02 / 03` |
+| 3a | Partial Cleanup *(more slices)* | Execution files | Delete `branch_prep / plan_critique / active_plan / builder_done / tdd_report / checks/ / critique / inspection_report / diagnosis_report`; keep `01 / 02 / 03` |
 | 3b | Full Cleanup *(mission complete)* | All `.plans/` files | Delete every coordination file including `checks/` (except `hygiene_report.md`, owned by Phase 5) |
 
 The exact file lists are enumerated in [`lfe-archivist/SKILL.md`](../../.agents/skills/lfe-archivist/SKILL.md) Step 5; `lfe-hygiene` mirrors them for orphan detection.

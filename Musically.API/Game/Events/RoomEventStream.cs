@@ -91,7 +91,7 @@ public sealed class RoomEventStream
             created.HostTokenHash,
             created.TotalRounds,
             created.SongsPerRound,
-            created.ScoringMode,
-            createdAtUtc: firstEnvelope.OccurredAtUtc);
+            createdAtUtc: firstEnvelope.OccurredAtUtc,
+            options: created.Options);
     }
 }

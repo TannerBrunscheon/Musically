@@ -74,6 +74,13 @@ internal sealed class InterceptingRoundStore(
         CancellationToken cancellationToken = default) =>
         inner.UpdateRoundPlanConfigAsync(roomCode, updatedPlan, cancellationToken);
 
+    public Task SyncRoundPlansAndTotalRoundsAsync(
+        string roomCode,
+        int totalRounds,
+        IReadOnlyList<RoomRoundPlanSpec> plans,
+        CancellationToken cancellationToken = default) =>
+        inner.SyncRoundPlansAndTotalRoundsAsync(roomCode, totalRounds, plans, cancellationToken);
+
     public Task<IReadOnlyList<SelectedTrack>> GetTracksByIdsAsync(
         IReadOnlyCollection<Guid> trackIds,
         CancellationToken cancellationToken = default) =>

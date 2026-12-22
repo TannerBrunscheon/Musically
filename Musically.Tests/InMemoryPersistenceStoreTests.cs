@@ -66,8 +66,8 @@ public sealed class InMemoryPersistenceStoreTests
 
         string aliceSid = Guid.NewGuid().ToString("D");
         string bobSid = Guid.NewGuid().ToString("D");
-        PlayerJoinResult aliceJoin = await stores.RoomMembership.JoinRoomAsPlayerAsync(created.RoomCode, aliceSid, null, "Alice");
-        PlayerJoinResult bobJoin = await stores.RoomMembership.JoinRoomAsPlayerAsync(created.RoomCode, bobSid, bobUserId, "Bob");
+        PlayerJoinDirectoryResult aliceJoin = await stores.RoomMembership.JoinRoomAsPlayerAsync(created.RoomCode, aliceSid, null, "Alice");
+        PlayerJoinDirectoryResult bobJoin = await stores.RoomMembership.JoinRoomAsPlayerAsync(created.RoomCode, bobSid, bobUserId, "Bob");
 
         await stores.Moderation.PersistScoreAdjustmentAsync(new ScoreAdjustmentPersistenceRequest(
             created.RoomCode,
@@ -82,8 +82,8 @@ public sealed class InMemoryPersistenceStoreTests
             PersistRoundSummaryScores: false,
             [new PlayerScoreSnapshotRecord(aliceSid, 250, 250, 250, 1250, 0)]));
 
-        PlayerJoinResult aliceAfterAdjust = await stores.RoomMembership.JoinRoomAsPlayerAsync(created.RoomCode, aliceSid, null, "Alice");
-        Assert.Equal(1250, aliceAfterAdjust.Snapshot.CallerTotalScore);
+        PlayerJoinDirectoryResult aliceAfterAdjust = await stores.RoomMembership.JoinRoomAsPlayerAsync(created.RoomCode, aliceSid, null, "Alice");
+        Assert.Equal(1250, aliceAfterAdjust.CallerTotalScore);
 
         await stores.Moderation.PersistPlayerKickAsync(new KickPlayerPersistenceRequest(
             created.RoomCode,
@@ -102,8 +102,8 @@ public sealed class InMemoryPersistenceStoreTests
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             stores.RoomMembership.JoinRoomAsPlayerAsync(created.RoomCode, Guid.NewGuid().ToString("D"), bobUserId, "Bob"));
 
-        PlayerJoinResult aliceAfterKick = await stores.RoomMembership.JoinRoomAsPlayerAsync(created.RoomCode, aliceSid, null, "Alice");
-        Assert.Equal(900, aliceAfterKick.Snapshot.CallerTotalScore);
+        PlayerJoinDirectoryResult aliceAfterKick = await stores.RoomMembership.JoinRoomAsPlayerAsync(created.RoomCode, aliceSid, null, "Alice");
+        Assert.Equal(900, aliceAfterKick.CallerTotalScore);
         Assert.Equal(1, aliceAfterKick.ActivePlayerCount);
     }
 
@@ -122,14 +122,18 @@ public sealed class InMemoryPersistenceStoreTests
             SummaryDurationMs: 999999,
             ScoreboardRevealIntervalMs: 1000));
 
-        (RoomSyncSnapshotDto snap, _) = await stores.RoomMembership.JoinRoomAsHostWithMetadataAsync(
+        string hostRoomCode = await stores.RoomMembership.JoinRoomAsHostAsync(
             created.RoomCode,
             created.HostToken,
             hostId);
+        Assert.Equal(created.RoomCode, hostRoomCode);
 
+        RoomSyncSnapshotDto snap = await stores.RoomMembership.JoinRoomAsDisplayAsync(
+            created.RoomCode,
+            created.DisplayToken!);
         Assert.Equal(ScoringMode.Relative, snap.ScoringMode);
         Assert.NotNull(snap.RoomOptions);
-        Assert.False(snap.RoomOptions!.EndSongEarlyEnabled);
+        Assert.Equal(EndSongEarlyMode.Off, snap.RoomOptions!.Pacing.EndSongEarlyMode);
         Assert.True(snap.RoomOptions.AutoAdvanceEnabled);
         Assert.Equal(RoomRuntimeState.MaxSummaryDurationMs, snap.RoomOptions.SummaryDurationMs);
         Assert.Equal(1000, snap.RoomOptions.ScoreboardRevealIntervalMs);

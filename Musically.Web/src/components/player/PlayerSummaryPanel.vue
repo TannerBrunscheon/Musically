@@ -2,7 +2,7 @@
 import { useRoute } from 'vue-router';
 import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
 import { useGuestClaim } from '@/composables/useGuestClaim';
-import { useReplayNavigation } from '@/composables/useReplayNavigation';
+import { useReplayNavigation } from '@/composables/replay/useReplayNavigation';
 import { useAuthStore } from '@/stores/useAuthStore';
 import {
   type PlayerSolveOutcome,
@@ -21,7 +21,7 @@ const props = defineProps<{
   songNumber: number;
   roundSummary: RoundSummaryInfo | null;
   personalOutcome: PlayerSolveOutcome | null;
-  hasSolvedCurrentRound: boolean;
+  hasSolvedCurrentSong: boolean;
   callerTotalScore: number;
   callerRoundScore: number;
   roundsSolvedCount: number;
@@ -33,6 +33,7 @@ const props = defineProps<{
   primaryBoardPlayers: PlayerSummaryDto[];
   secondaryBoardPlayers: PlayerSummaryDto[];
   joinedDisplayName: string;
+  hideLiveScoresUntilSummary?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -54,8 +55,26 @@ const { replayHref, openReplay } = useReplayNavigation(
   <!-- SONG SUMMARY / ROUND SUMMARY (Immediate dual leaderboards + placement) -->
   <section
     v-if="status === RoomStatus.SongSummary || status === RoomStatus.RoundSummary"
-    class="ms-card p-4 d-flex flex-column gap-4"
+    class="ms-card p-3 p-md-4 d-flex flex-column gap-3 gap-md-4"
+    :class="status === RoomStatus.RoundSummary ? 'border-warning' : ''"
+    :data-testid="
+      status === RoomStatus.RoundSummary
+        ? 'player-round-summary-banner'
+        : 'player-song-summary-banner'
+    "
   >
+    <div>
+      <span
+        class="small text-uppercase fw-semibold"
+        :class="status === RoomStatus.RoundSummary ? 'text-warning' : 'text-info'"
+      >
+        {{
+          status === RoomStatus.SongSummary
+            ? `Round ${gameRoundNumber || 1} · Song ${songNumber || 1} Answer`
+            : `Round ${gameRoundNumber || roundNumber} Complete`
+        }}
+      </span>
+    </div>
     <div class="d-flex align-items-center gap-3">
       <img
         v-if="roundSummary?.albumArtUrl"
@@ -67,13 +86,6 @@ const { replayHref, openReplay } = useReplayNavigation(
         <i class="bi bi-music-note-beamed fs-2 text-warning"></i>
       </div>
       <div class="min-w-0">
-        <div class="small text-uppercase text-warning fw-semibold">
-          {{
-            status === RoomStatus.SongSummary
-              ? `Round ${gameRoundNumber || 1} · Song ${songNumber || 1} Answer`
-              : `Round ${gameRoundNumber || roundNumber} Final Song`
-          }}
-        </div>
         <h2 class="h4 fw-bold mb-1 text-truncate">{{ roundSummary?.title || 'Round Complete' }}</h2>
         <div class="text-secondary text-truncate">{{ roundSummary?.artist || '' }}</div>
       </div>
@@ -112,7 +124,7 @@ const { replayHref, openReplay } = useReplayNavigation(
           </span>
           <span class="text-secondary">Round: {{ callerRoundScore.toLocaleString() }} pts</span>
         </template>
-        <template v-else-if="hasSolvedCurrentRound">
+        <template v-else-if="hasSolvedCurrentSong">
           <span class="text-success fw-semibold">You nailed that track!</span>
         </template>
         <template v-else>
@@ -123,25 +135,34 @@ const { replayHref, openReplay } = useReplayNavigation(
       </div>
     </div>
 
-    <LeaderboardPanel
-      :players="primaryBoardPlayers"
-      :title="primaryBoardTitle"
-      :max-entries="Math.max(15, primaryBoardPlayers.length)"
-      show-last-round-points
-      :highlight-display-name="joinedDisplayName"
-    />
+    <div
+      v-if="status === RoomStatus.SongSummary && hideLiveScoresUntilSummary"
+      class="ms-subcard p-3 text-center text-secondary small"
+      data-testid="player-hidden-standings-notice"
+    >
+      <i class="bi bi-eye-slash me-1"></i>Standings will be revealed at the end of the round.
+    </div>
+    <template v-else>
+      <LeaderboardPanel
+        :players="primaryBoardPlayers"
+        :title="primaryBoardTitle"
+        :max-entries="Math.max(15, primaryBoardPlayers.length)"
+        show-last-song-points
+        :highlight-display-name="joinedDisplayName"
+      />
 
-    <LeaderboardPanel
-      :players="secondaryBoardPlayers"
-      :title="secondaryBoardTitle"
-      :max-entries="Math.max(15, secondaryBoardPlayers.length)"
-      show-last-round-points
-      :highlight-display-name="joinedDisplayName"
-    />
+      <LeaderboardPanel
+        :players="secondaryBoardPlayers"
+        :title="secondaryBoardTitle"
+        :max-entries="Math.max(15, secondaryBoardPlayers.length)"
+        show-last-song-points
+        :highlight-display-name="joinedDisplayName"
+      />
+    </template>
   </section>
 
   <!-- FINISHED -->
-  <section v-else-if="status === RoomStatus.Finished" class="ms-card p-4 d-flex flex-column gap-4">
+  <section v-else-if="status === RoomStatus.Finished" class="ms-card p-3 p-md-4 d-flex flex-column gap-3 gap-md-4">
     <div class="text-center">
       <span class="badge text-bg-warning text-dark mb-2">Final Results</span>
       <h2 class="h3 fw-bold mb-1">Game Over!</h2>
@@ -165,12 +186,12 @@ const { replayHref, openReplay } = useReplayNavigation(
       </div>
     </div>
 
-    <div class="ms-subcard p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div class="ms-subcard p-3 d-flex flex-column flex-sm-row justify-content-between align-items-stretch align-items-sm-center gap-2">
       <template v-if="!authStore.isAuthenticated">
         <div class="small text-secondary">Save this game to your permanent Musically profile!</div>
         <button
           type="button"
-          class="btn btn-warning fw-bold text-dark"
+          class="btn btn-warning fw-bold text-dark ms-touch-target"
           @click="guestClaim.startSignUpAndClaim(route.fullPath || '/play')"
         >
           <i class="bi bi-trophy me-2"></i>Sign In &amp; Claim These Stats
@@ -183,7 +204,7 @@ const { replayHref, openReplay } = useReplayNavigation(
         </div>
         <button
           type="button"
-          class="btn btn-outline-warning fw-semibold"
+          class="btn btn-outline-warning fw-semibold ms-touch-target"
           :disabled="guestClaim.claimingStats.value"
           @click="guestClaim.claimGuestStats(false)"
         >
@@ -204,14 +225,6 @@ const { replayHref, openReplay } = useReplayNavigation(
     </div>
 
     <LeaderboardPanel
-      :players="primaryBoardPlayers"
-      :title="primaryBoardTitle"
-      :max-entries="Math.max(15, primaryBoardPlayers.length)"
-      show-last-round-points
-      :highlight-display-name="joinedDisplayName"
-    />
-
-    <LeaderboardPanel
       :players="secondaryBoardPlayers"
       :title="secondaryBoardTitle"
       :max-entries="Math.max(15, secondaryBoardPlayers.length)"
@@ -219,16 +232,20 @@ const { replayHref, openReplay } = useReplayNavigation(
       :highlight-display-name="joinedDisplayName"
     />
 
-    <div class="d-flex flex-wrap gap-2">
+    <div class="d-flex flex-column flex-sm-row gap-2">
       <a
         v-if="replayHref"
         :href="replayHref"
-        class="btn btn-outline-info fw-semibold"
+        class="btn btn-outline-info fw-semibold ms-touch-target"
         @click.prevent="openReplay"
       >
         <i class="bi bi-film me-2"></i>Watch Replay
       </a>
-      <button type="button" class="btn btn-outline-light flex-grow-1" @click="emit('leave-room')">
+      <button
+        type="button"
+        class="btn btn-outline-light flex-grow-1 ms-touch-target"
+        @click="emit('leave-room')"
+      >
         <i class="bi bi-arrow-left me-2"></i>Join Another Room
       </button>
     </div>

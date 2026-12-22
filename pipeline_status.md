@@ -5,13 +5,13 @@
 | Category | Status / Value |
 | :--- | :--- |
 | **Integrity Score** | 🟢 [Integrity: 100%] |
-| **Mission State** | [MISSION COMPLETE] |
-| **Active Persona** | Archivist |
-| **Active Mission** | None — ready for `/lfe-whats-next` |
-| **Pipeline Phase** | Standby |
+| **Mission State** | [IDLE] |
+| **Active Persona** | None |
+| **Active Mission** | None (`#40` PR opened on `feat/40-mobile-player-ux`) |
+| **Pipeline Phase** | Idle (ready for next mission) |
 | **Coordination Files** | 01 ⬜  02 ⬜  03 ⬜  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
-| **Session Count** | 16 |
-| **Last Architecture Sweep** | 16 (2026-12-14) |
+| **Session Count** | 37 |
+| **Last Architecture Sweep** | 37 (2026-12-21) |
 | **Authorized Scope** | `(none)` |
 
 ---
@@ -27,9 +27,9 @@
 5. **Skill Authority:** Brain types `/lfe-boot`, `/lfe-whats-next`, `/lfe-scout`, `/lfe-extract-domain`, or `LFE-FORCE`.
 
 ## 📜 Recent Missions (max 3 — full history: [.docs/quality/CHANGELOG.md](.docs/quality/CHANGELOG.md) → [.docs/archive/changelog-history.md](.docs/archive/changelog-history.md))
-- `#103` — 4-Layer Pure N-Level Kernel (`0..3`) & Storage/Flow Separation (`ADR 11` Accepted, Reactive `RoomEvent` Projector, Edge `Gateways/`, Slices 1–4 complete; `339/339` xUnit InMemory & Postgres 17, `64/64` Vitest, `20x50` LoadTest + `SIGKILL` recovery PASS) → `.docs/quality/CHANGELOG.md` (`#103` 2026-12-14)
-- `#76` — Microsoft Orleans Virtual Actors (`IRoomGrain` / Zero-Lock Room Grains, Slices 1–5 complete; `338/338` xUnit InMemory & Postgres 17, `64/64` Vitest, `20x50` LoadTest + `SIGKILL` recovery PASS) → `.docs/quality/CHANGELOG.md` (`#76` 2026-12-14)
-- `#83` — Miscellaneous Architecture Deepening (`RoomLifecycleService` 3-way Layer `1` split & grouped `GameHubClient` domain namespaces; `312/312` xUnit, `64/64` Vitest) → `.docs/quality/CHANGELOG.md` (`#83` 2026-12-14)
+- `#40` — Mobile-First Player Experience Optimization Pass (single PR `feat/40-mobile-player-ux`: `viewport-fit=cover` + `interactive-widget=resizes-content`, `100dvh` + safe areas, `>= 16px` mobile inputs, `>= 44×44px` `.ms-touch-target`, fluid `clamp()` `RevealBoard` w/ wrapping words, collapsed mobile navbar, redesigned Round/Song/Score sticky header w/ Chat & Leave icons, sticky bottom guess dock, mobile chat bottom sheet, debounced `visibilitychange`/`pageshow` resync; `115/115` Vitest, `mobile-player.spec.ts`, `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#40` 2026-12-21)
+- `#91` — WCAG 2.2 AA Accessibility Audit, Dark-Theme Dividers & Hygiene Sweep 37 (single PR `chore/91-wcag-accessibility-audit`: `#b5c1d6` `text-secondary` contrast, global `.border-secondary-subtle` → `var(--ms-border)`, `Create a Game` headings & semantic `role="group"`, skip-to-content link, `:focus-visible` rings, `prefers-reduced-motion`, `aria-live` alerts, Escape-to-close modal, `CHANGELOG` rollover `#92/#49/#48`, `## Index` headers; `109/109` Vitest) → `.docs/quality/CHANGELOG.md` (`#91` 2026-12-21)
+- `#122` — Season Management (single PR `feat/122-season-management`: `V15` schema, opt-in `SeasonsEnabled = false` in dedicated `Seasons` tab on `/leagues/:slug/manage`, pure `SeasonRulesNormalizer` & `SeasonStandingsCalculator`, `ISeasonStore` Postgres + InMemory, reversible Void/Restore excluding from standings & `Regular` window, atomic archive + `season_champions`, `Season History` tab, `/profile` `Season Trophies`; `39/39` xUnit, `109/109` Vitest, `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#122` 2026-12-21)
 
 ---
 

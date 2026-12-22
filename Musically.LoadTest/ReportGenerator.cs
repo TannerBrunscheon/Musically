@@ -104,7 +104,7 @@ public static class ReportGenerator
         sb.AppendLine("## SignalR Payload Budgets & Infrastructure Verification");
         sb.AppendLine();
         sb.AppendLine($"- **RevealCharacters (< 1 KB):** {report.Payloads.RevealMessageCount} msgs, p95 = `{report.Payloads.P95RevealBytes} B`, max = `{report.Payloads.MaxRevealBytes} B`, violations = `{report.Payloads.ViolationsOver1Kb}`");
-        sb.AppendLine($"- **RoundEnded / Roster (< 4 KB):** {report.Payloads.RoundEndedAndRosterCount} msgs, max = `{report.Payloads.MaxSummaryOrRosterBytes} B`, violations = `{report.Payloads.ViolationsOver4Kb}`");
+        sb.AppendLine($"- **StageSummaryUpdated / Roster (< 4 KB):** {report.Payloads.StageSummaryAndRosterCount} msgs, max = `{report.Payloads.MaxSummaryOrRosterBytes} B`, violations = `{report.Payloads.ViolationsOver4Kb}`");
         if (report.Verification.ColdWakeLatencyMs.HasValue)
         {
             sb.AppendLine($"- **Cold-Start Health Latency:** `{report.Verification.ColdWakeLatencyMs.Value:F1} ms` (warm: `{report.Verification.WarmHealthLatencyMs ?? 0:F1} ms`)");

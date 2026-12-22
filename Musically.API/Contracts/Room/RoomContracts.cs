@@ -18,6 +18,15 @@ public sealed record CreateRoomResultDto(
     [property: Id(2)] string? DisplayToken = null);
 
 /// <summary>
+/// Summary of a Host's open recoverable room surfaced on `/host` load.
+/// </summary>
+[GenerateSerializer]
+public sealed record ActiveHostRoomDto(
+    [property: Id(0)] string RoomCode,
+    [property: Id(1)] RoomStatus Status,
+    [property: Id(2)] bool HasLiveConnection);
+
+/// <summary>
 /// Private active-song metadata delivered exclusively to the Host Admin Console (never Players or Stage).
 /// </summary>
 [GenerateSerializer]
@@ -30,7 +39,23 @@ public sealed record HostActiveSongDto(
     [property: Id(5)] string ProviderType,
     [property: Id(6)] int GameRoundNumber,
     [property: Id(7)] int SongNumber,
-    [property: Id(8)] int EffectiveSongsInRound);
+    [property: Id(8)] int EffectiveSongsInRound,
+    [property: Id(9)] int? ReleaseYear = null);
+
+/// <summary>
+/// Private upcoming-song preview delivered exclusively to the Host Admin Console (never Players or Stage).
+/// </summary>
+[GenerateSerializer]
+public sealed record HostUpNextSongDto(
+    [property: Id(0)] Guid TrackId,
+    [property: Id(1)] string CleanTitle,
+    [property: Id(2)] string ArtistName,
+    [property: Id(3)] string? AlbumArtUrl,
+    [property: Id(4)] int? ReleaseYear,
+    [property: Id(5)] string ProviderType,
+    [property: Id(6)] int GameRoundNumber,
+    [property: Id(7)] int SongNumber,
+    [property: Id(8)] bool IsNextRound);
 
 /// <summary>
 /// Compact hierarchy progress metadata broadcast alongside RoundStarted.
@@ -85,8 +110,18 @@ public sealed record RoomSyncSnapshotDto(
     [property: Id(26)] SummaryDetailsDto? SummaryDetails = null,
     [property: Id(27)] HostActiveSongDto? HostActiveSong = null,
     [property: Id(28)] bool ScoreboardRevealCompleted = false,
-    [property: Id(29)] RoomOptionsDto? RoomOptions = null)
-{
-    public bool HasSolvedCurrentRound => HasSolvedTitle && HasSolvedArtist;
-    public string? CurrentMask => CurrentTitleMask;
-}
+    [property: Id(29)] RoomOptionsDto? RoomOptions = null,
+    [property: Id(30)] int RevealedStepIndex = 0,
+    [property: Id(31)] int TotalRevealSteps = 0,
+    [property: Id(32)] bool ShowJoinQrOverlay = false,
+    [property: Id(33)] int DisplayConnectionCount = 0,
+    [property: Id(34)] HostUpNextSongDto? HostUpNextSong = null,
+    [property: Id(35)] RaffleDrawPublicDto? ActiveRaffleDraw = null,
+    [property: Id(36)] IReadOnlyList<RaffleTicketDto>? CallerRaffleTickets = null,
+    [property: Id(37)] MatchEventSettingsDto? MatchSettings = null,
+    [property: Id(38)] IReadOnlyList<RoomTeamDto>? Teams = null,
+    [property: Id(39)] Guid? CallerTeamId = null,
+    [property: Id(40)] RoundThemeStateDto? RoundTheme = null,
+    [property: Id(41)] Guid? LeagueId = null,
+    [property: Id(42)] string? LeagueName = null,
+    [property: Id(43)] bool CountsTowardStandings = true);

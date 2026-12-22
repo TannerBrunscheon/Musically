@@ -1,4 +1,5 @@
 import { HubConnection, HubConnectionState } from '@microsoft/signalr';
+import { createChatHubRpc } from '@/services/hub/chatHubRpc';
 import { createHostHubRpc } from '@/services/hub/hostHubRpc';
 import {
   type ClosedCallback,
@@ -43,6 +44,7 @@ export class GameHubClient {
   private readonly closedCallbacks = new Set<ClosedCallback>();
 
   readonly host: ReturnType<typeof createHostHubRpc>;
+  readonly chat: ReturnType<typeof createChatHubRpc>;
   readonly queue: ReturnType<typeof createQueueHubRpc>;
   readonly moderation: ReturnType<typeof createModerationHubRpc>;
   readonly options: ReturnType<typeof createOptionsHubRpc>;
@@ -53,6 +55,7 @@ export class GameHubClient {
     const invoke: HubInvokeFn = (methodName, ...args) => this.invokeHub(methodName, ...args);
 
     this.host = createHostHubRpc(invoke);
+    this.chat = createChatHubRpc(invoke);
     this.queue = createQueueHubRpc(invoke);
     this.moderation = createModerationHubRpc(invoke);
     this.options = createOptionsHubRpc(invoke);

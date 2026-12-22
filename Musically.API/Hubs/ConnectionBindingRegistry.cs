@@ -27,4 +27,30 @@ public sealed class ConnectionBindingRegistry
         (string.Equals(existing.RoomCode, targetRoomCode, StringComparison.Ordinal) &&
          existing.Role == role &&
          string.Equals(existing.PlayerSessionId, playerSessionId, StringComparison.Ordinal));
+
+    public IReadOnlyList<string> GetConnectionIdsForPlayer(string roomCode, Guid publicPlayerId)
+    {
+        List<string> matches = [];
+        foreach ((string connectionId, ConnectionBinding binding) in Connections)
+        {
+            if (binding.Role == ConnectionRole.Player &&
+                string.Equals(binding.RoomCode, roomCode, StringComparison.Ordinal) &&
+                binding.PublicPlayerId == publicPlayerId)
+            {
+                matches.Add(connectionId);
+            }
+        }
+
+        return matches;
+    }
+
+    public void SetPublicPlayerId(string connectionId, string roomCode, Guid publicPlayerId)
+    {
+        if (Connections.TryGetValue(connectionId, out ConnectionBinding? existing) &&
+            string.Equals(existing.RoomCode, roomCode, StringComparison.Ordinal) &&
+            existing.Role == ConnectionRole.Player)
+        {
+            Connections[connectionId] = existing with { PublicPlayerId = publicPlayerId };
+        }
+    }
 }

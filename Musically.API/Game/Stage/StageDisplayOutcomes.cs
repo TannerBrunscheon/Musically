@@ -73,8 +73,7 @@ internal static class StageDisplayDecisions
         RoomRuntimeState state,
         string displayToken,
         string connectionId,
-        DateTimeOffset nowUtc,
-        IReadOnlyList<PlayerSummaryDto>? fallbackTopPlayers)
+        DateTimeOffset nowUtc)
     {
         if (!SecurityGuards.VerifyHostToken(displayToken, state.DisplayTokenHash))
         {
@@ -86,7 +85,6 @@ internal static class StageDisplayDecisions
         return state.BuildSyncSnapshot(
             callerPlayerSessionId: null,
             includeHostPlayback: false,
-            nowUtc: nowUtc,
-            fallbackTopPlayers: fallbackTopPlayers);
+            nowUtc: nowUtc);
     }
 }

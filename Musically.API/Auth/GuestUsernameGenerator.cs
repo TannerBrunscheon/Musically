@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using Dapper;
-using Musically.API.Hubs;
+using Musically.API.Game;
 using Npgsql;
 
 namespace Musically.API.Auth;
@@ -135,8 +135,8 @@ public static class GuestUsernameGenerator
         string? normalizedRoomCode = null;
         if (!string.IsNullOrWhiteSpace(roomCode))
         {
-            string candidateCode = GameGroupNames.NormalizeRoomCode(roomCode);
-            if (GameGroupNames.IsValidRoomCode(candidateCode))
+            string candidateCode = RoomDomainRules.NormalizeRoomCode(roomCode);
+            if (RoomDomainRules.IsValidRoomCode(candidateCode))
             {
                 normalizedRoomCode = candidateCode;
             }

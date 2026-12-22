@@ -1,6 +1,7 @@
 using Musically.API.Contracts;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Events;
+using Musically.API.Game.Raffles;
 
 namespace Musically.API.Game.Shared;
 
@@ -13,25 +14,28 @@ internal static class RoundEndTransition
     public static EndRoundTickAction TransitionToRoundSummary(
         RoomRuntimeState state,
         RoomRoundConfig round,
-        DateTimeOffset nowUtc)
+        DateTimeOffset nowUtc,
+        bool countAsPlayedSong = true)
     {
         int activeRound = Math.Max(1, round.GameRoundNumber);
         int effectiveSongsInRound = state.GetEffectiveSongsInRound(activeRound);
         bool hasMoreSongsInRound = round.SongNumber < effectiveSongsInRound;
-        bool hasMoreGameRounds = activeRound < state.TotalRounds;
-        bool isGameFinished = !hasMoreSongsInRound && !hasMoreGameRounds;
 
+        // Always show RoundSummary at the end of a round (including the final round) so
+        // the final round podium plays before advancing to Finished Overall Standings (#57).
         RoomStatus nextStatus = hasMoreSongsInRound
             ? RoomStatus.SongSummary
-            : (isGameFinished ? RoomStatus.Finished : RoomStatus.RoundSummary);
+            : RoomStatus.RoundSummary;
 
         state.RecordAndApplyEvent(
-            new RoundCompletedEvent(round.RoundId, activeRound, round.SongNumber, nextStatus),
+            new RoundCompletedEvent(round.RoundId, activeRound, round.SongNumber, nextStatus, countAsPlayedSong),
             nowUtc);
+
+        IReadOnlyList<MintedRaffleTicketRecord> mintedTickets =
+            RaffleDecisions.MintTicketsForCompletedSong(state, round.RoundId, activeRound, round.SongNumber, nowUtc);
 
         IReadOnlyList<PlayerScoreSnapshotRecord> snapshots = state.BuildPlayerScoreSnapshots(activeRound);
         SummaryDetailsDto summary = state.LastSummaryDetails!;
-        IReadOnlyList<PlayerSummaryDto> legacyTop15 = state.BuildTopLeaderboard(RoomDomainRules.MaxLeaderboardEntries);
 
         return new EndRoundTickAction(
             round.RoundId,
@@ -39,9 +43,9 @@ internal static class RoundEndTransition
             round.ArtistName,
             round.AlbumArtUrl,
             summary,
-            isGameFinished,
+            IsGameFinished: false,
             state.TotalRounds,
             snapshots,
-            legacyTop15);
+            mintedTickets);
     }
 }

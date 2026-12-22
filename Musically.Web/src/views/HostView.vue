@@ -1,18 +1,21 @@
 <script setup lang="ts">
 import { onMounted, onScopeDispose, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import HostAdminMonitorPanel from '@/components/host/HostAdminMonitorPanel.vue';
-import HostLobbyPanel from '@/components/host/HostLobbyPanel.vue';
-import HostModerationPanel from '@/components/host/HostModerationPanel.vue';
-import HostQueueEditorPanel from '@/components/host/HostQueueEditorPanel.vue';
-import HostSettingsPanel from '@/components/host/HostSettingsPanel.vue';
-import HostSetupPanel from '@/components/host/HostSetupPanel.vue';
-import HostStageControlsBar from '@/components/host/HostStageControlsBar.vue';
+import HostAdminMonitorPanel from '@/components/host/live/HostAdminMonitorPanel.vue';
+import HostGameRulesPanel from '@/components/host/rules/HostGameRulesPanel.vue';
+import HostLobbyPanel from '@/components/host/live/HostLobbyPanel.vue';
+import HostModerationPanel from '@/components/host/live/HostModerationPanel.vue';
+import HostThemeGuessesPanel from '@/components/host/live/HostThemeGuessesPanel.vue';
+import HostQueueEditorPanel from '@/components/host/queue/HostQueueEditorPanel.vue';
+import HostSettingsPanel from '@/components/host/rules/HostSettingsPanel.vue';
+import HostSetupPanel from '@/components/host/setup/HostSetupPanel.vue';
+import HostStageControlsBar from '@/components/host/live/HostStageControlsBar.vue';
+import { useRoomChat } from '@/composables/chat/useRoomChat';
 import { provideHostSession } from '@/composables/host/hostSessionContext';
-import { useHostGame } from '@/composables/useHostGame';
+import { useHostGame } from '@/composables/host/useHostGame';
 import { gameHubClient } from '@/services/gameHubClient';
 import { useAuthStore } from '@/stores/useAuthStore';
-import { type RoomQueueDto, RoomStatus, ScoringMode } from '@/types/game';
+import { CompetitionFormat, type RoomQueueDto, RoomStatus, ScoringMode } from '@/types/game';
 
 const route = useRoute();
 const router = useRouter();
@@ -21,8 +24,34 @@ const authStore = useAuthStore();
 const host = useHostGame(route, router, authStore);
 provideHostSession(host.sessionContext);
 
-const activeConsoleTab = shallowRef<'console' | 'queue' | 'players' | 'settings'>('console');
+const activeConsoleTab = shallowRef<'console' | 'rules' | 'queue' | 'players' | 'settings'>('console');
+const activeRightFeedTab = shallowRef<'solve' | 'public' | 'direct'>('solve');
 const upcomingSongCount = shallowRef(0);
+const confirmingEndGame = shallowRef(false);
+
+const hostChat = useRoomChat({
+  hub: gameHubClient,
+  role: 'host',
+  getRoomCode: () => host.roomCode.value,
+  getHostToken: () => {
+    try {
+      return host.sessionContext.requireHostToken();
+    } catch {
+      return null;
+    }
+  },
+  isPublicVisible: () => activeConsoleTab.value === 'console' && activeRightFeedTab.value === 'public',
+  isDirectVisible: () => activeConsoleTab.value === 'console' && activeRightFeedTab.value === 'direct',
+});
+
+function handleHostChatTabChange(tab: 'solve' | 'public' | 'direct'): void {
+  activeRightFeedTab.value = tab;
+  if (tab === 'public') {
+    hostChat.clearPublicUnread();
+  } else if (tab === 'direct') {
+    hostChat.clearDirectUnread();
+  }
+}
 
 function countUpcomingSongs(queue: RoomQueueDto): number {
   let count = 0;
@@ -41,17 +70,36 @@ const unsubscribeQueueBadge = gameHubClient.on('RoomQueueUpdated', (nextQueue) =
 });
 
 watch(
-  () => host.roomCode.value,
-  (code) => {
+  () => [host.roomCode.value, host.status.value] as const,
+  ([code, status]) => {
     if (!code) {
       activeConsoleTab.value = 'console';
       upcomingSongCount.value = 0;
+      hostChat.reset();
+    } else {
+      void hostChat.loadHistory();
+    }
+    if (!code || status === RoomStatus.Lobby || status === RoomStatus.Finished) {
+      confirmingEndGame.value = false;
     }
   },
 );
 
+function handleHeaderEndClick(): void {
+  if (host.status.value === RoomStatus.Lobby) {
+    void host.handleFinishGame();
+    return;
+  }
+  confirmingEndGame.value = true;
+}
+
+async function confirmEndGameNow(): Promise<void> {
+  confirmingEndGame.value = false;
+  await host.handleFinishGame();
+}
+
 watch(
-  () => route.params.roomCode,
+  () => [route.params.roomCode, authStore.initialized, authStore.isAuthenticated],
   () => {
     void host.maybeRecoverRouteRoom();
   },
@@ -90,11 +138,16 @@ defineExpose({
   lobbyTotalPages: host.lobbyTotalPages,
   loadLobbyPlayersPage: host.loadLobbyPlayersPage,
   scoringMode: host.scoringMode,
+  roomOptions: host.roomOptions,
+  activeHostConflict: host.activeHostConflict,
   endSongEarlyEnabled: host.endSongEarlyEnabled,
   autoAdvanceEnabled: host.autoAdvanceEnabled,
   summaryDelaySeconds: host.summaryDelaySeconds,
   scoreboardRevealIntervalMs: host.scoreboardRevealIntervalMs,
   activeConsoleTab,
+  confirmingEndGame,
+  handleHeaderEndClick,
+  confirmEndGameNow,
 });
 </script>
 
@@ -137,9 +190,13 @@ defineExpose({
       v-else-if="!host.roomCode.value"
       :auth-display-name="authStore.displayName"
       :error-message="host.errorMessage.value"
+      :active-host-conflict="host.activeHostConflict.value"
       :busy-action="host.busyAction.value"
       @create-room="host.createGameRoom"
       @rejoin-room="host.rejoinOrRecoverRoom"
+      @open-conflict-room="host.openConflictRoom"
+      @replace-conflict-room="host.replaceConflictRoomAndCreate"
+      @clear-conflict="host.clearActiveHostConflict"
       @clear-error="host.errorMessage.value = null"
     />
 
@@ -206,15 +263,47 @@ defineExpose({
               {{ host.copiedJoinLink.value ? 'Copied Join Link' : 'Copy Join Link' }}
             </button>
             <button
-              v-if="
-                host.status.value !== RoomStatus.Lobby && host.status.value !== RoomStatus.Finished
-              "
+              v-if="host.status.value !== RoomStatus.Finished"
               type="button"
               class="btn btn-sm btn-outline-danger"
               :disabled="host.busyAction.value"
-              @click="host.handleFinishGame"
+              @click="handleHeaderEndClick"
             >
-              End Game
+              {{ host.status.value === RoomStatus.Lobby ? 'Close Room' : 'End Game' }}
+            </button>
+          </div>
+        </div>
+
+        <div
+          v-if="confirmingEndGame && host.status.value !== RoomStatus.Finished"
+          role="alertdialog"
+          aria-labelledby="host-end-game-confirm-title"
+          class="ms-subcard border border-danger-subtle p-3 mt-3 d-flex flex-wrap align-items-center justify-content-between gap-2"
+        >
+          <div>
+            <strong id="host-end-game-confirm-title" class="text-danger-emphasis">
+              End this game early?
+            </strong>
+            <div class="small text-secondary">
+              Connected players and Stage will move to Final Standings immediately.
+            </div>
+          </div>
+          <div class="d-flex gap-2">
+            <button
+              type="button"
+              class="btn btn-sm ms-btn-ghost"
+              :disabled="host.busyAction.value"
+              @click="confirmingEndGame = false"
+            >
+              Keep Playing
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm btn-danger fw-semibold"
+              :disabled="host.busyAction.value"
+              @click="confirmEndGameNow"
+            >
+              Confirm End Game
             </button>
           </div>
         </div>
@@ -317,18 +406,74 @@ defineExpose({
           >
             <i class="bi bi-sliders me-1"></i>Settings
           </button>
+          <button
+            type="button"
+            role="tab"
+            class="ms-tab-btn"
+            :class="{ 'ms-tab-btn--active': activeConsoleTab === 'rules' }"
+            :aria-selected="activeConsoleTab === 'rules'"
+            @click="activeConsoleTab = 'rules'"
+          >
+            <i class="bi bi-sliders2-vertical me-1"></i>Game Rules
+          </button>
         </div>
       </div>
 
-      <HostQueueEditorPanel v-if="activeConsoleTab === 'queue'" />
+      <HostGameRulesPanel
+        v-if="activeConsoleTab === 'rules'"
+        :model-value="host.roomOptions.value"
+        :locked="host.status.value !== RoomStatus.Lobby"
+        :busy="host.busyAction.value"
+        :show-save-button="true"
+        @save="host.sessionContext.options.updateRoomOptions"
+      />
 
-      <HostModerationPanel v-else-if="activeConsoleTab === 'players'" />
+      <HostQueueEditorPanel
+        v-else-if="activeConsoleTab === 'queue'"
+        :raffles-enabled="host.roomOptions.value?.raffles?.enabled !== false"
+        @update-theme-config="host.handleUpdateRoundThemeConfig"
+      />
 
-      <HostSettingsPanel v-else-if="activeConsoleTab === 'settings'" />
+      <HostModerationPanel
+        v-else-if="activeConsoleTab === 'players'"
+        :teams-mode="host.matchSettings.value.competitionFormat === CompetitionFormat.Teams"
+        :teams="host.teams.value"
+        :muted-chat-player-ids="hostChat.mutedPlayerIds.value"
+        @toggle-chat-mute="(playerId, isMuted) => hostChat.setPlayerChatMute(playerId, isMuted)"
+      />
+
+      <HostSettingsPanel
+        v-else-if="activeConsoleTab === 'settings'"
+        :match-settings="host.matchSettings.value"
+        @update-match-settings="host.handleUpdateMatchSettings"
+      />
 
       <HostLobbyPanel v-else-if="host.status.value === RoomStatus.Lobby" />
 
-      <HostAdminMonitorPanel v-else />
+      <template v-else>
+        <HostAdminMonitorPanel
+          :public-chat-messages="hostChat.publicMessages.value"
+          :direct-chat-messages="hostChat.directMessages.value"
+          :muted-chat-player-ids="hostChat.mutedPlayerIds.value"
+          :unread-public-chat-count="hostChat.unreadPublicCount.value"
+          :unread-direct-chat-count="hostChat.unreadDirectCount.value"
+          :chat-sending="hostChat.sending.value"
+          @send-chat-announcement="(text) => hostChat.sendHostMessage(text)"
+          @send-chat-reply="(text, recipientPlayerId, replyToMessageId) => hostChat.sendHostMessage(text, recipientPlayerId, replyToMessageId)"
+          @resolve-chat-message="(messageId, isResolved) => hostChat.resolveDirectMessage(messageId, isResolved)"
+          @toggle-chat-mute="(playerId, isMuted) => hostChat.setPlayerChatMute(playerId, isMuted)"
+          @chat-tab-change="handleHostChatTabChange"
+        />
+        <HostThemeGuessesPanel
+          v-if="host.roundTheme.value?.isThemeRound"
+          class="mt-3"
+          :guesses="host.themeGuesses.value"
+          :theme-state="host.roundTheme.value"
+          :busy="host.themeBusy.value"
+          @select-winner="host.handleSelectThemeWinner"
+          @unselect-winner="host.handleUnselectThemeWinner"
+        />
+      </template>
     </template>
   </div>
 </template>

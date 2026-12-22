@@ -43,7 +43,8 @@ internal static class PostgresRoundStartHelper
             t.provider_type AS ProviderType,
             COALESCE(NULLIF(t.audio_url, ''), NULLIF(t.external_track_id, ''), '') AS PlaybackUri,
             t.start_offset_ms AS StartOffsetMs,
-            t.duration_ms AS DurationMs
+            t.duration_ms AS DurationMs,
+            t.release_year AS ReleaseYear
         FROM tracks t
         WHERE t.track_id = @TrackId
           AND t.is_active = true
@@ -60,7 +61,8 @@ internal static class PostgresRoundStartHelper
             t.provider_type AS ProviderType,
             COALESCE(NULLIF(t.audio_url, ''), NULLIF(t.external_track_id, ''), '') AS PlaybackUri,
             t.start_offset_ms AS StartOffsetMs,
-            t.duration_ms AS DurationMs
+            t.duration_ms AS DurationMs,
+            t.release_year AS ReleaseYear
         FROM tracks t
         WHERE t.is_active = true
           AND t.provider_type = @ProviderType
@@ -83,7 +85,8 @@ internal static class PostgresRoundStartHelper
             t.provider_type AS ProviderType,
             COALESCE(NULLIF(t.audio_url, ''), NULLIF(t.external_track_id, ''), '') AS PlaybackUri,
             t.start_offset_ms AS StartOffsetMs,
-            t.duration_ms AS DurationMs
+            t.duration_ms AS DurationMs,
+            t.release_year AS ReleaseYear
         FROM tracks t
         WHERE t.is_active = true
           AND t.provider_type = @ProviderType

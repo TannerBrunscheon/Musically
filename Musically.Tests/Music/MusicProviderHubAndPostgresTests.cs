@@ -55,7 +55,17 @@ public sealed class MusicProviderHubAndPostgresTests(MusicProvidersDatabaseFixtu
         });
 
         await hostConn.StartAsync();
-        CreateRoomResultDto r2Room = await hostConn.InvokeAsync<CreateRoomResultDto>("CreateRoom", "R2 Host", 5, "mock_r2", "playlist-xyz");
+        CreateRoomResultDto r2Room = await hostConn.InvokeAsync<CreateRoomResultDto>(
+            "CreateGameRoom",
+            "R2 Host",
+            5,
+            1,
+            "mock_r2",
+            "playlist-xyz",
+            null,
+            ScoringMode.Absolute,
+            (RoomOptionsDto?)null,
+            (MatchEventSettingsDto?)null);
 
         userContext.IsAuthenticated = false;
         await using HubConnection playerConn = EngineTestUtilities.CreateWsConnection(factory);
@@ -72,6 +82,10 @@ public sealed class MusicProviderHubAndPostgresTests(MusicProvidersDatabaseFixtu
         string playerSid = Guid.NewGuid().ToString("D");
         await playerConn.InvokeAsync("JoinRoomAsPlayer", r2Room.RoomCode, playerSid, "Guest Listener");
         await playerSyncTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        await using HubConnection r2StageConn = EngineTestUtilities.CreateWsConnection(factory);
+        await r2StageConn.StartAsync();
+        await r2StageConn.InvokeAsync("JoinRoomAsDisplay", r2Room.RoomCode, r2Room.DisplayToken!);
 
         userContext.IsAuthenticated = true;
         await hostConn.InvokeAsync("StartNextRound", r2Room.RoomCode, r2Room.HostToken);
@@ -115,13 +129,22 @@ public sealed class MusicProviderHubAndPostgresTests(MusicProvidersDatabaseFixtu
             spotifyLoadTcs.TrySetResult((provider, uri, startOffsetMs, durationMs));
         });
         await spotifyHostConn.StartAsync();
+        await hostConn.InvokeAsync("FinishGame", r2Room.RoomCode, r2Room.HostToken);
 
         CreateRoomResultDto spRoom = await spotifyHostConn.InvokeAsync<CreateRoomResultDto>(
-            "CreateRoom",
+            "CreateGameRoom",
             "Spotify Host",
             5,
+            1,
             "spotify",
-            "pl_trivia_90s");
+            "pl_trivia_90s",
+            null,
+            ScoringMode.Absolute,
+            (RoomOptionsDto?)null,
+            (MatchEventSettingsDto?)null);
+        await using HubConnection spStageConn = EngineTestUtilities.CreateWsConnection(factory);
+        await spStageConn.StartAsync();
+        await spStageConn.InvokeAsync("JoinRoomAsDisplay", spRoom.RoomCode, spRoom.DisplayToken!);
         await spotifyHostConn.InvokeAsync("StartNextRound", spRoom.RoomCode, spRoom.HostToken);
 
         (string spProvider, string spUri, int spOffset, int spDuration) =
@@ -162,7 +185,9 @@ public sealed class MusicProviderHubAndPostgresTests(MusicProvidersDatabaseFixtu
             "local",
             null,
             configs,
-            ScoringMode.Relative);
+            ScoringMode.Relative,
+            (RoomOptionsDto?)null,
+            (MatchEventSettingsDto?)null);
 
         await hostConn.InvokeAsync("JoinRoomAsHost", room.RoomCode, room.HostToken);
         RoomSyncSnapshotDto snapshot = await hostSyncTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -301,6 +326,9 @@ public sealed class MusicProviderHubAndPostgresTests(MusicProvidersDatabaseFixtu
             providerType: "spotify",
             externalPlaylistId: "pl_trivia_90s");
 
+        // Postgres room events are buffered in the async sink; flush RoomCreated/HostJoined before a cold silo hydrates.
+        await harness.DrainEventSinkAsync();
+
         Guid[] expectedPlaylistIds = firstImport.Tracks.Select(t => t.TrackId).OrderBy(id => id).ToArray();
 
         await using (NpgsqlConnection conn = await dbFixture.DataSource.OpenConnectionAsync())
@@ -350,7 +378,7 @@ public sealed class MusicProviderHubAndPostgresTests(MusicProvidersDatabaseFixtu
             Assert.NotNull(coldState.PlaylistTrackIds);
             Assert.Equal(expectedPlaylistIds, coldState.PlaylistTrackIds.OrderBy(id => id).ToArray());
 
-            await coldHarness.Flow.StartNextRoundAsync(spRoom.RoomCode, host.UserId, spRoom.HostToken);
+            await coldHarness.StartNextRoundWithStageAsync(spRoom.RoomCode, host.UserId, spRoom.HostToken);
             Assert.NotNull(coldState.CurrentRound);
             Assert.Equal("spotify", coldState.CurrentRound.ProviderType);
             Assert.Contains(coldState.CurrentRound.TrackId, expectedPlaylistIds);
@@ -372,7 +400,7 @@ public sealed class MusicProviderHubAndPostgresTests(MusicProvidersDatabaseFixtu
             "pg-crash-recovery-node",
             registry);
 
-        await crashRecoveryHarness.Recovery.ProcessHeartbeatAndRecoveryAsync();
+        await crashRecoveryHarness.Recovery.RecoverAbandonedRoomsAsync(includeOwnedOnStartup: true);
         Assert.True(crashRecoveryHarness.TryGetRoomState(spRoom.RoomCode, out RoomRuntimeState? runtimeState));
         Assert.NotNull(runtimeState?.CurrentRound);
         Assert.Equal("spotify", runtimeState.ProviderType);

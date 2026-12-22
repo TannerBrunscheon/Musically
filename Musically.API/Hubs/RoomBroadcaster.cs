@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.SignalR;
 using Musically.API.Contracts;
+using Musically.API.Game;
 
 namespace Musically.API.Hubs;
 
@@ -12,23 +13,28 @@ public sealed class RoomBroadcaster(IHubContext<GameHub, IGameClient> hubContext
 
     public IGameClient Room(string roomCode) =>
         hubContext.Clients.Groups(
-            GameGroupNames.HostGroup(roomCode),
-            GameGroupNames.DisplayGroup(roomCode),
-            GameGroupNames.PlayersGroup(roomCode));
+            RoomDomainRules.HostGroup(roomCode),
+            RoomDomainRules.DisplayGroup(roomCode),
+            RoomDomainRules.PlayersGroup(roomCode));
 
     public IGameClient Host(string roomCode) =>
-        hubContext.Clients.Group(GameGroupNames.HostGroup(roomCode));
+        hubContext.Clients.Group(RoomDomainRules.HostGroup(roomCode));
 
     public IGameClient Display(string roomCode) =>
-        hubContext.Clients.Group(GameGroupNames.DisplayGroup(roomCode));
+        hubContext.Clients.Group(RoomDomainRules.DisplayGroup(roomCode));
 
     public IGameClient HostAndDisplay(string roomCode) =>
         hubContext.Clients.Groups(
-            GameGroupNames.HostGroup(roomCode),
-            GameGroupNames.DisplayGroup(roomCode));
+            RoomDomainRules.HostGroup(roomCode),
+            RoomDomainRules.DisplayGroup(roomCode));
+
+    public IGameClient HostAndPlayers(string roomCode) =>
+        hubContext.Clients.Groups(
+            RoomDomainRules.HostGroup(roomCode),
+            RoomDomainRules.PlayersGroup(roomCode));
 
     public IGameClient Players(string roomCode) =>
-        hubContext.Clients.Group(GameGroupNames.PlayersGroup(roomCode));
+        hubContext.Clients.Group(RoomDomainRules.PlayersGroup(roomCode));
 
     public IGameClient Client(string connectionId) =>
         hubContext.Clients.Client(connectionId);

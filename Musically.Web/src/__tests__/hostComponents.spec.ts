@@ -4,11 +4,11 @@ import { type ComponentInternalInstance, createSSRApp, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { MemoryStorage } from '@/__tests__/helpers/memoryStorage';
 import { renderViewWithExposed } from '@/__tests__/helpers/ssrRenderHelpers';
-import HostAdminMonitorPanel from '@/components/host/HostAdminMonitorPanel.vue';
-import HostLobbyPanel from '@/components/host/HostLobbyPanel.vue';
-import HostModerationPanel from '@/components/host/HostModerationPanel.vue';
-import HostQueueEditorPanel from '@/components/host/HostQueueEditorPanel.vue';
-import HostSettingsPanel from '@/components/host/HostSettingsPanel.vue';
+import HostAdminMonitorPanel from '@/components/host/live/HostAdminMonitorPanel.vue';
+import HostLobbyPanel from '@/components/host/live/HostLobbyPanel.vue';
+import HostModerationPanel from '@/components/host/live/HostModerationPanel.vue';
+import HostQueueEditorPanel from '@/components/host/queue/HostQueueEditorPanel.vue';
+import HostSettingsPanel from '@/components/host/rules/HostSettingsPanel.vue';
 import { RoomStatus, ScoringMode } from '@/types/game';
 import PlayerView from '@/views/PlayerView.vue';
 
@@ -160,13 +160,10 @@ describe('Host panel components SSR rendering', () => {
     expect(html).toContain('Remove song 2 from Round 1');
     expect(html).toContain('bi-trash3');
     expect(html).toContain('Each round must keep at least 1 song');
-    expect(html).toContain('id="queue-count-r1"');
-    expect(html).toContain('Shuffle songs in Round 1');
+    expect(html).toContain('data-testid="round-theme-gear-1"');
+    expect(html).toContain('data-testid="round-theme-gear-2"');
     expect(html).toContain('+ Add Song to Round 1');
     expect(html).toContain('All songs from this playlist are already in this round.');
-    expect(html).not.toContain('id="queue-playlist-r1"');
-    expect(html).toContain('id="queue-playlist-r2"');
-    expect(html).toContain('Classic Rock (80)');
   });
 
   it('renders HostModerationPanel with scores, solve status, moderation controls, and PlayerView kicked notice', async () => {
@@ -221,8 +218,9 @@ describe('Host panel components SSR rendering', () => {
     expect(modHtml).toContain('AliceLive');
     expect(modHtml).toContain('Title + Artist solved');
     expect(modHtml).toContain('1,850');
-    expect(modHtml).toContain('BobGuest');
-    expect(modHtml).toContain('Offline');
+    expect(modHtml).toContain('Hide offline');
+    expect(modHtml).toContain('1 offline hidden');
+    expect(modHtml).not.toContain('BobGuest');
     expect(modHtml).toContain('Adjust Score');
     expect(modHtml).toContain('Kick AliceLive');
     expect(modHtml).not.toContain('playerSessionId');
@@ -293,14 +291,12 @@ describe('Host panel components SSR rendering', () => {
     expect(kickedHtml).toContain('Join Another Room');
   });
 
-  it('renders HostSettingsPanel with preselected ms-choice-card--active states, auto-populated speaker default, dark-mode Lobby badge, and floating bottom-right Save bar on draft edit', async () => {
+  it('renders HostSettingsPanel with live AV/pacing controls, auto-populated speaker default, and floating bottom-right Save bar on draft edit', async () => {
     const lobbySettingsApp = createSSRApp({
       render: () =>
         h(HostSettingsPanel, {
           status: RoomStatus.Lobby,
           busyAction: false,
-          scoringMode: ScoringMode.Relative,
-          endSongEarlyEnabled: true,
           autoAdvanceEnabled: true,
           summaryDelaySeconds: 12,
           scoreboardRevealIntervalMs: 0,
@@ -315,14 +311,12 @@ describe('Host panel components SSR rendering', () => {
     const lobbyHtml = await renderToString(lobbySettingsApp);
     expect(lobbyHtml).toContain('Live Audio &amp; Pacing');
     expect(lobbyHtml).toContain('System Default Speaker');
-    expect(lobbyHtml).toContain('End Song Early When All Solved');
     expect(lobbyHtml).toContain('Auto-Advance Summary');
     expect(lobbyHtml).toContain('Stage Leaderboard Reveal Speed');
     expect(lobbyHtml).toContain('Instant');
     expect(lobbyHtml).toContain('Dramatic (2s)');
     expect(lobbyHtml).toContain('ms-choice-card--active');
     expect(lobbyHtml).toContain('Game Rules');
-    expect(lobbyHtml).toContain('Editable in Lobby');
     expect(lobbyHtml).not.toContain('text-success-emphasis');
     expect(lobbyHtml).not.toContain('Per-Round Setup');
     expect(lobbyHtml).not.toContain('Save Changes');
@@ -332,8 +326,6 @@ describe('Host panel components SSR rendering', () => {
         h(HostSettingsPanel, {
           status: RoomStatus.Lobby,
           busyAction: false,
-          scoringMode: ScoringMode.Absolute,
-          endSongEarlyEnabled: true,
           autoAdvanceEnabled: false,
           summaryDelaySeconds: 10,
           scoreboardRevealIntervalMs: 1500,
@@ -347,11 +339,11 @@ describe('Host panel components SSR rendering', () => {
     dirtySettingsApp.mixin({
       created(this: { $: ComponentInternalInstance }) {
         const exposed = this.$.exposed as unknown as {
-          draftScoringMode?: { value: ScoringMode };
+          draftAutoAdvance?: { value: boolean };
           draftRevealIntervalMs?: { value: number };
         };
-        if (exposed?.draftScoringMode && exposed?.draftRevealIntervalMs) {
-          exposed.draftScoringMode.value = ScoringMode.Relative;
+        if (exposed?.draftAutoAdvance && exposed?.draftRevealIntervalMs) {
+          exposed.draftAutoAdvance.value = true;
           exposed.draftRevealIntervalMs.value = 2000;
         }
       },
@@ -367,8 +359,6 @@ describe('Host panel components SSR rendering', () => {
         h(HostSettingsPanel, {
           status: RoomStatus.Playing,
           busyAction: false,
-          scoringMode: ScoringMode.Absolute,
-          endSongEarlyEnabled: false,
           autoAdvanceEnabled: false,
           summaryDelaySeconds: 10,
           scoreboardRevealIntervalMs: 1500,
@@ -381,7 +371,6 @@ describe('Host panel components SSR rendering', () => {
     });
 
     const liveHtml = await renderToString(liveSettingsApp);
-    expect(liveHtml).toContain('Locked once Round 1 begins');
     expect(liveHtml).toContain('Managed by OS');
     expect(liveHtml).toContain('Manual advance active');
 

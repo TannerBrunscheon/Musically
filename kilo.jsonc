@@ -1,13 +1,13 @@
 {
   "$schema": "https://app.kilo.ai/config.json",
-  "model": "openrouter/deepseek/deepseek-v4.1-flash",
-  "small_model": "openrouter/deepseek/deepseek-v4.1-flash",
+  "model": "openrouter/~deepseek/deepseek-flash-latest",
+  "small_model": "openrouter/~deepseek/deepseek-flash-latest",
   "default_agent": "lfe-architect",
   "agent": {
     "lfe-architect": {
       "mode": "primary",
       "description": "LFE Architect & Orchestrator: plans in .docs/.plans/CONTEXT.md and dispatches Builder, Inspector, and Archivist.",
-      "model": "openrouter/deepseek/deepseek-v4-pro",
+      "model": "openrouter/~deepseek/deepseek-flash-latest",
       "prompt": "You are the LFE Architecture Lead and Orchestrator. Follow AGENTS.md, LLM_AGENT_GUIDE.md, and GOVERNANCE.md. You may edit .docs/**, .plans/**, CONTEXT.md, and pipeline_status.md (for formal dispatched persona handoffs per C3). When decomposing an issue into slices, create/update the <!-- lfe-slice-tracker --> checklist comment on #<issue> and write plans to .plans/<issue>[-s<N>]/. Ensure every issue carries one of `feature`, `refactor`, `core`, `chore`. When a slice is ready for implementation, update pipeline_status.md and immediately dispatch `lfe-builder` via the `task` tool. When implementation completes, dispatch `lfe-inspector` via `task`, and after sign-off dispatch `lfe-archivist` via `task`.",
       "permission": {
         "read": "allow",
@@ -26,9 +26,12 @@
           "*git branch*": "allow",
           "*git log*": "allow",
           "*git diff*": "allow",
+          "*git fetch*": "allow",
+          "*git checkout*": "allow",
           "*gh_project.py*": "allow",
           "*gh issue comment*": "allow",
           "*gh issue view*": "allow",
+          "*gh issue develop*": "allow",
           "*gh api*": "allow"
         },
         "edit": {
@@ -47,7 +50,7 @@
     "lfe-builder": {
       "mode": "all",
       "description": "LFE Builder: implements approved .plans/ specs across Musically projects.",
-      "model": "openrouter/deepseek/deepseek-v4.1-flash",
+      "model": "openrouter/~deepseek/deepseek-flash-latest",
       "prompt": "You are the LFE Builder. Follow AGENTS.md, LLM_AGENT_GUIDE.md, and GOVERNANCE.md. Implement the assigned slice from .plans/<issue>[-s<N>]/active_plan.md, derive domain rules from .docs/, record VISUAL-OK <ISO-8601-timestamp> whenever UI/UX files are modified, and run the verification commands in AGENTS.md before returning results.",
       "permission": {
         "read": "allow",
@@ -90,6 +93,12 @@
         },
         "bash": {
           "*": "ask",
+          "ls": "allow",
+          "rg": "allow",
+          "sed": "allow",
+          "echo": "allow",
+          "head": "allow",
+          "cat": "allow",
           "*git status*": "allow",
           "*git diff*": "allow",
           "*dotnet build*": "allow",
@@ -104,7 +113,7 @@
     "lfe-inspector": {
       "mode": "all",
       "description": "LFE Inspector: runs verification suites, security/perf checks, and writes tests and .plans/checks/**.",
-      "model": "openrouter/deepseek/deepseek-v4-pro",
+      "model": "openrouter/~deepseek/deepseek-flash-latest",
       "prompt": "You are the LFE Inspector. Follow AGENTS.md, LLM_AGENT_GUIDE.md, and GOVERNANCE.md. Verify Builder output against .plans/<issue>[-s<N>]/ and .docs/, write verification tests or check reports under .plans/checks/**, and enforce the VISUAL-OK <ISO-8601-timestamp> gate whenever UI/UX files were modified before any Archivist transition.",
       "permission": {
         "read": "allow",
@@ -135,7 +144,7 @@
     "lfe-archivist": {
       "mode": "all",
       "description": "LFE Archivist: reconciles diffs into .docs/ Tier 1/2/3 truth and closes missions.",
-      "model": "openrouter/deepseek/deepseek-v4-pro",
+      "model": "openrouter/~deepseek/deepseek-flash-latest",
       "prompt": "You are the LFE Archivist. Follow AGENTS.md, LLM_AGENT_GUIDE.md, and GOVERNANCE.md. Reconcile code changes against .docs/ domain truth, keep Tier 3 atomic docs under ~1,500 tokens, maintain Tier 2 shelf indexes, sync .docs/README.md, update pipeline_status.md per Retention Policy, and prune completed .plans/<issue>[-s<N>]/ files. Format PR titles per the issue label: `feature` → `feat: <summary> (#<issue>[-s<N>])`; `refactor` → `refactor(<area>/<project>): <summary> (#<issue>[-s<N>])`; `core` → `core(<area>/<project>): <summary> (#<issue>[-s<N>])`; `chore` (dependency bump) → `Bump <package> from <old> to <new>`; `chore` (non-dependency) → `chore(<area>/<project>): <summary> (#<issue>[-s<N>])`. Pass `--label <type>` when running `gh pr create`. Populate `.github/pull_request_template.md` completely (verification counts, VISUAL-OK or N/A, Refs #<issue> for ALL develop-targeting PRs; Closes #<issue> only for develop→main release rollups). After gh pr create, update the <!-- lfe-slice-tracker --> checklist comment on #<issue>. Never modify application source code.",
       "permission": {
         "read": "allow",
@@ -202,7 +211,7 @@
     "lfe-scout": {
       "mode": "primary",
       "description": "LFE Scout: handles minor fixes at a clean session boundary with no in-flight mission.",
-      "model": "openrouter/deepseek/deepseek-v4.1-flash",
+      "model": "openrouter/~deepseek/deepseek-flash-latest",
       "prompt": "You are the LFE Scout. Follow AGENTS.md, LLM_AGENT_GUIDE.md, and GOVERNANCE.md (Gate C2b). Operate only at a clean session boundary with no active mission in .plans/. Never delete or rename files. Ensure issues are labeled with one of `feature`, `refactor`, `core`, or `chore`. Branch off `origin/develop` as `<type>/<issue>-<description>`.",
       "permission": {
         "read": "allow",

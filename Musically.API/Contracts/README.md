@@ -8,7 +8,7 @@ Frozen SignalR wire contracts (`IGameClient` callbacks and DTO/enum definitions)
 | File / Folder | Purpose | Status |
 |---|---|---|
 | `IGameClient.cs` | Strongly-typed `21`-method SignalR client callback contract for `GameHub` | Active |
-| `Room/` | `RoomStatus`, `CreateRoomResultDto`, `HostActiveSongDto`, `SongContextDto`, `RoomPlayersPageDto`, `RoomSyncSnapshotDto` | Active |
+| `Room/` | `RoomStatus`, `ActiveHostRoomDto`, `CreateRoomResultDto`, `HostActiveSongDto`, `SongContextDto`, `RoomPlayersPageDto`, `RoomSyncSnapshotDto` | Active |
 | `Scoring/` | `ScoringMode`, `SummaryKind`, `RevealTarget`, `RevealTargetWire`, `CharRevealDto`, `PlayerSummaryDto`, `SummaryDetailsDto`, `RoomScoreboardsDto` | Active |
 | `Options/` | `RoomOptionsDto`, `UpdateRoomOptionsInputDto` | Active |
 | `Stage/` | `DisplayTokenResultDto` | Active |

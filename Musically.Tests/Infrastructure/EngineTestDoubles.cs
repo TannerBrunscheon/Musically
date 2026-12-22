@@ -77,9 +77,6 @@ internal sealed class RecordingGameClient(
     public Task RoundResumed(Guid roundId, int elapsedMs)
         => Record("RoundResumed", roundId, elapsedMs);
 
-    public Task RoundEnded(Guid roundId, string title, string artist, string? albumArtUrl, IReadOnlyList<PlayerSummaryDto> leaderboard)
-        => Record("RoundEnded", roundId, title, artist, albumArtUrl, leaderboard);
-
     public Task SongContextUpdated(SongContextDto context)
         => Record("SongContextUpdated", context);
 
@@ -89,8 +86,17 @@ internal sealed class RecordingGameClient(
     public Task StandingsUpdated(SummaryDetailsDto? summary, IReadOnlyList<PlayerSummaryDto> topPlayers)
         => Record("StandingsUpdated", summary, topPlayers);
 
+    public Task ScoreboardStepUpdated(int revealedStepIndex, int totalRevealSteps)
+        => Record("ScoreboardStepUpdated", revealedStepIndex, totalRevealSteps);
+
     public Task ScoreboardRevealCompleted()
         => Record("ScoreboardRevealCompleted");
+
+    public Task StageJoinQrOverlayUpdated(bool showJoinQrOverlay)
+        => Record("StageJoinQrOverlayUpdated", showJoinQrOverlay);
+
+    public Task DisplayConnectionCountUpdated(int displayConnectionCount)
+        => Record("DisplayConnectionCountUpdated", displayConnectionCount);
 
     public Task RoomOptionsUpdated(RoomOptionsDto options)
         => Record("RoomOptionsUpdated", options);
@@ -115,6 +121,18 @@ internal sealed class RecordingGameClient(
 
     public Task HostSongMetadataUpdated(HostActiveSongDto song)
         => Record("HostSongMetadataUpdated", song);
+
+    public Task HostUpNextUpdated(HostUpNextSongDto? song)
+        => Record("HostUpNextUpdated", song);
+
+    public Task RaffleHostLedgerUpdated(RaffleHostLedgerDto ledger)
+        => Record("RaffleHostLedgerUpdated", ledger);
+
+    public Task RaffleDrawUpdated(RaffleDrawPublicDto? draw)
+        => Record("RaffleDrawUpdated", draw);
+
+    public Task RaffleTicketsAwarded(RaffleTicketAwardNotificationDto award)
+        => Record("RaffleTicketsAwarded", award);
 
     public Task RoomQueueUpdated(RoomQueueDto queue)
         => Record("RoomQueueUpdated", queue);

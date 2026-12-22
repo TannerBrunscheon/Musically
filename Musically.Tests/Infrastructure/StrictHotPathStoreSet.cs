@@ -134,6 +134,12 @@ internal sealed class StrictHotPathStoreSet
             return inner.UpdateRoundPlanConfigAsync(roomCode, updatedPlan, cancellationToken);
         }
 
+        public Task SyncRoundPlansAndTotalRoundsAsync(string roomCode, int totalRounds, IReadOnlyList<RoomRoundPlanSpec> plans, CancellationToken cancellationToken = default)
+        {
+            guard.Record(nameof(SyncRoundPlansAndTotalRoundsAsync));
+            return inner.SyncRoundPlansAndTotalRoundsAsync(roomCode, totalRounds, plans, cancellationToken);
+        }
+
         public Task<IReadOnlyList<SelectedTrack>> GetTracksByIdsAsync(IReadOnlyCollection<Guid> trackIds, CancellationToken cancellationToken = default)
         {
             guard.Record(nameof(GetTracksByIdsAsync));
@@ -180,6 +186,12 @@ internal sealed class StrictHotPathStoreSet
         {
             guard.Record(nameof(GetRoomStatusAsync));
             return inner.GetRoomStatusAsync(roomCode, cancellationToken);
+        }
+
+        public Task<IReadOnlyList<string>> GetOpenRoomCodesByHostAsync(Guid hostUserId, CancellationToken cancellationToken = default)
+        {
+            guard.Record(nameof(GetOpenRoomCodesByHostAsync));
+            return inner.GetOpenRoomCodesByHostAsync(hostUserId, cancellationToken);
         }
 
         public Task FinishRoomAsync(string roomCode, CancellationToken cancellationToken = default)
@@ -239,10 +251,10 @@ internal sealed class StrictHotPathStoreSet
 
     private sealed class GuardedRecoveryStore(IRoomRecoveryStore inner, HotPathCallGuard guard) : IRoomRecoveryStore
     {
-        public Task<IReadOnlyList<RecoveredRoomRecord>> ClaimAbandonedActiveRoomsAsync(string ownerInstanceId, TimeSpan staleAfter, bool includeOwnedOnStartup = false, CancellationToken cancellationToken = default)
+        public Task<IReadOnlyList<string>> ClaimAbandonedActiveRoomsAsync(string ownerInstanceId, TimeSpan staleAfter, bool includeOwnedOnStartup = false, CancellationToken cancellationToken = default, TimeSpan? maxActiveAbandonment = null, TimeSpan? maxLobbyAbandonment = null)
         {
             guard.Record(nameof(ClaimAbandonedActiveRoomsAsync));
-            return inner.ClaimAbandonedActiveRoomsAsync(ownerInstanceId, staleAfter, includeOwnedOnStartup, cancellationToken);
+            return inner.ClaimAbandonedActiveRoomsAsync(ownerInstanceId, staleAfter, includeOwnedOnStartup, cancellationToken, maxActiveAbandonment, maxLobbyAbandonment);
         }
     }
 

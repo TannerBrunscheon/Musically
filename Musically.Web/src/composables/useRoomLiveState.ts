@@ -2,8 +2,10 @@ import { computed, shallowRef, type Ref } from 'vue';
 import type {
   CharRevealDto,
   PlayerSummaryDto,
+  RoomOptionsDto,
   RoomStatus,
   RoomSyncSnapshotDto,
+  RoundThemeStateDto,
   ScoringMode,
   SongContextDto,
   SummaryDetailsDto,
@@ -64,7 +66,15 @@ export function useRoomLiveState(options: UseRoomLiveStateOptions = {}) {
   const activePlayerCount = shallowRef(0);
   const topPlayers = shallowRef<PlayerSummaryDto[]>([]);
   const finalStandings = shallowRef<PlayerSummaryDto[]>([]);
+  const roomOptions = shallowRef<RoomOptionsDto | null>(null);
+  const roundTheme = shallowRef<RoundThemeStateDto | null>(null);
   const reconnecting = shallowRef(false);
+
+  const allowPlayerPass = computed(() => roomOptions.value?.pacing.allowPlayerPass ?? false);
+  const hideLiveScoresUntilSummary = computed(
+    () => roomOptions.value?.pacing.hideLiveScoresUntilSummary ?? false,
+  );
+  const showStageSolvers = computed(() => roomOptions.value?.pacing.showStageSolvers ?? true);
 
   const timeRemainingMs = computed(() => Math.max(0, durationMs.value - elapsedMs.value));
   const progressPercent = computed(() => {
@@ -106,11 +116,15 @@ export function useRoomLiveState(options: UseRoomLiveStateOptions = {}) {
     roundPlaylistName.value = snapshot.roundPlaylistName ?? null;
     scoringMode.value = snapshot.scoringMode ?? ScoringModeValues.Absolute;
     currentRoundId.value = snapshot.currentRoundId;
-    currentTitleMask.value = snapshot.currentTitleMask ?? snapshot.currentMask ?? '';
+    currentTitleMask.value = snapshot.currentTitleMask ?? '';
     currentArtistMask.value = snapshot.currentArtistMask ?? '';
     elapsedMs.value = snapshot.elapsedMs;
     durationMs.value = snapshot.durationMs || DEFAULT_ROUND_DURATION_MS;
     topPlayers.value = snapshot.topPlayers;
+    if (snapshot.roomOptions) {
+      roomOptions.value = snapshot.roomOptions;
+    }
+    roundTheme.value = snapshot.roundTheme ?? null;
     scoreboards?.applySummaryDetails(snapshot.summaryDetails);
 
     if (snapshot.status === RoomStatusValues.Finished) {
@@ -178,27 +192,6 @@ export function useRoomLiveState(options: UseRoomLiveStateOptions = {}) {
     return true;
   }
 
-  function applyRoundEnded(
-    roundId: string,
-    title: string,
-    artist: string,
-    albumArtUrl: string | null,
-    leaderboard: PlayerSummaryDto[],
-    scoreboards: LiveScoreboardTarget,
-  ): boolean {
-    let enteredRoundSummary = false;
-    if (
-      status.value !== RoomStatusValues.Finished &&
-      status.value !== RoomStatusValues.SongSummary
-    ) {
-      status.value = RoomStatusValues.RoundSummary;
-      enteredRoundSummary = true;
-    }
-    scoreboards.roundSummary.value = { roundId, title, artist, albumArtUrl, leaderboard };
-    topPlayers.value = leaderboard;
-    return enteredRoundSummary;
-  }
-
   function applyStageSummaryUpdated(
     summary: SummaryDetailsDto,
     scoreboards: LiveScoreboardTarget,
@@ -224,6 +217,10 @@ export function useRoomLiveState(options: UseRoomLiveStateOptions = {}) {
     topPlayers.value = finalLeaderboard;
   }
 
+  function applyRoomOptions(options: RoomOptionsDto): void {
+    roomOptions.value = options;
+  }
+
   function resetLiveState(): void {
     roomCode.value = null;
     status.value = RoomStatusValues.Lobby;
@@ -243,6 +240,12 @@ export function useRoomLiveState(options: UseRoomLiveStateOptions = {}) {
     activePlayerCount.value = 0;
     topPlayers.value = [];
     finalStandings.value = [];
+    roomOptions.value = null;
+    roundTheme.value = null;
+  }
+
+  function applyRoundThemeUpdated(theme: RoundThemeStateDto | null): void {
+    roundTheme.value = theme;
   }
 
   return {
@@ -264,6 +267,11 @@ export function useRoomLiveState(options: UseRoomLiveStateOptions = {}) {
     activePlayerCount,
     topPlayers,
     finalStandings,
+    roomOptions,
+    roundTheme,
+    allowPlayerPass,
+    hideLiveScoresUntilSummary,
+    showStageSolvers,
     reconnecting,
     timeRemainingMs,
     progressPercent,
@@ -276,9 +284,10 @@ export function useRoomLiveState(options: UseRoomLiveStateOptions = {}) {
     applyRevealCharacters,
     applyRoundPaused,
     applyRoundResumed,
-    applyRoundEnded,
     applyStageSummaryUpdated,
     applyGameEnded,
+    applyRoomOptions,
+    applyRoundThemeUpdated,
     resetLiveState,
   };
 }

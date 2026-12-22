@@ -1,5 +1,8 @@
 using Musically.API.Auth;
 using Musically.API.Game;
+using Musically.API.Persistence.Leagues;
+using Musically.API.Persistence.Leagues.InMemory;
+using Musically.API.Persistence.Leagues.Postgres;
 using Musically.API.Persistence.Music.Catalog;
 using Musically.API.Persistence.Music.Catalog.InMemory;
 using Musically.API.Persistence.Music.Catalog.Postgres;
@@ -59,6 +62,11 @@ public static class PersistenceServiceCollectionExtensions
             services.AddSingleton<IRoomEventStore, PostgresRoomEventStore>();
             services.AddSingleton<IMusicConnectionStore, PostgresMusicConnectionStore>();
             services.AddSingleton<ITrackCatalogService, PostgresTrackCatalogService>();
+            services.AddSingleton<ILeagueStore, PostgresLeagueStore>();
+            services.AddSingleton<ILeagueInviteStore, PostgresLeagueInviteStore>();
+            services.AddSingleton<ILeagueTeamStore, PostgresLeagueTeamStore>();
+            services.AddSingleton<ILeagueStandingsStore, PostgresLeagueStandingsStore>();
+            services.AddSingleton<ISeasonStore, PostgresSeasonStore>();
             services.AddSingleton<IRoomEventProjectorBackend, PostgresRoomEventProjectorBackend>();
             services.AddSingleton<IRoomEventRelationalProjector, RoomEventRelationalProjector>();
             services.AddSingleton<RoomEventPersistenceHostedService>();
@@ -80,6 +88,11 @@ public static class PersistenceServiceCollectionExtensions
             services.AddSingleton<IRoomEventStore, InMemoryRoomEventStore>();
             services.AddSingleton<IMusicConnectionStore, InMemoryMusicConnectionStore>();
             services.AddSingleton<ITrackCatalogService, InMemoryTrackCatalogService>();
+            services.AddSingleton<ILeagueStore, InMemoryLeagueStore>();
+            services.AddSingleton<ILeagueInviteStore, InMemoryLeagueInviteStore>();
+            services.AddSingleton<ILeagueTeamStore, InMemoryLeagueTeamStore>();
+            services.AddSingleton<ILeagueStandingsStore, InMemoryLeagueStandingsStore>();
+            services.AddSingleton<ISeasonStore, InMemorySeasonStore>();
             services.AddSingleton<IRoomEventProjectorBackend, InMemoryRoomEventProjectorBackend>();
             services.AddSingleton<IRoomEventRelationalProjector, RoomEventRelationalProjector>();
             services.AddSingleton<IRoomEventSink, InMemoryRoomEventSink>();

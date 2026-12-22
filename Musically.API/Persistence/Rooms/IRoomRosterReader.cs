@@ -10,11 +10,4 @@ public interface IRoomRosterReader
         int page = 1,
         int pageSize = 10,
         CancellationToken cancellationToken = default);
-
-    Task<RoomPlayersPageDto> GetDisplayPlayersPageAsync(
-        string roomCode,
-        string displayToken,
-        int page = 1,
-        int pageSize = 10,
-        CancellationToken cancellationToken = default);
 }

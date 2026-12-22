@@ -128,7 +128,7 @@ internal static class ModerationDecisions
 
         SummaryDetailsDto? updatedSummary = state.IsSummaryOrFinishedPhase ? state.LastSummaryDetails : null;
         IReadOnlyList<PlayerSummaryDto> topPlayers = state.BuildTopLeaderboard(RoomDomainRules.MaxLeaderboardEntries);
-        int activePlayerCount = state.ActiveConnectedPlayerCount;
+        int activePlayerCount = state.ActiveConnectedPlayerCount();
         ModerationPlayerDto updatedPlayerDto = BuildModerationPlayerDto(state, target);
 
         return new AdjustScoreDispatch(
@@ -169,7 +169,7 @@ internal static class ModerationDecisions
 
         SummaryDetailsDto? updatedSummary = state.IsSummaryOrFinishedPhase ? state.LastSummaryDetails : null;
         IReadOnlyList<PlayerSummaryDto> topPlayers = state.BuildTopLeaderboard(RoomDomainRules.MaxLeaderboardEntries);
-        int activePlayerCount = state.ActiveConnectedPlayerCount;
+        int activePlayerCount = state.ActiveConnectedPlayerCount();
 
         return new KickPlayerDispatch(
             state.RoomCode,
