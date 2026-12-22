@@ -1,5 +1,7 @@
 import { computed, onScopeDispose, shallowRef } from 'vue';
 import type { RouteLocationNormalizedLoaded, Router } from 'vue-router';
+import { usePlayerResumeResync } from '@/composables/player/usePlayerResumeResync';
+import { usePlayerTeamActions } from '@/composables/player/usePlayerTeamActions';
 import { useRoundElapsedTimer } from '@/composables/useGameTimers';
 import { PENDING_GUEST_CLAIM_KEY } from '@/composables/useGuestClaim';
 import { useRoomLiveState } from '@/composables/useRoomLiveState';
@@ -93,48 +95,23 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
   const matchSettings = shallowRef<MatchEventSettingsDto>({ ...DEFAULT_MATCH_EVENT_SETTINGS });
   const teams = shallowRef<RoomTeamDto[]>([]);
   const myTeamId = shallowRef<string | null>(null);
-  const teamBusy = shallowRef(false);
-  const teamError = shallowRef<string | null>(null);
   const raffleToastMessage = shallowRef<string | null>(null);
   const claimingRaffle = shallowRef(false);
 
   const unsubscribers: Array<() => void> = [];
-  const RESUME_DEBOUNCE_MS = 1000;
-  let lastResumeCheckAt = 0;
-  let resumeResyncInFlight = false;
-  let resumeListenersAttached = false;
-
-  async function handleResumeResync(): Promise<void> {
-    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
-      return;
-    }
-    if (kickedMessage.value || !live.roomCode.value || !joinedDisplayName.value) {
-      return;
-    }
-    const now = Date.now();
-    if (resumeResyncInFlight || now - lastResumeCheckAt < RESUME_DEBOUNCE_MS) {
-      return;
-    }
-    lastResumeCheckAt = now;
-    resumeResyncInFlight = true;
-    try {
-      await gameHubClient.player.joinRoomAsPlayer(
-        live.roomCode.value,
-        playerSessionId,
-        joinedDisplayName.value,
-      );
-      live.reconnecting.value = false;
-    } catch {
-      // Leave state unchanged; SignalR automatic reconnect or next resume retries.
-    } finally {
-      resumeResyncInFlight = false;
-    }
-  }
-
-  function onVisibilityOrPageShow(): void {
-    void handleResumeResync();
-  }
   const live = useRoomLiveState();
+  const resumeResync = usePlayerResumeResync({
+    roomCode: live.roomCode,
+    joinedDisplayName,
+    kickedMessage,
+    reconnecting: live.reconnecting,
+    playerSessionId,
+  });
+  const teamActions = usePlayerTeamActions({
+    roomCode: live.roomCode,
+    myTeamId,
+    playerSessionId,
+  });
   const { startUiTimer, stopUiTimer } = useRoundElapsedTimer(
     live.status,
     live.elapsedMs,
@@ -437,11 +414,7 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
       }),
     );
 
-    if (!resumeListenersAttached && typeof document !== 'undefined' && typeof window !== 'undefined') {
-      document.addEventListener('visibilitychange', onVisibilityOrPageShow);
-      window.addEventListener('pageshow', onVisibilityOrPageShow);
-      resumeListenersAttached = true;
-    }
+    resumeResync.attachListeners();
   }
 
   function handleLeaveRoom(): void {
@@ -488,11 +461,7 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
 
   onScopeDispose(() => {
     stopUiTimer();
-    if (resumeListenersAttached && typeof document !== 'undefined' && typeof window !== 'undefined') {
-      document.removeEventListener('visibilitychange', onVisibilityOrPageShow);
-      window.removeEventListener('pageshow', onVisibilityOrPageShow);
-      resumeListenersAttached = false;
-    }
+    resumeResync.detachListeners();
     for (const unsubscribe of unsubscribers) {
       unsubscribe();
     }
@@ -567,72 +536,7 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
         });
       }
     },
-    teamBusy,
-    teamError,
-    createTeam: async (teamName: string) => {
-      if (!live.roomCode.value) return;
-      teamBusy.value = true;
-      teamError.value = null;
-      try {
-        const created = await gameHubClient.player.createTeam(
-          live.roomCode.value,
-          playerSessionId,
-          teamName,
-        );
-        myTeamId.value = created.teamId;
-      } catch (err) {
-        teamError.value = err instanceof Error ? err.message : 'Unable to create team.';
-      } finally {
-        teamBusy.value = false;
-      }
-    },
-    joinTeam: async (teamCode: string) => {
-      if (!live.roomCode.value) return;
-      teamBusy.value = true;
-      teamError.value = null;
-      try {
-        const joined = await gameHubClient.player.joinTeam(
-          live.roomCode.value,
-          playerSessionId,
-          teamCode,
-        );
-        myTeamId.value = joined.teamId;
-      } catch (err) {
-        teamError.value = err instanceof Error ? err.message : 'Unable to join team.';
-      } finally {
-        teamBusy.value = false;
-      }
-    },
-    renameTeam: async (newTeamName: string) => {
-      if (!live.roomCode.value) return;
-      teamBusy.value = true;
-      teamError.value = null;
-      try {
-        const renamed = await gameHubClient.player.renameTeam(
-          live.roomCode.value,
-          playerSessionId,
-          newTeamName,
-        );
-        myTeamId.value = renamed.teamId;
-      } catch (err) {
-        teamError.value = err instanceof Error ? err.message : 'Unable to rename team.';
-      } finally {
-        teamBusy.value = false;
-      }
-    },
-    leaveTeam: async () => {
-      if (!live.roomCode.value) return;
-      teamBusy.value = true;
-      teamError.value = null;
-      try {
-        await gameHubClient.player.leaveTeam(live.roomCode.value, playerSessionId);
-        myTeamId.value = null;
-      } catch (err) {
-        teamError.value = err instanceof Error ? err.message : 'Unable to leave team.';
-      } finally {
-        teamBusy.value = false;
-      }
-    },
+    ...teamActions,
     topPlayers: live.topPlayers,
     reconnecting: live.reconnecting,
     timeRemainingMs: live.timeRemainingMs,
