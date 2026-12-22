@@ -28,6 +28,7 @@ internal sealed class SimulatedPlayerClient : IAsyncDisposable
     private readonly OperationMetricRecorder _guessRtRecorder;
     private readonly OperationMetricRecorder _guessWrongRecorder;
     private readonly OperationMetricRecorder _reconnectRecorder;
+    private readonly OperationMetricRecorder _chatBurstRecorder;
     private readonly LoadMetricsCollector _metrics;
     private readonly int _connectTimeoutMs;
     private readonly int _opTimeoutMs;
@@ -70,6 +71,7 @@ internal sealed class SimulatedPlayerClient : IAsyncDisposable
         _guessRtRecorder = metrics.GetOrCreate("SubmitGuess:RoundTrip");
         _guessWrongRecorder = metrics.GetOrCreate("SubmitGuess:WrongWave");
         _reconnectRecorder = metrics.GetOrCreate("SignalR:PlayerReconnect");
+        _chatBurstRecorder = metrics.GetOrCreate("SignalR:ChatPublicBurst");
     }
 
     public async Task ConnectAndJoinAsync(string hubUrl, CancellationToken cancellationToken)
@@ -112,6 +114,35 @@ internal sealed class SimulatedPlayerClient : IAsyncDisposable
         {
             long endTs = Stopwatch.GetTimestamp();
             _reconnectRecorder.RecordFailure(
+                LoadMetricsCollector.ClassifyException(ex),
+                LoadMetricsCollector.IsTimeoutException(ex),
+                Stopwatch.GetElapsedTime(startTs, endTs).TotalMilliseconds,
+                startTs,
+                endTs);
+        }
+    }
+
+    public async Task SendPublicChatAsync(string messageText, CancellationToken cancellationToken)
+    {
+        if (_connection is null || _connection.State != HubConnectionState.Connected)
+        {
+            _chatBurstRecorder.RecordFailure("NotConnected", isTimeout: false, 0);
+            return;
+        }
+
+        long startTs = Stopwatch.GetTimestamp();
+        try
+        {
+            using CancellationTokenSource cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            cts.CancelAfter(_opTimeoutMs);
+            await _connection.InvokeAsync("SendRoomChatMessage", RoomCode, PlayerSessionId, messageText, 0, cts.Token);
+            long endTs = Stopwatch.GetTimestamp();
+            _chatBurstRecorder.RecordSuccess(Stopwatch.GetElapsedTime(startTs, endTs).TotalMilliseconds, startTs, endTs);
+        }
+        catch (Exception ex)
+        {
+            long endTs = Stopwatch.GetTimestamp();
+            _chatBurstRecorder.RecordFailure(
                 LoadMetricsCollector.ClassifyException(ex),
                 LoadMetricsCollector.IsTimeoutException(ex),
                 Stopwatch.GetElapsedTime(startTs, endTs).TotalMilliseconds,
@@ -752,6 +783,14 @@ public static class SignalRSwarmRunner
                         (Guid rid, ResolvedDemoAnswer ans) = roundMetaByRoom[player.RoomCode];
                         return player.SubmitGuessAsync(rid, ans.ArtistName, expectAccepted: true, ct);
                     },
+                    cancellationToken);
+
+                // Wave B2: Concurrent #68 Public Room Chat Burst (25% of players per room)
+                List<SimulatedPlayerClient> chatWave = players.Where((_, idx) => idx % 4 == 0).ToList();
+                await ExecuteStaggeredBurstAsync(
+                    chatWave,
+                    options.GuessBurstWindowMs,
+                    (player, ct) => player.SendPublicChatAsync($"Load test chat cheer from {player.DisplayName}!", ct),
                     cancellationToken);
 
                 int? peakDuringBurst = await QueryActiveDbConnectionsAsync(options.DbConnectionString, cancellationToken);

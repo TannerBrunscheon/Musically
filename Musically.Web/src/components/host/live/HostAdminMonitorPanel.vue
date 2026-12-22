@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, shallowRef } from 'vue';
-import HostChatPanel from '@/components/host/live/HostChatPanel.vue';
+import HostLiveFeedPanel from '@/components/host/live/HostLiveFeedPanel.vue';
 import HostQueueEditorPanel from '@/components/host/queue/HostQueueEditorPanel.vue';
 import HostRafflePanel from '@/components/host/live/HostRafflePanel.vue';
 import HostRevealPreviewCard from '@/components/host/rules/HostRevealPreviewCard.vue';
@@ -634,108 +634,21 @@ function dispatchAction(
 
     <!-- Right Column: Live Solve Feed / Room Chat / Direct Inbox & Quick Standings -->
     <div class="col-12 col-lg-5 d-flex flex-column gap-3">
-      <section class="ms-card p-3 p-md-4">
-        <div class="d-flex justify-content-between align-items-center mb-3 gap-2 flex-wrap">
-          <div class="btn-group btn-group-sm" role="tablist" aria-label="Live Console Feed Tabs">
-            <button
-              type="button"
-              role="tab"
-              class="btn"
-              :class="rightPanelTab === 'solve' ? 'btn-warning text-dark fw-semibold' : 'ms-btn-ghost'"
-              :aria-selected="rightPanelTab === 'solve'"
-              data-testid="host-feed-tab-solve"
-              @click="selectRightPanelTab('solve')"
-            >
-              Solve Feed
-              <span class="ms-1 font-monospace small">({{ resolvedLiveSolveFeed.length }})</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              class="btn"
-              :class="rightPanelTab === 'public' ? 'btn-warning text-dark fw-semibold' : 'ms-btn-ghost'"
-              :aria-selected="rightPanelTab === 'public'"
-              data-testid="host-feed-tab-public-chat"
-              @click="selectRightPanelTab('public')"
-            >
-              Room Chat
-              <span
-                v-if="(props.unreadPublicChatCount ?? 0) > 0"
-                class="badge text-bg-danger ms-1"
-                data-testid="host-unread-public-chat"
-              >
-                {{ props.unreadPublicChatCount }}
-              </span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              class="btn"
-              :class="rightPanelTab === 'direct' ? 'btn-info text-dark fw-semibold' : 'ms-btn-ghost'"
-              :aria-selected="rightPanelTab === 'direct'"
-              data-testid="host-feed-tab-direct-inbox"
-              @click="selectRightPanelTab('direct')"
-            >
-              Inbox
-              <span
-                v-if="(props.unreadDirectChatCount ?? 0) > 0"
-                class="badge text-bg-danger ms-1"
-                data-testid="host-unread-direct-inbox"
-              >
-                {{ props.unreadDirectChatCount }}
-              </span>
-            </button>
-          </div>
-        </div>
-
-        <template v-if="rightPanelTab === 'solve'">
-          <p v-if="resolvedLiveSolveFeed.length === 0" class="text-secondary small mb-0">
-            Correct Title &amp; Artist solves appear here in real time.
-          </p>
-
-          <ul v-else class="list-group list-group-flush ms-solve-feed">
-            <li
-              v-for="entry in resolvedLiveSolveFeed"
-              :key="entry.id"
-              class="list-group-item bg-transparent text-light border-secondary-subtle px-0 py-2 d-flex justify-content-between align-items-center gap-2"
-            >
-              <div class="min-w-0">
-                <div class="fw-semibold text-truncate">{{ entry.displayName }}</div>
-                <div class="small text-secondary">
-                  <span class="text-capitalize">{{ entry.target }}</span>
-                  <span v-if="entry.fullySolved" class="text-success"> &middot; Both solved</span>
-                  <span> &middot; {{ (entry.solveTimeMs / 1000).toFixed(1) }}s</span>
-                </div>
-              </div>
-              <div class="text-end flex-shrink-0">
-                <div class="fw-bold text-warning">+{{ entry.pointsAwarded }}</div>
-                <div class="small text-secondary">{{ entry.totalScore }} pts</div>
-              </div>
-            </li>
-          </ul>
-        </template>
-
-        <HostChatPanel
-          v-else-if="rightPanelTab === 'public'"
-          mode="public"
-          :messages="props.publicChatMessages ?? []"
-          :muted-player-ids="props.mutedChatPlayerIds ?? []"
-          :sending="Boolean(props.chatSending)"
-          @send-announcement="emit('send-chat-announcement', $event)"
-          @toggle-mute="(playerId, isMuted) => emit('toggle-chat-mute', playerId, isMuted)"
-        />
-
-        <HostChatPanel
-          v-else
-          mode="direct"
-          :messages="props.directChatMessages ?? []"
-          :muted-player-ids="props.mutedChatPlayerIds ?? []"
-          :sending="Boolean(props.chatSending)"
-          @send-reply="(text, recipientPlayerId, replyToMessageId) => emit('send-chat-reply', text, recipientPlayerId, replyToMessageId)"
-          @resolve="(messageId, isResolved) => emit('resolve-chat-message', messageId, isResolved)"
-          @toggle-mute="(playerId, isMuted) => emit('toggle-chat-mute', playerId, isMuted)"
-        />
-      </section>
+      <HostLiveFeedPanel
+        :active-tab="rightPanelTab"
+        :live-solve-feed="resolvedLiveSolveFeed"
+        :public-chat-messages="props.publicChatMessages ?? []"
+        :direct-chat-messages="props.directChatMessages ?? []"
+        :unread-public-chat-count="props.unreadPublicChatCount ?? 0"
+        :unread-direct-chat-count="props.unreadDirectChatCount ?? 0"
+        :muted-chat-player-ids="props.mutedChatPlayerIds ?? []"
+        :chat-sending="Boolean(props.chatSending)"
+        @select-tab="selectRightPanelTab"
+        @send-chat-announcement="emit('send-chat-announcement', $event)"
+        @send-chat-reply="(text, recipientPlayerId, replyToMessageId) => emit('send-chat-reply', text, recipientPlayerId, replyToMessageId)"
+        @resolve-chat-message="(messageId, isResolved) => emit('resolve-chat-message', messageId, isResolved)"
+        @toggle-chat-mute="(playerId, isMuted) => emit('toggle-chat-mute', playerId, isMuted)"
+      />
 
       <section v-if="isActivePlay" class="ms-card p-4">
         <LeaderboardPanel
@@ -749,9 +662,3 @@ function dispatchAction(
   </div>
 </template>
 
-<style scoped>
-.ms-solve-feed {
-  max-height: 22rem;
-  overflow-y: auto;
-}
-</style>

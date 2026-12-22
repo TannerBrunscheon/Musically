@@ -158,8 +158,8 @@ watch(
 
 <template>
   <div
-    class="position-fixed bottom-0 end-0 m-0 m-md-3 z-3"
-    style="max-width: min(24rem, calc(100vw - 1.5rem))"
+    class="position-fixed bottom-0 end-0 m-0 m-md-3"
+    style="z-index: 1050; max-width: min(24rem, calc(100vw - 1.5rem))"
   >
     <div
       v-if="isOpen"

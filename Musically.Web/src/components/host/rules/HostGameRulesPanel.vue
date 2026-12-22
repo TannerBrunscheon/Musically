@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import HostRaffleRulesSection from '@/components/host/rules/HostRaffleRulesSection.vue';
+import HostRevealRulesCard from '@/components/host/rules/HostRevealRulesCard.vue';
+import HostScoringRulesCard from '@/components/host/rules/HostScoringRulesCard.vue';
 import HostThemeRulesSection from '@/components/host/rules/HostThemeRulesSection.vue';
 import InfoTooltip from '@/components/shared/InfoTooltip.vue';
 import {
@@ -8,20 +10,14 @@ import {
   EndSongEarlyMode,
   GameRulesPreset,
   RequiredTargets,
-  RevealOrder,
-  RevealTargetMode,
   type RoomOptionsDto,
-  ScoringMode,
-  ShowWordStructure,
   TypoTolerance,
   type UpdateRoomOptionsInputDto,
 } from '@/types/game';
 import {
   cloneRoomOptions,
-  DECAY_CURVE_OPTIONS,
   detectGameRulesPreset,
   GAME_RULES_PRESETS,
-  getDecayCurveDescription,
   getGameRulesPresetLabel,
 } from '@/utils/gameRulePresets';
 
@@ -58,10 +54,6 @@ watch(
 const activePreset = computed(() => detectGameRulesPreset(localOptions.value));
 const activePresetLabel = computed(() => getGameRulesPresetLabel(activePreset.value));
 const isDisabled = computed(() => props.locked || props.busy);
-
-const activeDecayDescription = computed(() =>
-  getDecayCurveDescription(localOptions.value.scoring.decayCurve),
-);
 
 const isDirty = computed(() => {
   const a = localOptions.value;
@@ -218,273 +210,17 @@ defineExpose({
 
     <!-- Rule Groups -->
     <div class="row g-3" :class="{ 'opacity-75': locked }">
-      <!-- Scoring -->
-      <div class="col-12 col-lg-6">
-        <section class="ms-card p-3 p-md-4 h-100 d-flex flex-column gap-3">
-          <h3 class="h6 fw-bold mb-0 text-warning">
-            <i class="bi bi-trophy me-1"></i>Scoring
-          </h3>
+      <HostScoringRulesCard
+        :scoring="localOptions.scoring"
+        :disabled="isDisabled"
+        @update="updateScoring"
+      />
 
-          <div class="row g-2">
-            <div class="col-12">
-              <label class="form-label small text-secondary fw-semibold mb-1">
-                Rollup Mode
-                <InfoTooltip label="Rollup Mode" text="Absolute adds up all round points directly. Relative awards the round winner a fixed target score and scales everyone else proportionally." />
-              </label>
-              <select
-                class="form-select form-select-sm bg-dark text-light border-secondary"
-                :value="localOptions.scoring.scoringMode"
-                :disabled="isDisabled"
-                @change="updateScoring({ scoringMode: Number(($event.target as HTMLSelectElement).value) as ScoringMode })"
-              >
-                <option :value="ScoringMode.Absolute">Absolute (sum round points)</option>
-                <option :value="ScoringMode.Relative">Relative (round winners earn target pts)</option>
-              </select>
-            </div>
-
-            <div class="col-12">
-              <label class="form-label small text-secondary fw-semibold mb-1">
-                Point Drop Curve
-                <InfoTooltip label="Point Drop Curve" text="Controls how quickly available points shrink as the song plays." />
-              </label>
-              <select
-                class="form-select form-select-sm bg-dark text-light border-secondary"
-                :value="localOptions.scoring.decayCurve"
-                :disabled="isDisabled"
-                @change="updateScoring({ decayCurve: Number(($event.target as HTMLSelectElement).value) })"
-              >
-                <option v-for="curve in DECAY_CURVE_OPTIONS" :key="curve.value" :value="curve.value">
-                  {{ curve.label }}
-                </option>
-              </select>
-              <div class="small text-secondary mt-1">{{ activeDecayDescription }}</div>
-            </div>
-
-            <div class="col-6">
-              <label class="form-label small text-secondary mb-1">
-                Max Points / Song
-                <InfoTooltip label="Max Points / Song" text="Highest possible points for solving a song immediately at the start." />
-              </label>
-              <input
-                type="number"
-                class="form-control form-control-sm bg-dark text-light border-secondary"
-                min="100"
-                max="10000"
-                step="50"
-                :value="localOptions.scoring.maxSongPoints"
-                :disabled="isDisabled"
-                @input="updateScoring({ maxSongPoints: Number(($event.target as HTMLInputElement).value) })"
-              />
-            </div>
-
-            <div class="col-6">
-              <label class="form-label small text-secondary mb-1">
-                Min Floor Points
-                <InfoTooltip label="Min Floor Points" text="Lowest points a correct guess can earn near the end of a song. Set to 0 to allow zero-point late solves." />
-              </label>
-              <input
-                type="number"
-                class="form-control form-control-sm bg-dark text-light border-secondary"
-                min="0"
-                :max="localOptions.scoring.maxSongPoints"
-                step="25"
-                :value="localOptions.scoring.minFloorPoints"
-                :disabled="isDisabled"
-                @input="updateScoring({ minFloorPoints: Number(($event.target as HTMLInputElement).value) })"
-              />
-            </div>
-
-            <div class="col-6">
-              <label class="form-label small text-secondary mb-1">
-                Title Share (%)
-                <InfoTooltip label="Title Share" text="How points split between song title and artist when both are required. 50% splits evenly. Ignored in single-target modes." />
-              </label>
-              <input
-                type="number"
-                class="form-control form-control-sm bg-dark text-light border-secondary"
-                min="0"
-                max="100"
-                step="5"
-                :value="localOptions.scoring.titlePointSharePercent"
-                :disabled="isDisabled"
-                @input="updateScoring({ titlePointSharePercent: Number(($event.target as HTMLInputElement).value) })"
-              />
-            </div>
-
-            <div class="col-6">
-              <label class="form-label small text-secondary mb-1">
-                Wrong Guess Penalty
-                <InfoTooltip label="Wrong Guess Penalty" text="Points subtracted each time a player submits a wrong guess. Player totals never drop below 0." />
-              </label>
-              <input
-                type="number"
-                class="form-control form-control-sm bg-dark text-light border-secondary"
-                min="0"
-                max="1000"
-                step="10"
-                :value="localOptions.scoring.wrongGuessPenalty"
-                :disabled="isDisabled"
-                @input="updateScoring({ wrongGuessPenalty: Number(($event.target as HTMLInputElement).value) })"
-              />
-            </div>
-
-            <div v-if="localOptions.scoring.scoringMode === ScoringMode.Relative" class="col-12">
-              <label class="form-label small text-secondary mb-1">
-                Round Winner Points
-                <InfoTooltip label="Round Winner Points" text="In Relative mode, whoever wins a round earns this many Game points (default 1,000). Everyone else earns a proportional share." />
-              </label>
-              <input
-                type="number"
-                class="form-control form-control-sm bg-dark text-light border-secondary"
-                min="100"
-                max="10000"
-                step="100"
-                :value="localOptions.scoring.relativeRoundTargetPoints"
-                :disabled="isDisabled"
-                @input="updateScoring({ relativeRoundTargetPoints: Number(($event.target as HTMLInputElement).value) })"
-              />
-            </div>
-          </div>
-        </section>
-      </div>
-
-      <!-- Letter Reveals -->
-      <div class="col-12 col-lg-6">
-        <section class="ms-card p-3 p-md-4 h-100 d-flex flex-column gap-3">
-          <h3 class="h6 fw-bold mb-0 text-info">
-            <i class="bi bi-fonts me-1"></i>Letter Reveals
-          </h3>
-
-          <div class="row g-2">
-            <div class="col-6">
-              <label class="form-label small text-secondary mb-1">
-                Max Reveal (%)
-                <InfoTooltip label="Max Reveal" text="Maximum share of letters that will ever be shown before the song ends. Set to 0% for audio-only mode with no hints." />
-              </label>
-              <input
-                type="number"
-                class="form-control form-control-sm bg-dark text-light border-secondary"
-                min="0"
-                max="100"
-                step="5"
-                :value="localOptions.reveals.maxRevealPercent"
-                :disabled="isDisabled"
-                @input="updateReveals({ maxRevealPercent: Number(($event.target as HTMLInputElement).value) })"
-              />
-            </div>
-
-            <div class="col-6">
-              <div class="d-flex justify-content-between align-items-center mb-1 gap-2">
-                <label class="form-label small text-secondary mb-0">
-                  Start Delay (s)
-                  <InfoTooltip label="Start Delay" text="Seconds to wait after the song starts before revealing the first letter. Check Off to reveal letters immediately at 0s." />
-                </label>
-                <div class="form-check form-check-inline mb-0 me-0">
-                  <input
-                    id="ruleStartDelayOff"
-                    class="form-check-input"
-                    type="checkbox"
-                    :checked="localOptions.reveals.initialSilenceSeconds === 0"
-                    :disabled="isDisabled"
-                    @change="updateReveals({ initialSilenceSeconds: ($event.target as HTMLInputElement).checked ? 0 : 8 })"
-                  />
-                  <label class="form-check-label small text-secondary" for="ruleStartDelayOff">
-                    Off
-                  </label>
-                </div>
-              </div>
-              <input
-                v-if="localOptions.reveals.initialSilenceSeconds > 0"
-                type="number"
-                class="form-control form-control-sm bg-dark text-light border-secondary"
-                min="1"
-                max="60"
-                step="1"
-                :value="localOptions.reveals.initialSilenceSeconds"
-                :disabled="isDisabled"
-                @input="updateReveals({ initialSilenceSeconds: Math.max(1, Math.min(60, Number(($event.target as HTMLInputElement).value) || 1)) })"
-              />
-              <div
-                v-else
-                class="form-control form-control-sm bg-dark text-secondary border-secondary opacity-75"
-              >
-                0s &mdash; Reveal immediately
-              </div>
-            </div>
-
-            <div class="col-12">
-              <label class="form-label small text-secondary mb-1">
-                Final Reveal Buffer (s)
-                <InfoTooltip label="Final Reveal Buffer" text="Seconds before the song ends when the final scheduled letter finishes revealing." />
-              </label>
-              <input
-                type="number"
-                class="form-control form-control-sm bg-dark text-light border-secondary"
-                min="0"
-                max="30"
-                step="1"
-                :value="localOptions.reveals.finalRevealBufferSeconds"
-                :disabled="isDisabled"
-                @input="updateReveals({ finalRevealBufferSeconds: Number(($event.target as HTMLInputElement).value) })"
-              />
-            </div>
-
-            <div class="col-12">
-              <label class="form-label small text-secondary mb-1">
-                Reveal Order
-                <InfoTooltip label="Reveal Order" text="Chooses which letters appear first: rare letters, common letters, random order, first letters of words, or left to right." />
-              </label>
-              <select
-                class="form-select form-select-sm bg-dark text-light border-secondary"
-                :value="localOptions.reveals.revealOrder"
-                :disabled="isDisabled"
-                @change="updateReveals({ revealOrder: Number(($event.target as HTMLSelectElement).value) as RevealOrder })"
-              >
-                <option :value="RevealOrder.RareFirst">Rare letters first</option>
-                <option :value="RevealOrder.CommonFirst">Common letters first</option>
-                <option :value="RevealOrder.Random">Random</option>
-                <option :value="RevealOrder.WordStartsFirst">Word starts first</option>
-                <option :value="RevealOrder.LeftToRight">Left to right</option>
-              </select>
-            </div>
-
-            <div class="col-6">
-              <label class="form-label small text-secondary mb-1">
-                Target Mode
-                <InfoTooltip label="Target Mode" text="Controls which line(s) receive letter hints: one shared pool across Title and Artist, balanced separate pools, Title hints only, or Artist hints only." />
-              </label>
-              <select
-                class="form-select form-select-sm bg-dark text-light border-secondary"
-                :value="localOptions.reveals.revealTargetMode"
-                :disabled="isDisabled"
-                @change="updateReveals({ revealTargetMode: Number(($event.target as HTMLSelectElement).value) as RevealTargetMode })"
-              >
-                <option :value="RevealTargetMode.SharedBag">Shared bag</option>
-                <option :value="RevealTargetMode.SeparateBalancedPools">Balanced pools</option>
-                <option :value="RevealTargetMode.TitleOnly">Title only</option>
-                <option :value="RevealTargetMode.ArtistOnly">Artist only</option>
-              </select>
-            </div>
-
-            <div class="col-6">
-              <label class="form-label small text-secondary mb-1">
-                Word Structure
-                <InfoTooltip label="Word Structure" text="Controls whether blanks show spaces and punctuation, spaces only for word lengths, or hide word breaks completely." />
-              </label>
-              <select
-                class="form-select form-select-sm bg-dark text-light border-secondary"
-                :value="localOptions.reveals.showWordStructure"
-                :disabled="isDisabled"
-                @change="updateReveals({ showWordStructure: Number(($event.target as HTMLSelectElement).value) as ShowWordStructure })"
-              >
-                <option :value="ShowWordStructure.SpacesAndPunctuation">Spaces &amp; punctuation</option>
-                <option :value="ShowWordStructure.WordLengthsOnly">Word lengths only</option>
-                <option :value="ShowWordStructure.HiddenBoundaries">Hidden boundaries</option>
-              </select>
-            </div>
-          </div>
-        </section>
-      </div>
+      <HostRevealRulesCard
+        :reveals="localOptions.reveals"
+        :disabled="isDisabled"
+        @update="updateReveals"
+      />
 
       <!-- Guessing & Matching -->
       <div class="col-12 col-lg-6">
