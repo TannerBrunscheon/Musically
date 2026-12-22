@@ -6,6 +6,7 @@ import {
 } from '@microsoft/signalr';
 import type {
   CharRevealDto,
+  ChatMessageRejectedDto,
   HostActiveSongDto,
   HostUpNextSongDto,
   MatchEventSettingsDto,
@@ -13,6 +14,8 @@ import type {
   RaffleDrawPublicDto,
   RaffleHostLedgerDto,
   RaffleTicketAwardNotificationDto,
+  RoomChatMessageDto,
+  RoomChatMuteUpdatedDto,
   RoomOptionsDto,
   RoomQueueDto,
   RoomSyncSnapshotDto,
@@ -89,6 +92,11 @@ export interface GameClientEvents {
   FullStateSync: (snapshot: RoomSyncSnapshotDto) => void;
   KickedFromRoom: (roomCode: string, reason: string) => void;
   DisplayTokenRevoked: (roomCode: string) => void;
+  RoomChatMessageReceived: (message: RoomChatMessageDto) => void;
+  DirectChatMessageReceived: (message: RoomChatMessageDto) => void;
+  DirectChatMessageResolved: (messageId: string, isResolved: boolean) => void;
+  ChatMessageRejected: (rejection: ChatMessageRejectedDto) => void;
+  RoomChatMuteUpdated: (mute: RoomChatMuteUpdatedDto) => void;
 }
 
 export type GameClientEventName = keyof GameClientEvents;
@@ -130,6 +138,11 @@ export const SERVER_EVENT_NAMES: readonly GameClientEventName[] = [
   'FullStateSync',
   'KickedFromRoom',
   'DisplayTokenRevoked',
+  'RoomChatMessageReceived',
+  'DirectChatMessageReceived',
+  'DirectChatMessageResolved',
+  'ChatMessageRejected',
+  'RoomChatMuteUpdated',
 ];
 
 export function createPinnedGameHubConnection(): HubConnection {

@@ -1,5 +1,7 @@
 import { computed, shallowRef, watch } from 'vue';
 import {
+  type ChatOptionsDto,
+  DEFAULT_CHAT_OPTIONS,
   type RoomStatus,
   RoomStatus as RoomStatusValues,
   type UpdateRoomOptionsInputDto,
@@ -14,6 +16,7 @@ export interface HostSettingsDraftSource {
   scoreboardRevealIntervalMs: () => number;
   canSelectSpeaker: () => boolean;
   selectedOutputDeviceId: () => string;
+  chatOptions?: () => ChatOptionsDto;
 }
 
 export interface HostSettingsSavePayload {
@@ -34,10 +37,14 @@ export function useHostSettingsDraft(
   const isFinished = computed(() => source.status() === RoomStatusValues.Finished);
   const normalizedSelectedSpeakerId = computed(() => source.selectedOutputDeviceId() || 'default');
 
+  const resolvedChatSource = () => source.chatOptions?.() ?? DEFAULT_CHAT_OPTIONS;
   const draftSpeakerDeviceId = shallowRef(normalizedSelectedSpeakerId.value);
   const draftAutoAdvance = shallowRef(source.autoAdvanceEnabled());
   const draftSummaryDelaySeconds = shallowRef(source.summaryDelaySeconds());
   const draftRevealIntervalMs = shallowRef(source.scoreboardRevealIntervalMs());
+  const draftChatEnabled = shallowRef(resolvedChatSource().enabled);
+  const draftAllowPublicChatDuringActivePlay = shallowRef(resolvedChatSource().allowPublicChatDuringActivePlay);
+  const draftGlobalChatMute = shallowRef(resolvedChatSource().globalMute);
 
   function bindCleanPropSync<T>(getter: () => T, draft: { value: T }): void {
     watch(getter, (next, prev) => {
@@ -51,6 +58,9 @@ export function useHostSettingsDraft(
   bindCleanPropSync(source.summaryDelaySeconds, draftSummaryDelaySeconds);
   bindCleanPropSync(source.scoreboardRevealIntervalMs, draftRevealIntervalMs);
   bindCleanPropSync(() => normalizedSelectedSpeakerId.value, draftSpeakerDeviceId);
+  bindCleanPropSync(() => resolvedChatSource().enabled, draftChatEnabled);
+  bindCleanPropSync(() => resolvedChatSource().allowPublicChatDuringActivePlay, draftAllowPublicChatDuringActivePlay);
+  bindCleanPropSync(() => resolvedChatSource().globalMute, draftGlobalChatMute);
 
   const speakerDirty = computed(
     () => source.canSelectSpeaker() && draftSpeakerDeviceId.value !== normalizedSelectedSpeakerId.value,
@@ -66,6 +76,14 @@ export function useHostSettingsDraft(
   const revealIntervalDirty = computed(
     () => draftRevealIntervalMs.value !== source.scoreboardRevealIntervalMs(),
   );
+  const chatDirty = computed(() => {
+    const current = resolvedChatSource();
+    return (
+      draftChatEnabled.value !== current.enabled ||
+      draftAllowPublicChatDuringActivePlay.value !== current.allowPublicChatDuringActivePlay ||
+      draftGlobalChatMute.value !== current.globalMute
+    );
+  });
 
   const dirtyChangeCount = computed(() => {
     const flags = [
@@ -73,6 +91,7 @@ export function useHostSettingsDraft(
       autoAdvanceDirty.value,
       summaryDelayDirty.value,
       revealIntervalDirty.value,
+      chatDirty.value,
     ];
     return flags.filter(Boolean).length;
   });
@@ -96,6 +115,10 @@ export function useHostSettingsDraft(
     draftAutoAdvance.value = source.autoAdvanceEnabled();
     draftSummaryDelaySeconds.value = source.summaryDelaySeconds();
     draftRevealIntervalMs.value = source.scoreboardRevealIntervalMs();
+    const currentChat = resolvedChatSource();
+    draftChatEnabled.value = currentChat.enabled;
+    draftAllowPublicChatDuringActivePlay.value = currentChat.allowPublicChatDuringActivePlay;
+    draftGlobalChatMute.value = currentChat.globalMute;
   }
 
   function saveSettings(): void {
@@ -122,6 +145,14 @@ export function useHostSettingsDraft(
       options.scoreboardRevealIntervalMs = draftRevealIntervalMs.value;
       hasOptionPatch = true;
     }
+    if (chatDirty.value) {
+      options.chat = {
+        enabled: draftChatEnabled.value,
+        allowPublicChatDuringActivePlay: draftAllowPublicChatDuringActivePlay.value,
+        globalMute: draftGlobalChatMute.value,
+      };
+      hasOptionPatch = true;
+    }
 
     onSave({
       options: hasOptionPatch ? options : null,
@@ -135,10 +166,14 @@ export function useHostSettingsDraft(
     draftAutoAdvance,
     draftSummaryDelaySeconds,
     draftRevealIntervalMs,
+    draftChatEnabled,
+    draftAllowPublicChatDuringActivePlay,
+    draftGlobalChatMute,
     speakerDirty,
     autoAdvanceDirty,
     summaryDelayDirty,
     revealIntervalDirty,
+    chatDirty,
     dirtyChangeCount,
     hasUnsavedChanges,
     selectSummaryDelay,

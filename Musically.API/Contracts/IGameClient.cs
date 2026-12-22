@@ -60,4 +60,11 @@ public interface IGameClient
     Task RaffleTicketsAwarded(RaffleTicketAwardNotificationDto award) => Task.CompletedTask;
     Task KickedFromRoom(string roomCode, string reason) => Task.CompletedTask;
     Task DisplayTokenRevoked(string roomCode) => Task.CompletedTask;
+
+    // Room chat & direct-to-host messaging (#68) — never emitted to :display
+    Task RoomChatMessageReceived(RoomChatMessageDto message) => Task.CompletedTask;
+    Task DirectChatMessageReceived(RoomChatMessageDto message) => Task.CompletedTask;
+    Task DirectChatMessageResolved(Guid messageId, bool isResolved) => Task.CompletedTask;
+    Task ChatMessageRejected(ChatMessageRejectedDto rejection) => Task.CompletedTask;
+    Task RoomChatMuteUpdated(RoomChatMuteUpdatedDto mute) => Task.CompletedTask;
 }

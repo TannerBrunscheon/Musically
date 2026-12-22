@@ -57,6 +57,9 @@ internal static class RoomOptionsDecisions
             ? RoomOptionsNormalizer.NormalizeThemeRules(options.Theme)
             : currentTheme;
 
+        ChatOptionsDto currentChat = state.Options.Chat ?? ChatOptionsDto.Default;
+        ChatOptionsDto nextChat = options.Chat ?? currentChat;
+
         bool gameRulesChanged =
             nextScoring != state.Options.Scoring ||
             nextReveals != state.Options.Reveals ||
@@ -89,7 +92,8 @@ internal static class RoomOptionsDecisions
             nextSummaryDurationMs,
             nextRevealIntervalMs,
             nextRaffles,
-            nextTheme);
+            nextTheme,
+            nextChat);
 
         state.RecordAndApplyEvent(
             new RoomOptionsUpdatedEvent(

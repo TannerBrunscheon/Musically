@@ -28,6 +28,11 @@ public sealed class RoomBroadcaster(IHubContext<GameHub, IGameClient> hubContext
             RoomDomainRules.HostGroup(roomCode),
             RoomDomainRules.DisplayGroup(roomCode));
 
+    public IGameClient HostAndPlayers(string roomCode) =>
+        hubContext.Clients.Groups(
+            RoomDomainRules.HostGroup(roomCode),
+            RoomDomainRules.PlayersGroup(roomCode));
+
     public IGameClient Players(string roomCode) =>
         hubContext.Clients.Group(RoomDomainRules.PlayersGroup(roomCode));
 

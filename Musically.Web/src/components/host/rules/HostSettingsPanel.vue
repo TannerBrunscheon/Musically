@@ -9,6 +9,8 @@ import {
 } from '@/composables/host/useHostSettingsDraft';
 import {
   type AudioOutputDeviceOption,
+  type ChatOptionsDto,
+  DEFAULT_CHAT_OPTIONS,
   DEFAULT_MATCH_EVENT_SETTINGS,
   type HostAudioStatus,
   type MatchEventSettingsDto,
@@ -36,6 +38,7 @@ const props = defineProps<{
   outputDevices?: AudioOutputDeviceOption[];
   selectedOutputDeviceId?: string;
   matchSettings?: MatchEventSettingsDto | null;
+  chatOptions?: ChatOptionsDto | null;
 }>();
 
 const emit = defineEmits<{
@@ -83,6 +86,11 @@ const resolvedOutputDevices = computed(() =>
 const resolvedSelectedOutputDeviceId = computed(() =>
   session ? session.audio.selectedOutputDeviceId.value : (props.selectedOutputDeviceId ?? 'default'),
 );
+const resolvedChatOptions = computed<ChatOptionsDto>(() =>
+  session
+    ? (session.options.roomOptions.value.chat ?? DEFAULT_CHAT_OPTIONS)
+    : (props.chatOptions ?? DEFAULT_CHAT_OPTIONS),
+);
 
 const isFinished = computed(() => resolvedStatus.value === RoomStatus.Finished);
 const isMatchSettingsLocked = computed(() => resolvedStatus.value !== RoomStatus.Lobby);
@@ -124,6 +132,7 @@ const draft = useHostSettingsDraft(
     scoreboardRevealIntervalMs: () => resolvedRevealIntervalMs.value,
     canSelectSpeaker: () => resolvedCanSelectSpeaker.value,
     selectedOutputDeviceId: () => resolvedSelectedOutputDeviceId.value,
+    chatOptions: () => resolvedChatOptions.value,
   },
   (payload) => {
     void dispatchSavePayload(payload);
@@ -135,6 +144,9 @@ const {
   draftAutoAdvance,
   draftSummaryDelaySeconds,
   draftRevealIntervalMs,
+  draftChatEnabled,
+  draftAllowPublicChatDuringActivePlay,
+  draftGlobalChatMute,
   dirtyChangeCount,
   hasUnsavedChanges,
   handleCustomSummaryInput: handleSummaryDelayInput,
@@ -166,6 +178,9 @@ defineExpose({
   draftAutoAdvance,
   draftSummaryDelaySeconds,
   draftRevealIntervalMs,
+  draftChatEnabled,
+  draftAllowPublicChatDuringActivePlay,
+  draftGlobalChatMute,
   hasUnsavedChanges,
   dirtyChangeCount,
   discardChanges,
@@ -337,6 +352,64 @@ defineExpose({
                   {{ preset.description }}
                 </span>
               </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Room Chat & Direct-to-Host Controls (live-editable mid-game) -->
+        <div class="col-12" data-testid="settings-chat-section">
+          <div class="ms-subcard p-3">
+            <div class="fw-semibold small text-light mb-1">
+              <i class="bi bi-chat-dots me-1 text-info"></i>Room Chat &amp; Moderation
+            </div>
+            <p class="small text-secondary mb-3">
+              Public chat automatically screens active-song Title, Artist, and unrevealed Theme Round
+              answers regardless of matching strictness. Direct-to-Host stays private to you and the
+              sender.
+            </p>
+            <div class="d-flex flex-column gap-2">
+              <div class="form-check form-switch mb-0">
+                <input
+                  id="settingsChatEnabled"
+                  v-model="draftChatEnabled"
+                  class="form-check-input"
+                  type="checkbox"
+                  role="switch"
+                  :disabled="resolvedBusyAction || isFinished"
+                  data-testid="settings-chat-enabled"
+                />
+                <label class="form-check-label small fw-semibold text-light" for="settingsChatEnabled">
+                  Enable Room Chat &amp; Message Host
+                </label>
+              </div>
+              <div class="form-check form-switch mb-0">
+                <input
+                  id="settingsChatActivePlay"
+                  v-model="draftAllowPublicChatDuringActivePlay"
+                  class="form-check-input"
+                  type="checkbox"
+                  role="switch"
+                  :disabled="resolvedBusyAction || isFinished || !draftChatEnabled"
+                  data-testid="settings-chat-active-play"
+                />
+                <label class="form-check-label small fw-semibold text-light" for="settingsChatActivePlay">
+                  Allow Public Chat During Active Play
+                </label>
+              </div>
+              <div class="form-check form-switch mb-0">
+                <input
+                  id="settingsChatGlobalMute"
+                  v-model="draftGlobalChatMute"
+                  class="form-check-input"
+                  type="checkbox"
+                  role="switch"
+                  :disabled="resolvedBusyAction || isFinished || !draftChatEnabled"
+                  data-testid="settings-chat-global-mute"
+                />
+                <label class="form-check-label small fw-semibold text-light" for="settingsChatGlobalMute">
+                  Global Public Chat Mute (keeps Direct-to-Host open)
+                </label>
+              </div>
             </div>
           </div>
         </div>

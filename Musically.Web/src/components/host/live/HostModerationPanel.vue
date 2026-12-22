@@ -18,6 +18,7 @@ const props = defineProps<{
   errorMessage?: string | null;
   teamsMode?: boolean;
   teams?: readonly RoomTeamDto[];
+  mutedChatPlayerIds?: readonly string[];
 }>();
 
 const searchQuery = defineModel<string>('searchQuery', { default: '' });
@@ -33,7 +34,10 @@ const emit = defineEmits<{
     reason: string | null,
   ];
   'kick-player': [playerId: string, reason: string | null];
+  'toggle-chat-mute': [playerId: string, isMuted: boolean];
 }>();
+
+const mutedChatSet = computed(() => new Set(props.mutedChatPlayerIds ?? []));
 
 const session = useOptionalHostSession();
 const sessionMod = session
@@ -365,6 +369,18 @@ onScopeDispose(() => {
             </div>
 
             <div class="d-flex align-items-center gap-1">
+              <button
+                type="button"
+                class="btn btn-sm ms-btn-ghost py-0 px-2"
+                :class="mutedChatSet.has(player.playerId) ? 'text-success' : 'text-warning'"
+                :disabled="resolvedBusy"
+                :aria-label="mutedChatSet.has(player.playerId) ? `Unmute chat for ${player.displayName}` : `Mute chat for ${player.displayName}`"
+                data-testid="moderation-chat-mute-btn"
+                @click="emit('toggle-chat-mute', player.playerId, !mutedChatSet.has(player.playerId))"
+              >
+                {{ mutedChatSet.has(player.playerId) ? 'Unmute Chat' : 'Mute Chat' }}
+              </button>
+
               <button
                 type="button"
                 class="btn btn-sm ms-btn-ghost py-0 px-2"

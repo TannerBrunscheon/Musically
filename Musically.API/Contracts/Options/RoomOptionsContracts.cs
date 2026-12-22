@@ -154,7 +154,8 @@ public sealed record RoomOptionsDto(
     [property: Id(5)] int SummaryDurationMs = 10000,
     [property: Id(6)] int ScoreboardRevealIntervalMs = 1500,
     [property: Id(7)] RaffleOptionsDto? Raffles = null,
-    [property: Id(8)] ThemeRulesDto? Theme = null)
+    [property: Id(8)] ThemeRulesDto? Theme = null,
+    [property: Id(9)] ChatOptionsDto? Chat = null)
 {
     public RoomOptionsDto()
         : this(new ScoringRulesDto(), new RevealRulesDto(), new MatchingRulesDto(), new PacingRulesDto())
@@ -175,4 +176,5 @@ public sealed record UpdateRoomOptionsInputDto(
     [property: Id(5)] int? SummaryDurationMs = null,
     [property: Id(6)] int? ScoreboardRevealIntervalMs = null,
     [property: Id(7)] RaffleOptionsDto? Raffles = null,
-    [property: Id(8)] ThemeRulesDto? Theme = null);
+    [property: Id(8)] ThemeRulesDto? Theme = null,
+    [property: Id(9)] ChatOptionsDto? Chat = null);

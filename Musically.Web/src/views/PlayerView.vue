@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { onMounted, watch } from 'vue';
+import { computed, onMounted, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
+import PlayerChatDrawer from '@/components/player/PlayerChatDrawer.vue';
 import PlayerJoinForm from '@/components/player/PlayerJoinForm.vue';
 import PlayerRaffleDrawer from '@/components/player/PlayerRaffleDrawer.vue';
 import PlayerTeamLobbyCard from '@/components/player/PlayerTeamLobbyCard.vue';
@@ -14,8 +15,10 @@ import {
   type SavedActiveRoom,
   usePlayerGame,
 } from '@/composables/player/usePlayerGame';
+import { useRoomChat } from '@/composables/chat/useRoomChat';
+import { gameHubClient } from '@/services/gameHubClient';
 import { useAuthStore } from '@/stores/useAuthStore';
-import { CompetitionFormat, RoomStatus } from '@/types/game';
+import { CompetitionFormat, DEFAULT_CHAT_OPTIONS, RoomStatus } from '@/types/game';
 import { normalizeRoomCode } from '@/utils/sessionStorage';
 
 const route = useRoute();
@@ -23,6 +26,39 @@ const router = useRouter();
 const authStore = useAuthStore();
 
 const player = usePlayerGame(route, router);
+
+const chatVisibility = shallowRef<{ open: boolean; tab: 'public' | 'direct' }>({
+  open: false,
+  tab: 'public',
+});
+
+const roomChat = useRoomChat({
+  hub: gameHubClient,
+  role: 'player',
+  getRoomCode: () => player.joinedRoomCode.value,
+  getPlayerSessionId: () => player.playerSessionId,
+  isPublicVisible: () => chatVisibility.value.open && chatVisibility.value.tab === 'public',
+  isDirectVisible: () => chatVisibility.value.open && chatVisibility.value.tab === 'direct',
+});
+
+const playerChatOptions = computed(() => player.roomOptions.value?.chat ?? DEFAULT_CHAT_OPTIONS);
+const isActiveSongPhase = computed(
+  () =>
+    player.status.value === RoomStatus.Buffering ||
+    player.status.value === RoomStatus.Playing ||
+    player.status.value === RoomStatus.Paused,
+);
+
+watch(
+  () => player.joinedRoomCode.value,
+  (code) => {
+    if (code) {
+      void roomChat.loadHistory();
+    } else {
+      roomChat.reset();
+    }
+  },
+);
 
 let deferredJoinAfterClaim: SavedActiveRoom | null = null;
 
@@ -270,6 +306,25 @@ defineExpose({
         :hide-live-scores-until-summary="player.hideLiveScoresUntilSummary.value"
         @leave-room="player.handleLeaveRoom"
         @adopted-display-name="player.handleAdoptedDisplayName"
+      />
+
+      <PlayerChatDrawer
+        :public-messages="roomChat.publicMessages.value"
+        :direct-messages="roomChat.directMessages.value"
+        :unread-public-count="roomChat.unreadPublicCount.value"
+        :unread-direct-count="roomChat.unreadDirectCount.value"
+        :is-caller-muted="roomChat.isCallerMuted.value"
+        :chat-enabled="playerChatOptions.enabled"
+        :allow-public-during-active-play="playerChatOptions.allowPublicChatDuringActivePlay"
+        :global-mute="playerChatOptions.globalMute"
+        :is-active-song-phase="isActiveSongPhase"
+        :last-rejection="roomChat.lastRejection.value"
+        :sending="roomChat.sending.value"
+        @send="(text, channel) => roomChat.sendPlayerMessage(text, channel)"
+        @clear-public-unread="roomChat.clearPublicUnread"
+        @clear-direct-unread="roomChat.clearDirectUnread"
+        @clear-rejection="roomChat.clearRejection"
+        @visibility-change="chatVisibility = $event"
       />
     </div>
   </div>

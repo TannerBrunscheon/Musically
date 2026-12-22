@@ -29,7 +29,8 @@ public static class RoomOptionsNormalizer
             SummaryDurationMs = ClampSummaryDurationMs(options.SummaryDurationMs),
             ScoreboardRevealIntervalMs = ScoreCalculator.ValidateRevealStepIntervalMs(options.ScoreboardRevealIntervalMs),
             Raffles = options.Raffles ?? RaffleOptionsDto.CreateDefault(enabled: true),
-            Theme = NormalizeThemeRules(options.Theme ?? ThemeRulesDto.Default)
+            Theme = NormalizeThemeRules(options.Theme ?? ThemeRulesDto.Default),
+            Chat = options.Chat ?? ChatOptionsDto.Default
         };
     }
 

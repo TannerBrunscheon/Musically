@@ -113,6 +113,36 @@ public interface IRoomGrain : IGrainWithStringKey
     Task<ThemeGuessDto> SelectThemeWinnerAsync(Guid hostUserId, string hostToken, Guid guessId);
     Task<ThemeGuessDto> UnselectThemeWinnerAsync(Guid hostUserId, string hostToken, Guid guessId);
 
+    // Room Chat & Direct-to-Host Messaging RPCs (#68)
+    Task<ChatSendOutcomeDto> SendRoomChatMessageAsync(
+        string normalizedPlayerSessionId,
+        string messageText,
+        ChatChannel channel,
+        string connectionId);
+
+    Task<ChatSendOutcomeDto> SendHostChatMessageAsync(
+        Guid hostUserId,
+        string hostToken,
+        string messageText,
+        Guid? recipientPlayerId,
+        Guid? replyToMessageId);
+
+    Task<RoomChatMessageDto?> ResolveDirectMessageAsync(
+        Guid hostUserId,
+        string hostToken,
+        Guid messageId,
+        bool isResolved);
+
+    Task<RoomChatHistoryDto> GetRoomChatHistoryForHostAsync(Guid hostUserId, string hostToken);
+
+    Task<RoomChatHistoryDto> GetRoomChatHistoryForPlayerAsync(string normalizedPlayerSessionId);
+
+    Task<RoomChatMuteUpdatedDto> SetPlayerChatMuteAsync(
+        Guid hostUserId,
+        string hostToken,
+        Guid playerId,
+        bool isMuted);
+
     // Moderation RPCs
     Task<ModerationRosterPageDto> GetModerationRosterAsync(
         Guid hostUserId,

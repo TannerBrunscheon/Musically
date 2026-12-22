@@ -94,3 +94,12 @@
 
 ### Regular Badge (`RegularDisplayLabel`)
 - **Definition**: Per-League attendance badge (default label `"Regular"`, `RegularPercent = 40%`, `RegularWindowSize = 10`, `RegularCountExhibitionGames = true`) earned when `playedCount * 100 >= RegularPercent * min(completedLeagueGames, RegularWindowSize)` so `1/1` qualifies on Match 1. Tracked for both individuals and teams and displayed on qualifying individuals across leaderboards (respecting `ShowRegularOnStage` on `/stage`).
+
+### Room Chat (`RoomChatMessageDto` / `ChatChannel`)
+- **Definition**: Ephemeral in-room messaging stored in a bounded ring buffer inside `RoomGrain` memory (zero DB or `room_events` retention) with two channels: **Public Room Chat** (broadcast to `:host` + `:players`, never `:display`) and **Direct-to-Host** (private 1:1 thread routed strictly to `:host` + the sender's connection(s)). Host announcements appear in Public Room Chat with a `Host` badge; Host private replies route strictly back to the target player.
+
+### Chat Options (`ChatOptionsDto`)
+- **Definition**: Live-mutable `RoomOptionsDto` sub-record edited in the Host **`Settings`** tab: `Enabled` (default `true`), `AllowPublicChatDuringActivePlay` (default `true`), and `GlobalMute` (default `false`). When `GlobalMute` is on or public chat is disabled during active play, Public Room Chat is blocked for players while Direct-to-Host stays open (unless `Enabled = false`).
+
+### Anti-Spoiler Filter (`ChatSpoilerFilter`)
+- **Definition**: Pure in-memory guard executed on Public Room Chat during `Buffering`/`Playing`/`Paused` (and while an active Theme Round's theme is unrevealed). Uses standard/forgiving `GuessMatcher` + `TitleSanitizer` independent of the room's `#121` matching strictness to block messages matching the active song's Title, Artist, or hidden Theme answer, returning a private rejection notice to the sender.
