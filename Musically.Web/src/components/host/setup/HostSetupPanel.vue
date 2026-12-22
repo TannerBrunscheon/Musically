@@ -446,7 +446,7 @@ defineExpose({
               <div class="d-flex justify-content-between align-items-center mb-1">
                 <label
                   for="totalRoundsRange"
-                  class="form-label small text-secondary fw-semibold mb-0"
+                  class="form-label small text-light fw-semibold mb-0"
                 >
                   Game Rounds
                 </label>
@@ -492,8 +492,10 @@ defineExpose({
           />
 
           <div>
-            <label class="form-label small text-secondary fw-semibold">Scoring Rollup Mode</label>
-            <div class="row g-2">
+            <div id="scoring-rollup-label" class="form-label small text-light fw-semibold">
+              Scoring Rollup Mode
+            </div>
+            <div class="row g-2" role="group" aria-labelledby="scoring-rollup-label">
               <div class="col-12 col-sm-6">
                 <button
                   type="button"

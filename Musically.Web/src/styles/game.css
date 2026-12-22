@@ -14,12 +14,50 @@
   --ms-silver: #cbd5e1;
   --ms-bronze: #d97706;
   --bs-body-color: #f8fafc;
-  --bs-secondary-color: #a3afc4;
+  --bs-secondary-color: #b5c1d6;
 }
 
-/* Keep Bootstrap text-secondary WCAG AA (>= 4.5:1) on dark elevated surfaces */
+/* Keep Bootstrap text-secondary WCAG AA (>= 4.5:1) and dark dividers subtle */
 .text-secondary {
-  color: #a3afc4 !important;
+  color: #b5c1d6 !important;
+}
+
+[data-bs-theme='dark'] .border-secondary-subtle {
+  border-color: var(--ms-border) !important;
+}
+
+.ms-skip-link {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 2000;
+  padding: 0.5rem 0.9rem;
+  border-radius: 0.45rem;
+  background-color: var(--ms-accent);
+  color: #0c0e17;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--ms-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 body {

@@ -69,7 +69,7 @@ const rejectedMessage = computed(() => {
 </script>
 
 <template>
-  <div v-if="status === RoomStatus.Paused" class="alert alert-warning mb-0 fw-semibold">
+  <div v-if="status === RoomStatus.Paused" class="alert alert-warning mb-0 fw-semibold" role="status" aria-live="polite">
     <i class="bi bi-pause-circle-fill me-2"></i>
     Round paused — waiting for host audio to resume.
   </div>
@@ -145,6 +145,8 @@ const rejectedMessage = computed(() => {
     <div
       v-if="hasSolvedCurrentSong"
       class="alert alert-success mb-0 d-flex justify-content-between align-items-center flex-wrap gap-2"
+      role="status"
+      aria-live="polite"
     >
       <div>
         <div class="fw-bold fs-5">
@@ -213,7 +215,7 @@ const rejectedMessage = computed(() => {
         </div>
       </div>
 
-      <div v-if="guess.rejectedFeedback.value" class="text-danger small fw-semibold">
+      <div v-if="guess.rejectedFeedback.value" class="text-danger small fw-semibold" role="alert" aria-live="assertive">
         <i class="bi bi-x-circle me-1"></i>{{ rejectedMessage }}
       </div>
 
