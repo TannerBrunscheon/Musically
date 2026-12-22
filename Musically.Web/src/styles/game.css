@@ -1,4 +1,5 @@
-:root {
+:root,
+[data-bs-theme='dark'] {
   --ms-bg: #0c0e17;
   --ms-bg-elevated: #141827;
   --ms-surface: #1b2136;
@@ -12,6 +13,13 @@
   --ms-gold: #fbbf24;
   --ms-silver: #cbd5e1;
   --ms-bronze: #d97706;
+  --bs-body-color: #f8fafc;
+  --bs-secondary-color: #a3afc4;
+}
+
+/* Keep Bootstrap text-secondary WCAG AA (>= 4.5:1) on dark elevated surfaces */
+.text-secondary {
+  color: #a3afc4 !important;
 }
 
 body {
