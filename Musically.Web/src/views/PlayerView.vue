@@ -190,7 +190,7 @@ defineExpose({
           <span v-if="player.reconnecting.value" class="badge text-bg-danger">Reconnecting</span>
           <button
             type="button"
-            class="btn btn-sm btn-outline-secondary"
+            class="btn btn-sm ms-btn-ghost"
             title="Leave room"
             @click="player.handleLeaveRoom"
           >
