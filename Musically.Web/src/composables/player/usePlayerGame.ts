@@ -478,6 +478,7 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
     hasSolvedCurrentSong,
     allowPlayerPass: live.allowPlayerPass,
     hideLiveScoresUntilSummary: live.hideLiveScoresUntilSummary,
+    roomOptions: live.roomOptions,
     callerTotalScore,
     callerRoundScore,
     personalOutcome,

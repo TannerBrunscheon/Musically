@@ -1,4 +1,5 @@
 using Musically.API.Contracts;
+using Musically.API.Game.Chat;
 using Musically.API.Game.Engine;
 using Musically.API.Game.Flow;
 using Musically.API.Game.Queue;
@@ -23,6 +24,7 @@ internal sealed partial class RoomGrain(
     IRoomRuntimeObserver? runtimeObserver = null) : Grain, IRoomGrain
 {
     private RoomRuntimeState? _state;
+    private readonly RoomChatBuffer _chatBuffer = new();
     private IGrainTimer? _tickTimer;
     private IGrainTimer? _heartbeatTimer;
     private IGrainTimer? _inactivityTimer;
@@ -48,6 +50,7 @@ internal sealed partial class RoomGrain(
     public override Task OnDeactivateAsync(DeactivationReason reason, CancellationToken cancellationToken)
     {
         DisposeTimers();
+        _chatBuffer.Clear();
         runtimeObserver?.OnRoomStateDetached(this.GetPrimaryKeyString());
         activeRooms.UnregisterDeactivated(this.GetPrimaryKeyString());
         return base.OnDeactivateAsync(reason, cancellationToken);

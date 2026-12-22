@@ -43,6 +43,8 @@ internal sealed class RoomGrainLifecycleHandler(
         }
     }
 
+    internal ConnectionBindingRegistry ConnectionBindings => connectionBindings;
+
     public async Task<RoomRuntimeState?> TryHydrateRecoveredAsync(string roomCode, CancellationToken cancellationToken)
     {
         if (eventReaderGateway is null)
@@ -243,9 +245,12 @@ internal sealed class RoomGrainLifecycleHandler(
             connectionId,
             timeProvider.GetUtcNow());
 
+        Guid? publicPlayerId = state.PlayersBySessionId.TryGetValue(normalizedPlayerSessionId, out RoomPlayerState? joined)
+            ? joined.PublicPlayerId
+            : null;
         connectionBindings.Set(
             connectionId,
-            new ConnectionBinding(state.RoomCode, ConnectionRole.Player, normalizedPlayerSessionId));
+            new ConnectionBinding(state.RoomCode, ConnectionRole.Player, normalizedPlayerSessionId, publicPlayerId));
 
         return result;
     }

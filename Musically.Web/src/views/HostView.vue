@@ -10,6 +10,7 @@ import HostQueueEditorPanel from '@/components/host/queue/HostQueueEditorPanel.v
 import HostSettingsPanel from '@/components/host/rules/HostSettingsPanel.vue';
 import HostSetupPanel from '@/components/host/setup/HostSetupPanel.vue';
 import HostStageControlsBar from '@/components/host/live/HostStageControlsBar.vue';
+import { useRoomChat } from '@/composables/chat/useRoomChat';
 import { provideHostSession } from '@/composables/host/hostSessionContext';
 import { useHostGame } from '@/composables/host/useHostGame';
 import { gameHubClient } from '@/services/gameHubClient';
@@ -24,8 +25,33 @@ const host = useHostGame(route, router, authStore);
 provideHostSession(host.sessionContext);
 
 const activeConsoleTab = shallowRef<'console' | 'rules' | 'queue' | 'players' | 'settings'>('console');
+const activeRightFeedTab = shallowRef<'solve' | 'public' | 'direct'>('solve');
 const upcomingSongCount = shallowRef(0);
 const confirmingEndGame = shallowRef(false);
+
+const hostChat = useRoomChat({
+  hub: gameHubClient,
+  role: 'host',
+  getRoomCode: () => host.roomCode.value,
+  getHostToken: () => {
+    try {
+      return host.sessionContext.requireHostToken();
+    } catch {
+      return null;
+    }
+  },
+  isPublicVisible: () => activeConsoleTab.value === 'console' && activeRightFeedTab.value === 'public',
+  isDirectVisible: () => activeConsoleTab.value === 'console' && activeRightFeedTab.value === 'direct',
+});
+
+function handleHostChatTabChange(tab: 'solve' | 'public' | 'direct'): void {
+  activeRightFeedTab.value = tab;
+  if (tab === 'public') {
+    hostChat.clearPublicUnread();
+  } else if (tab === 'direct') {
+    hostChat.clearDirectUnread();
+  }
+}
 
 function countUpcomingSongs(queue: RoomQueueDto): number {
   let count = 0;
@@ -49,6 +75,9 @@ watch(
     if (!code) {
       activeConsoleTab.value = 'console';
       upcomingSongCount.value = 0;
+      hostChat.reset();
+    } else {
+      void hostChat.loadHistory();
     }
     if (!code || status === RoomStatus.Lobby || status === RoomStatus.Finished) {
       confirmingEndGame.value = false;
@@ -409,6 +438,8 @@ defineExpose({
         v-else-if="activeConsoleTab === 'players'"
         :teams-mode="host.matchSettings.value.competitionFormat === CompetitionFormat.Teams"
         :teams="host.teams.value"
+        :muted-chat-player-ids="hostChat.mutedPlayerIds.value"
+        @toggle-chat-mute="(playerId, isMuted) => hostChat.setPlayerChatMute(playerId, isMuted)"
       />
 
       <HostSettingsPanel
@@ -420,7 +451,19 @@ defineExpose({
       <HostLobbyPanel v-else-if="host.status.value === RoomStatus.Lobby" />
 
       <template v-else>
-        <HostAdminMonitorPanel />
+        <HostAdminMonitorPanel
+          :public-chat-messages="hostChat.publicMessages.value"
+          :direct-chat-messages="hostChat.directMessages.value"
+          :muted-chat-player-ids="hostChat.mutedPlayerIds.value"
+          :unread-public-chat-count="hostChat.unreadPublicCount.value"
+          :unread-direct-chat-count="hostChat.unreadDirectCount.value"
+          :chat-sending="hostChat.sending.value"
+          @send-chat-announcement="(text) => hostChat.sendHostMessage(text)"
+          @send-chat-reply="(text, recipientPlayerId, replyToMessageId) => hostChat.sendHostMessage(text, recipientPlayerId, replyToMessageId)"
+          @resolve-chat-message="(messageId, isResolved) => hostChat.resolveDirectMessage(messageId, isResolved)"
+          @toggle-chat-mute="(playerId, isMuted) => hostChat.setPlayerChatMute(playerId, isMuted)"
+          @chat-tab-change="handleHostChatTabChange"
+        />
         <HostThemeGuessesPanel
           v-if="host.roundTheme.value?.isThemeRound"
           class="mt-3"
