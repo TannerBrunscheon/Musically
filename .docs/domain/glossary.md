@@ -1,5 +1,9 @@
 # Extended Domain Glossary
 
+## Index
+- Core Platform & Transport Terms
+- Gameplay, Teams, Themes & Leagues Terms
+
 See [root `CONTEXT.md`](../../CONTEXT.md) for primary domain terms. Supplementary technical & operational terminology:
 
 - **PostgreSignalR Backplane**: SignalR scale-out adapter configured with `ChannelRouting.Shared`, prefix `musictrivia`, single shared `NpgsqlDataSource`, and `AddBackplaneTablePayloadStrategy` (`NOTIFY` 8 KB ceiling).

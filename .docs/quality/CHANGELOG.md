@@ -6,6 +6,14 @@
 
 > **Shelf Index — rolling-window exemption:** This retention-managed chronological shelf is intentionally capped at the **7 most recent milestones**; older entries roll to [`archive/changelog-history.md`](../archive/changelog-history.md). Do not split this file into atomic docs — the 7-milestone rolling window is its shelf structure.
 
+## [#91] WCAG 2.2 AA Accessibility Audit, Dark-Theme Dividers & Hygiene Sweep 37 — 2026-12-21
+### Changed
+- **Contrast & Dividers (`game.css`, `host.css`, `HostSetupPanel.vue`):** Raised `--bs-secondary-color` / `.text-secondary` from `#a3afc4` to `#b5c1d6` (`8.78–10.6:1` on dark surfaces), overrode `[data-bs-theme='dark'] .border-secondary-subtle` to subtle `var(--ms-border)` (fixing harsh white rules in Host `Live Solve Feed` and across all dark panels), promoted `Create a Game` section labels (`Game Rounds`, `Scoring Rollup Mode`) to `text-light` with proper semantic `role="group" aria-labelledby`, and raised `.ms-tab-btn` color to `#b5c1d6`.
+- **Keyboard, Focus, Landmarks & Live Regions (`App.vue`, `HostQueueTrackPickerModal.vue`, `PaginatedLobbyRoster.vue`, `PlayerPlayingPanel.vue`):** Added skip-to-main-content link + `id="main-content" tabindex="-1"` and `aria-label="Primary navigation"` in `App.vue`, global `:focus-visible` amber rings across interactive controls, `@media (prefers-reduced-motion: reduce)`, Escape-to-close + `aria-label` in `HostQueueTrackPickerModal.vue`, `aria-label` on the icon-only auto-scroll toggle in `PaginatedLobbyRoster.vue`, and `role="status"` / `role="alert"` `aria-live` regions on `PlayerPlayingPanel.vue`.
+- **Hygiene Sweep (Session 37):** Rolled `#92`, `#49`, and `#48` from `.docs/quality/CHANGELOG.md` (`10 → 7` milestones) into `.docs/archive/changelog-history.md`, added `## Index` headers to `.docs/domain/signalr-hub.md` and `.docs/domain/glossary.md`, and updated `Last Architecture Sweep` to `37 (2026-12-21)`.
+### Verified
+- Frontend: `oxlint` (**0 warnings / 0 errors**, `156` files), `vue-tsc` + `vite build` (**clean**, `249` modules), Vitest (**`28/28` files, `109/109` tests passed**).
+
 ## [#122] Season Management, Season Rules, Roster Snapshots, Void/Restore & Champions — 2026-12-21
 ### Changed
 - **Schema & Contracts (`V15__league_seasons.sql`, `SeasonContracts`, `LeagueContracts`):** Added additive `seasons` (partial unique index enforcing at most one non-archived season per League), `season_rosters`, `season_champions`, nullable `rooms.season_id`, `league_match_results.season_id` + reversible void audit columns, `leagues.default_season_rules_json`, and opt-in `LeagueSettingsDto.SeasonsEnabled = false`.
@@ -74,36 +82,4 @@
 - Frontend: `oxlint` (**0 warnings / 0 errors**), `vue-tsc` + `vite build` (**clean**, `462ms`), Vitest (**`20/20` files, `85/85` tests passed** — includes `upNextAndRoundSummary.spec.ts`).
 - Visual Sign-off: `VISUAL-OK 2026-12-20T20:46:50-06:00 — "Yeah sure approve"`.
 
-## [#92] Top-3 Podium Leaderboard Rework (2-1-3 Layout & Chunk-by-10s Reveal) — 2026-12-20
-### Changed
-- **Chunk-by-10s + Top-3 Reveal Math (`ScoreCalculator.cs`, `scoreboardReveal.ts`):** Updated bottom-up reveal stepping to `#4–#10`, `#11–#20`, `#21–#30`, ... reversed, followed by Top-3 solo steps `#3 → #2 → #1` (e.g., `N = 50` → 8 steps, `N = 51` → 9 steps, `N = 12` → 5 steps) with exact server/client parity.
-- **2-1-3 Podium UI (`ChunkedLeaderboardReveal.vue`, `StageView.vue`):** Rendered Top-3 podium slots visually left-to-right as **`#2 | #1 (elevated gold center) | #3`** revealing slot-by-slot **`3rd → 2nd → 1st`** via `#49` server-driven `RevealedStepIndex`, with ranks `#4..#N` listed cleanly underneath. Enabled podium on `SongSummary`, `RoundSummary`, and `Finished` dramatic secondary boards (kept smaller primary board compact; omitted extra QR widget per user feedback — existing Host **Show Join QR** button suffices).
-- **Follow-up Scope Added to `#57`:** Added comment documenting final-round `RoundSummary` before `Finished` and stripping duplicate final-round results from the `Finished` game-end scoreboard.
-### Verified
-- Backend: `dotnet test Musically.Tests` (**`385/385` passed**, `0` failed, `0` skipped).
-- Frontend: `oxlint` (**0 warnings / 0 errors**), `vue-tsc` + `vite build` (**clean**, `712ms`), Vitest (**`19/19` files, `81/81` tests passed**).
-- Visual Sign-off: `VISUAL-OK 2026-12-20T19:38:13-06:00 — "approve"`.
-
-## [#49] Passive Receiver Stage Display & Server-Driven Reveal State — 2026-12-20
-### Changed
-- **Server-Driven `RevealedStepIndex` (`Game/Rules/`, `Game/Events/`, `Game/Tick/`, `Game/Grains/`):** Added `ScoreCalculator.ComputeScoreboardRevealStepCount` (shared by `ComputeScoreboardRevealHoldMs`), event-sourced `ScoreboardRevealStepAdvancedEvent`, backward-compatible `RoomRuntimeSnapshot` fields (`RevealedStepIndex`, `TotalRevealSteps`, `LastRevealStepAdvancedAtUtc`, `ShowJoinQrOverlay`), and `RoomSyncSnapshotDto` fields (`RevealedStepIndex`, `TotalRevealSteps`, `ShowJoinQrOverlay`, `DisplayConnectionCount`). `RoomGrain`'s 250ms tick advances `RevealedStepIndex` during `SongSummary`, `RoundSummary`, and `Finished` (including `AutoAdvanceEnabled == false`), broadcasting compact `ScoreboardStepUpdated` deltas and completing immediately on Instant mode (`0ms`) or `<= 1` step. Removed `NotifyStageRevealCompleted` completely across backend/frontend/tests and dropped the `Math.Max(60_000, ...)` fallback hack from `SummaryTickDecisions`.
-- **Break-Time `ShowJoinQrOverlay` Toggle & Passive Vue 3 Components (`Musically.Web`):** Added event-sourced `StageJoinQrOverlaySetEvent` + Host-authorized `SetStageJoinQrOverlay` RPC (`Paused`, `SongSummary`, `RoundSummary`, blocked when `LockRoomAfterStart == true`, auto-clears on `Buffering`/`Playing`/`Finished`/`LockRoomAfterStart`). Extracted `StageJoinQrOverlay.vue` (`v-if`, scoped CSS) and refactored `ChunkedLeaderboardReveal.vue` into a pure passive Vue 3 component (`vue-best-practices`: reactive props destructure, pure `computed`, zero timers/emits) driven by `useStageDisplay.ts` and `StageView.vue`. Added **Show Join QR / Hide Join QR** button in `HostAdminMonitorPanel.vue` (no `<InfoTooltip>` on action buttons).
-- **Round 1 Stage-Connected Gate & External Callers (`GameFlowDecisions`, `HostLobbyPanel`, Tests, `LoadTest`):** Enforced `state.DisplayConnectionIds.Count > 0` unconditionally when transitioning from `Lobby` to Round 1; added live `DisplayConnectionCountUpdated` broadcast to `HostGroup` so `HostLobbyPanel.vue` disables **Enable Audio & Start Round 1** with an inline warning until a Stage Display connects. Updated characterization/integration/unit tests, `EngineTestHarness.StartNextRoundWithStageAsync`, `SimulationActionExecutor`, and `Musically.LoadTest` (`DemoGameRunner`, `SignalRSwarmRunner`).
-- **Follow-up Icebox Issue:** Created **`#135`** (*Stage Display: Live Solvers Table (Players & Teams) Wired to ShowStageSolvers*) noting `ShowStageSolvers` and Host `PlayerSolvedNotification` are already wired up.
-### Verified
-- Backend: `dotnet build` (`Musically.API`, `Musically.LoadTest`, `Musically.Tests` — `0` warnings / `0` errors); `dotnet test` (**`385/385` passed**, `0` failed, `0` skipped).
-- Frontend: `oxlint` (**0 warnings / 0 errors**), `vue-tsc` + `vite build` (**clean**), Vitest (**`19/19` files, `81/81` tests passed**).
-- Visual Sign-off: `VISUAL-OK 2026-12-20T19:17:24-06:00 — "approve"`.
-
-## [#48] Dynamic Live Game Round Controls & Snapshot Lockout Parity — 2026-12-20
-### Changed
-- **Dynamic Round Plan Events & Pure Guards (`Game/Events/`, `Game/Queue/`, `Game/State/`):** Made `RoomRuntimeState.TotalRounds` and `RoomRoundPlanState.GameRoundNumber` `internal set`; added `RoundPlanAddedEvent` & `RoundPlanRemovedEvent` (registered in `RoomEvent`, `RoomEventReducer`, `RoomEventSerializer`, `RoomControlEventApplier`, `RoomRelationalProjection`); added `QueueRoundPlanDecisions` enforcing max 20 rounds, blocking edits in `Finished` / final `RoundSummary`, blocking started/completed or last-remaining round removal, sequential renumbering on middle-round removal, and immediate `RoundSummary → Finished` wrap when removing the last future round on a `RoundSummary`.
-- **Atomic Persistence & `FinishGame` Co-location (`Persistence/`, `Gateways/`, `Hubs/`):** Added `IRoundStore.SyncRoundPlansAndTotalRoundsAsync` (single Postgres transaction updating `rooms.total_rounds` + `game_round_configs`, plus InMemory parity & 3 test store wrappers) wired in `RoomEventRelationalProjector`; moved host-triggered `FinishGameAsync` into `GameFlowService` and repointed `GameHub.FinishGame` + 4 test suites.
-- **Hub RPCs & Host Song Queue UI (`GameHub`, `Musically.Web`):** Added `AddGameRound` and `RemoveGameRound` RPCs (`GameHub` → `RoundQueueService` → `IRoomGrain`, broadcasting `RoomQueueUpdated` + lightweight `SongContextUpdated`); wired `queueHubRpc.ts`, `useHostQueue.ts`, `+ Add Round` inline form (pre-filled from last round) in `HostQueueEditorPanel.vue`, and `Remove Round` on unstarted future rounds in `HostQueueRoundCard.vue` (`<InfoTooltip>` on settings inputs only, not action buttons).
-- **`#121` Event-Sourcing Audit Fix (`RoomSnapshot.cs`):** Added nullable `GuessAttemptsBySessionId` and `PassedSessionIds` fields to `RoomRuntimeSnapshot` (backward-compatible with v2 snapshots) so mid-song checkpoint recovery preserves `MaxGuessesPerSong` counts and Give Up lockouts.
-### Verified
-- Backend: `dotnet test` (**383/384** full run → added `[EngineLayer(EngineTier.Host)]` on `AddGameRoundRequest` → `EngineArchitectureDagTests|DynamicRoundControlsTests|WireContractSnapshotTests` **27/27**; after `RoomSnapshot` fix: `DynamicRoundControlsTests|RoomEventReplayTests` **9/9** — **385/385 total**).
-- Frontend: `oxlint` (**0 warnings / 0 errors**), `vue-tsc` + `vite build` (**clean**), Vitest (**18/18 files, 78/78 tests**).
-- Visual Sign-off: `VISUAL-OK 2026-12-20T18:56:31-06:00 — "approve"`.
-
-**Archive:** Older entries are in [archive/changelog-history.md](../archive/changelog-history.md). Last archive sweep: session 32.
+**Archive:** Older entries are in [archive/changelog-history.md](../archive/changelog-history.md). Last archive sweep: session 37.

@@ -7,6 +7,9 @@
 
 | Version | Date | Headline | Archived in session |
 |---|---|---|---|
+| `#92` | 2026-12-20 | Top-3 Podium Leaderboard Rework (`2-1-3` Layout & Chunk-by-10s Reveal) | 37 |
+| `#49` | 2026-12-20 | Passive Receiver Stage Display & Server-Driven Reveal State | 37 |
+| `#48` | 2026-12-20 | Dynamic Live Game Round Controls & Snapshot Lockout Parity | 37 |
 | `#121` | 2026-12-20 | Game-Wide Rules Configuration, Presets, 'Game Rules' Tab & Give Up (`380/380` xUnit, `76/76` Vitest) | 32 |
 | `Hygiene Sweep 25` | 2026-12-17 | Architecture Deepening, Gateway Slimming & Doc-Warning Cleanup (`353/353` xUnit, `69/69` Vitest) | 31 |
 | `#123` Slice 5 (Final) | 2026-12-17 | Deferral Sweep & Mission Complete (`352/352` xUnit, `69/69` Vitest) | 30 |
@@ -55,6 +58,25 @@
 | `#22` | 2026-12-01 | Repository bootstrap, Docker Compose stack, Railway IaC, and health probes | 1 |
 
 ---
+
+## [#92] Top-3 Podium Leaderboard Rework (2-1-3 Layout & Chunk-by-10s Reveal) — 2026-12-20
+### Changed
+- **Chunk-by-10s + Top-3 Reveal Math (`ScoreCalculator.cs`, `scoreboardReveal.ts`):** Updated bottom-up reveal stepping to `#4–#10`, `#11–#20`, `#21–#30`, ... reversed, followed by Top-3 solo steps `#3 → #2 → #1` (e.g., `N = 50` → 8 steps, `N = 51` → 9 steps, `N = 12` → 5 steps) with exact server/client parity.
+- **2-1-3 Podium UI (`ChunkedLeaderboardReveal.vue`, `StageView.vue`):** Rendered Top-3 podium slots visually left-to-right as **`#2 | #1 (elevated gold center) | #3`** revealing slot-by-slot **`3rd → 2nd → 1st`** via `#49` server-driven `RevealedStepIndex`, with ranks `#4..#N` listed cleanly underneath.
+### Verified
+- Backend: `dotnet test Musically.Tests` (**`385/385` passed**). Frontend: `oxlint` (**0 warnings**), Vitest (**`19/19` files, `81/81` tests passed**).
+
+## [#49] Passive Receiver Stage Display & Server-Driven Reveal State — 2026-12-20
+### Changed
+- Added `ScoreCalculator.ComputeScoreboardRevealStepCount`, event-sourced `ScoreboardRevealStepAdvancedEvent`, `StageJoinQrOverlaySetEvent`, passive `ChunkedLeaderboardReveal.vue`, and unconditional Round 1 Stage-connected gate (`DisplayConnectionIds.Count > 0`).
+### Verified
+- Backend: `dotnet test` (**`385/385` passed**). Frontend: `oxlint` (**0 warnings**), Vitest (**`19/19` files, `81/81` tests passed**).
+
+## [#48] Dynamic Live Game Round Controls & Snapshot Lockout Parity — 2026-12-20
+### Changed
+- Added `RoundPlanAddedEvent`, `RoundPlanRemovedEvent`, `QueueRoundPlanDecisions`, atomic `IRoundStore.SyncRoundPlansAndTotalRoundsAsync`, `AddGameRound`/`RemoveGameRound` RPCs, and nullable `RoomRuntimeSnapshot` lockout parity fields.
+### Verified
+- Backend: `dotnet test` (**`385/385` passed**). Frontend: `oxlint` (**0 warnings**), Vitest (**`18/18` files, `78/78` tests passed**).
 
 ## [#123] Slice 5 (Final) — Deferral Sweep & Mission Complete — 2026-12-17
 ### Changed

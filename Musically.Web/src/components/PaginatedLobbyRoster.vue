@@ -112,6 +112,7 @@ onUnmounted(() => {
           type="button"
           class="btn btn-sm btn-outline-secondary"
           :title="autoScrollPaused ? 'Resume auto-scroll' : 'Pause auto-scroll'"
+          :aria-label="autoScrollPaused ? 'Resume auto-scroll' : 'Pause auto-scroll'"
           @click="toggleAutoScroll"
         >
           <i class="bi" :class="autoScrollPaused ? 'bi-play-fill' : 'bi-pause-fill'"></i>

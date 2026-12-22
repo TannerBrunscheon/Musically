@@ -1,5 +1,10 @@
 # SignalR Contract (`GameHub` & `IGameClient`)
 
+## Index
+- Group Topology & Payload Ceiling
+- Server -> Client (`IGameClient`)
+- Client -> Server (`GameHub`)
+
 - **Hub Route:** `/hubs/game`
 - **Transport:** Clients pin `skipNegotiation: true` + `HttpTransportType.WebSockets` (same-origin Caddy proxy attaches `HttpOnly` `musically.auth` cookie automatically; restart connection after sign-in/out).
 - **Authorization:** **No** class-level `[Authorize]` on `GameHub` so Guest Players connect freely. Every Host Hub method enforces `[Authorize]` + verified `host_user_id` + SHA-256 `hostToken`.
