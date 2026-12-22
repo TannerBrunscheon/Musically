@@ -120,7 +120,8 @@ test.describe('Mobile-First Player Experience (#40)', () => {
       });
       await assertNoHorizontalOverflow(playerPage, 'summary-375x667');
 
-      await hostPage.getByRole('button', { name: /End Game/i }).click();
+      await hostPage.getByRole('button', { name: /^End Game$/i }).click();
+      await hostPage.getByRole('button', { name: /Confirm End Game/i }).click();
       await expect(playerPage.getByText('Game Over!')).toBeVisible({ timeout: 15_000 });
       await assertNoHorizontalOverflow(playerPage, 'finished-375x667');
     } finally {
