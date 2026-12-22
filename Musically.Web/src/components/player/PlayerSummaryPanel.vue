@@ -55,7 +55,7 @@ const { replayHref, openReplay } = useReplayNavigation(
   <!-- SONG SUMMARY / ROUND SUMMARY (Immediate dual leaderboards + placement) -->
   <section
     v-if="status === RoomStatus.SongSummary || status === RoomStatus.RoundSummary"
-    class="ms-card p-4 d-flex flex-column gap-4"
+    class="ms-card p-3 p-md-4 d-flex flex-column gap-3 gap-md-4"
     :class="status === RoomStatus.RoundSummary ? 'border-warning' : ''"
     :data-testid="
       status === RoomStatus.RoundSummary
@@ -162,7 +162,7 @@ const { replayHref, openReplay } = useReplayNavigation(
   </section>
 
   <!-- FINISHED -->
-  <section v-else-if="status === RoomStatus.Finished" class="ms-card p-4 d-flex flex-column gap-4">
+  <section v-else-if="status === RoomStatus.Finished" class="ms-card p-3 p-md-4 d-flex flex-column gap-3 gap-md-4">
     <div class="text-center">
       <span class="badge text-bg-warning text-dark mb-2">Final Results</span>
       <h2 class="h3 fw-bold mb-1">Game Over!</h2>
@@ -186,12 +186,12 @@ const { replayHref, openReplay } = useReplayNavigation(
       </div>
     </div>
 
-    <div class="ms-subcard p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div class="ms-subcard p-3 d-flex flex-column flex-sm-row justify-content-between align-items-stretch align-items-sm-center gap-2">
       <template v-if="!authStore.isAuthenticated">
         <div class="small text-secondary">Save this game to your permanent Musically profile!</div>
         <button
           type="button"
-          class="btn btn-warning fw-bold text-dark"
+          class="btn btn-warning fw-bold text-dark ms-touch-target"
           @click="guestClaim.startSignUpAndClaim(route.fullPath || '/play')"
         >
           <i class="bi bi-trophy me-2"></i>Sign In &amp; Claim These Stats
@@ -204,7 +204,7 @@ const { replayHref, openReplay } = useReplayNavigation(
         </div>
         <button
           type="button"
-          class="btn btn-outline-warning fw-semibold"
+          class="btn btn-outline-warning fw-semibold ms-touch-target"
           :disabled="guestClaim.claimingStats.value"
           @click="guestClaim.claimGuestStats(false)"
         >
@@ -232,16 +232,20 @@ const { replayHref, openReplay } = useReplayNavigation(
       :highlight-display-name="joinedDisplayName"
     />
 
-    <div class="d-flex flex-wrap gap-2">
+    <div class="d-flex flex-column flex-sm-row gap-2">
       <a
         v-if="replayHref"
         :href="replayHref"
-        class="btn btn-outline-info fw-semibold"
+        class="btn btn-outline-info fw-semibold ms-touch-target"
         @click.prevent="openReplay"
       >
         <i class="bi bi-film me-2"></i>Watch Replay
       </a>
-      <button type="button" class="btn btn-outline-light flex-grow-1" @click="emit('leave-room')">
+      <button
+        type="button"
+        class="btn btn-outline-light flex-grow-1 ms-touch-target"
+        @click="emit('leave-room')"
+      >
         <i class="bi bi-arrow-left me-2"></i>Join Another Room
       </button>
     </div>

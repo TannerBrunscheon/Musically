@@ -121,7 +121,7 @@ function closeNav(): void {
     <main
       id="main-content"
       tabindex="-1"
-      class="flex-grow-1 d-flex flex-column"
+      class="flex-grow-1 d-flex flex-column ms-main-container"
       :class="hideNavbar ? 'container-fluid py-3 px-3 px-md-4' : 'container-xl py-4 px-3'"
     >
       <RouterView />
