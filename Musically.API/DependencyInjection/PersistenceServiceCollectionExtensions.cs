@@ -66,6 +66,7 @@ public static class PersistenceServiceCollectionExtensions
             services.AddSingleton<ILeagueInviteStore, PostgresLeagueInviteStore>();
             services.AddSingleton<ILeagueTeamStore, PostgresLeagueTeamStore>();
             services.AddSingleton<ILeagueStandingsStore, PostgresLeagueStandingsStore>();
+            services.AddSingleton<ISeasonStore, PostgresSeasonStore>();
             services.AddSingleton<IRoomEventProjectorBackend, PostgresRoomEventProjectorBackend>();
             services.AddSingleton<IRoomEventRelationalProjector, RoomEventRelationalProjector>();
             services.AddSingleton<RoomEventPersistenceHostedService>();
@@ -91,6 +92,7 @@ public static class PersistenceServiceCollectionExtensions
             services.AddSingleton<ILeagueInviteStore, InMemoryLeagueInviteStore>();
             services.AddSingleton<ILeagueTeamStore, InMemoryLeagueTeamStore>();
             services.AddSingleton<ILeagueStandingsStore, InMemoryLeagueStandingsStore>();
+            services.AddSingleton<ISeasonStore, InMemorySeasonStore>();
             services.AddSingleton<IRoomEventProjectorBackend, InMemoryRoomEventProjectorBackend>();
             services.AddSingleton<IRoomEventRelationalProjector, RoomEventRelationalProjector>();
             services.AddSingleton<IRoomEventSink, InMemoryRoomEventSink>();

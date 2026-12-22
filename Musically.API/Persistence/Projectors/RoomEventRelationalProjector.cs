@@ -21,7 +21,8 @@ public sealed class RoomEventRelationalProjector(
     IModerationStore moderationStore,
     IPlayerPresenceStore playerPresenceStore,
     ILogger<RoomEventRelationalProjector>? logger = null,
-    ILeagueStandingsStore? leagueStandingsStore = null) : IRoomEventRelationalProjector
+    ILeagueStandingsStore? leagueStandingsStore = null,
+    ISeasonStore? seasonStore = null) : IRoomEventRelationalProjector
 {
     private readonly ILogger<RoomEventRelationalProjector> _logger = logger ?? NullLogger<RoomEventRelationalProjector>.Instance;
 
@@ -261,6 +262,30 @@ public sealed class RoomEventRelationalProjector(
                 .ToArray();
 
             await leagueStandingsStore.PersistMatchResultsAsync(facts, cancellationToken);
+
+            if (seasonStore is not null)
+            {
+                SeasonSummaryDto? openSeason = await seasonStore.GetOpenSeasonAsync(lmr.LeagueId, cancellationToken);
+                if (openSeason is not null)
+                {
+                    LeagueDetailDto syntheticLeague = new(
+                        lmr.LeagueId,
+                        Guid.Empty,
+                        string.Empty,
+                        string.Empty,
+                        null,
+                        new LeagueSettingsDto(CompetitionFormat: lmr.CompetitionFormat, LeagueAutoEnroll: true, SeasonsEnabled: true),
+                        new RoomOptionsDto(),
+                        occurredAtUtc,
+                        occurredAtUtc);
+                    await seasonStore.AttachAndLockOnMatchCompletedAsync(
+                        syntheticLeague,
+                        roomCode,
+                        lmr.CountsTowardStandings,
+                        facts,
+                        cancellationToken);
+                }
+            }
         }
     }
 

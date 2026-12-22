@@ -22,7 +22,8 @@ public union LeagueTeamLeaveOutcome(LeagueLeaveTeamResultDto, LeagueTeamHttpErro
 [Route("api/leagues/{slug}/teams")]
 public sealed class LeagueTeamsController(
     ILeagueStore leagueStore,
-    ILeagueTeamStore teamStore) : ControllerBase
+    ILeagueTeamStore teamStore,
+    ISeasonStore? seasonStore = null) : ControllerBase
 {
     private const string JoinCodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -100,6 +101,11 @@ public sealed class LeagueTeamsController(
             league.Settings.MaxTeamSize,
             cancellationToken);
 
+        if (status == TeamJoinStatus.Joined && seasonStore is not null)
+        {
+            await seasonStore.SyncOpenSeasonRosterForTeamAsync(league.LeagueId, teamId, cancellationToken);
+        }
+
         return status switch
         {
             TeamJoinStatus.Joined => Ok(await teamStore.ListTeamsAsync(league.LeagueId, userId, viewerIsAdmin: true, cancellationToken)),
@@ -160,6 +166,11 @@ public sealed class LeagueTeamsController(
             return BadRequest(new { error = "member_not_on_team", message = "Selected user must already be on this team." });
         }
 
+        if (transferred && seasonStore is not null)
+        {
+            await seasonStore.SyncOpenSeasonRosterForTeamAsync(league.LeagueId, teamId, cancellationToken);
+        }
+
         return Ok(await teamStore.ListTeamsAsync(league.LeagueId, userId, isAdmin, cancellationToken));
     }
 
@@ -187,6 +198,10 @@ public sealed class LeagueTeamsController(
         }
 
         bool updated = await teamStore.SetTeamArchivedAsync(league.LeagueId, teamId, archived, cancellationToken);
+        if (updated && seasonStore is not null)
+        {
+            await seasonStore.SyncOpenSeasonRosterForTeamAsync(league.LeagueId, teamId, cancellationToken);
+        }
         return updated ? NoContent() : NotFound(new { error = "team_not_found" });
     }
 
@@ -221,6 +236,10 @@ public sealed class LeagueTeamsController(
         Guid? captainId = (!isAdmin || request.JoinAsCaptain) ? userId : null;
         string joinCode = GenerateJoinCode();
         LeagueTeamDto created = await teamStore.CreateTeamAsync(league.LeagueId, trimmedName, captainId, joinCode, isSoloEntity: false, ct);
+        if (seasonStore is not null && league.Settings.SeasonsEnabled)
+        {
+            await seasonStore.SyncOpenSeasonRosterForTeamAsync(league.LeagueId, created.TeamId, ct);
+        }
         return created;
     }
 
@@ -254,6 +273,11 @@ public sealed class LeagueTeamsController(
             league.Settings.RosterTransferPolicy,
             ct);
 
+        if (result.Status == TeamJoinStatus.Joined && result.Team is not null && seasonStore is not null)
+        {
+            await seasonStore.SyncOpenSeasonRosterForTeamAsync(league.LeagueId, result.Team.TeamId, ct);
+        }
+
         return result.Status switch
         {
             TeamJoinStatus.Joined when result.Team is not null => result.Team,
@@ -283,6 +307,10 @@ public sealed class LeagueTeamsController(
         }
 
         TeamLeaveResult result = await teamStore.LeaveTeamAsync(league.LeagueId, teamId, userId, confirmArchive, ct);
+        if (result.Status == TeamLeaveStatus.Left && seasonStore is not null)
+        {
+            await seasonStore.SyncOpenSeasonRosterForTeamAsync(league.LeagueId, teamId, ct);
+        }
         return result.Status switch
         {
             TeamLeaveStatus.Left => new LeagueLeaveTeamResultDto(teamId, result.TeamArchived, false),

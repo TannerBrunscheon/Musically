@@ -7,10 +7,10 @@
 | **Integrity Score** | 🟢 [Integrity: 100%] |
 | **Mission State** | [IDLE] |
 | **Active Persona** | None |
-| **Active Mission** | None (`#68` PR opened on `feat/68-live-room-chat`) |
+| **Active Mission** | None (`#122` PR opened on `feat/122-season-management`) |
 | **Pipeline Phase** | Idle (ready for next mission) |
 | **Coordination Files** | 01 ⬜  02 ⬜  03 ⬜  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
-| **Session Count** | 35 |
+| **Session Count** | 36 |
 | **Last Architecture Sweep** | 30 (2026-12-21) |
 | **Authorized Scope** | `(none)` |
 
@@ -27,9 +27,9 @@
 5. **Skill Authority:** Brain types `/lfe-boot`, `/lfe-whats-next`, `/lfe-scout`, `/lfe-extract-domain`, or `LFE-FORCE`.
 
 ## 📜 Recent Missions (max 3 — full history: [.docs/quality/CHANGELOG.md](.docs/quality/CHANGELOG.md) → [.docs/archive/changelog-history.md](.docs/archive/changelog-history.md))
-- `#68` — Live Room Chat & Direct-to-Host Messaging (single PR `feat/68-live-room-chat`: pure `ChatSpoilerFilter` + ephemeral `RoomChatBuffer` in `RoomGrain`, `ChatOptionsDto`, strict 1:1 Direct-to-Host routing excluding `:display`, `PlayerChatDrawer`, tabbed Host Live Console feeds, Moderation & Settings mute controls; `21/21` new chat xUnit, `107/107` Vitest, `room-chat.spec.ts`) → `.docs/domain/signalr-hub.md`
+- `#122` — Season Management (single PR `feat/122-season-management`: `V15` schema, opt-in `SeasonsEnabled = false` in dedicated `Seasons` tab on `/leagues/:slug/manage`, pure `SeasonRulesNormalizer` & `SeasonStandingsCalculator`, `ISeasonStore` Postgres + InMemory, reversible Void/Restore excluding from standings & `Regular` window, atomic archive + `season_champions`, `Season History` tab, `/profile` `Season Trophies`; `39/39` xUnit, `109/109` Vitest, `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#122` 2026-12-21)
+- `#68` — Live Room Chat & Direct-to-Host Messaging (PR `#154`: pure `ChatSpoilerFilter` + ephemeral `RoomChatBuffer` in `RoomGrain`, `ChatOptionsDto`, strict 1:1 Direct-to-Host routing excluding `:display`, `PlayerChatDrawer`, tabbed Host Live Console feeds, Moderation & Settings mute controls; `21/21` new chat xUnit, `107/107` Vitest, `room-chat.spec.ts`) → `.docs/domain/signalr-hub.md`
 - `#67` — Weekly Leagues, Multi-Host Management, Team Rosters & Regular Badges (Slices 1–4 shipped as stacked PRs `#147` → `#148` → `#149` → `#151`: `V14` schema, `LeagueSettingsNormalizer`, SHA-256 invites, persistent teams & Captain hand-off, `MatchEventSettingsDto` binding, idempotent `league_match_results`, Stage dead-center title & solved Theme banner, `RegularBadgeEvaluator`, live Standings, `/profile` wins & `AvgPointsPerGuessedSong` + auto guest claim; `427/427` xUnit, `101/101` Vitest, `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#67` 2026-12-21)
-- `#69` — Guess the Theme Bonus Round & Playlist Privacy (`V13` round theme columns, `ThemeRulesDto`, privacy scrubbing on non-host snapshots/summaries, event-sourced FIFO guesses, multi-winner + Team dedup + `Relative` on-top bonus, `EndOfRound` Undo, started-round lock, gear dropdown consolidating Playlist/Songs/Shuffle/Theme/Remove, `X` dismiss triage, `Add Rule` fix; `414/414` xUnit, `98/98` Vitest, `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#69` 2026-12-21)
 
 ---
 

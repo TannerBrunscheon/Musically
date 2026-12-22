@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Musically.API.Auth;
 using Musically.API.Gateways;
+using Musically.API.Persistence.Leagues;
 using Musically.API.Security;
 
 namespace Musically.API.Controllers;
@@ -57,7 +58,8 @@ public union GuestClaimOutcome(
 [Route("api/profile")]
 public sealed class ProfileController(
     RoomMembershipService roomMembership,
-    IUserSyncService? userSync = null) : ControllerBase
+    IUserSyncService? userSync = null,
+    ISeasonStore? seasonStore = null) : ControllerBase
 {
     [AllowAnonymous]
     [HttpGet("suggest-username")]
@@ -113,6 +115,23 @@ public sealed class ProfileController(
                 stats.AvgPointsPerGuessedSong
             })
         };
+
+    [HttpGet("me/trophies")]
+    public async Task<IActionResult> GetMyTrophiesAsync(CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out Guid userId))
+        {
+            return Unauthorized();
+        }
+
+        if (seasonStore is null)
+        {
+            return Ok(Array.Empty<object>());
+        }
+
+        IReadOnlyList<Contracts.ProfileSeasonTrophyDto> trophies = await seasonStore.ListProfileTrophiesAsync(userId, cancellationToken);
+        return Ok(trophies);
+    }
 
     [EnableRateLimiting("claim-guest")]
     [HttpPost("claim-guest")]

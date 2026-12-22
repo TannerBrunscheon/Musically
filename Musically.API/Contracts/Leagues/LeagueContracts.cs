@@ -39,7 +39,8 @@ public sealed record LeagueSettingsDto(
     int RegularWindowSize = 10,
     bool RegularCountExhibitionGames = true,
     string RegularDisplayLabel = "Regular",
-    bool ShowRegularOnStage = true)
+    bool ShowRegularOnStage = true,
+    bool SeasonsEnabled = false)
 {
     public static LeagueSettingsDto Default { get; } = new();
 }
@@ -119,7 +120,11 @@ public sealed record LeagueRecentMatchDto(
     int EntryCount,
     string? WinnerName,
     int WinnerPoints,
-    DateTimeOffset PlayedAtUtc);
+    DateTimeOffset PlayedAtUtc,
+    Guid? SeasonId = null,
+    bool IsVoided = false,
+    string? VoidReason = null,
+    DateTimeOffset? VoidedAtUtc = null);
 
 public sealed record LeagueStandingsMemberDto(
     Guid UserId,

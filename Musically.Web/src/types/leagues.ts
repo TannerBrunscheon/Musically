@@ -34,6 +34,7 @@ export interface LeagueSettingsDto {
   regularCountExhibitionGames: boolean;
   regularDisplayLabel: string;
   showRegularOnStage: boolean;
+  seasonsEnabled?: boolean;
 }
 
 export const DEFAULT_LEAGUE_SETTINGS: LeagueSettingsDto = {
@@ -52,6 +53,7 @@ export const DEFAULT_LEAGUE_SETTINGS: LeagueSettingsDto = {
   regularCountExhibitionGames: true,
   regularDisplayLabel: 'Regular',
   showRegularOnStage: true,
+  seasonsEnabled: false,
 };
 
 export interface LeagueSummaryDto {
@@ -136,6 +138,10 @@ export interface LeagueRecentMatchDto {
   winnerName: string | null;
   winnerPoints: number;
   playedAtUtc: string;
+  seasonId?: string | null;
+  isVoided?: boolean;
+  voidReason?: string | null;
+  voidedAtUtc?: string | null;
 }
 
 export interface LeagueStandingsMemberDto {

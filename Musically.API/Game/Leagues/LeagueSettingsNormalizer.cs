@@ -58,7 +58,8 @@ public static partial class LeagueSettingsNormalizer
             RegularWindowSize: Math.Clamp(source.RegularWindowSize, MinRegularWindowSize, MaxRegularWindowSize),
             RegularCountExhibitionGames: source.RegularCountExhibitionGames,
             RegularDisplayLabel: label,
-            ShowRegularOnStage: source.ShowRegularOnStage);
+            ShowRegularOnStage: source.ShowRegularOnStage,
+            SeasonsEnabled: source.SeasonsEnabled);
     }
 
     public static string NormalizeSlug(string? requestedSlug, string fallbackName)
