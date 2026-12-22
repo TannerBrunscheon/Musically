@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { PLAYER_DISPLAY_NAME_KEY, readSavedActiveRoom } from '@/composables/player/usePlayerGame';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -20,6 +20,9 @@ const authStore = useAuthStore();
 
 const roomCodeInput = ref(
   typeof route.params.roomCode === 'string' ? normalizeRoomCode(route.params.roomCode) : '',
+);
+const isQrPrefilled = computed(
+  () => typeof route.params.roomCode === 'string' && route.params.roomCode.trim().length > 0,
 );
 const displayNameInput = ref('');
 const nameEditedByUser = ref(false);
@@ -96,11 +99,17 @@ function handleSignInToSave(): void {
 </script>
 
 <template>
-  <section class="ms-card p-4 p-md-5 mx-auto my-2" style="max-width: 34rem">
-    <div class="text-center mb-4">
-      <i class="bi bi-controller display-5 text-warning"></i>
+  <section class="ms-card p-3 p-sm-4 p-md-5 mx-auto my-2" style="max-width: 34rem">
+    <div class="text-center mb-3 mb-md-4">
+      <i class="bi bi-controller display-6 display-md-5 text-warning"></i>
       <h1 class="h3 fw-bold mt-2 mb-1">Join a Game</h1>
-      <p class="text-secondary small mb-0">Play immediately as a guest — no account needed.</p>
+      <p class="text-secondary small mb-0">
+        {{
+          isQrPrefilled
+            ? `Room ${roomCodeInput} pre-filled from link — confirm your name and hop in!`
+            : 'Play immediately as a guest — no account needed.'
+        }}
+      </p>
     </div>
 
     <div v-if="joinError" class="alert alert-danger py-2 small">
@@ -123,6 +132,9 @@ function handleSignInToSave(): void {
           required
           autocomplete="off"
           autocapitalize="characters"
+          autocorrect="off"
+          spellcheck="false"
+          enterkeyhint="next"
           placeholder="ABCD"
           class="form-control form-control-lg bg-dark text-light border-secondary ms-room-code text-uppercase"
         />
@@ -143,6 +155,7 @@ function handleSignInToSave(): void {
             maxlength="40"
             required
             autocomplete="nickname"
+            enterkeyhint="go"
             placeholder="e.g. VinylFox"
             class="form-control bg-dark text-light border-secondary"
             @input="nameEditedByUser = true"
@@ -150,8 +163,9 @@ function handleSignInToSave(): void {
           <button
             v-if="!authStore.isAuthenticated"
             type="button"
-            class="btn btn-outline-secondary"
+            class="btn btn-outline-secondary ms-touch-target"
             title="Roll a random music username"
+            aria-label="Roll a random music username"
             :disabled="shufflingName || joining"
             @click="handleShuffleGuestName"
           >
@@ -164,7 +178,11 @@ function handleSignInToSave(): void {
         </div>
       </div>
 
-      <button type="submit" class="btn btn-warning btn-lg fw-bold text-dark mt-1" :disabled="joining">
+      <button
+        type="submit"
+        class="btn btn-warning btn-lg fw-bold text-dark mt-1 ms-touch-target w-100"
+        :disabled="joining"
+      >
         <span v-if="joining" class="spinner-border spinner-border-sm me-2"></span>
         <i v-else class="bi bi-play-fill me-1"></i>Join Room
       </button>
@@ -177,7 +195,11 @@ function handleSignInToSave(): void {
       <p class="text-secondary small mb-2">
         Want your solves and points tracked on your lifetime profile?
       </p>
-      <button type="button" class="btn btn-sm btn-outline-light" @click="handleSignInToSave">
+      <button
+        type="button"
+        class="btn btn-sm btn-outline-light ms-touch-target w-100"
+        @click="handleSignInToSave"
+      >
         <i class="bi bi-box-arrow-in-right me-1"></i>Sign in to Save Stats
       </button>
     </div>

@@ -20,6 +20,8 @@ const props = withDefaults(
     lastRejection?: ChatMessageRejectedDto | null;
     sending?: boolean;
     initialOpen?: boolean;
+    open?: boolean;
+    hideMobileTrigger?: boolean;
   }>(),
   {
     unreadPublicCount: 0,
@@ -32,6 +34,8 @@ const props = withDefaults(
     lastRejection: null,
     sending: false,
     initialOpen: false,
+    open: undefined,
+    hideMobileTrigger: false,
   },
 );
 
@@ -41,9 +45,11 @@ const emit = defineEmits<{
   'clear-direct-unread': [];
   'clear-rejection': [];
   'visibility-change': [state: { open: boolean; tab: 'public' | 'direct' }];
+  'update:open': [value: boolean];
 }>();
 
-const isOpen = shallowRef(props.initialOpen);
+const internalOpen = shallowRef(props.initialOpen);
+const isOpen = computed(() => (props.open !== undefined ? props.open : internalOpen.value));
 const activeTab = shallowRef<'public' | 'direct'>('public');
 const draftText = shallowRef('');
 const listRef = ref<HTMLElement | null>(null);
@@ -97,9 +103,20 @@ function notifyVisibility(): void {
 }
 
 function toggleDrawer(): void {
-  isOpen.value = !isOpen.value;
+  const next = !isOpen.value;
+  internalOpen.value = next;
+  emit('update:open', next);
   notifyVisibility();
 }
+
+watch(
+  () => props.open,
+  (val) => {
+    if (val !== undefined) {
+      notifyVisibility();
+    }
+  },
+);
 
 function selectTab(tab: 'public' | 'direct'): void {
   activeTab.value = tab;
@@ -140,10 +157,20 @@ watch(
 </script>
 
 <template>
-  <div class="position-fixed bottom-0 end-0 m-3 z-3" style="max-width: min(24rem, calc(100vw - 1.5rem))">
+  <div
+    class="position-fixed bottom-0 end-0 m-0 m-md-3 z-3"
+    style="max-width: min(24rem, calc(100vw - 1.5rem))"
+  >
+    <div
+      v-if="isOpen"
+      class="ms-chat-backdrop d-md-none"
+      aria-hidden="true"
+      @click="toggleDrawer"
+    ></div>
+
     <section
       v-if="isOpen"
-      class="ms-card border-secondary p-3 mb-2 shadow-lg d-flex flex-column gap-2"
+      class="ms-card ms-chat-sheet border-secondary p-3 mb-0 mb-md-2 shadow-lg d-flex flex-column gap-2"
       style="width: min(23rem, calc(100vw - 2rem)); max-height: 26rem"
       aria-label="Room chat drawer"
       data-testid="player-chat-drawer"
@@ -189,7 +216,7 @@ watch(
         </div>
         <button
           type="button"
-          class="btn btn-sm ms-btn-ghost py-0 px-2"
+          class="btn btn-sm ms-btn-ghost ms-touch-target py-0 px-2"
           aria-label="Close chat drawer"
           @click="toggleDrawer"
         >
@@ -260,7 +287,8 @@ watch(
           v-model="draftText"
           type="text"
           maxlength="240"
-          class="form-control form-control-sm bg-dark text-light border-secondary"
+          enterkeyhint="send"
+          class="form-control bg-dark text-light border-secondary"
           :placeholder="
             activeTab === 'public'
               ? 'Message the room...'
@@ -276,7 +304,7 @@ watch(
         />
         <button
           type="submit"
-          class="btn btn-sm btn-warning fw-semibold text-dark flex-shrink-0"
+          class="btn btn-warning fw-semibold text-dark flex-shrink-0 ms-touch-target px-3"
           :disabled="Boolean(activeBlockedReason) || sending || !draftText.trim()"
           data-testid="player-chat-send-btn"
         >
@@ -285,10 +313,10 @@ watch(
       </form>
     </section>
 
-    <div class="d-flex justify-content-end">
+    <div class="d-flex justify-content-end" :class="{ 'd-none d-md-flex': hideMobileTrigger }">
       <button
         type="button"
-        class="btn btn-warning fw-bold text-dark shadow d-flex align-items-center gap-2"
+        class="btn btn-warning fw-bold text-dark shadow d-flex align-items-center gap-2 ms-touch-target"
         :aria-expanded="isOpen"
         data-testid="player-chat-toggle-btn"
         @click="toggleDrawer"

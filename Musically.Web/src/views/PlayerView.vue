@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, shallowRef, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
 import PlayerChatDrawer from '@/components/player/PlayerChatDrawer.vue';
@@ -10,6 +10,7 @@ import PlayerThemeGuessCard from '@/components/player/PlayerThemeGuessCard.vue';
 import PlayerPlayingPanel from '@/components/player/PlayerPlayingPanel.vue';
 import PlayerSummaryPanel from '@/components/player/PlayerSummaryPanel.vue';
 import { PENDING_GUEST_CLAIM_KEY } from '@/composables/useGuestClaim';
+import { useMobileViewport } from '@/composables/player/useMobileViewport';
 import {
   readSavedActiveRoom,
   type SavedActiveRoom,
@@ -26,11 +27,37 @@ const router = useRouter();
 const authStore = useAuthStore();
 
 const player = usePlayerGame(route, router);
+const viewport = useMobileViewport();
 
+const chatOpen = shallowRef(false);
 const chatVisibility = shallowRef<{ open: boolean; tab: 'public' | 'direct' }>({
   open: false,
   tab: 'public',
 });
+
+const totalChatUnread = computed(
+  () => roomChat.unreadPublicCount.value + roomChat.unreadDirectCount.value,
+);
+
+function syncBodyRoomClass(inRoom: boolean): void {
+  if (typeof document !== 'undefined') {
+    document.body.classList.toggle('ms-player-in-room', inRoom);
+  }
+}
+
+watch(
+  () => Boolean(player.joinedRoomCode.value),
+  (inRoom) => syncBodyRoomClass(inRoom),
+  { immediate: true },
+);
+
+onBeforeUnmount(() => {
+  syncBodyRoomClass(false);
+});
+
+function toggleHeaderChat(): void {
+  chatOpen.value = !chatOpen.value;
+}
 
 const roomChat = useRoomChat({
   hub: gameHubClient,
@@ -140,7 +167,11 @@ defineExpose({
 </script>
 
 <template>
-  <div class="mx-auto" style="max-width: 44rem">
+  <div
+    class="mx-auto ms-player-root"
+    :class="{ 'ms-keyboard-open': viewport.isKeyboardOpen.value }"
+    style="max-width: 44rem; width: 100%"
+  >
     <section
       v-if="player.kickedMessage.value && !player.joinedRoomCode.value"
       class="ms-card p-4 p-md-5 text-center my-4"
@@ -165,39 +196,90 @@ defineExpose({
       @join-room="player.joinRoom($event.roomCode, $event.displayName)"
     />
 
-    <div v-else class="d-flex flex-column gap-3">
-      <section class="ms-card p-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <div>
-          <span class="small text-uppercase text-secondary me-2">Room</span>
-          <strong class="ms-room-code fs-5 text-warning">{{ player.joinedRoomCode.value }}</strong>
-          <span class="badge text-bg-dark border border-secondary-subtle ms-2">
+    <div v-else class="d-flex flex-column gap-2 gap-md-3">
+      <section
+        class="ms-card ms-player-sticky-header px-3 py-2 py-md-3 d-flex justify-content-between align-items-center gap-2"
+        data-testid="player-room-header"
+      >
+        <div class="d-flex align-items-center gap-3 min-w-0">
+          <div class="d-flex flex-column min-w-0">
+            <span class="ms-header-eyebrow">
+              <template v-if="player.status.value === RoomStatus.Lobby">Format</template>
+              <template v-else>
+                Round {{ player.gameRoundNumber.value || 1 }}/{{ player.totalRounds.value }}
+              </template>
+            </span>
+            <span class="ms-header-value text-light text-nowrap">
+              <template v-if="player.status.value === RoomStatus.Lobby">
+                {{ player.totalRounds.value }}&times;{{ player.songsPerRound.value }} Lobby
+              </template>
+              <template v-else>
+                Song {{ player.songNumber.value || 1 }}/{{ player.effectiveSongsInRound.value }}
+              </template>
+            </span>
+          </div>
+
+          <span class="ms-header-divider" aria-hidden="true"></span>
+
+          <div class="d-flex flex-column">
+            <span class="ms-header-eyebrow">Score</span>
+            <span class="ms-header-value text-warning text-nowrap">
+              {{ player.callerTotalScore.value.toLocaleString() }}
+            </span>
+          </div>
+
+          <span class="badge text-bg-dark border border-secondary-subtle d-none d-md-inline text-truncate ms-1">
             {{ player.joinedDisplayName.value }}
           </span>
         </div>
-        <div class="d-flex align-items-center gap-2">
-          <span class="small text-secondary">
-            <template v-if="player.status.value === RoomStatus.Lobby">
-              {{ player.totalRounds.value }} &times; {{ player.songsPerRound.value }}
-            </template>
-            <template v-else>
-              Rd {{ player.gameRoundNumber.value || 1 }}/{{ player.totalRounds.value }} &middot; Song
-              {{ player.songNumber.value || 1 }}/{{ player.effectiveSongsInRound.value }}
-            </template>
+
+        <div class="d-flex align-items-center gap-1 gap-md-2 flex-shrink-0">
+          <span
+            v-if="player.reconnecting.value"
+            class="badge text-bg-danger d-none d-md-inline"
+            aria-label="Reconnecting to room"
+          >
+            Reconnecting
           </span>
-          <span class="badge text-bg-warning text-dark">
-            {{ player.callerTotalScore.value.toLocaleString() }} pts
-          </span>
-          <span v-if="player.reconnecting.value" class="badge text-bg-danger">Reconnecting</span>
           <button
             type="button"
-            class="btn btn-sm ms-btn-ghost"
+            class="btn ms-header-icon-btn ms-touch-target d-md-none position-relative p-0"
+            :aria-expanded="chatOpen"
+            aria-label="Toggle room chat"
+            data-testid="player-header-chat-btn"
+            @click="toggleHeaderChat"
+          >
+            <i class="bi bi-chat-dots-fill fs-5"></i>
+            <span
+              v-if="totalChatUnread > 0 && !chatOpen"
+              class="position-absolute top-0 end-0 translate-middle-y badge rounded-pill text-bg-danger"
+              style="font-size: 0.62rem; margin-top: 0.55rem"
+            >
+              {{ totalChatUnread }}
+            </span>
+          </button>
+          <button
+            type="button"
+            class="btn ms-header-icon-btn ms-touch-target p-0 px-md-3"
             title="Leave room"
+            aria-label="Leave room"
+            data-testid="player-leave-btn"
             @click="player.handleLeaveRoom"
           >
-            Leave
+            <span class="d-none d-md-inline small fw-semibold">Leave</span>
+            <i class="bi bi-box-arrow-right d-md-none fs-5" aria-hidden="true"></i>
           </button>
         </div>
       </section>
+
+      <div
+        v-if="player.reconnecting.value"
+        class="alert alert-danger py-1 px-3 small mb-0 d-md-none d-flex align-items-center gap-2"
+        role="status"
+      >
+        <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+        <span>Reconnecting to room...</span>
+      </div>
 
       <PlayerThemeGuessCard
         v-if="player.roundTheme.value?.isThemeRound"
@@ -309,6 +391,8 @@ defineExpose({
       />
 
       <PlayerChatDrawer
+        v-model:open="chatOpen"
+        hide-mobile-trigger
         :public-messages="roomChat.publicMessages.value"
         :direct-messages="roomChat.directMessages.value"
         :unread-public-count="roomChat.unreadPublicCount.value"

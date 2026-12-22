@@ -74,10 +74,11 @@ const rejectedMessage = computed(() => {
     Round paused — waiting for host audio to resume.
   </div>
 
-  <section class="ms-card p-3 p-md-4 d-flex flex-column gap-3">
+  <section class="ms-card p-2 p-sm-3 p-md-4 d-flex flex-column gap-2 gap-md-3">
     <div class="d-flex justify-content-between align-items-center">
       <span class="small text-uppercase text-secondary fw-semibold">
-        Guess Song Title &amp; Artist (Any Order)
+        <span class="d-none d-sm-inline">Guess Song Title &amp; Artist (Any Order)</span>
+        <span class="d-sm-none">Title &amp; Artist (Any Order)</span>
       </span>
       <span class="fw-bold font-monospace">
         {{ formatDurationMs(timeRemainingMs) }}
@@ -96,7 +97,7 @@ const rejectedMessage = computed(() => {
       ></div>
     </div>
 
-    <div class="d-flex flex-column gap-3">
+    <div class="d-flex flex-column gap-2 gap-md-3">
       <div v-if="currentTitleMask.trim().length > 0">
         <div class="d-flex justify-content-between align-items-center mb-1">
           <span class="small text-uppercase text-secondary fw-semibold">
@@ -144,25 +145,25 @@ const rejectedMessage = computed(() => {
 
     <div
       v-if="hasSolvedCurrentSong"
-      class="alert alert-success mb-0 d-flex justify-content-between align-items-center flex-wrap gap-2"
+      class="alert alert-success mb-0 py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2"
     >
       <div>
-        <div class="fw-bold fs-5">
+        <div class="fw-bold fs-6 fs-md-5">
           <i class="bi bi-check-circle-fill me-2"></i>Nailed both Title &amp; Artist!
         </div>
         <div v-if="personalOutcome" class="small">
-          Song points earned: <strong>+{{ personalOutcome.pointsAwarded }} pts</strong>
+          Song points: <strong>+{{ personalOutcome.pointsAwarded }} pts</strong>
         </div>
       </div>
       <div v-if="personalOutcome" class="text-end">
-        <div class="fs-4 fw-bold">+{{ personalOutcome.pointsAwarded }} pts</div>
+        <div class="fs-5 fs-md-4 fw-bold">+{{ personalOutcome.pointsAwarded }} pts</div>
         <div class="small">Total: {{ personalOutcome.totalScore.toLocaleString() }} pts</div>
       </div>
     </div>
 
     <div
       v-else-if="hasPassedCurrentSong"
-      class="alert alert-secondary mb-0 d-flex justify-content-between align-items-center flex-wrap gap-2"
+      class="alert alert-secondary mb-0 py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2"
       data-testid="player-passed-banner"
     >
       <div>
@@ -178,22 +179,26 @@ const rejectedMessage = computed(() => {
       </div>
     </div>
 
-    <form v-else class="d-flex flex-column gap-2" @submit.prevent="guess.submitGuess">
+    <form v-else class="ms-guess-dock d-flex flex-column gap-2" @submit.prevent="guess.submitGuess">
       <div class="input-group input-group-lg">
         <input
           v-model="guess.guessInput.value"
           type="text"
           autocomplete="off"
+          autocapitalize="none"
           autocorrect="off"
           spellcheck="false"
+          enterkeyhint="send"
           :placeholder="guessPlaceholder"
           class="form-control bg-dark text-light border-secondary"
           :disabled="status !== RoomStatus.Playing"
+          data-testid="player-guess-input"
         />
         <button
           type="submit"
-          class="btn btn-warning fw-bold text-dark px-4"
+          class="btn btn-warning fw-bold text-dark px-3 px-md-4 ms-touch-target"
           :disabled="!guess.canSubmitGuess.value"
+          data-testid="player-guess-submit"
         >
           <span v-if="guess.submittingGuess.value" class="spinner-border spinner-border-sm"></span>
           <span v-else>Guess</span>
@@ -220,7 +225,7 @@ const rejectedMessage = computed(() => {
       <div v-if="allowPlayerPass" class="d-flex justify-content-end">
         <button
           type="button"
-          class="btn btn-sm btn-outline-secondary"
+          class="btn btn-sm btn-outline-secondary ms-touch-target px-3"
           :disabled="status !== RoomStatus.Playing"
           data-testid="player-pass-button"
           @click="emit('pass')"

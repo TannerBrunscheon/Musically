@@ -99,6 +99,41 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
   const claimingRaffle = shallowRef(false);
 
   const unsubscribers: Array<() => void> = [];
+  const RESUME_DEBOUNCE_MS = 1000;
+  let lastResumeCheckAt = 0;
+  let resumeResyncInFlight = false;
+  let resumeListenersAttached = false;
+
+  async function handleResumeResync(): Promise<void> {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+      return;
+    }
+    if (kickedMessage.value || !live.roomCode.value || !joinedDisplayName.value) {
+      return;
+    }
+    const now = Date.now();
+    if (resumeResyncInFlight || now - lastResumeCheckAt < RESUME_DEBOUNCE_MS) {
+      return;
+    }
+    lastResumeCheckAt = now;
+    resumeResyncInFlight = true;
+    try {
+      await gameHubClient.player.joinRoomAsPlayer(
+        live.roomCode.value,
+        playerSessionId,
+        joinedDisplayName.value,
+      );
+      live.reconnecting.value = false;
+    } catch {
+      // Leave state unchanged; SignalR automatic reconnect or next resume retries.
+    } finally {
+      resumeResyncInFlight = false;
+    }
+  }
+
+  function onVisibilityOrPageShow(): void {
+    void handleResumeResync();
+  }
   const live = useRoomLiveState();
   const { startUiTimer, stopUiTimer } = useRoundElapsedTimer(
     live.status,
@@ -401,6 +436,12 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
         }
       }),
     );
+
+    if (!resumeListenersAttached && typeof document !== 'undefined' && typeof window !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibilityOrPageShow);
+      window.addEventListener('pageshow', onVisibilityOrPageShow);
+      resumeListenersAttached = true;
+    }
   }
 
   function handleLeaveRoom(): void {
@@ -447,6 +488,11 @@ export function usePlayerGame(route: RouteLocationNormalizedLoaded, router: Rout
 
   onScopeDispose(() => {
     stopUiTimer();
+    if (resumeListenersAttached && typeof document !== 'undefined' && typeof window !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibilityOrPageShow);
+      window.removeEventListener('pageshow', onVisibilityOrPageShow);
+      resumeListenersAttached = false;
+    }
     for (const unsubscribe of unsubscribers) {
       unsubscribe();
     }
