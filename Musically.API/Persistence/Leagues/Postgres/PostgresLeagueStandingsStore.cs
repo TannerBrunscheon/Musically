@@ -19,11 +19,11 @@ public sealed class PostgresLeagueStandingsStore(NpgsqlDataSource dataSource) : 
 
         const string sql = """
             INSERT INTO league_match_results (
-                room_code, entity_type, entity_id, league_id, counts_toward_standings,
+                room_code, entity_type, entity_id, league_id, season_id, counts_toward_standings,
                 competition_format, entity_name, final_points, final_rank, played_at_utc, participants_json
             )
             VALUES (
-                @RoomCode, @EntityType, @EntityId, @LeagueId, @CountsTowardStandings,
+                @RoomCode, @EntityType, @EntityId, @LeagueId, @SeasonId, @CountsTowardStandings,
                 @CompetitionFormat, @EntityName, @FinalPoints, @FinalRank, @PlayedAtUtc, @ParticipantsJson::jsonb
             )
             ON CONFLICT (room_code, entity_type, entity_id) DO NOTHING;
@@ -43,6 +43,7 @@ public sealed class PostgresLeagueStandingsStore(NpgsqlDataSource dataSource) : 
                         EntityType = (int)fact.EntityType,
                         fact.EntityId,
                         fact.LeagueId,
+                        fact.SeasonId,
                         fact.CountsTowardStandings,
                         CompetitionFormat = (int)fact.CompetitionFormat,
                         fact.EntityName,
@@ -71,7 +72,11 @@ public sealed class PostgresLeagueStandingsStore(NpgsqlDataSource dataSource) : 
                 COUNT(*)::int AS EntryCount,
                 (array_agg(r.entity_name ORDER BY r.final_rank ASC, r.final_points DESC))[1] AS WinnerName,
                 MAX(r.final_points)::int AS WinnerPoints,
-                MAX(r.played_at_utc) AS PlayedAtUtc
+                MAX(r.played_at_utc) AS PlayedAtUtc,
+                (array_agg(r.season_id ORDER BY r.played_at_utc DESC))[1] AS SeasonId,
+                bool_or(r.is_voided) AS IsVoided,
+                (array_agg(r.void_reason ORDER BY r.voided_at_utc DESC NULLS LAST))[1] AS VoidReason,
+                MAX(r.voided_at_utc) AS VoidedAtUtc
             FROM league_match_results r
             WHERE r.league_id = @LeagueId
             GROUP BY r.room_code
@@ -90,7 +95,11 @@ public sealed class PostgresLeagueStandingsStore(NpgsqlDataSource dataSource) : 
             r.EntryCount,
             r.WinnerName,
             r.WinnerPoints,
-            new DateTimeOffset(DateTime.SpecifyKind(r.PlayedAtUtc, DateTimeKind.Utc)))).ToArray();
+            new DateTimeOffset(DateTime.SpecifyKind(r.PlayedAtUtc, DateTimeKind.Utc)),
+            r.SeasonId,
+            r.IsVoided,
+            r.VoidReason,
+            r.VoidedAtUtc.HasValue ? new DateTimeOffset(DateTime.SpecifyKind(r.VoidedAtUtc.Value, DateTimeKind.Utc)) : null)).ToArray();
     }
 
     public async Task<LeagueStandingsResponseDto> GetStandingsAsync(
@@ -108,7 +117,11 @@ public sealed class PostgresLeagueStandingsStore(NpgsqlDataSource dataSource) : 
                 final_points AS FinalPoints,
                 final_rank AS FinalRank,
                 played_at_utc AS PlayedAtUtc,
-                participants_json::text AS ParticipantsJson
+                participants_json::text AS ParticipantsJson,
+                season_id AS SeasonId,
+                is_voided AS IsVoided,
+                void_reason AS VoidReason,
+                voided_at_utc AS VoidedAtUtc
             FROM league_match_results
             WHERE league_id = @LeagueId
             ORDER BY played_at_utc DESC;
@@ -176,7 +189,11 @@ public sealed class PostgresLeagueStandingsStore(NpgsqlDataSource dataSource) : 
             FinalRank: r.FinalRank,
             PlayedAtUtc: new DateTimeOffset(DateTime.SpecifyKind(r.PlayedAtUtc, DateTimeKind.Utc)),
             ParticipantUserIds: ParseParticipants(r.ParticipantsJson),
-            IsSoloEntity: teamSoloMap.GetValueOrDefault(r.EntityId, false))).ToArray();
+            IsSoloEntity: teamSoloMap.GetValueOrDefault(r.EntityId, false),
+            SeasonId: r.SeasonId,
+            IsVoided: r.IsVoided,
+            VoidReason: r.VoidReason,
+            VoidedAtUtc: r.VoidedAtUtc.HasValue ? new DateTimeOffset(DateTime.SpecifyKind(r.VoidedAtUtc.Value, DateTimeKind.Utc)) : null)).ToArray();
 
         return LeagueStandingsAggregator.Build(
             league,
@@ -214,6 +231,10 @@ public sealed class PostgresLeagueStandingsStore(NpgsqlDataSource dataSource) : 
         public string? WinnerName { get; set; }
         public int WinnerPoints { get; set; }
         public DateTime PlayedAtUtc { get; set; }
+        public Guid? SeasonId { get; set; }
+        public bool IsVoided { get; set; }
+        public string? VoidReason { get; set; }
+        public DateTime? VoidedAtUtc { get; set; }
     }
 
     private sealed class ResultRow
@@ -228,6 +249,10 @@ public sealed class PostgresLeagueStandingsStore(NpgsqlDataSource dataSource) : 
         public int FinalRank { get; set; }
         public DateTime PlayedAtUtc { get; set; }
         public string? ParticipantsJson { get; set; }
+        public Guid? SeasonId { get; set; }
+        public bool IsVoided { get; set; }
+        public string? VoidReason { get; set; }
+        public DateTime? VoidedAtUtc { get; set; }
     }
 
     private sealed class TeamMetaRow

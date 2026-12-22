@@ -25,7 +25,7 @@ internal static class LeagueStandingsAggregator
             : LeagueEntityType.Player;
 
         LeagueMatchResultFact[] relevantFacts = allFacts
-            .Where(f => f.LeagueId == league.LeagueId && f.EntityType == targetEntityType)
+            .Where(f => f.LeagueId == league.LeagueId && f.EntityType == targetEntityType && !f.IsVoided)
             .ToArray();
 
         int completedStandingsGames = relevantFacts

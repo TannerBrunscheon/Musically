@@ -14,7 +14,11 @@ public sealed record LeagueMatchResultFact(
     int FinalRank,
     DateTimeOffset PlayedAtUtc,
     IReadOnlyList<Guid> ParticipantUserIds,
-    bool IsSoloEntity = false);
+    bool IsSoloEntity = false,
+    Guid? SeasonId = null,
+    bool IsVoided = false,
+    string? VoidReason = null,
+    DateTimeOffset? VoidedAtUtc = null);
 
 public interface ILeagueStandingsStore
 {

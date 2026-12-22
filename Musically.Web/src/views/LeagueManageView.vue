@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import HostGameRulesPanel from '@/components/host/rules/HostGameRulesPanel.vue';
 import LeagueHostsSection from '@/components/leagues/LeagueHostsSection.vue';
+import LeagueSeasonsManageTab from '@/components/leagues/LeagueSeasonsManageTab.vue';
 import LeagueSettingsForm from '@/components/leagues/LeagueSettingsForm.vue';
 import { leaguesApi } from '@/services/leaguesApi';
 import type { RoomOptionsDto, UpdateRoomOptionsInputDto } from '@/types/game';
@@ -27,6 +28,7 @@ const loading = ref(true);
 const busy = ref(false);
 const error = ref('');
 const statusMessage = ref('');
+const manageTab = ref<'settings' | 'rules' | 'hosts' | 'seasons'>('settings');
 
 async function loadMembersAndInvites() {
   if (!league.value || league.value.currentUserRole !== LeagueMemberRole.Admin) return;
@@ -126,14 +128,58 @@ onMounted(load);
       <div v-if="error" class="alert alert-danger py-2 small mb-0">{{ error }}</div>
       <div v-if="statusMessage" class="alert alert-success py-2 small mb-0">{{ statusMessage }}</div>
 
+      <ul class="nav nav-tabs border-secondary" role="tablist">
+        <li class="nav-item" role="presentation">
+          <button
+            type="button"
+            class="nav-link"
+            :class="manageTab === 'settings' ? 'active bg-dark text-warning border-secondary' : 'text-light'"
+            @click="manageTab = 'settings'"
+          >
+            Settings
+          </button>
+        </li>
+        <li class="nav-item" role="presentation">
+          <button
+            type="button"
+            class="nav-link"
+            :class="manageTab === 'rules' ? 'active bg-dark text-warning border-secondary' : 'text-light'"
+            @click="manageTab = 'rules'"
+          >
+            Default Rules
+          </button>
+        </li>
+        <li class="nav-item" role="presentation">
+          <button
+            type="button"
+            class="nav-link"
+            :class="manageTab === 'hosts' ? 'active bg-dark text-warning border-secondary' : 'text-light'"
+            @click="manageTab = 'hosts'"
+          >
+            Hosts
+          </button>
+        </li>
+        <li class="nav-item" role="presentation">
+          <button
+            type="button"
+            class="nav-link"
+            :class="manageTab === 'seasons' ? 'active bg-dark text-warning border-secondary' : 'text-light'"
+            @click="manageTab = 'seasons'"
+          >
+            Seasons
+          </button>
+        </li>
+      </ul>
+
       <LeagueSettingsForm
+        v-if="manageTab === 'settings'"
         v-model:league-name="draftName"
         v-model="draftSettings"
         :busy="busy"
         @save="saveSettings"
       />
 
-      <div class="ms-card p-3 p-md-4 text-light">
+      <div v-else-if="manageTab === 'rules'" class="ms-card p-3 p-md-4 text-light">
         <h2 class="h5 mb-3">League Default Game Rules</h2>
         <HostGameRulesPanel
           v-model="draftRules"
@@ -144,11 +190,20 @@ onMounted(load);
       </div>
 
       <LeagueHostsSection
+        v-else-if="manageTab === 'hosts'"
         :slug="league.slug"
         :owner-user-id="league.ownerUserId"
         :members="members"
         :invites="invites"
         @refresh="loadMembersAndInvites"
+      />
+
+      <LeagueSeasonsManageTab
+        v-else
+        :league="league"
+        :draft-settings="draftSettings"
+        @update:league="(val) => { league = val; draftSettings = { ...val.settings }; }"
+        @update:seasons-enabled="(enabled) => { if (draftSettings) draftSettings = { ...draftSettings, seasonsEnabled: enabled }; }"
       />
     </div>
   </main>

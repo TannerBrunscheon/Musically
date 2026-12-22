@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
+import { seasonsApi } from '@/services/seasonsApi';
 import { useAuthStore } from '@/stores/useAuthStore';
+import type { ProfileSeasonTrophyDto } from '@/types/seasons';
 import { getOrCreatePlayerSessionId, HttpError } from '@/utils/sessionStorage';
 
 const authStore = useAuthStore();
@@ -15,6 +17,7 @@ const claiming = ref(false);
 const claimSuccessMessage = ref<string | null>(null);
 const claimErrorMessage = ref<string | null>(null);
 const loadingData = ref(false);
+const seasonTrophies = ref<ProfileSeasonTrophyDto[]>([]);
 let autoClaimAttempted = false;
 
 const formattedAverageSolve = computed(() => {
@@ -63,8 +66,13 @@ async function loadProfileAndStats(): Promise<void> {
   }
   loadingData.value = true;
   try {
-    const [profile] = await Promise.all([authStore.fetchProfile(), authStore.fetchStats()]);
+    const [profile, , trophies] = await Promise.all([
+      authStore.fetchProfile(),
+      authStore.fetchStats(),
+      seasonsApi.getMyTrophies().catch(() => [] as ProfileSeasonTrophyDto[]),
+    ]);
     displayNameInput.value = profile.displayName;
+    seasonTrophies.value = trophies;
     await tryAutoClaimGuestHistory();
   } catch (err) {
     nameErrorMessage.value = err instanceof Error ? err.message : 'Unable to load profile.';
@@ -293,6 +301,31 @@ onMounted(() => {
               <span class="fw-bold text-light">
                 {{ (authStore.stats?.totalPoints ?? 0).toLocaleString() }}
               </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Season Trophies -->
+      <section v-if="seasonTrophies.length > 0" class="ms-card p-4">
+        <h2 class="h5 fw-bold mb-3">
+          <i class="bi bi-trophy-fill text-warning me-2"></i>Season Trophies
+        </h2>
+        <div class="row g-3">
+          <div v-for="trophy in seasonTrophies" :key="`${trophy.seasonId}-${trophy.entityId}`" class="col-md-6">
+            <div class="ms-subcard p-3 h-100 d-flex flex-column gap-1">
+              <div class="d-flex justify-content-between align-items-center gap-2">
+                <span class="badge bg-warning text-dark">Season Champion</span>
+                <span class="small text-light opacity-75">
+                  {{ new Date(trophy.awardedAtUtc).toLocaleDateString() }}
+                </span>
+              </div>
+              <div class="fw-semibold text-warning mt-1">
+                {{ trophy.leagueName }} — {{ trophy.seasonName }}
+              </div>
+              <div class="small text-light">
+                {{ trophy.entityName }} · {{ trophy.finalPoints.toLocaleString() }} pts
+              </div>
             </div>
           </div>
         </div>

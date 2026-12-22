@@ -103,3 +103,18 @@
 
 ### Anti-Spoiler Filter (`ChatSpoilerFilter`)
 - **Definition**: Pure in-memory guard executed on Public Room Chat during `Buffering`/`Playing`/`Paused` (and while an active Theme Round's theme is unrevealed). Uses standard/forgiving `GuessMatcher` + `TitleSanitizer` independent of the room's `#121` matching strictness to block messages matching the active song's Title, Artist, or hidden Theme answer, returning a private rejection notice to the sender.
+
+### Season (`seasons` / `SeasonsEnabled`)
+- **Definition**: An optional, opt-in competitive period inside a `Weekly League` (off by default via `LeagueSettingsDto.SeasonsEnabled = false`). When enabled, a League has at most one non-archived season at a time (`RegistrationOpen` → `Active` → `Archived`), scoping `/leagues/:slug` standings and roster views and enabling archived season history.
+
+### Season Rules (`SeasonRulesDto`)
+- **Definition**: Per-League default and per-Season scoring configuration edited in the dedicated **`Seasons`** tab on `/leagues/:slug/manage`: `SeasonScoringMode` (`Cumulative` | `NightlyPlacementPoints`), configurable placement points table, `DropLowestWeeks`, ordered `SeasonTiebreaker` list (`MatchWins`, `HighestSingleMatchScore`, `AverageScore`), and `DefaultRosterCarryOver` (`CarryOver` | `FreshRegistration`). Rules lock once the season's first `CountsTowardStandings = true` match completes.
+
+### Season Roster (`season_rosters`)
+- **Definition**: Per-season snapshot of participating entities (`Player` or `Team`) and their active members (`members_json`). Updates live during `RegistrationOpen` / `Active` (honoring `LeagueAutoEnroll` and departures) and freezes permanently when the season is `Archived` so historical records and trophies never rewrite.
+
+### Voided Match (`is_voided` on `league_match_results`)
+- **Definition**: A completed League match excluded reversibly by a League Admin (with `void_reason`, `voided_by_user_id`, `voided_at_utc`) from both Season Standings and the rolling `Regular` badge window while leaving the underlying `rooms` / `room_events` game tape intact.
+
+### Season Champion (`season_champions`)
+- **Definition**: Frozen award persisted when a season with at least one counted match is `Archived`, crowning every rank `1` entity (supporting exact-tie co-champions). For Teams, only active members present in `season_rosters` at close receive the trophy on `/profile`; departed players do not.
