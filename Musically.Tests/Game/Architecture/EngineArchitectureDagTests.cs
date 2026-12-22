@@ -15,6 +15,7 @@ public sealed class EngineArchitectureDagTests
             ["Musically.API.Game"] = 0,          // RoomRuntimeState, RoomStateMachine, SelectedTrack, IRoomEventSink
             ["Musically.API.Game.Events"] = 0,   // RoomEvent, RoomEventReducer, RoomEventStream
             ["Musically.API.Game.Rules"] = 0,    // GuessMatcher, RevealScheduleBuilder, ScoreCalculator, TitleSanitizer, RoomDomainRules
+            ["Musically.API.Game.Chat"] = 0,     // ChatSpoilerFilter, RoomChatBuffer
             ["Musically.API.Game.Engine"] = 0,   // Shared kernel metadata, EngineLayer, GameTimeProvider, RoomStateHydration
             ["Musically.API.Game.Shared"] = 1,   // Shared Layer 1 HostAuthorization, RoundEndTransition, LifecycleDecisions, RoomCreationRuntimePlanner
             ["Musically.API.Game.Flow"] = 2,     // Pure Layer 2 round & song progression decisions

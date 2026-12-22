@@ -40,8 +40,10 @@ public sealed class WireContractSnapshotTests
             "GetDisplayPlayersPage(String roomCode, String displayToken, Int32 page, Int32 pageSize) -> Task<RoomPlayersPageDto> [Authorize=False]",
             "GetDisplayToken(String roomCode, String hostToken) -> Task<DisplayTokenResultDto> [Authorize=True]",
             "GetHostRaffleState(String roomCode, String hostToken) -> Task<RaffleHostLedgerDto> [Authorize=True]",
+            "GetHostRoomChatHistory(String roomCode, String hostToken) -> Task<RoomChatHistoryDto> [Authorize=True]",
             "GetHostThemeGuesses(String roomCode, String hostToken, Int32 gameRoundNumber) -> Task<IReadOnlyList<ThemeGuessDto>> [Authorize=True]",
             "GetModerationRoster(String roomCode, String hostToken, String? search, Int32 page, Int32 pageSize) -> Task<ModerationRosterPageDto> [Authorize=True]",
+            "GetRoomChatHistory(String roomCode, String playerSessionId) -> Task<RoomChatHistoryDto> [Authorize=False]",
             "GetRoomPlayersPage(String roomCode, Int32 page, Int32 pageSize) -> Task<RoomPlayersPageDto> [Authorize=True]",
             "GetRoomScoreboards(String roomCode) -> Task<RoomScoreboardsDto> [Authorize=False]",
             "GetUpcomingQueue(String roomCode, String hostToken) -> Task<RoomQueueDto> [Authorize=True]",
@@ -62,9 +64,13 @@ public sealed class WireContractSnapshotTests
             "ReorderRoundQueue(String roomCode, String hostToken, Int32 gameRoundNumber, IReadOnlyList<Guid> orderedUpcomingTrackIds) -> Task<RoomQueueDto> [Authorize=True]",
             "ReplaceAndCreateGameRoom(String hostName, Int32 totalRounds, Int32 songsPerRound, String providerType, String? externalPlaylistId, IReadOnlyList<RoundConfigInputDto>? roundConfigs, ScoringMode scoringMode, RoomOptionsDto? roomOptions, MatchEventSettingsDto? matchSettings) -> Task<CreateRoomResultDto> [Authorize=True]",
             "ReplaceQueuedTrack(String roomCode, String hostToken, Int32 gameRoundNumber, Int32 songNumber, Guid replacementTrackId) -> Task<RoomQueueDto> [Authorize=True]",
+            "ResolveDirectMessage(String roomCode, String hostToken, Guid messageId, Boolean isResolved) -> Task<RoomChatMessageDto> [Authorize=True]",
             "ResumePlayback(String roomCode, String hostToken, Guid roundId, Int32 audioCurrentTimeMs) -> Task [Authorize=True]",
             "SearchRoundPlaylistTracks(String roomCode, String hostToken, Int32 gameRoundNumber, String? query, Int32 limit) -> Task<IReadOnlyList<PlaylistTrackOptionDto>> [Authorize=True]",
             "SelectThemeWinner(String roomCode, String hostToken, Guid guessId) -> Task<ThemeGuessDto> [Authorize=True]",
+            "SendHostChatMessage(String roomCode, String hostToken, String messageText, Nullable<Guid>? recipientPlayerId, Nullable<Guid>? replyToMessageId) -> Task<ChatSendOutcomeDto> [Authorize=True]",
+            "SendRoomChatMessage(String roomCode, String playerSessionId, String messageText, ChatChannel channel) -> Task<ChatSendOutcomeDto> [Authorize=False]",
+            "SetPlayerChatMute(String roomCode, String hostToken, Guid playerId, Boolean isMuted) -> Task<RoomChatMuteUpdatedDto> [Authorize=True]",
             "SetRoundSongCount(String roomCode, String hostToken, Int32 gameRoundNumber, Int32 targetSongCount) -> Task<RoomQueueDto> [Authorize=True]",
             "SetStageJoinQrOverlay(String roomCode, String hostToken, Boolean showJoinQrOverlay) -> Task [Authorize=True]",
             "ShuffleRoundQueue(String roomCode, String hostToken, Int32 gameRoundNumber) -> Task<RoomQueueDto> [Authorize=True]",
@@ -95,6 +101,9 @@ public sealed class WireContractSnapshotTests
 
         string[] expectedCallbacks =
         [
+            "ChatMessageRejected(ChatMessageRejectedDto rejection) -> Task",
+            "DirectChatMessageReceived(RoomChatMessageDto message) -> Task",
+            "DirectChatMessageResolved(Guid messageId, Boolean isResolved) -> Task",
             "DisplayConnectionCountUpdated(Int32 displayConnectionCount) -> Task",
             "DisplayTokenRevoked(String roomCode) -> Task",
             "FullStateSync(RoomSyncSnapshotDto snapshot) -> Task",
@@ -112,6 +121,8 @@ public sealed class WireContractSnapshotTests
             "RaffleHostLedgerUpdated(RaffleHostLedgerDto ledger) -> Task",
             "RaffleTicketsAwarded(RaffleTicketAwardNotificationDto award) -> Task",
             "RevealCharacters(Guid roundId, IReadOnlyList<CharRevealDto> reveals) -> Task",
+            "RoomChatMessageReceived(RoomChatMessageDto message) -> Task",
+            "RoomChatMuteUpdated(RoomChatMuteUpdatedDto mute) -> Task",
             "RoomOptionsUpdated(RoomOptionsDto options) -> Task",
             "RoomQueueUpdated(RoomQueueDto queue) -> Task",
             "RoomRosterUpdated(Int32 activePlayerCount, IReadOnlyList<PlayerSummaryDto> topPlayers) -> Task",
@@ -147,6 +158,10 @@ public sealed class WireContractSnapshotTests
             nameof(ActiveHostRoomDto),
             nameof(AddLeagueTeamMemberRequest),
             nameof(CharRevealDto),
+            nameof(ChatChannel),
+            nameof(ChatMessageRejectedDto),
+            nameof(ChatOptionsDto),
+            nameof(ChatSendOutcomeDto),
             nameof(CompetitionFormat),
             nameof(ConnectLeagueHostRequest),
             nameof(CreateLeagueHostInviteRequest),
@@ -201,6 +216,9 @@ public sealed class WireContractSnapshotTests
             nameof(RevealTarget),
             nameof(RevealTargetMode),
             nameof(RevealTargetWire),
+            nameof(RoomChatHistoryDto),
+            nameof(RoomChatMessageDto),
+            nameof(RoomChatMuteUpdatedDto),
             nameof(RoomOptionsDto),
             nameof(RoomPlayersPageDto),
             nameof(RoomQueueDto),
@@ -293,10 +311,10 @@ public sealed class WireContractSnapshotTests
             """{"roomCode":"ABCD","displayToken":"dt"}""",
             Serialize(new DisplayTokenResultDto("ABCD", "dt")));
         const string expectedRoomOptionsJson =
-            """{"scoring":{"scoringMode":1,"maxSongPoints":1000,"minFloorPoints":150,"titlePointSharePercent":50,"decayCurve":0,"wrongGuessPenalty":0,"relativeRoundTargetPoints":1000},"reveals":{"maxRevealPercent":100,"initialSilenceSeconds":8,"finalRevealBufferSeconds":4,"revealOrder":0,"revealTargetMode":0,"showWordStructure":0},"matching":{"requiredTargets":0,"wrongGuessCooldownMs":1000,"maxGuessesPerSong":null,"typoTolerance":1,"ignoreLeadingThe":true,"allowAmpersandSwap":true,"requireFeaturedArtist":false,"stripEditionTags":true},"pacing":{"allowPlayerPass":false,"endSongEarlyMode":0,"endSongEarlyThreshold":100,"lockRoomAfterStart":false,"hideLiveScoresUntilSummary":false,"showStageSolvers":true},"autoAdvanceEnabled":true,"summaryDurationMs":7000,"scoreboardRevealIntervalMs":1000,"raffles":null,"theme":null}""";
+            """{"scoring":{"scoringMode":1,"maxSongPoints":1000,"minFloorPoints":150,"titlePointSharePercent":50,"decayCurve":0,"wrongGuessPenalty":0,"relativeRoundTargetPoints":1000},"reveals":{"maxRevealPercent":100,"initialSilenceSeconds":8,"finalRevealBufferSeconds":4,"revealOrder":0,"revealTargetMode":0,"showWordStructure":0},"matching":{"requiredTargets":0,"wrongGuessCooldownMs":1000,"maxGuessesPerSong":null,"typoTolerance":1,"ignoreLeadingThe":true,"allowAmpersandSwap":true,"requireFeaturedArtist":false,"stripEditionTags":true},"pacing":{"allowPlayerPass":false,"endSongEarlyMode":0,"endSongEarlyThreshold":100,"lockRoomAfterStart":false,"hideLiveScoresUntilSummary":false,"showStageSolvers":true},"autoAdvanceEnabled":true,"summaryDurationMs":7000,"scoreboardRevealIntervalMs":1000,"raffles":null,"theme":null,"chat":null}""";
         Assert.Equal(expectedRoomOptionsJson, Serialize(roomOptions));
         Assert.Equal(
-            """{"scoring":{"scoringMode":0,"maxSongPoints":1000,"minFloorPoints":150,"titlePointSharePercent":50,"decayCurve":0,"wrongGuessPenalty":0,"relativeRoundTargetPoints":1000},"reveals":null,"matching":null,"pacing":{"allowPlayerPass":false,"endSongEarlyMode":1,"endSongEarlyThreshold":100,"lockRoomAfterStart":false,"hideLiveScoresUntilSummary":false,"showStageSolvers":true},"autoAdvanceEnabled":false,"summaryDurationMs":4000,"scoreboardRevealIntervalMs":0,"raffles":null,"theme":null}""",
+            """{"scoring":{"scoringMode":0,"maxSongPoints":1000,"minFloorPoints":150,"titlePointSharePercent":50,"decayCurve":0,"wrongGuessPenalty":0,"relativeRoundTargetPoints":1000},"reveals":null,"matching":null,"pacing":{"allowPlayerPass":false,"endSongEarlyMode":1,"endSongEarlyThreshold":100,"lockRoomAfterStart":false,"hideLiveScoresUntilSummary":false,"showStageSolvers":true},"autoAdvanceEnabled":false,"summaryDurationMs":4000,"scoreboardRevealIntervalMs":0,"raffles":null,"theme":null,"chat":null}""",
             Serialize(new UpdateRoomOptionsInputDto(
                 Scoring: new ScoringRulesDto(ScoringMode: ScoringMode.Absolute),
                 Pacing: new PacingRulesDto(EndSongEarlyMode: EndSongEarlyMode.AllSolved),

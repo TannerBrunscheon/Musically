@@ -5,7 +5,6 @@ import { createHostRoom, joinRoomAsPlayer, readActiveTrackOnHost } from './fixtu
 
 test.describe('Room Chat & Direct-to-Host (#68)', () => {
   test('supports public chat, anti-spoiler block, private direct-to-host, host reply, and live mute toggle', async ({
-    baseUrl,
     createUser,
     createGuestPage,
   }) => {
@@ -20,21 +19,20 @@ test.describe('Room Chat & Direct-to-Host (#68)', () => {
     const { context: playerBCtx, page: playerBPage } = await createGuestPage();
 
     try {
-      const { roomCode } = await createHostRoom({
-        baseUrl,
-        hostPage,
-        stagePage,
-        rounds: 1,
+      const { roomCode, stageUrl } = await createHostRoom(hostPage, {
+        totalRounds: 1,
         songsPerRound: 1,
-        competitionFormat: 'Solo',
       });
+      await stagePage.goto(stageUrl, { waitUntil: 'networkidle' });
 
-      await joinRoomAsPlayer({ baseUrl, playerPage: playerAPage, roomCode, displayName: 'AliceChat' });
-      await joinRoomAsPlayer({ baseUrl, playerPage: playerBPage, roomCode, displayName: 'BobChat' });
+      await joinRoomAsPlayer(playerAPage, roomCode, 'AliceChat');
+      await joinRoomAsPlayer(playerBPage, roomCode, 'BobChat');
 
       // Start Round 1 so anti-spoiler filter is active
       await hostPage.getByTestId('start-round-one-btn').click();
-      await expect(playerAPage.getByTestId('player-guess-input')).toBeVisible({ timeout: 15_000 });
+      await expect(playerAPage.getByPlaceholder(/Guess song title or artist/i).first()).toBeVisible({
+        timeout: 15_000,
+      });
       const activeTrack = await readActiveTrackOnHost(hostPage);
 
       // Player A opens chat drawer and sends normal public message
