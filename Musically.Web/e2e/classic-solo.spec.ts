@@ -41,6 +41,7 @@ test.describe('Classic Solo game, full leaderboards, controls, reconnect & repla
 
     // Player A solves both title and artist; Player B solves title only
     await submitPlayerGuess(playerA.page, track.cleanTitle);
+    await expect(playerA.page.getByText(/Solved/i).first()).toBeVisible({ timeout: 15_000 });
     await submitPlayerGuess(playerA.page, track.artistName);
     await expect(playerA.page.locator('.alert-success')).toContainText(/Nailed both/i, {
       timeout: 15_000,
