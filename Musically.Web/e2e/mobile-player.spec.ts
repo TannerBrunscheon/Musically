@@ -41,18 +41,20 @@ test.describe('Mobile-First Player Experience (#40)', () => {
     createGuestPage,
   }) => {
     const hostSuffix = uniqueSuffix();
-    const { page: hostPage } = await createUser({
+    const { context: hostCtx, page: hostPage } = await createUser({
       email: `e2e-host-mobile-${hostSuffix}@example.com`,
       displayName: `HostMobile-${hostSuffix}`,
     });
+    const stagePage = await hostCtx.newPage();
 
     const { context: playerCtx, page: playerPage } = await createGuestPage();
     try {
       await playerPage.setViewportSize({ width: 360, height: 640 });
-      const { roomCode } = await createHostRoom(hostPage, {
+      const { roomCode, stageUrl } = await createHostRoom(hostPage, {
         totalRounds: 1,
         songsPerRound: 1,
       });
+      await stagePage.goto(stageUrl, { waitUntil: 'networkidle' });
 
       // QR-link join screen checks
       await playerPage.goto(`/play/${roomCode}`, { waitUntil: 'networkidle' });
@@ -122,6 +124,7 @@ test.describe('Mobile-First Player Experience (#40)', () => {
       await expect(playerPage.getByText('Game Over!')).toBeVisible({ timeout: 15_000 });
       await assertNoHorizontalOverflow(playerPage, 'finished-375x667');
     } finally {
+      await stagePage.close();
       await playerCtx.close();
     }
   });

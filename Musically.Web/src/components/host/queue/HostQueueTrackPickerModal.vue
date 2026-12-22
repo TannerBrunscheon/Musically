@@ -19,11 +19,12 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div>
+  <div @keydown.esc="emit('close')">
     <div class="d-flex gap-2 mb-2">
       <input
         :value="query"
         type="search"
+        :aria-label="placeholder"
         class="form-control form-control-sm bg-dark text-light border-secondary"
         :placeholder="placeholder"
         @input="emit('update:query', ($event.target as HTMLInputElement).value)"

@@ -29,7 +29,10 @@ function closeNav(): void {
 
 <template>
   <div class="ms-app-shell text-light d-flex flex-column">
-    <nav v-if="!hideNavbar" class="navbar navbar-expand-md navbar-dark ms-navbar sticky-top px-3 py-2">
+    <a href="#main-content" class="ms-skip-link visually-hidden-focusable">
+      Skip to main content
+    </a>
+    <nav v-if="!hideNavbar" aria-label="Primary navigation" class="navbar navbar-expand-md navbar-dark ms-navbar sticky-top px-3 py-2">
       <div class="container-xl px-0">
         <RouterLink class="navbar-brand fw-bold d-flex align-items-center gap-2" to="/" @click="closeNav">
           <i class="bi bi-music-note-beamed text-warning"></i>
@@ -116,6 +119,8 @@ function closeNav(): void {
     </nav>
 
     <main
+      id="main-content"
+      tabindex="-1"
       class="flex-grow-1 d-flex flex-column ms-main-container"
       :class="hideNavbar ? 'container-fluid py-3 px-3 px-md-4' : 'container-xl py-4 px-3'"
     >

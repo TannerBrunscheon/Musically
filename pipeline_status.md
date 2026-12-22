@@ -11,7 +11,7 @@
 | **Pipeline Phase** | Idle (ready for next mission) |
 | **Coordination Files** | 01 ⬜  02 ⬜  03 ⬜  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
 | **Session Count** | 37 |
-| **Last Architecture Sweep** | 30 (2026-12-21) |
+| **Last Architecture Sweep** | 37 (2026-12-21) |
 | **Authorized Scope** | `(none)` |
 
 ---
@@ -28,8 +28,8 @@
 
 ## 📜 Recent Missions (max 3 — full history: [.docs/quality/CHANGELOG.md](.docs/quality/CHANGELOG.md) → [.docs/archive/changelog-history.md](.docs/archive/changelog-history.md))
 - `#40` — Mobile-First Player Experience Optimization Pass (single PR `feat/40-mobile-player-ux`: `viewport-fit=cover` + `interactive-widget=resizes-content`, `100dvh` + safe areas, `>= 16px` mobile inputs, `>= 44×44px` `.ms-touch-target`, fluid `clamp()` `RevealBoard` w/ wrapping words, collapsed mobile navbar, redesigned Round/Song/Score sticky header w/ Chat & Leave icons, sticky bottom guess dock, mobile chat bottom sheet, debounced `visibilitychange`/`pageshow` resync; `115/115` Vitest, `mobile-player.spec.ts`, `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#40` 2026-12-21)
+- `#91` — WCAG 2.2 AA Accessibility Audit, Dark-Theme Dividers & Hygiene Sweep 37 (single PR `chore/91-wcag-accessibility-audit`: `#b5c1d6` `text-secondary` contrast, global `.border-secondary-subtle` → `var(--ms-border)`, `Create a Game` headings & semantic `role="group"`, skip-to-content link, `:focus-visible` rings, `prefers-reduced-motion`, `aria-live` alerts, Escape-to-close modal, `CHANGELOG` rollover `#92/#49/#48`, `## Index` headers; `109/109` Vitest) → `.docs/quality/CHANGELOG.md` (`#91` 2026-12-21)
 - `#122` — Season Management (single PR `feat/122-season-management`: `V15` schema, opt-in `SeasonsEnabled = false` in dedicated `Seasons` tab on `/leagues/:slug/manage`, pure `SeasonRulesNormalizer` & `SeasonStandingsCalculator`, `ISeasonStore` Postgres + InMemory, reversible Void/Restore excluding from standings & `Regular` window, atomic archive + `season_champions`, `Season History` tab, `/profile` `Season Trophies`; `39/39` xUnit, `109/109` Vitest, `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#122` 2026-12-21)
-- `#68` — Live Room Chat & Direct-to-Host Messaging (PR `#154`: pure `ChatSpoilerFilter` + ephemeral `RoomChatBuffer` in `RoomGrain`, `ChatOptionsDto`, strict 1:1 Direct-to-Host routing excluding `:display`, `PlayerChatDrawer`, tabbed Host Live Console feeds, Moderation & Settings mute controls; `21/21` new chat xUnit, `107/107` Vitest, `room-chat.spec.ts`) → `.docs/domain/signalr-hub.md`
 
 ---
 
