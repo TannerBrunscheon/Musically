@@ -7,7 +7,7 @@ using Npgsql;
 
 namespace Musically.API.Persistence.Leagues.Postgres;
 
-public sealed partial class PostgresSeasonStore
+internal sealed class PostgresSeasonRosterSync(NpgsqlDataSource dataSource)
 {
     public async Task<bool> RegisterRosterEntityAsync(
         LeagueDetailDto league,
@@ -50,7 +50,7 @@ public sealed partial class PostgresSeasonStore
                     EntityId = entityId,
                     EntityName = entityName,
                     IsSoloEntity = isSoloEntity,
-                    MembersJson = JsonSerializer.Serialize(members, JsonOptions)
+                    MembersJson = JsonSerializer.Serialize(members, PostgresSeasonRowMappers.JsonOptions)
                 },
                 cancellationToken: cancellationToken));
 
@@ -87,7 +87,7 @@ public sealed partial class PostgresSeasonStore
         await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(cancellationToken);
         await using NpgsqlTransaction tx = await conn.BeginTransactionAsync(cancellationToken);
 
-        SeasonRow? open = await conn.QuerySingleOrDefaultAsync<SeasonRow>(
+        PostgresSeasonRowMappers.SeasonRow? open = await conn.QuerySingleOrDefaultAsync<PostgresSeasonRowMappers.SeasonRow>(
             new CommandDefinition(
                 """
                 SELECT season_id AS SeasonId, league_id AS LeagueId, season_number AS SeasonNumber,
@@ -201,7 +201,7 @@ public sealed partial class PostgresSeasonStore
     }
 
 
-    private static async Task SeedCarryOverRosterAsync(
+    internal static async Task SeedCarryOverRosterAsync(
         NpgsqlConnection conn,
         NpgsqlTransaction tx,
         LeagueDetailDto league,
@@ -214,7 +214,7 @@ public sealed partial class PostgresSeasonStore
         }
     }
 
-    private static async Task SyncAllActiveTeamsToSeasonTxAsync(
+    internal static async Task SyncAllActiveTeamsToSeasonTxAsync(
         NpgsqlConnection conn,
         NpgsqlTransaction tx,
         Guid leagueId,
@@ -234,7 +234,7 @@ public sealed partial class PostgresSeasonStore
         }
     }
 
-    private static async Task SyncSingleTeamToSeasonTxAsync(
+    internal static async Task SyncSingleTeamToSeasonTxAsync(
         NpgsqlConnection conn,
         NpgsqlTransaction? tx,
         Guid leagueId,
@@ -242,7 +242,7 @@ public sealed partial class PostgresSeasonStore
         Guid teamId,
         CancellationToken ct)
     {
-        TeamSyncRow? team = await conn.QuerySingleOrDefaultAsync<TeamSyncRow>(
+        PostgresSeasonRowMappers.TeamSyncRow? team = await conn.QuerySingleOrDefaultAsync<PostgresSeasonRowMappers.TeamSyncRow>(
             new CommandDefinition(
                 "SELECT team_id AS TeamId, name AS Name, is_solo_entity AS IsSoloEntity, is_archived AS IsArchived FROM league_teams WHERE league_id = @LeagueId AND team_id = @TeamId;",
                 new { LeagueId = leagueId, TeamId = teamId },
@@ -265,7 +265,7 @@ public sealed partial class PostgresSeasonStore
             return;
         }
 
-        IEnumerable<TeamMemberSyncRow> memberRows = await conn.QueryAsync<TeamMemberSyncRow>(
+        IEnumerable<PostgresSeasonRowMappers.TeamMemberSyncRow> memberRows = await conn.QueryAsync<PostgresSeasonRowMappers.TeamMemberSyncRow>(
             new CommandDefinition(
                 """
                 SELECT tm.user_id AS UserId, u.display_name AS DisplayName, tm.role AS Role, tm.joined_at_utc AS JoinedAtUtc
@@ -279,7 +279,7 @@ public sealed partial class PostgresSeasonStore
                 cancellationToken: ct));
 
         SeasonRosterMemberDto[] members = memberRows
-            .Select(m => new SeasonRosterMemberDto(m.UserId, m.DisplayName, (LeagueTeamRole)m.Role, ToUtcOffset(m.JoinedAtUtc)))
+            .Select(m => new SeasonRosterMemberDto(m.UserId, m.DisplayName, (LeagueTeamRole)m.Role, PostgresSeasonRowMappers.ToUtcOffset(m.JoinedAtUtc)))
             .ToArray();
 
         await conn.ExecuteAsync(
@@ -300,7 +300,7 @@ public sealed partial class PostgresSeasonStore
                     TeamId = teamId,
                     team.Name,
                     team.IsSoloEntity,
-                    MembersJson = JsonSerializer.Serialize(members, JsonOptions)
+                    MembersJson = JsonSerializer.Serialize(members, PostgresSeasonRowMappers.JsonOptions)
                 },
                 tx,
                 cancellationToken: ct));

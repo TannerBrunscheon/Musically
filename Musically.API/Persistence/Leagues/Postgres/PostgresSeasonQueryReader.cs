@@ -7,7 +7,7 @@ using Npgsql;
 
 namespace Musically.API.Persistence.Leagues.Postgres;
 
-public sealed partial class PostgresSeasonStore
+internal sealed class PostgresSeasonQueryReader(NpgsqlDataSource dataSource)
 {
     public async Task<IReadOnlyList<SeasonSummaryDto>> ListSeasonsAsync(
         Guid leagueId,
@@ -47,7 +47,7 @@ public sealed partial class PostgresSeasonStore
             """;
 
         await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(cancellationToken);
-        SeasonRow[] rows = (await conn.QueryAsync<SeasonRow>(
+        PostgresSeasonRowMappers.SeasonRow[] rows = (await conn.QueryAsync<PostgresSeasonRowMappers.SeasonRow>(
             new CommandDefinition(sql, new { LeagueId = leagueId }, cancellationToken: cancellationToken))).ToArray();
 
         if (rows.Length == 0)
@@ -56,7 +56,7 @@ public sealed partial class PostgresSeasonStore
         }
 
         Dictionary<Guid, List<SeasonChampionDto>> championsBySeason = await LoadChampionsBySeasonAsync(conn, leagueId, cancellationToken);
-        return rows.Select(r => MapSummary(r, championsBySeason.GetValueOrDefault(r.SeasonId) ?? [])).ToArray();
+        return rows.Select(r => PostgresSeasonRowMappers.MapSummary(r, championsBySeason.GetValueOrDefault(r.SeasonId) ?? [])).ToArray();
     }
 
     public async Task<SeasonSummaryDto?> GetOpenSeasonAsync(
@@ -114,7 +114,7 @@ public sealed partial class PostgresSeasonStore
                     .ToArray());
 
         (IReadOnlyList<string> windowRooms, Dictionary<Guid, int> userCounts, Dictionary<Guid, int> entityCounts) =
-            BuildRegularWindowCounts(league.Settings, allLeagueFacts);
+            PostgresSeasonRowMappers.BuildRegularWindowCounts(league.Settings, allLeagueFacts);
 
         SeasonStandingsResponseDto standings = SeasonStandingsCalculator.Calculate(
             summary.SeasonId,
@@ -175,10 +175,10 @@ public sealed partial class PostgresSeasonStore
             """;
 
         await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(cancellationToken);
-        IEnumerable<ChampionRow> rows = await conn.QueryAsync<ChampionRow>(
+        IEnumerable<PostgresSeasonRowMappers.ChampionRow> rows = await conn.QueryAsync<PostgresSeasonRowMappers.ChampionRow>(
             new CommandDefinition(sql, new { LeagueId = leagueId }, cancellationToken: cancellationToken));
 
-        return rows.Select(MapChampion).ToArray();
+        return rows.Select(PostgresSeasonRowMappers.MapChampion).ToArray();
     }
 
     public async Task<IReadOnlyList<ProfileSeasonTrophyDto>> ListProfileTrophiesAsync(
@@ -207,7 +207,7 @@ public sealed partial class PostgresSeasonStore
             """;
 
         await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(cancellationToken);
-        IEnumerable<ProfileTrophyRow> rows = await conn.QueryAsync<ProfileTrophyRow>(
+        IEnumerable<PostgresSeasonRowMappers.ProfileTrophyRow> rows = await conn.QueryAsync<PostgresSeasonRowMappers.ProfileTrophyRow>(
             new CommandDefinition(sql, new { UserId = userId, UserIdStr = userId.ToString() }, cancellationToken: cancellationToken));
 
         return rows.Select(r => new ProfileSeasonTrophyDto(
@@ -221,16 +221,16 @@ public sealed partial class PostgresSeasonStore
             r.EntityId,
             r.EntityName,
             r.FinalPoints,
-            ToUtcOffset(r.AwardedAtUtc))).ToArray();
+            PostgresSeasonRowMappers.ToUtcOffset(r.AwardedAtUtc))).ToArray();
     }
 
 
-    private static async Task<Dictionary<Guid, List<SeasonChampionDto>>> LoadChampionsBySeasonAsync(
+    internal static async Task<Dictionary<Guid, List<SeasonChampionDto>>> LoadChampionsBySeasonAsync(
         NpgsqlConnection conn,
         Guid leagueId,
         CancellationToken ct)
     {
-        IEnumerable<ChampionRow> rows = await conn.QueryAsync<ChampionRow>(
+        IEnumerable<PostgresSeasonRowMappers.ChampionRow> rows = await conn.QueryAsync<PostgresSeasonRowMappers.ChampionRow>(
             new CommandDefinition(
                 """
                 SELECT
@@ -253,26 +253,26 @@ public sealed partial class PostgresSeasonStore
                 cancellationToken: ct));
 
         Dictionary<Guid, List<SeasonChampionDto>> map = [];
-        foreach (ChampionRow r in rows)
+        foreach (PostgresSeasonRowMappers.ChampionRow r in rows)
         {
             if (!map.TryGetValue(r.SeasonId, out List<SeasonChampionDto>? list))
             {
                 list = [];
                 map[r.SeasonId] = list;
             }
-            list.Add(MapChampion(r));
+            list.Add(PostgresSeasonRowMappers.MapChampion(r));
         }
 
         return map;
     }
 
-    private static async Task<SeasonRosterEntryDto[]> LoadRosterAsync(
+    internal static async Task<SeasonRosterEntryDto[]> LoadRosterAsync(
         NpgsqlConnection conn,
         Guid seasonId,
         CancellationToken ct,
         NpgsqlTransaction? tx = null)
     {
-        IEnumerable<RosterRow> rows = await conn.QueryAsync<RosterRow>(
+        IEnumerable<PostgresSeasonRowMappers.RosterRow> rows = await conn.QueryAsync<PostgresSeasonRowMappers.RosterRow>(
             new CommandDefinition(
                 """
                 SELECT
@@ -299,11 +299,11 @@ public sealed partial class PostgresSeasonStore
             r.EntityName,
             r.IsSoloEntity,
             (SeasonRosterStatus)r.Status,
-            DeserializeMembers(r.MembersJson),
-            ToUtcOffset(r.UpdatedAtUtc))).ToArray();
+            PostgresSeasonRowMappers.DeserializeMembers(r.MembersJson),
+            PostgresSeasonRowMappers.ToUtcOffset(r.UpdatedAtUtc))).ToArray();
     }
 
-    private static async Task<LeagueMatchResultFact[]> LoadSeasonMatchFactsAsync(
+    internal static async Task<LeagueMatchResultFact[]> LoadSeasonMatchFactsAsync(
         NpgsqlConnection conn,
         Guid leagueId,
         Guid seasonId,
@@ -333,13 +333,13 @@ public sealed partial class PostgresSeasonStore
             ORDER BY r.played_at_utc DESC;
             """;
 
-        IEnumerable<MatchFactRow> rows = await conn.QueryAsync<MatchFactRow>(
+        IEnumerable<PostgresSeasonRowMappers.MatchFactRow> rows = await conn.QueryAsync<PostgresSeasonRowMappers.MatchFactRow>(
             new CommandDefinition(sql, new { LeagueId = leagueId, SeasonId = seasonId }, tx, cancellationToken: ct));
 
-        return rows.Select(r => MapMatchFact(leagueId, r)).ToArray();
+        return rows.Select(r => PostgresSeasonRowMappers.MapMatchFact(leagueId, r)).ToArray();
     }
 
-    private static async Task<LeagueMatchResultFact[]> LoadAllLeagueMatchFactsAsync(
+    internal static async Task<LeagueMatchResultFact[]> LoadAllLeagueMatchFactsAsync(
         NpgsqlConnection conn,
         Guid leagueId,
         CancellationToken ct)
@@ -366,69 +366,10 @@ public sealed partial class PostgresSeasonStore
             ORDER BY r.played_at_utc DESC;
             """;
 
-        IEnumerable<MatchFactRow> rows = await conn.QueryAsync<MatchFactRow>(
+        IEnumerable<PostgresSeasonRowMappers.MatchFactRow> rows = await conn.QueryAsync<PostgresSeasonRowMappers.MatchFactRow>(
             new CommandDefinition(sql, new { LeagueId = leagueId }, cancellationToken: ct));
 
-        return rows.Select(r => MapMatchFact(leagueId, r)).ToArray();
-    }
-
-    private static (IReadOnlyList<string> WindowRooms, Dictionary<Guid, int> UserCounts, Dictionary<Guid, int> EntityCounts)
-        BuildRegularWindowCounts(LeagueSettingsDto settings, IReadOnlyList<LeagueMatchResultFact> allNonVoidedFacts)
-    {
-        LeagueEntityType targetType = settings.CompetitionFormat == CompetitionFormat.Teams
-            ? LeagueEntityType.Team
-            : LeagueEntityType.Player;
-        LeagueMatchResultFact[] relevant = allNonVoidedFacts
-            .Where(f => f.EntityType == targetType && !f.IsVoided)
-            .ToArray();
-
-        IReadOnlyList<string> windowRooms = RegularBadgeEvaluator.SelectWindowRoomCodes(
-            relevant.Select(f => (f.RoomCode, f.CountsTowardStandings, f.PlayedAtUtc)),
-            settings);
-        HashSet<string> windowSet = new(windowRooms, StringComparer.OrdinalIgnoreCase);
-
-        Dictionary<Guid, HashSet<string>> userRooms = [];
-        Dictionary<Guid, HashSet<string>> entityRooms = [];
-        foreach (LeagueMatchResultFact fact in relevant)
-        {
-            if (!windowSet.Contains(fact.RoomCode))
-            {
-                continue;
-            }
-
-            if (!entityRooms.TryGetValue(fact.EntityId, out HashSet<string>? eSet))
-            {
-                eSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                entityRooms[fact.EntityId] = eSet;
-            }
-            eSet.Add(fact.RoomCode);
-
-            if (fact.EntityType == LeagueEntityType.Player && fact.EntityId != Guid.Empty)
-            {
-                if (!userRooms.TryGetValue(fact.EntityId, out HashSet<string>? uSet))
-                {
-                    uSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    userRooms[fact.EntityId] = uSet;
-                }
-                uSet.Add(fact.RoomCode);
-            }
-
-            foreach (Guid uid in fact.ParticipantUserIds)
-            {
-                if (uid == Guid.Empty) continue;
-                if (!userRooms.TryGetValue(uid, out HashSet<string>? uSet))
-                {
-                    uSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    userRooms[uid] = uSet;
-                }
-                uSet.Add(fact.RoomCode);
-            }
-        }
-
-        return (
-            windowRooms,
-            userRooms.ToDictionary(k => k.Key, v => v.Value.Count),
-            entityRooms.ToDictionary(k => k.Key, v => v.Value.Count));
+        return rows.Select(r => PostgresSeasonRowMappers.MapMatchFact(leagueId, r)).ToArray();
     }
 
 }
