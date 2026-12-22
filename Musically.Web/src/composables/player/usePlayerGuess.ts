@@ -23,6 +23,7 @@ export function usePlayerGuess(options: {
 
   let cooldownTimerId: ReturnType<typeof setInterval> | null = null;
   let cooldownEndsAtMs = 0;
+  let lastSubmittedGuess = '';
 
   function stopCooldownTimer(): void {
     if (cooldownTimerId !== null) {
@@ -80,6 +81,7 @@ export function usePlayerGuess(options: {
 
     submittingGuess.value = true;
     rejectedFeedback.value = null;
+    lastSubmittedGuess = text;
 
     try {
       await gameHubClient.player.submitGuess(
@@ -104,7 +106,10 @@ export function usePlayerGuess(options: {
       return;
     }
     rejectedFeedback.value = null;
-    guessInput.value = '';
+    if (guessInput.value.trim() === lastSubmittedGuess) {
+      guessInput.value = '';
+    }
+    lastSubmittedGuess = '';
     stopCooldownTimer();
   });
 
