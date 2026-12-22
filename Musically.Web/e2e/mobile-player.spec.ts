@@ -56,7 +56,7 @@ test.describe('Mobile-First Player Experience (#40)', () => {
 
       // QR-link join screen checks
       await playerPage.goto(`/play/${roomCode}`, { waitUntil: 'networkidle' });
-      await expect(playerPage.locator('h1')).toContainText(roomCode);
+      await expect(playerPage.getByText(`Room ${roomCode} pre-filled from link`)).toBeVisible();
       await assertNoHorizontalOverflow(playerPage, 'join-360x640');
       await assertInputFontSizeAtLeast16(playerPage, '#playerRoomCode', 'Room Code input');
       await assertInputFontSizeAtLeast16(playerPage, '#playerDisplayName', 'Display Name input');

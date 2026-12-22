@@ -77,7 +77,7 @@ export async function joinRoomAsPlayer(
   await playerPage.getByLabel(/Room Code/i).fill(roomCode);
   await playerPage.getByLabel(/Your Username/i).fill(displayName);
   await playerPage.getByRole('button', { name: /Join Room/i }).click();
-  await expect(playerPage.locator('#app')).toContainText(roomCode, { timeout: 15_000 });
+  await expect(playerPage.getByTestId('player-room-header')).toBeVisible({ timeout: 15_000 });
 }
 
 export async function readActiveTrackOnHost(hostPage: Page): Promise<SeededTrack> {

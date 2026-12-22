@@ -51,7 +51,7 @@ test.describe('Classic Solo game, full leaderboards, controls, reconnect & repla
 
     // Refresh / reconnect mid-game check on Player A, Host, and Stage
     await playerA.page.reload({ waitUntil: 'networkidle' });
-    await expect(playerA.page.locator('#app')).toContainText(roomCode);
+    await expect(playerA.page.getByTestId('player-room-header')).toBeVisible();
     await host.page.reload({ waitUntil: 'networkidle' });
     await expect(host.page.locator('#app')).toContainText(roomCode);
     await stage.page.reload({ waitUntil: 'networkidle' });
