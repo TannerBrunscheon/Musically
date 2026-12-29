@@ -7,7 +7,6 @@ using Musically.API.Hubs;
 using Musically.API.Music;
 using Musically.API.Music.Local;
 using Musically.API.Persistence.Music.Catalog;
-using Musically.API.Persistence.Music.Catalog.InMemory;
 using Musically.API.Persistence.Music.Catalog.Postgres;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.RoomState;
@@ -28,6 +27,11 @@ public sealed class RoundQueueServiceTests(RoomEngineDatabaseFixture fixture) : 
     [Fact]
     public async Task PreMaterializedQueue_WithinRoundEditingSequentialConsumptionAndHostOnlyIsolation()
     {
+        if (fixture.DataSource is null)
+        {
+            return;
+        }
+
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero));
         SelectedTrack[] catalogTracks = Enumerable.Range(1, 6)
             .Select(i => new SelectedTrack(
@@ -42,9 +46,9 @@ public sealed class RoundQueueServiceTests(RoomEngineDatabaseFixture fixture) : 
                 60000))
             .ToArray();
 
-        InMemoryStoreBundle stores = new(catalogTracks);
-        InMemoryTrackCatalogService trackCatalog = new(stores.Database);
-        LocalDemoMusicProvider localProvider = new(trackCatalog);
+        PostgresStoreBundle stores = new(fixture.DataSource);
+        await stores.SeedTracksAsync(catalogTracks);
+        LocalDemoMusicProvider localProvider = new(stores.TrackCatalog);
         MusicProviderRegistry registry = new([localProvider]);
         FakeHubContext hub = new();
 
@@ -420,6 +424,11 @@ public sealed class RoundQueueServiceTests(RoomEngineDatabaseFixture fixture) : 
     [Fact]
     public async Task UpdateRoundPlaylistAsync_SlowExternalProviderResolution_DoesNotStallOtherGrainTurnsOnSameRoom()
     {
+        if (fixture.DataSource is null)
+        {
+            return;
+        }
+
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 14, 17, 30, 0, TimeSpan.Zero));
         SelectedTrack[] catalogTracks = Enumerable.Range(1, 4)
             .Select(i => new SelectedTrack(
@@ -434,9 +443,9 @@ public sealed class RoundQueueServiceTests(RoomEngineDatabaseFixture fixture) : 
                 30000))
             .ToArray();
 
-        InMemoryStoreBundle stores = new(catalogTracks);
-        InMemoryTrackCatalogService trackCatalog = new(stores.Database);
-        LocalDemoMusicProvider localProvider = new(trackCatalog);
+        PostgresStoreBundle stores = new(fixture.DataSource);
+        await stores.SeedTracksAsync(catalogTracks);
+        LocalDemoMusicProvider localProvider = new(stores.TrackCatalog);
 
         TaskCompletionSource<bool> enteredSlowResolve = new(TaskCreationOptions.RunContinuationsAsynchronously);
         TaskCompletionSource<ResolvePlaylistOutcome> releaseSlowResolve = new(TaskCreationOptions.RunContinuationsAsynchronously);

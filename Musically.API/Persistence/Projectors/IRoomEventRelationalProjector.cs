@@ -30,6 +30,12 @@ public interface IRoomEventProjectorBackend
         RoundStartedEvent evt,
         CancellationToken cancellationToken = default);
 
+    Task ProjectPlaybackStartedAsync(
+        string roomCode,
+        Guid roundId,
+        DateTimeOffset startedAtUtc,
+        CancellationToken cancellationToken = default);
+
     Task ProjectPartSolvedBatchAsync(
         IReadOnlyList<ProjectedRoomEventItem> solves,
         CancellationToken cancellationToken = default);

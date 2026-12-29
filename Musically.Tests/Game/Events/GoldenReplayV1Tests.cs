@@ -9,8 +9,15 @@ using Musically.Tests.Infrastructure;
 
 namespace Musically.Tests.Game;
 
-public sealed class GoldenReplayV1Tests
+[Collection(nameof(PostgresPersistenceCollection))]
+public sealed class GoldenReplayV1Tests(PostgresDatabaseFixture fixture) : IAsyncLifetime
 {
+    public Task InitializeAsync() =>
+        fixture.DataSource is null
+            ? Task.CompletedTask
+            : TestMigrationRunner.TruncateAllTablesAsync(fixture.DataSource);
+
+    public Task DisposeAsync() => Task.CompletedTask;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     [Fact]
@@ -88,7 +95,27 @@ public sealed class GoldenReplayV1Tests
         Assert.Equal(850, restored.PlayersBySessionId["sess-gold-1"].LastSongPoints);
         Assert.Equal(850, restored.LastSummaryDetails?.PrimaryTop[0].LastSongPoints);
 
-        InMemoryStoreBundle stores = new();
+        if (fixture.DataSource is null)
+        {
+            return;
+        }
+
+        PostgresStoreBundle stores = new(fixture.DataSource);
+        await using (Npgsql.NpgsqlConnection conn = await fixture.DataSource.OpenConnectionAsync())
+        {
+            await using Npgsql.NpgsqlCommand cmd = new(
+                """
+                INSERT INTO users (user_id, logto_subject, email, display_name)
+                VALUES ('11111111-1111-4111-8111-111111111111', 'gold-host', 'gold@musically.test', 'Gold Host')
+                ON CONFLICT (user_id) DO NOTHING;
+
+                INSERT INTO rooms (room_code, host_user_id, host_name, host_token_hash, status, total_rounds, songs_per_round, owner_instance_id)
+                VALUES ('GOLDV1', '11111111-1111-4111-8111-111111111111', 'Gold Host', 'hash', 'Lobby', 1, 1, 'node-test-1')
+                ON CONFLICT (room_code) DO NOTHING;
+                """,
+                conn);
+            await cmd.ExecuteNonQueryAsync();
+        }
         await stores.RoomEvents.UpsertSnapshotAsync(new PersistedRoomSnapshotRecord(
             "GOLDV1",
             8,

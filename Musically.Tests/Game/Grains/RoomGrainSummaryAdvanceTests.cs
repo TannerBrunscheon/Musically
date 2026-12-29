@@ -9,13 +9,20 @@ using Musically.Tests.Infrastructure;
 
 namespace Musically.Tests.Game;
 
-public sealed class RoomGrainSummaryAdvanceTests
+[Collection(nameof(PostgresPersistenceCollection))]
+public sealed class RoomGrainSummaryAdvanceTests(PostgresDatabaseFixture fixture) : IAsyncLifetime
 {
+    public Task InitializeAsync() =>
+        fixture.DataSource is null
+            ? Task.CompletedTask
+            : TestMigrationRunner.TruncateAllTablesAsync(fixture.DataSource);
+
+    public Task DisposeAsync() => Task.CompletedTask;
     [Fact]
     public async Task AutoAdvance_DisabledByDefault_NeverLeavesRoundSummaryAutomatically()
     {
         (EngineTestHarness harness, FakeHubContext hub, _, ManualTimeProvider time) =
-            EngineTestHarness.CreateStrictHarness();
+            EngineTestHarness.CreateStrictHarness(fixture.DataSource!);
         using (harness)
         {
             Guid hostId = Guid.NewGuid();
@@ -47,7 +54,7 @@ public sealed class RoomGrainSummaryAdvanceTests
     public async Task AutoAdvance_Enabled_ClampsDuration_AdvancesRounds_AndFinishesGameOnFinalRound()
     {
         (EngineTestHarness harness, FakeHubContext hub, _, ManualTimeProvider time) =
-            EngineTestHarness.CreateStrictHarness();
+            EngineTestHarness.CreateStrictHarness(fixture.DataSource!);
         using (harness)
         {
             Guid hostId = Guid.NewGuid();
@@ -150,7 +157,7 @@ public sealed class RoomGrainSummaryAdvanceTests
     public async Task AutoAdvance_ManualStartNextRound_CancelsPendingAutoAdvanceWithoutDoubleStart()
     {
         (EngineTestHarness harness, FakeHubContext hub, _, ManualTimeProvider time) =
-            EngineTestHarness.CreateStrictHarness();
+            EngineTestHarness.CreateStrictHarness(fixture.DataSource!);
         using (harness)
         {
             Guid hostId = Guid.NewGuid();
@@ -201,7 +208,7 @@ public sealed class RoomGrainSummaryAdvanceTests
             new(Guid.Parse("22222222-2222-4222-8222-222222222222"), "Song Beta", "Song Beta", "Band Beta", null, "local", "/media/2", 0, 30000),
         ];
 
-        (EngineTestHarness harness, FakeHubContext hub, _, ManualTimeProvider time) = EngineTestHarness.CreateStrictHarness(tracks);
+        (EngineTestHarness harness, FakeHubContext hub, _, ManualTimeProvider time) = EngineTestHarness.CreateStrictHarness(fixture.DataSource!, tracks);
         using (harness)
         {
             Guid hostId = Guid.NewGuid();
@@ -275,7 +282,7 @@ public sealed class RoomGrainSummaryAdvanceTests
             new(Guid.Parse("22222222-2222-4222-8222-222222222222"), "Song Beta", "Song Beta", "Band Beta", null, "local", "/media/2", 0, 30000),
         ];
 
-        (EngineTestHarness harness, FakeHubContext hub, _, ManualTimeProvider time) = EngineTestHarness.CreateStrictHarness(tracks);
+        (EngineTestHarness harness, FakeHubContext hub, _, ManualTimeProvider time) = EngineTestHarness.CreateStrictHarness(fixture.DataSource!, tracks);
         using (harness)
         {
             Guid hostId = Guid.NewGuid();
@@ -342,7 +349,7 @@ public sealed class RoomGrainSummaryAdvanceTests
             new(Guid.Parse("22222222-2222-4222-8222-222222222222"), "Song Beta", "Song Beta", "Band Beta", null, "local", "/media/2", 0, 30000),
         ];
 
-        (EngineTestHarness harness, FakeHubContext hub, _, ManualTimeProvider time) = EngineTestHarness.CreateStrictHarness(tracks);
+        (EngineTestHarness harness, FakeHubContext hub, _, ManualTimeProvider time) = EngineTestHarness.CreateStrictHarness(fixture.DataSource!, tracks);
         using (harness)
         {
             Guid hostId = Guid.NewGuid();
@@ -452,7 +459,7 @@ public sealed class RoomGrainSummaryAdvanceTests
     public async Task AutoAdvance_PerGrainTimer_AdvancesRoundSummaryWithoutGlobalTickLoop()
     {
         (EngineTestHarness harness, FakeHubContext hub, _, ManualTimeProvider time) =
-            EngineTestHarness.CreateStrictHarness();
+            EngineTestHarness.CreateStrictHarness(fixture.DataSource!);
         using (harness)
         {
             Guid hostId = Guid.NewGuid();

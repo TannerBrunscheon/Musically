@@ -1,16 +1,12 @@
 using Microsoft.AspNetCore.SignalR;
-using Microsoft.Extensions.Logging.Abstractions;
 using Musically.API.Contracts;
 using Musically.API.Game;
 using Musically.API.Hubs;
 using Musically.API.Music;
 using Musically.API.Persistence.Projectors;
-using Musically.API.Persistence.Projectors.InMemory;
 using Musically.API.Persistence.Rooms;
-using Musically.API.Persistence.Rooms.InMemory;
 using Musically.API.Persistence.RoomState;
-using Musically.API.Persistence.RoomState.InMemory;
-using Musically.API.Persistence.Shared;
+using Npgsql;
 
 namespace Musically.Tests.Infrastructure;
 
@@ -18,42 +14,26 @@ internal sealed class StrictHotPathStoreSet
 {
     private readonly HotPathCallGuard _guard = new();
 
-    public StrictHotPathStoreSet(IEnumerable<SelectedTrack>? seedTracks = null)
+    public StrictHotPathStoreSet(NpgsqlDataSource dataSource)
     {
-        Database = new InMemoryRoomDatabase(seedTracks);
-        RoomCreation = new InMemoryRoomCreationStore(Database);
-        RoomMembership = new InMemoryRoomMembershipStore(Database);
-        RoomRoster = new InMemoryRoomRosterReader(Database);
-        InMemoryRoundStore rawRoundStore = new(Database);
-        InMemoryPlaybackStateStore rawPlaybackState = new(Database);
-        InMemoryRoomLifecycleStore rawRoomLifecycle = new(Database);
-        InMemoryModerationStore rawModeration = new(Database);
-        InMemoryPlayerPresenceStore rawPlayerPresence = new(Database);
-        InMemoryRoomEventStore rawRoomEvents = new(Database);
-        RoundStore = new GuardedRoundStore(rawRoundStore, _guard);
-        PlaybackState = new GuardedPlaybackStateStore(rawPlaybackState, _guard);
-        RoomLifecycle = new GuardedRoomLifecycleStore(rawRoomLifecycle, _guard);
-        Moderation = new GuardedModerationStore(rawModeration, _guard);
-        PlayerPresence = new GuardedPlayerPresenceStore(rawPlayerPresence, _guard);
-        RoomRecovery = new GuardedRecoveryStore(new InMemoryRoomRecoveryStore(), _guard);
-        RoomEvents = new GuardedRoomEventStore(rawRoomEvents, _guard);
-        RoomEventRelationalProjector projector = new(
-            new InMemoryRoomEventProjectorBackend(Database),
-            rawRoundStore,
-            rawPlaybackState,
-            rawRoomLifecycle,
-            rawModeration,
-            rawPlayerPresence,
-            NullLogger<RoomEventRelationalProjector>.Instance);
-        RoomEventSink = new RoomEventPersistenceHostedService(rawRoomEvents, projector);
+        Bundle = new PostgresStoreBundle(dataSource);
+        RoomCreation = Bundle.RoomCreation;
+        RoomMembership = Bundle.RoomMembership;
+        RoomRoster = Bundle.RoomRoster;
+        RoundStore = new GuardedRoundStore(Bundle.RoundStore, _guard);
+        RoomLifecycle = new GuardedRoomLifecycleStore(Bundle.RoomLifecycle, _guard);
+        Moderation = new GuardedModerationStore(Bundle.Moderation, _guard);
+        PlayerPresence = new GuardedPlayerPresenceStore(Bundle.PlayerPresence, _guard);
+        RoomRecovery = new GuardedRecoveryStore(Bundle.RoomRecovery, _guard);
+        RoomEvents = new GuardedRoomEventStore(Bundle.RoomEvents, _guard);
+        RoomEventSink = new RoomEventPersistenceHostedService(Bundle.RoomEvents, Bundle.Projector);
     }
 
-    public InMemoryRoomDatabase Database { get; }
+    public PostgresStoreBundle Bundle { get; }
     public IRoomCreationStore RoomCreation { get; }
     public IRoomMembershipStore RoomMembership { get; }
     public IRoomRosterReader RoomRoster { get; }
     public IRoundStore RoundStore { get; }
-    public IPlaybackStateStore PlaybackState { get; }
     public IRoomLifecycleStore RoomLifecycle { get; }
     public IModerationStore Moderation { get; }
     public IPlayerPresenceStore PlayerPresence { get; }
@@ -69,6 +49,9 @@ internal sealed class StrictHotPathStoreSet
 
     public int CallCount => _guard.CallCount;
 
+    public Task SeedTracksAsync(IEnumerable<SelectedTrack> tracks, CancellationToken cancellationToken = default) =>
+        Bundle.SeedTracksAsync(tracks, cancellationToken);
+
     public EngineTestHarness CreateHarness(
         IHubContext<GameHub, IGameClient> hubContext,
         TimeProvider? timeProvider = null,
@@ -79,7 +62,6 @@ internal sealed class StrictHotPathStoreSet
             RoomMembership,
             RoomRoster,
             RoundStore,
-            PlaybackState,
             RoomLifecycle,
             Moderation,
             PlayerPresence,
@@ -150,33 +132,6 @@ internal sealed class StrictHotPathStoreSet
         {
             guard.Record(nameof(CompleteRoundAsync));
             return inner.CompleteRoundAsync(roomCode, roundId, endedAtUtc, options, cancellationToken);
-        }
-    }
-
-    private sealed class GuardedPlaybackStateStore(IPlaybackStateStore inner, HotPathCallGuard guard) : IPlaybackStateStore
-    {
-        public Task MarkPlaybackStartedAsync(string roomCode, Guid roundId, DateTimeOffset startedAtUtc, CancellationToken cancellationToken = default)
-        {
-            guard.Record(nameof(MarkPlaybackStartedAsync));
-            return inner.MarkPlaybackStartedAsync(roomCode, roundId, startedAtUtc, cancellationToken);
-        }
-
-        public Task MarkRoundPausedAsync(string roomCode, Guid roundId, DateTimeOffset pausedAtUtc, int lastKnownAudioOffsetMs = 0, CancellationToken cancellationToken = default)
-        {
-            guard.Record(nameof(MarkRoundPausedAsync));
-            return inner.MarkRoundPausedAsync(roomCode, roundId, pausedAtUtc, lastKnownAudioOffsetMs, cancellationToken);
-        }
-
-        public Task MarkRoundResumedAsync(string roomCode, Guid roundId, int pausedDurationMs, int lastKnownAudioOffsetMs, CancellationToken cancellationToken = default)
-        {
-            guard.Record(nameof(MarkRoundResumedAsync));
-            return inner.MarkRoundResumedAsync(roomCode, roundId, pausedDurationMs, lastKnownAudioOffsetMs, cancellationToken);
-        }
-
-        public Task UpdatePlaybackOffsetAsync(string roomCode, Guid roundId, int driftAdjustmentMs, int lastKnownAudioOffsetMs, CancellationToken cancellationToken = default)
-        {
-            guard.Record(nameof(UpdatePlaybackOffsetAsync));
-            return inner.UpdatePlaybackOffsetAsync(roomCode, roundId, driftAdjustmentMs, lastKnownAudioOffsetMs, cancellationToken);
         }
     }
 

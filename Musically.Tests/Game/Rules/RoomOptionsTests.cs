@@ -194,7 +194,7 @@ public sealed class RoomOptionsTests(RoomEngineDatabaseFixture fixture) : IAsync
     public async Task AutoAdvanceUpdate_InRoundSummary_ArmsPerGrainTimerWithoutGlobalTickLoop()
     {
         (EngineTestHarness harness, FakeHubContext hub, _, ManualTimeProvider time) =
-            EngineTestHarness.CreateStrictHarness();
+            EngineTestHarness.CreateStrictHarness(fixture.DataSource!);
         using (harness)
         {
             Guid hostId = Guid.NewGuid();

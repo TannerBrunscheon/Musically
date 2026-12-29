@@ -9,17 +9,23 @@ using Musically.API.Game.Replay;
 using Musically.API.Gateways;
 using Musically.API.Music;
 using Musically.API.Music.Local;
-using Musically.API.Persistence.Music.Catalog.InMemory;
 using Musically.API.Persistence.Projectors;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.RoomState;
-using Musically.API.Persistence.RoomState.InMemory;
 using Musically.Tests.Infrastructure;
 
 namespace Musically.Tests.Game;
 
-public sealed class GameTapeReplayBuilderTests
+[Collection(nameof(PostgresPersistenceCollection))]
+public sealed class GameTapeReplayBuilderTests(PostgresDatabaseFixture fixture) : IAsyncLifetime
 {
+    public Task InitializeAsync() =>
+        fixture.DataSource is null
+            ? Task.CompletedTask
+            : TestMigrationRunner.TruncateAllTablesAsync(fixture.DataSource);
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
     [Fact]
     public void Build_EmptyOrMissingInitialRoomCreated_ReturnsNull()
     {
@@ -38,10 +44,16 @@ public sealed class GameTapeReplayBuilderTests
     [Fact]
     public async Task Build_LiveStreamVsStrippedPersistedStream_MatchesByteForByteAndRedactsSecrets()
     {
+        if (fixture.DataSource is null)
+        {
+            return;
+        }
+
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 13, 15, 0, 0, TimeSpan.Zero));
         SelectedTrack[] catalog = CreateCatalogTracks(4);
-        InMemoryStoreBundle stores = new(catalog);
-        MusicProviderRegistry providerRegistry = new([new LocalDemoMusicProvider(new InMemoryTrackCatalogService(stores.Database))]);
+        PostgresStoreBundle stores = new(fixture.DataSource);
+        await stores.SeedTracksAsync(catalog);
+        MusicProviderRegistry providerRegistry = new([new LocalDemoMusicProvider(stores.TrackCatalog)]);
         FakeHubContext hub = new();
 
         using EngineTestHarness harness = stores.CreateHarness(
@@ -174,9 +186,15 @@ public sealed class GameTapeReplayBuilderTests
     [Fact]
     public async Task RoomReplayService_CrashRecoveredTailPlusPersistedPrefix_BuildsCompleteReplay()
     {
+        if (fixture.DataSource is null)
+        {
+            return;
+        }
+
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 13, 18, 0, 0, TimeSpan.Zero));
         SelectedTrack[] catalog = CreateCatalogTracks(2);
-        InMemoryStoreBundle stores = new(catalog);
+        PostgresStoreBundle stores = new(fixture.DataSource);
+        await stores.SeedTracksAsync(catalog);
         using RoomEventPersistenceHostedService sink = new(stores.RoomEvents, stores.Projector);
 
         Guid hostId = Guid.NewGuid();
@@ -188,7 +206,7 @@ public sealed class GameTapeReplayBuilderTests
             new FakeHubContext(),
             time,
             "node-origin",
-            eventStoreOverride: stores.RoomEvents,
+            roomEventStore: stores.RoomEvents,
             roomEventSink: sink))
         {
             CreateRoomResultDto created = await origin.Lifecycle.CreateRoomAsync(hostId, "OriginHost", 1, "conn-host");
@@ -212,7 +230,7 @@ public sealed class GameTapeReplayBuilderTests
             new FakeHubContext(),
             time,
             "node-takeover",
-            eventStoreOverride: stores.RoomEvents,
+            roomEventStore: stores.RoomEvents,
             roomEventSink: sink);
         await takeover.Grains.GetGrain<IRoomGrain>(roomCode).GetUpcomingQueueAsync(hostId, hostToken);
 
@@ -236,8 +254,14 @@ public sealed class GameTapeReplayBuilderTests
     [Fact]
     public async Task RoomReplayService_LegacyFinishedRoomWithoutEvents_ReturnsReplayDataUnavailable()
     {
+        if (fixture.DataSource is null)
+        {
+            return;
+        }
+
         SelectedTrack[] catalog = CreateCatalogTracks(1);
-        InMemoryStoreBundle stores = new(catalog);
+        PostgresStoreBundle stores = new(fixture.DataSource);
+        await stores.SeedTracksAsync(catalog);
 
         // Seed a finished room row without any room_events entries (simulates pre-V11 finished room)
         CreateRoomResultDto created = await stores.RoomCreation.CreateRoomAsync(

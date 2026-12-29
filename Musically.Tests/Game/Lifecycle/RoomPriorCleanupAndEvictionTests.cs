@@ -11,8 +11,15 @@ using Musically.Tests.Infrastructure;
 
 namespace Musically.Tests.Game;
 
-public sealed class RoomPriorCleanupAndEvictionTests
+[Collection(nameof(PostgresPersistenceCollection))]
+public sealed class RoomPriorCleanupAndEvictionTests(PostgresDatabaseFixture fixture) : IAsyncLifetime
 {
+    public Task InitializeAsync() =>
+        fixture.DataSource is null
+            ? Task.CompletedTask
+            : TestMigrationRunner.TruncateAllTablesAsync(fixture.DataSource);
+
+    public Task DisposeAsync() => Task.CompletedTask;
     private static readonly DateTimeOffset BaseUtc = new(2026, 12, 14, 19, 0, 0, TimeSpan.Zero);
 
     private static SelectedTrack CreateDemoTrack() =>
@@ -31,7 +38,9 @@ public sealed class RoomPriorCleanupAndEvictionTests
     public async Task CreateRoom_ProtectsDisconnectedLobbyWithin3Hours_AndSilentlyFinishesOnceExpired()
     {
         ManualTimeProvider time = new(BaseUtc);
-        InMemoryStoreBundle stores = new([CreateDemoTrack()]);
+        if (fixture.DataSource is null) return;
+        PostgresStoreBundle stores = new(fixture.DataSource);
+        await stores.SeedTracksAsync([CreateDemoTrack()]);
         FakeHubContext hub = new();
         using EngineTestHarness harness = stores.CreateHarness(hub, time);
 
@@ -75,7 +84,9 @@ public sealed class RoomPriorCleanupAndEvictionTests
     public async Task CloseOpenHostRoom_FinishesOwnedRoomForHost_AndRejectsNonOwner()
     {
         ManualTimeProvider time = new(BaseUtc);
-        InMemoryStoreBundle stores = new([CreateDemoTrack()]);
+        if (fixture.DataSource is null) return;
+        PostgresStoreBundle stores = new(fixture.DataSource);
+        await stores.SeedTracksAsync([CreateDemoTrack()]);
         FakeHubContext hub = new();
         using EngineTestHarness harness = stores.CreateHarness(hub, time);
 
@@ -96,7 +107,9 @@ public sealed class RoomPriorCleanupAndEvictionTests
     public async Task CreateRoom_FinishesUnattachedRoomsFirst_AndRejectsWithConflict_ThenReplacesWhenConfirmed()
     {
         ManualTimeProvider time = new(BaseUtc);
-        InMemoryStoreBundle stores = new([CreateDemoTrack()]);
+        if (fixture.DataSource is null) return;
+        PostgresStoreBundle stores = new(fixture.DataSource);
+        await stores.SeedTracksAsync([CreateDemoTrack()]);
         FakeHubContext hub = new();
         using EngineTestHarness harness = stores.CreateHarness(hub, time);
 
@@ -111,12 +124,19 @@ public sealed class RoomPriorCleanupAndEvictionTests
 
         // Also seed a dehydrated/unattached stale room for the same host without an active grain connection.
         string staleCode = "STALE1";
-        stores.Database.RegisterRoom(
-            staleCode,
-            hostId,
-            SecurityGuards.HashHostToken(SecurityGuards.GenerateHostToken()),
-            totalRounds: 2,
-            ownerInstanceId: "dead-node");
+        await using (Npgsql.NpgsqlConnection conn = await fixture.DataSource.OpenConnectionAsync())
+        {
+            await using Npgsql.NpgsqlCommand cmd = new(
+                """
+                INSERT INTO rooms (room_code, host_user_id, host_name, host_token_hash, status, total_rounds, songs_per_round, owner_instance_id)
+                VALUES (@Code, @HostId, 'DJ Beta', @TokenHash, 'Lobby', 2, 1, 'dead-node');
+                """,
+                conn);
+            cmd.Parameters.AddWithValue("Code", staleCode);
+            cmd.Parameters.AddWithValue("HostId", hostId);
+            cmd.Parameters.AddWithValue("TokenHash", SecurityGuards.HashHostToken(SecurityGuards.GenerateHostToken()));
+            await cmd.ExecuteNonQueryAsync();
+        }
 
         InvalidOperationException conflictEx = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             harness.Lifecycle.CreateRoomAsync(
@@ -158,38 +178,38 @@ public sealed class RoomPriorCleanupAndEvictionTests
     public async Task Recovery_ExpiresStaleActiveOver65MinAndLobbyOver3Hours_WhilePreservingRecentRooms()
     {
         ManualTimeProvider time = new(BaseUtc);
-        InMemoryStoreBundle stores = new([CreateDemoTrack()]);
+        if (fixture.DataSource is null) return;
+        PostgresStoreBundle stores = new(fixture.DataSource);
+        await stores.SeedTracksAsync([CreateDemoTrack()]);
         FakeHubContext hub = new();
         using EngineTestHarness harness = stores.CreateHarness(hub, time);
 
         // Seed 4 unrecovered rows covering 3h Lobby / 65m Active abandonment thresholds.
-        stores.Database.RegisterRoom("OLDACT", Guid.NewGuid(), SecurityGuards.HashHostToken("t1"), 2, "dead-node");
-        stores.Database.RegisterRoom("OLDLOB", Guid.NewGuid(), SecurityGuards.HashHostToken("t2"), 2, "dead-node");
-        stores.Database.RegisterRoom("FRSHLB", Guid.NewGuid(), SecurityGuards.HashHostToken("t3"), 2, "dead-node");
-        stores.Database.RegisterRoom("RECACT", Guid.NewGuid(), SecurityGuards.HashHostToken("t4"), 2, "dead-node");
-
-        lock (stores.Database.Rooms["OLDACT"])
+        await using (Npgsql.NpgsqlConnection conn = await fixture.DataSource.OpenConnectionAsync())
         {
-            stores.Database.Rooms["OLDACT"].Status = RoomStatus.Paused;
-            stores.Database.Rooms["OLDACT"].HeartbeatUtc = BaseUtc - TimeSpan.FromMinutes(66);
-        }
+            await using Npgsql.NpgsqlCommand cmd = new(
+                """
+                INSERT INTO users (user_id, logto_subject, email, display_name)
+                VALUES ('22222222-2222-4222-8222-222222222222', 'evict-host', 'evict@musically.test', 'Host')
+                ON CONFLICT (user_id) DO NOTHING;
 
-        lock (stores.Database.Rooms["OLDLOB"])
-        {
-            stores.Database.Rooms["OLDLOB"].Status = RoomStatus.Lobby;
-            stores.Database.Rooms["OLDLOB"].HeartbeatUtc = BaseUtc - TimeSpan.FromMinutes(181);
-        }
-
-        lock (stores.Database.Rooms["FRSHLB"])
-        {
-            stores.Database.Rooms["FRSHLB"].Status = RoomStatus.Lobby;
-            stores.Database.Rooms["FRSHLB"].HeartbeatUtc = BaseUtc - TimeSpan.FromMinutes(170);
-        }
-
-        lock (stores.Database.Rooms["RECACT"])
-        {
-            stores.Database.Rooms["RECACT"].Status = RoomStatus.Paused;
-            stores.Database.Rooms["RECACT"].HeartbeatUtc = BaseUtc - TimeSpan.FromMinutes(64);
+                INSERT INTO rooms (room_code, host_user_id, host_name, host_token_hash, status, total_rounds, songs_per_round, owner_instance_id, heartbeat_utc)
+                VALUES
+                    ('OLDACT', '22222222-2222-4222-8222-222222222222', 'Host', @T1, 'Paused', 2, 1, 'dead-node', @OldAct),
+                    ('OLDLOB', '22222222-2222-4222-8222-222222222222', 'Host', @T2, 'Lobby',  2, 1, 'dead-node', @OldLob),
+                    ('FRSHLB', '22222222-2222-4222-8222-222222222222', 'Host', @T3, 'Lobby',  2, 1, 'dead-node', @FrshLb),
+                    ('RECACT', '22222222-2222-4222-8222-222222222222', 'Host', @T4, 'Paused', 2, 1, 'dead-node', @RecAct);
+                """,
+                conn);
+            cmd.Parameters.AddWithValue("T1", SecurityGuards.HashHostToken("t1"));
+            cmd.Parameters.AddWithValue("T2", SecurityGuards.HashHostToken("t2"));
+            cmd.Parameters.AddWithValue("T3", SecurityGuards.HashHostToken("t3"));
+            cmd.Parameters.AddWithValue("T4", SecurityGuards.HashHostToken("t4"));
+            cmd.Parameters.AddWithValue("OldAct", (DateTimeOffset.UtcNow - TimeSpan.FromMinutes(66)).UtcDateTime);
+            cmd.Parameters.AddWithValue("OldLob", (DateTimeOffset.UtcNow - TimeSpan.FromMinutes(181)).UtcDateTime);
+            cmd.Parameters.AddWithValue("FrshLb", (DateTimeOffset.UtcNow - TimeSpan.FromMinutes(170)).UtcDateTime);
+            cmd.Parameters.AddWithValue("RecAct", (DateTimeOffset.UtcNow - TimeSpan.FromMinutes(64)).UtcDateTime);
+            await cmd.ExecuteNonQueryAsync();
         }
 
         await harness.Recovery.RecoverAbandonedRoomsAsync(includeOwnedOnStartup: true);
@@ -204,7 +224,9 @@ public sealed class RoomPriorCleanupAndEvictionTests
     public async Task FinishedRoom_ZeroConnections_KeepsReplayAndGuestClaimServableWithoutWakingGrain()
     {
         ManualTimeProvider time = new(BaseUtc);
-        InMemoryStoreBundle stores = new([CreateDemoTrack()]);
+        if (fixture.DataSource is null) return;
+        PostgresStoreBundle stores = new(fixture.DataSource);
+        await stores.SeedTracksAsync([CreateDemoTrack()]);
         FakeHubContext hub = new();
         using EngineTestHarness harness = stores.CreateHarness(hub, time);
 
@@ -231,6 +253,7 @@ public sealed class RoomPriorCleanupAndEvictionTests
             .HandleDisconnectAsync(ConnectionRole.Host, null, "conn-host");
         await harness.Grains.GetGrain<IRoomGrain>(room.RoomCode)
             .HandleDisconnectAsync(ConnectionRole.Player, guestSid, "conn-p1");
+        await harness.DrainEventSinkAsync();
 
         // Simulate post-idle Orleans deactivation by unregistering the grain from ActiveRoomRegistry.
         harness.ActiveRooms.UnregisterDeactivated(room.RoomCode);

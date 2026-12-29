@@ -22,8 +22,18 @@ public sealed class RoomModerationServiceTests(RoomEngineDatabaseFixture fixture
     [Fact]
     public async Task Moderation_PublicIdScoreAdjustment_RecomputesRelativeAndClampsAtZeroFloor()
     {
+        if (fixture.DataSource is null)
+        {
+            return;
+        }
+
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 7, 11, 0, 0, TimeSpan.Zero));
-        InMemoryStoreBundle stores = new();
+        PostgresStoreBundle stores = new(fixture.DataSource);
+        await stores.SeedTracksAsync(
+        [
+            new SelectedTrack(Guid.NewGuid(), "Mod Track 1", "Mod Track 1", "Mod Artist 1", null, "local", "/media/mod-1", 0, 60000),
+            new SelectedTrack(Guid.NewGuid(), "Mod Track 2", "Mod Track 2", "Mod Artist 2", null, "local", "/media/mod-2", 0, 60000)
+        ]);
         FakeHubContext hub = new();
 
         using EngineTestHarness harness = stores.CreateHarness(
@@ -122,8 +132,17 @@ public sealed class RoomModerationServiceTests(RoomEngineDatabaseFixture fixture
     [Fact]
     public async Task Moderation_KickPlayer_EvictsBlocksSessionAndUserRejoinsAndUpdatesAllSolved()
     {
+        if (fixture.DataSource is null)
+        {
+            return;
+        }
+
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 7, 11, 15, 0, TimeSpan.Zero));
-        InMemoryStoreBundle stores = new();
+        PostgresStoreBundle stores = new(fixture.DataSource);
+        await stores.SeedTracksAsync(
+        [
+            new SelectedTrack(Guid.NewGuid(), "Kick Track 1", "Kick Track 1", "Kick Artist 1", null, "local", "/media/kick-1", 0, 60000)
+        ]);
         FakeHubContext hub = new();
 
         using EngineTestHarness harness = stores.CreateHarness(

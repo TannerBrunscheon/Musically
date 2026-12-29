@@ -33,7 +33,7 @@ public sealed class MusicProviderHubAndPostgresTests(MusicProvidersDatabaseFixtu
     [Fact]
     public async Task GameHub_SupportsCustomMockProviderAndSpotifyWithoutHubOrTickChanges_AndHidesPlaybackFromPlayers()
     {
-        TestUserContext userContext = new() { IsAuthenticated = true };
+        TestUserContext userContext = new() { IsAuthenticated = true, UserId = Guid.NewGuid() };
         FakeSpotifyHttpHandler spotifyHandler = new();
         MockR2MusicProvider mockR2Provider = new();
 
@@ -41,6 +41,21 @@ public sealed class MusicProviderHubAndPostgresTests(MusicProvidersDatabaseFixtu
             userContext,
             spotifyHandler,
             extraProvider: mockR2Provider);
+
+        await new PostgresStoreBundle(factory.Services.GetRequiredService<Npgsql.NpgsqlDataSource>())
+            .SeedTracksAsync(
+            [
+                new SelectedTrack(
+                    MockR2MusicProvider.Track1Id,
+                    "Starlight Echoes (Radio Edit)",
+                    "Starlight Echoes",
+                    "The Analog Waves",
+                    null,
+                    "mock_r2",
+                    $"https://r2.musically.test/signed/{MockR2MusicProvider.Track1Id:N}.mp3?sig=demo",
+                    1500,
+                    30000)
+            ]);
 
         TaskCompletionSource<(Guid RoundId, string Provider, string Uri, int StartOffsetMs, int DurationMs)> mockLoadTcs =
             new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -158,13 +173,28 @@ public sealed class MusicProviderHubAndPostgresTests(MusicProvidersDatabaseFixtu
     [Fact]
     public async Task GameHub_CreateGameRoom_ShortPlaylistPerRound_CapsEffectiveSongsCountWithoutDuplicatingTracks()
     {
-        TestUserContext userContext = new() { IsAuthenticated = true };
+        TestUserContext userContext = new() { IsAuthenticated = true, UserId = Guid.NewGuid() };
         FakeSpotifyHttpHandler spotifyHandler = new();
         MockR2MusicProvider mockR2Provider = new();
         await using WebApplicationFactory<Program> factory = MusicProviderTestFactory.CreateFactory(
             userContext,
             spotifyHandler,
             extraProvider: mockR2Provider);
+
+        await new PostgresStoreBundle(factory.Services.GetRequiredService<Npgsql.NpgsqlDataSource>())
+            .SeedTracksAsync(
+            [
+                new SelectedTrack(
+                    MockR2MusicProvider.Track1Id,
+                    "Starlight Echoes (Radio Edit)",
+                    "Starlight Echoes",
+                    "The Analog Waves",
+                    null,
+                    "mock_r2",
+                    $"https://r2.musically.test/signed/{MockR2MusicProvider.Track1Id:N}.mp3?sig=demo",
+                    1500,
+                    30000)
+            ]);
 
         await using HubConnection hostConn = EngineTestUtilities.CreateWsConnection(factory);
         TaskCompletionSource<RoomSyncSnapshotDto> hostSyncTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);

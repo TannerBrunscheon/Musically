@@ -31,7 +31,7 @@ public sealed class GameHubAndWebSocketIntegrationTests : ApiIntegrationTestBase
     [Fact]
     public async Task GameHub_AllowsGuestPlayerJoinAndBlocksAnonymousHostCalls()
     {
-        TestUserContext hostContext = new() { IsAuthenticated = true };
+        TestUserContext hostContext = new() { IsAuthenticated = true, UserId = Guid.NewGuid() };
         await using WebApplicationFactory<Program> factory = CreateFactory(testUser: hostContext);
 
         // 1. Authenticated host creates room and listens for RoomRosterUpdated

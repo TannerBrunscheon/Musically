@@ -95,6 +95,38 @@ internal sealed class PostgresRoomEventProjectorBackend(NpgsqlDataSource dataSou
         await transaction.CommitAsync(cancellationToken);
     }
 
+    public async Task ProjectPlaybackStartedAsync(
+        string roomCode,
+        Guid roundId,
+        DateTimeOffset startedAtUtc,
+        CancellationToken cancellationToken = default)
+    {
+        string normalizedCode = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
+        const string sql = """
+            UPDATE rounds
+            SET started_at_utc = @StartedAtUtc
+            WHERE round_id = @RoundId
+              AND room_code = @RoomCode;
+
+            UPDATE rooms
+            SET status = @Status,
+                heartbeat_utc = now()
+            WHERE room_code = @RoomCode;
+            """;
+
+        await PostgresPersistenceHelpers.ExecuteInTransactionAsync(
+            dataSource,
+            sql,
+            new
+            {
+                RoomCode = normalizedCode,
+                RoundId = roundId,
+                StartedAtUtc = startedAtUtc.UtcDateTime,
+                Status = nameof(RoomStatus.Playing)
+            },
+            cancellationToken);
+    }
+
     public async Task ProjectPartSolvedBatchAsync(
         IReadOnlyList<ProjectedRoomEventItem> solves,
         CancellationToken cancellationToken = default)

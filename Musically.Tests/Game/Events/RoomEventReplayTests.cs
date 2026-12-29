@@ -5,22 +5,36 @@ using Musically.API.Game.Grains;
 using Musically.API.Game.Tick;
 using Musically.API.Music;
 using Musically.API.Music.Local;
-using Musically.API.Persistence.Music.Catalog.InMemory;
+using Musically.API.Persistence.Music.Catalog.Postgres;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.RoomState;
 using Musically.Tests.Infrastructure;
 
 namespace Musically.Tests.Game;
 
-public sealed class RoomEventReplayTests
+[Collection(nameof(PostgresPersistenceCollection))]
+public sealed class RoomEventReplayTests(PostgresDatabaseFixture fixture) : IAsyncLifetime
 {
+    public Task InitializeAsync() =>
+        fixture.DataSource is null
+            ? Task.CompletedTask
+            : TestMigrationRunner.TruncateAllTablesAsync(fixture.DataSource);
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
     [Fact]
     public async Task LiveVsReplay_FullMultiRoundGame_RelativeScoring_ExactStateParityAcrossAllEvents()
     {
+        if (fixture.DataSource is null)
+        {
+            return;
+        }
+
         ManualTimeProvider time = new(new DateTimeOffset(2021, 5, 10, 14, 0, 0, TimeSpan.Zero));
         SelectedTrack[] catalogTracks = CreateCatalogTracks(8);
-        InMemoryStoreBundle stores = new(catalogTracks);
-        MusicProviderRegistry providerRegistry = new([new LocalDemoMusicProvider(new InMemoryTrackCatalogService(stores.Database))]);
+        PostgresStoreBundle stores = new(fixture.DataSource);
+        await stores.SeedTracksAsync(catalogTracks);
+        MusicProviderRegistry providerRegistry = new([new LocalDemoMusicProvider(stores.TrackCatalog)]);
         FakeHubContext hub = new();
 
         using EngineTestHarness harness = stores.CreateHarness(
@@ -168,10 +182,16 @@ public sealed class RoomEventReplayTests
     [Fact]
     public async Task LiveVsReplay_AbsoluteScoringAndPlaylistSwapAndManualFinish_ExactStateParity()
     {
+        if (fixture.DataSource is null)
+        {
+            return;
+        }
+
         ManualTimeProvider time = new(new DateTimeOffset(2026, 3, 15, 9, 30, 0, TimeSpan.Zero));
         SelectedTrack[] catalogTracks = CreateCatalogTracks(6);
-        InMemoryStoreBundle stores = new(catalogTracks);
-        MusicProviderRegistry providerRegistry = new([new LocalDemoMusicProvider(new InMemoryTrackCatalogService(stores.Database))]);
+        PostgresStoreBundle stores = new(fixture.DataSource);
+        await stores.SeedTracksAsync(catalogTracks);
+        MusicProviderRegistry providerRegistry = new([new LocalDemoMusicProvider(stores.TrackCatalog)]);
         FakeHubContext hub = new();
 
         using EngineTestHarness harness = stores.CreateHarness(

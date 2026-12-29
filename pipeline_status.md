@@ -5,14 +5,14 @@
 | Category | Status / Value |
 | :--- | :--- |
 | **Integrity Score** | 🟢 [Integrity: 100%] |
-| **Mission State** | [IDLE] |
-| **Active Persona** | None |
-| **Active Mission** | None (`#40` PR opened on `feat/40-mobile-player-ux`) |
-| **Pipeline Phase** | Idle (ready for next mission) |
-| **Coordination Files** | 01 ⬜  02 ⬜  03 ⬜  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
+| **Mission State** | [ACTIVE] |
+| **Active Persona** | Architect |
+| **Active Mission** | `#166` — Retire InMemory Persistence Mirrors & Trim Write-Only Relational Projections (`refactor/166-retire-inmemory-projections`) |
+| **Pipeline Phase** | Builder & verification complete — ready for commit/PR |
+| **Coordination Files** | 01 ✅  02 ✅  03 ✅  plan ⬜  plan_critique ⬜  build ✅  tdd ✅  critique ⬜  inspect ⬜ |
 | **Session Count** | 37 |
 | **Last Architecture Sweep** | 37 (2026-12-21) |
-| **Authorized Scope** | `(none)` |
+| **Authorized Scope** | `Musically.API/Persistence/**`, `Musically.API/DependencyInjection/**`, `Musically.API/Program.cs`, `Musically.API/Game/State/Projections/RoomRelationalProjection.cs`, `Musically.Database/migrations/V16__drop_rounds_playback_columns.sql`, `Musically.Tests/**`, `.docs/architecture/**` |
 
 ---
 

@@ -15,8 +15,15 @@ using Musically.Tests.Infrastructure;
 
 namespace Musically.Tests.Game;
 
-public sealed class RoomInactivityAndFinishTests
+[Collection(nameof(PostgresPersistenceCollection))]
+public sealed class RoomInactivityAndFinishTests(PostgresDatabaseFixture fixture) : IAsyncLifetime
 {
+    public Task InitializeAsync() =>
+        fixture.DataSource is null
+            ? Task.CompletedTask
+            : TestMigrationRunner.TruncateAllTablesAsync(fixture.DataSource);
+
+    public Task DisposeAsync() => Task.CompletedTask;
     private static readonly DateTimeOffset BaseUtc = new(2026, 12, 14, 18, 0, 0, TimeSpan.Zero);
 
     private static (RoomRuntimeState State, Guid HostId, string HostToken, SelectedTrack Track) CreateLobbyRoom()
@@ -203,8 +210,9 @@ public sealed class RoomInactivityAndFinishTests
     [Fact]
     public async Task RoomGrain_RunInactivityCheck_AndReplayExclusion_WorkEndToEnd()
     {
+        if (fixture.DataSource is null) return;
         (EngineTestHarness harness, FakeHubContext hub, _, ManualTimeProvider time) =
-            EngineTestHarness.CreateStrictHarness(startTime: BaseUtc);
+            EngineTestHarness.CreateStrictHarness(fixture.DataSource, startTime: BaseUtc);
         using EngineTestHarness ownedHarness = harness;
 
         CreateRoomResultDto created = await ownedHarness.Lifecycle.CreateRoomAsync(Guid.NewGuid(), "Host", 1, "host-c1");

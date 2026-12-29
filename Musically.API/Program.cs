@@ -35,7 +35,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.KnownProxies.Clear();
 });
 
-builder.Services.AddMusicallyPersistence(builder.Configuration, out NpgsqlDataSource? dataSource);
+builder.Services.AddMusicallyPersistence(builder.Configuration, out NpgsqlDataSource dataSource);
 builder.Services.AddMusicallyMusicProviders(builder.Configuration);
 builder.Services.AddMusicallyGameEngine();
 
@@ -67,15 +67,12 @@ builder.UseOrleans(silo =>
 IDataProtectionBuilder dataProtection = builder.Services
     .AddDataProtection()
     .SetApplicationName("Musically");
-if (dataSource is not null)
-{
-    dataProtection.PersistKeysToPostgres(builder.Services);
-}
+dataProtection.PersistKeysToPostgres(builder.Services);
 
 ISignalRServerBuilder signalRBuilder = builder.Services.AddSignalR()
     .AddHubOptions<GameHub>(options => options.AddFilter<GameHubExceptionFilter>());
 bool usePostgresBackplane = builder.Configuration.GetValue("SignalR:UsePostgresBackplane", defaultValue: false);
-if (dataSource is not null && usePostgresBackplane)
+if (usePostgresBackplane)
 {
     signalRBuilder
         .AddPostgresBackplane(dataSource, options =>
@@ -166,7 +163,7 @@ builder.Services.AddOptions<Microsoft.AspNetCore.Cors.Infrastructure.CorsOptions
 
 WebApplication app = builder.Build();
 
-if (dataSource is not null && usePostgresBackplane)
+if (usePostgresBackplane)
 {
     await app.InitializePostgresBackplanePayloadTableAsync();
 }

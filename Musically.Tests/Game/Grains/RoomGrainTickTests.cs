@@ -10,13 +10,23 @@ using Musically.Tests.Infrastructure;
 
 namespace Musically.Tests.Game;
 
-public sealed class RoomGrainTickTests
+[Collection(nameof(PostgresPersistenceCollection))]
+public sealed class RoomGrainTickTests(PostgresDatabaseFixture fixture) : IAsyncLifetime
 {
+    public Task InitializeAsync() =>
+        fixture.DataSource is null
+            ? Task.CompletedTask
+            : TestMigrationRunner.TruncateAllTablesAsync(fixture.DataSource);
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
     [Fact]
     public async Task ProcessTickAsync_SlowCompleteRoundInRoomA_DoesNotStallRoomBTick()
     {
+        if (fixture.DataSource is null) return;
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 2, 18, 0, 0, TimeSpan.Zero));
-        InMemoryStoreBundle stores = new(
+        PostgresStoreBundle stores = new(fixture.DataSource);
+        await stores.SeedTracksAsync(
         [
             new SelectedTrack(
                 Guid.Parse("44444444-4444-4444-8444-444444444444"),
@@ -99,8 +109,10 @@ public sealed class RoomGrainTickTests
     [Fact]
     public async Task ProcessTickAsync_ExceptionInOneRoom_IsIsolatedFromOtherRooms()
     {
+        if (fixture.DataSource is null) return;
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 2, 18, 0, 0, TimeSpan.Zero));
-        InMemoryStoreBundle stores = new(
+        PostgresStoreBundle stores = new(fixture.DataSource);
+        await stores.SeedTracksAsync(
         [
             new SelectedTrack(
                 Guid.Parse("55555555-5555-4555-8555-555555555555"),
@@ -158,8 +170,10 @@ public sealed class RoomGrainTickTests
     [Fact]
     public async Task OrleansStartupRecoveryTask_SlowRecoverySweep_DoesNotBlockPerGrainTimerLoop()
     {
+        if (fixture.DataSource is null) return;
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 2, 18, 0, 0, TimeSpan.Zero));
-        InMemoryStoreBundle stores = new(
+        PostgresStoreBundle stores = new(fixture.DataSource);
+        await stores.SeedTracksAsync(
         [
             new SelectedTrack(
                 Guid.Parse("66666666-6666-4666-8666-666666666666"),
@@ -246,8 +260,10 @@ public sealed class RoomGrainTickTests
     [Fact]
     public async Task RoomGrain_PerGrainTimer_DrivesRevealsWithoutGlobalTickLoop_AndStopsWhenPaused()
     {
+        if (fixture.DataSource is null) return;
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 14, 16, 0, 0, TimeSpan.Zero));
-        InMemoryStoreBundle stores = new(
+        PostgresStoreBundle stores = new(fixture.DataSource);
+        await stores.SeedTracksAsync(
         [
             new SelectedTrack(
                 Guid.Parse("77777777-7777-4777-8777-777777777777"),
@@ -294,8 +310,10 @@ public sealed class RoomGrainTickTests
     [Fact]
     public async Task RoomGrain_ConcurrentSubmitGuessAndPausePlayback_SerializesSingleThreadedGrainTurns()
     {
+        if (fixture.DataSource is null) return;
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 14, 16, 5, 0, TimeSpan.Zero));
-        InMemoryStoreBundle stores = new(
+        PostgresStoreBundle stores = new(fixture.DataSource);
+        await stores.SeedTracksAsync(
         [
             new SelectedTrack(
                 Guid.Parse("88888888-8888-4888-8888-888888888888"),

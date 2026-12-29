@@ -16,7 +16,6 @@ namespace Musically.API.Persistence.Projectors;
 public sealed class RoomEventRelationalProjector(
     IRoomEventProjectorBackend backend,
     IRoundStore roundStore,
-    IPlaybackStateStore playbackStateStore,
     IRoomLifecycleStore roomLifecycleStore,
     IModerationStore moderationStore,
     IPlayerPresenceStore playerPresenceStore,
@@ -103,26 +102,14 @@ public sealed class RoomEventRelationalProjector(
         {
             RoundStartedEvent rs => backend.ProjectStartedRoundAsync(env, rs, cancellationToken),
 
-            PlaybackStartedEvent ps => playbackStateStore.MarkPlaybackStartedAsync(
+            PlaybackStartedEvent ps => backend.ProjectPlaybackStartedAsync(
                 roomCode, ps.RoundId, env.OccurredAtUtc, cancellationToken),
 
-            PlaybackPausedEvent pp => playbackStateStore.MarkRoundPausedAsync(
-                roomCode, pp.RoundId, env.OccurredAtUtc, pp.LastKnownAudioOffsetMs, cancellationToken),
+            PlaybackPausedEvent => backend.ProjectRoomStatusAsync(
+                roomCode, RoomStatus.Paused, cancellationToken),
 
-            PlaybackResumedEvent pr => playbackStateStore.MarkRoundResumedAsync(
-                roomCode,
-                pr.RoundId,
-                proj?.PausedDurationMs ?? (int)Math.Clamp(pr.PausedDeltaMs, 0, int.MaxValue),
-                proj?.LastKnownAudioOffsetMs ?? 0,
-                cancellationToken),
-
-            PlaybackDriftAdjustedEvent pd when Math.Abs(pd.DeltaMs) > RoomRuntimeState.DriftThresholdMs =>
-                playbackStateStore.UpdatePlaybackOffsetAsync(
-                    roomCode,
-                    pd.RoundId,
-                    proj?.DriftAdjustmentMs ?? (int)Math.Clamp(pd.DeltaMs, int.MinValue, int.MaxValue),
-                    proj?.LastKnownAudioOffsetMs ?? pd.AudioCurrentTimeMs,
-                    cancellationToken),
+            PlaybackResumedEvent => backend.ProjectRoomStatusAsync(
+                roomCode, RoomStatus.Playing, cancellationToken),
 
             RoundCompletedEvent rc => proj?.RoundCompletion is { RoundId: var compRoundId } comp && compRoundId != Guid.Empty
                 ? roundStore.CompleteRoundAsync(

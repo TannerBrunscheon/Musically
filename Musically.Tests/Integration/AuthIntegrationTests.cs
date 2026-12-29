@@ -11,14 +11,14 @@ namespace Musically.Tests.Integration;
 public sealed class AuthIntegrationTests : ApiIntegrationTestBase
 {
     [Fact]
-    public async Task Health_OutsideDevelopmentWithoutDb_Returns503()
+    public async Task Health_WithConfiguredDb_Returns200()
     {
         await using WebApplicationFactory<Program> factory = CreateFactory(environmentName: "Production");
         using HttpClient client = factory.CreateClient();
 
         HttpResponseMessage response = await client.GetAsync("/health");
 
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
@@ -40,7 +40,7 @@ public sealed class AuthIntegrationTests : ApiIntegrationTestBase
     [Fact]
     public async Task AuthMeAndProfileMe_HandleAnonymousAndAuthenticatedCallers()
     {
-        TestUserContext userContext = new() { IsAuthenticated = false };
+        TestUserContext userContext = new() { IsAuthenticated = false, UserId = Guid.NewGuid() };
         await using WebApplicationFactory<Program> factory = CreateFactory(testUser: userContext);
         using HttpClient client = factory.CreateClient(new WebApplicationFactoryClientOptions
         {
@@ -91,12 +91,15 @@ public sealed class AuthIntegrationTests : ApiIntegrationTestBase
     [Fact]
     public async Task LogtoConfigured_ApiReturns401Json_LoginChallengesOidc_AndLogoutReturnsEndSessionUrl()
     {
-        TestUserContext userContext = new() { IsAuthenticated = false };
+        TestUserContext userContext = new() { IsAuthenticated = false, UserId = Guid.NewGuid() };
 
         await using WebApplicationFactory<Program> factory = new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
             {
                 builder.UseEnvironment("Staging");
+                string connectionString = Environment.GetEnvironmentVariable("MUSICALLY_TEST_DB")
+                    ?? throw new InvalidOperationException("MUSICALLY_TEST_DB must be set.");
+                builder.UseSetting("DBConnectionString", connectionString);
                 builder.UseSetting("Cors:AllowedOrigins:0", "https://musically.test");
                 builder.UseSetting("Logto:Authority", "https://auth.musically.test/oidc");
                 builder.UseSetting("Logto:ClientId", "musically-bff-test");
@@ -166,10 +169,10 @@ public sealed class AuthIntegrationTests : ApiIntegrationTestBase
         HttpResponseMessage callbackResp = await client.SendAsync(oidcPostCallback);
         Assert.NotEqual(HttpStatusCode.Forbidden, callbackResp.StatusCode);
 
-        // 5. Authenticated /api/profile/me without DB returns 503 database_unavailable
+        // 5. Authenticated /api/profile/me for an unsynced user returns 404 (no-DB 503 mode retired in #166).
         userContext.IsAuthenticated = true;
-        HttpResponseMessage authedProfileNoDb = await client.GetAsync("/api/profile/me");
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, authedProfileNoDb.StatusCode);
+        HttpResponseMessage authedProfileResp = await client.GetAsync("/api/profile/me");
+        Assert.Equal(HttpStatusCode.NotFound, authedProfileResp.StatusCode);
 
         // 6. Authenticated POST /api/auth/logout clears cookie and returns Logto endSessionUrl
         using HttpRequestMessage authLogout = new(HttpMethod.Post, "/api/auth/logout");

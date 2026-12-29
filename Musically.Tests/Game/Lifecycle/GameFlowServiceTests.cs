@@ -11,13 +11,22 @@ using Musically.Tests.Infrastructure;
 
 namespace Musically.Tests.Game;
 
-public sealed class GameFlowServiceTests
+[Collection(nameof(PostgresPersistenceCollection))]
+public sealed class GameFlowServiceTests(PostgresDatabaseFixture fixture) : IAsyncLifetime
 {
+    public Task InitializeAsync() =>
+        fixture.DataSource is null
+            ? Task.CompletedTask
+            : TestMigrationRunner.TruncateAllTablesAsync(fixture.DataSource);
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
     [Fact]
     public async Task EarlyRoundEndGuard_And_FinishGame_RespectActivePlayersAndStateTransitions()
     {
+        if (fixture.DataSource is null) return;
         (EngineTestHarness harness, FakeHubContext hub, _, ManualTimeProvider time) =
-            EngineTestHarness.CreateStrictHarness();
+            EngineTestHarness.CreateStrictHarness(fixture.DataSource);
         using (harness)
         {
             Guid hostId = Guid.NewGuid();
@@ -72,9 +81,14 @@ public sealed class GameFlowServiceTests
     [Fact]
     public async Task StartNextRound_CancellationAfterStoreCommit_ClearsIsStartingRoundAndCompletesTransition()
     {
+        if (fixture.DataSource is null) return;
         using CancellationTokenSource cts = new();
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 2, 18, 0, 0, TimeSpan.Zero));
-        InMemoryStoreBundle stores = new();
+        PostgresStoreBundle stores = new(fixture.DataSource);
+        await stores.SeedTracksAsync(
+        [
+            new SelectedTrack(Guid.NewGuid(), "Cancel Track", "Cancel Track", "Cancel Artist", null, "local", "/media/cancel", 0, 60000)
+        ]);
         CancelAfterStartRoundStore cancelStore = new(stores.RoundStore, cts);
         FakeHubContext hub = new();
         using EngineTestHarness harness = stores.CreateHarness(
@@ -106,7 +120,7 @@ public sealed class GameFlowServiceTests
             new(Guid.Parse("44444444-4444-4444-8444-444444444444"), "Song Four", "Song Four", "Artist Four", null, "local", "/media/4", 0, 30000),
         ];
 
-        (EngineTestHarness harness, FakeHubContext hub, _, ManualTimeProvider time) = EngineTestHarness.CreateStrictHarness(catalogTracks);
+        (EngineTestHarness harness, FakeHubContext hub, _, ManualTimeProvider time) = EngineTestHarness.CreateStrictHarness(fixture.DataSource!, catalogTracks);
         using (harness)
         {
             Guid hostId = Guid.NewGuid();
@@ -199,7 +213,7 @@ public sealed class GameFlowServiceTests
             new(Guid.Parse("22222222-2222-4222-8222-222222222222"), "Track Beta", "Track Beta", "Band Beta", null, "local", "/media/b", 0, 30000),
         ];
 
-        (EngineTestHarness harness, FakeHubContext hub, _, ManualTimeProvider time) = EngineTestHarness.CreateStrictHarness(tracks);
+        (EngineTestHarness harness, FakeHubContext hub, _, ManualTimeProvider time) = EngineTestHarness.CreateStrictHarness(fixture.DataSource!, tracks);
         using (harness)
         {
             Guid hostId = Guid.NewGuid();

@@ -100,9 +100,10 @@ public sealed class PostgresRoundAndRecoveryStoreTests(RoundPersistenceDatabaseF
         await membership.JoinRoomAsPlayerAsync(roomCode, playerSid, null, "Conn Player");
 
         PostgresRoundStore roundStore = new(fixture.DataSource);
-        PostgresPlaybackStateStore playbackStore = new(fixture.DataSource);
         PostgresPlayerPresenceStore presenceStore = new(fixture.DataSource);
         PostgresRoomLifecycleStore lifecycleStore = new(fixture.DataSource);
+        PostgresStoreBundle pgBundle = new(fixture.DataSource);
+        Musically.API.Persistence.Projectors.IRoomEventRelationalProjector projector = pgBundle.Projector;
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             roundStore.StartRoundAsync(roomCode, hostUserId, "bad-token", 1, 1, 1, "___"));
@@ -113,10 +114,12 @@ public sealed class PostgresRoundAndRecoveryStoreTests(RoundPersistenceDatabaseF
         Assert.Equal(1, round.RoundNumber);
 
         DateTimeOffset startedAt = DateTimeOffset.UtcNow;
-        await playbackStore.MarkPlaybackStartedAsync(roomCode, round.RoundId, startedAt);
-        await playbackStore.UpdatePlaybackOffsetAsync(roomCode, round.RoundId, 450, 7200);
-        await playbackStore.MarkRoundPausedAsync(roomCode, round.RoundId, startedAt.AddSeconds(8), 7950);
-        await playbackStore.MarkRoundResumedAsync(roomCode, round.RoundId, 2500, 7950);
+        await projector.ProjectEventsAsync([new Musically.API.Persistence.Projectors.ProjectedRoomEventItem(
+            new RoomEventEnvelope(1, roomCode, startedAt, RoomEventEnvelope.CurrentSchemaVersion, new PlaybackStartedEvent(round.RoundId)))]);
+        await projector.ProjectEventsAsync([new Musically.API.Persistence.Projectors.ProjectedRoomEventItem(
+            new RoomEventEnvelope(2, roomCode, startedAt.AddSeconds(8), RoomEventEnvelope.CurrentSchemaVersion, new PlaybackPausedEvent(round.RoundId, 0, 7950)))]);
+        await projector.ProjectEventsAsync([new Musically.API.Persistence.Projectors.ProjectedRoomEventItem(
+            new RoomEventEnvelope(3, roomCode, startedAt.AddSeconds(10), RoomEventEnvelope.CurrentSchemaVersion, new PlaybackResumedEvent(round.RoundId, 2500)))]);
         await presenceStore.UpdatePlayerConnectionAsync(roomCode, playerSid.ToUpperInvariant(), false);
         await roundStore.CompleteRoundAsync(roomCode, round.RoundId, startedAt.AddSeconds(32));
         await lifecycleStore.FinishRoomAsync(roomCode);
@@ -128,10 +131,10 @@ public sealed class PostgresRoundAndRecoveryStoreTests(RoundPersistenceDatabaseF
         bool playerConnected = await conn.ExecuteScalarAsync<bool>(
             "SELECT is_connected FROM room_players WHERE room_code = @RoomCode AND player_session_id = @Sid;",
             new { RoomCode = roomCode, Sid = playerSid.ToLowerInvariant() });
-        (int PausedMs, int DriftMs, int OffsetMs, DateTime? EndedAt) roundRow =
-            await conn.QuerySingleAsync<(int, int, int, DateTime?)>(
+        (DateTime? StartedAt, DateTime? EndedAt) roundRow =
+            await conn.QuerySingleAsync<(DateTime?, DateTime?)>(
                 """
-                SELECT paused_duration_ms, drift_adjustment_ms, last_known_audio_offset_ms, ended_at_utc
+                SELECT started_at_utc, ended_at_utc
                 FROM rounds
                 WHERE round_id = @RoundId;
                 """,
@@ -139,9 +142,7 @@ public sealed class PostgresRoundAndRecoveryStoreTests(RoundPersistenceDatabaseF
 
         Assert.Equal(nameof(RoomStatus.Finished), roomStatus);
         Assert.False(playerConnected);
-        Assert.Equal(2500, roundRow.PausedMs);
-        Assert.Equal(450, roundRow.DriftMs);
-        Assert.Equal(7950, roundRow.OffsetMs);
+        Assert.NotNull(roundRow.StartedAt);
         Assert.NotNull(roundRow.EndedAt);
     }
 
@@ -161,19 +162,25 @@ public sealed class PostgresRoundAndRecoveryStoreTests(RoundPersistenceDatabaseF
         (_, string lobbyRoom, _) = await fixture.CreateHostAndRoomAsync("HostD", "dead-replica", existingHostId: hostId);
 
         PostgresRoundStore roundStore = new(fixture.DataSource);
-        PostgresPlaybackStateStore playbackStore = new(fixture.DataSource);
         PostgresRoomRecoveryStore recoveryStore = new(fixture.DataSource);
+        PostgresStoreBundle pgStores = new(fixture.DataSource);
 
         StartedRoundRecord roundA = await roundStore.StartRoundAsync(staleOtherRoom, hostId, staleOtherToken, 1, 1, 1, "______ ____ _____");
         StartedRoundRecord roundB = await roundStore.StartRoundAsync(staleSameRoom, hostId, staleSameToken, 1, 1, 1, "______ ____ _____");
         StartedRoundRecord roundC = await roundStore.StartRoundAsync(liveRoom, hostId, liveToken, 1, 1, 1, "______ ____ _____");
 
         DateTimeOffset now = DateTimeOffset.UtcNow;
-        await playbackStore.MarkPlaybackStartedAsync(staleOtherRoom, roundA.RoundId, now.AddSeconds(-15));
-        await playbackStore.UpdatePlaybackOffsetAsync(staleOtherRoom, roundA.RoundId, 500, 12000);
-        await playbackStore.MarkPlaybackStartedAsync(staleSameRoom, roundB.RoundId, now.AddSeconds(-15));
-        await playbackStore.MarkRoundPausedAsync(staleSameRoom, roundB.RoundId, now.AddSeconds(-10), 5000);
-        await playbackStore.MarkPlaybackStartedAsync(liveRoom, roundC.RoundId, now.AddSeconds(-2));
+        await pgStores.Projector.ProjectEventsAsync(
+        [
+            new Musically.API.Persistence.Projectors.ProjectedRoomEventItem(
+                new RoomEventEnvelope(1, staleOtherRoom, now.AddSeconds(-15), RoomEventEnvelope.CurrentSchemaVersion, new PlaybackStartedEvent(roundA.RoundId))),
+            new Musically.API.Persistence.Projectors.ProjectedRoomEventItem(
+                new RoomEventEnvelope(1, staleSameRoom, now.AddSeconds(-15), RoomEventEnvelope.CurrentSchemaVersion, new PlaybackStartedEvent(roundB.RoundId))),
+            new Musically.API.Persistence.Projectors.ProjectedRoomEventItem(
+                new RoomEventEnvelope(2, staleSameRoom, now.AddSeconds(-10), RoomEventEnvelope.CurrentSchemaVersion, new PlaybackPausedEvent(roundB.RoundId, 0, 5000))),
+            new Musically.API.Persistence.Projectors.ProjectedRoomEventItem(
+                new RoomEventEnvelope(1, liveRoom, now.AddSeconds(-2), RoomEventEnvelope.CurrentSchemaVersion, new PlaybackStartedEvent(roundC.RoundId)))
+        ]);
 
         PostgresRoomMembershipStore membership = new(fixture.DataSource);
         string solverSid = Guid.NewGuid().ToString("D").ToLowerInvariant();
@@ -181,7 +188,6 @@ public sealed class PostgresRoundAndRecoveryStoreTests(RoundPersistenceDatabaseF
         await membership.JoinRoomAsPlayerAsync(staleOtherRoom, solverSid, hostId, "Fast Solver");
         await membership.JoinRoomAsPlayerAsync(staleOtherRoom, nonSolverSid, null, "Still Guessing");
 
-        PostgresStoreBundle pgStores = new(fixture.DataSource);
         using RoomEventPersistenceHostedService persistence = new(pgStores.RoomEvents, pgStores.Projector);
         Assert.True(persistence.TryEnqueueEvent(
             new RoomEventEnvelope(

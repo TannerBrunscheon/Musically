@@ -6,7 +6,6 @@ using Musically.API.Game.Events;
 using Musically.API.Game.Grains;
 using Musically.API.Persistence.Rooms;
 using Musically.API.Persistence.RoomState;
-using Musically.API.Persistence.RoomState.InMemory;
 using Musically.API.Persistence.RoomState.Postgres;
 using Musically.API.Persistence.Shared;
 using Musically.API.Security;
@@ -62,8 +61,9 @@ public sealed class PostgresRoomEventAndRecoveryTests(RoundPersistenceDatabaseFi
     [Fact]
     public async Task StrictHotPath_ZeroSyncEventStoreCallsDuringSubmitGuessAndTick_FlushesAsyncOnDrain()
     {
+        if (fixture.DataSource is null) return;
         (EngineTestHarness harness, FakeHubContext _, StrictHotPathStoreSet store, ManualTimeProvider time) =
-            EngineTestHarness.CreateStrictHarness();
+            EngineTestHarness.CreateStrictHarness(fixture.DataSource);
 
         using (harness)
         {
@@ -102,6 +102,7 @@ public sealed class PostgresRoomEventAndRecoveryTests(RoundPersistenceDatabaseFi
     [Fact]
     public async Task RecoveryService_ReconstructsFromSnapshotAndTailEvents_WithCatchUpReveals()
     {
+        if (fixture.DataSource is null) return;
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero));
         SelectedTrack track = new(
             Guid.NewGuid(),
@@ -113,7 +114,8 @@ public sealed class PostgresRoomEventAndRecoveryTests(RoundPersistenceDatabaseFi
             "/media/neon.mp3",
             0,
             60_000);
-        InMemoryStoreBundle stores = new([track]);
+        PostgresStoreBundle stores = new(fixture.DataSource);
+        await stores.SeedTracksAsync([track]);
         using Musically.API.Persistence.Projectors.RoomEventPersistenceHostedService eventSink = new(stores.RoomEvents, stores.Projector);
 
         string roomCode;
@@ -124,7 +126,7 @@ public sealed class PostgresRoomEventAndRecoveryTests(RoundPersistenceDatabaseFi
             new FakeHubContext(),
             time,
             "node-origin",
-            eventStoreOverride: stores.RoomEvents,
+            roomEventStore: stores.RoomEvents,
             roomEventSink: eventSink))
         {
             CreateRoomResultDto created = await origin.Lifecycle.CreateRoomAsync(hostId, "OriginHost", 1, "conn-host");
@@ -144,8 +146,12 @@ public sealed class PostgresRoomEventAndRecoveryTests(RoundPersistenceDatabaseFi
         }
 
         // Simulate new replica reclaiming stale room (expire heartbeat in DB)
-        Assert.True(stores.Database.Rooms.TryGetValue(roomCode, out InMemoryRoomEntry? dbEntry));
-        dbEntry!.HeartbeatUtc = time.GetUtcNow().AddSeconds(-15);
+        await using (NpgsqlConnection conn = await fixture.DataSource.OpenConnectionAsync())
+        {
+            await conn.ExecuteAsync(
+                "UPDATE rooms SET heartbeat_utc = @HeartbeatUtc WHERE room_code = @RoomCode;",
+                new { RoomCode = roomCode, HeartbeatUtc = time.GetUtcNow().AddSeconds(-15).UtcDateTime });
+        }
 
         FakeHubContext takeoverHub = new();
         InterceptingRecoveryStore claimStub = new(

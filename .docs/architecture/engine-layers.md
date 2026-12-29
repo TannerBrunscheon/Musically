@@ -52,7 +52,7 @@ flowchart TD
 | **`1`** | `Shared` | `Musically.API.Game.Shared` | Cross-feature pure helpers shared by multiple Layer `2` evaluators or Layer `3` handlers (`HostAuthorization`, `RoundEndTransition`, `EndRoundTickAction`, `LifecycleDecisions`, `RoomCreationRuntimePlanner`, `StartRoundPreparation`) | Layers `0` + same namespace |
 | **`2`** | `Feature` | `Game.{Flow, Tick, Stage, Options, Moderation, Queue, Playback, Guessing, Replay}` | Single-capability pure `Decide*` / `Evaluate*` logic & discriminated `union` outcomes; **zero cross-feature sibling imports** | Layers `0–1` + same namespace |
 | **`3`** | `Host` | `Musically.API.Game.Grains` | Single-threaded Orleans actor entrypoint (`RoomGrain`), grain turn handlers (`RoomGrain*Handler`), `IRoomGrain` RPC contract, `ActiveRoomRegistry`, `OrleansStartupRecoveryTask`, and outbound I/O ports (`GrainGatewayPorts`) | Layers `0–2` + same namespace |
-| **Edge** | *(Outer Shell)* | `Gateways/`, `Hubs/`, `Controllers/`, `Persistence/`, `Music/` | Pre-grain I/O coordinators, SignalR transport broadcasting (`RoomBroadcaster`, `ConnectionBindingRegistry`), PostgreSQL/InMemory role stores, Spotify/local providers, and `RoomEventPersistenceHostedService` + `RoomEventRelationalProjector` | Layers `0–3` & infrastructure |
+| **Edge** | *(Outer Shell)* | `Gateways/`, `Hubs/`, `Controllers/`, `Persistence/`, `Music/` | Pre-grain I/O coordinators, SignalR transport broadcasting (`RoomBroadcaster`, `ConnectionBindingRegistry`), PostgreSQL role stores, Spotify/local providers, and `RoomEventPersistenceHostedService` + `RoomEventRelationalProjector` | Layers `0–3` & infrastructure |
 
 ---
 
@@ -172,4 +172,4 @@ sequenceDiagram
 | Pure gameplay/queue/moderation/options/`#48`/`#55`/`#56` state transition (`Decide*`, outcome `union`) | `Musically.API/Game/<Feature>/` | **`L2` Feature** | Unit-testable without Orleans, SignalR, or Postgres |
 | New Orleans grain RPC, grain turn orchestration, timer rule, or outbound `L3` I/O port | `Musically.API/Game/Grains/` | **`L3` Host** | Keeps actor serialization FIFO and I/O decoupled via `GrainGatewayPorts` |
 | Hub endpoint, HTTP controller, pre-grain DB/Spotify orchestration, or `GrainGatewayPorts` adapter | `Musically.API/{Hubs,Controllers,Gateways}/` | **Edge** | Runs external HTTP and SQL safely outside grain turns |
-| Relational SQL read projection for a new `RoomEvent` | `Musically.API/Persistence/Projectors/{,Postgres,InMemory}/` | **Edge** | Keeps hot paths free of inline SQL writes while maintaining Postgres/InMemory parity |
+| Relational SQL read projection for a new `RoomEvent` | `Musically.API/Persistence/Projectors/{,Postgres}/` | **Edge** | Keeps hot paths free of inline SQL writes and projects cross-room relational read models only |

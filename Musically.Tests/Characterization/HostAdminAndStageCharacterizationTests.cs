@@ -19,6 +19,13 @@ public sealed class HostAdminAndStageCharacterizationTests(CharacterizationDatab
             await CharacterizationHubFixture.ConnectAsync(factory, hostUserId, "QueueHost");
         await using HubConnection _hostConn = hostConn;
 
+        // Ensure only the 5 local demo tracks exist (clear any leftover tracks from prior tests).
+        await using (NpgsqlConnection conn = await dbFixture.DataSource!.OpenConnectionAsync())
+        {
+            await conn.ExecuteAsync(
+                "DELETE FROM round_results; DELETE FROM rounds; DELETE FROM tracks WHERE track_id::text NOT LIKE '00000000-0000-4000-8000-%';");
+        }
+
         CreateRoomResultDto room = await hostConn.InvokeAsync<CreateRoomResultDto>(
             "CreateGameRoom",
             "QueueHost",
