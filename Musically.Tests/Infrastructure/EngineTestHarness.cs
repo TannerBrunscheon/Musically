@@ -186,7 +186,6 @@ internal sealed record EngineTestHarness(
         IRoomMembershipStore roomMembership,
         IRoomRosterReader roomRoster,
         IRoundStore roundStore,
-        IPlaybackStateStore playbackState,
         IRoomLifecycleStore roomLifecycle,
         IModerationStore moderation,
         IPlayerPresenceStore playerPresence,
@@ -216,7 +215,6 @@ internal sealed record EngineTestHarness(
         hostBuilder.Services.AddSingleton(roomMembership);
         hostBuilder.Services.AddSingleton(roomRoster);
         hostBuilder.Services.AddSingleton(roundStore);
-        hostBuilder.Services.AddSingleton(playbackState);
         hostBuilder.Services.AddSingleton(roomLifecycle);
         hostBuilder.Services.AddSingleton(moderation);
         hostBuilder.Services.AddSingleton(playerPresence);
@@ -306,8 +304,7 @@ internal sealed record EngineTestHarness(
             grains,
             activeRooms,
             roomLifecycle,
-            roomEventStore ?? new Musically.API.Persistence.RoomState.InMemory.InMemoryRoomEventStore(
-                new Musically.API.Persistence.Shared.InMemoryRoomDatabase()),
+            roomEventStore ?? throw new ArgumentNullException(nameof(roomEventStore)),
             roomEventSink);
 
         return new EngineTestHarness(
@@ -338,11 +335,13 @@ internal sealed record EngineTestHarness(
         FakeHubContext Hub,
         StrictHotPathStoreSet Store,
         ManualTimeProvider Time) CreateStrictHarness(
+        Npgsql.NpgsqlDataSource dataSource,
         IEnumerable<SelectedTrack>? tracks = null,
         DateTimeOffset? startTime = null)
     {
         ManualTimeProvider time = new(startTime ?? new DateTimeOffset(2026, 12, 2, 18, 0, 0, TimeSpan.Zero));
-        StrictHotPathStoreSet strictStore = new(tracks ??
+        StrictHotPathStoreSet strictStore = new(dataSource);
+        strictStore.SeedTracksAsync(tracks ??
         [
             new SelectedTrack(
                 Guid.Parse("11111111-1111-4111-8111-111111111111"),
@@ -354,7 +353,7 @@ internal sealed record EngineTestHarness(
                 "/media/11111111-1111-4111-8111-111111111111",
                 0,
                 30000)
-        ]);
+        ]).GetAwaiter().GetResult();
 
         FakeHubContext hub = new();
         EngineTestHarness harness = strictStore.CreateHarness(hub, time, "node-test-1");

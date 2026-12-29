@@ -287,8 +287,7 @@ public sealed class PostgresRoundStore(NpgsqlDataSource dataSource) : IRoundStor
 
         const string updateRoundAndRoomSql = """
             UPDATE rounds
-            SET ended_at_utc = @EndedAtUtc,
-                paused_at_utc = NULL
+            SET ended_at_utc = @EndedAtUtc
             WHERE round_id = @RoundId
               AND room_code = @RoomCode;
 

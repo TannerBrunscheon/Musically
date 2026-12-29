@@ -63,6 +63,37 @@ internal static class TestMigrationRunner
         }
     }
 
+    public static void EnsureSchemaInitialized(string connectionString) =>
+        EnsureSchemaInitializedAsync(connectionString).GetAwaiter().GetResult();
+
+    public static async Task EnsureSchemaInitializedAsync(string connectionString)
+    {
+        await using NpgsqlDataSource ds = new NpgsqlDataSourceBuilder(connectionString).Build();
+        await using NpgsqlConnection conn = await ds.OpenConnectionAsync();
+        await conn.ExecuteAsync("SELECT pg_advisory_lock(72638411);");
+        try
+        {
+            bool exists = await conn.ExecuteScalarAsync<bool>(
+                """
+                SELECT EXISTS (
+                    SELECT 1
+                    FROM information_schema.tables
+                    WHERE table_schema = 'public' AND table_name = 'room_players'
+                );
+                """);
+            if (!exists)
+            {
+                await ApplyMigrationFilesAsync(conn, "V1__bootstrap.sql", "V2__core_game_tables.sql");
+            }
+
+            await ApplyAllMigrationsAsync(conn, minVersion: 3);
+        }
+        finally
+        {
+            await conn.ExecuteAsync("SELECT pg_advisory_unlock(72638411);");
+        }
+    }
+
     public static Task TruncateAllTablesAsync(NpgsqlDataSource dataSource) =>
         TruncateTablesAsync(dataSource);
 

@@ -7,11 +7,8 @@ using Microsoft.Extensions.Options;
 using Musically.API.Music;
 using Musically.API.Music.Spotify;
 using Musically.API.Persistence.Music.Catalog;
-using Musically.API.Persistence.Music.Catalog.InMemory;
 using Musically.API.Persistence.Music.Connections;
-using Musically.API.Persistence.Music.Connections.InMemory;
 using Musically.API.Persistence.RoomState;
-using Musically.API.Persistence.Shared;
 using Musically.Tests.Infrastructure;
 
 namespace Musically.Tests.Music;
@@ -58,8 +55,8 @@ public sealed class SpotifyMusicProviderTests
         FakeSpotifyHttpHandler handler = new();
         using HttpClient httpClient = new(handler);
         IDataProtectionProvider dp = DataProtectionProvider.Create("MusicallyUnitTest");
-        InMemoryMusicConnectionStore connectionStore = new();
-        InMemoryTrackCatalogService catalogService = new(new InMemoryRoomDatabase([]));
+        StubMusicConnectionStore connectionStore = new();
+        StubTrackCatalogService catalogService = new();
         IOptions<SpotifyOptions> options = Options.Create(new SpotifyOptions
         {
             ClientId = "cid",
@@ -189,8 +186,8 @@ public sealed class SpotifyMusicProviderTests
     {
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 7, 12, 0, 0, TimeSpan.Zero));
         IDataProtectionProvider dp = DataProtectionProvider.Create("MusicallySpotifyPaginationTest");
-        InMemoryMusicConnectionStore connectionStore = new();
-        InMemoryTrackCatalogService catalogService = new(new InMemoryRoomDatabase([]));
+        StubMusicConnectionStore connectionStore = new();
+        StubTrackCatalogService catalogService = new();
         IOptions<SpotifyOptions> options = Options.Create(new SpotifyOptions
         {
             ClientId = "cid",
@@ -253,8 +250,8 @@ public sealed class SpotifyMusicProviderTests
     {
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 7, 12, 0, 0, TimeSpan.Zero));
         IDataProtectionProvider dp = DataProtectionProvider.Create("MusicallySpotifyTrackPagesTest");
-        InMemoryMusicConnectionStore connectionStore = new();
-        InMemoryTrackCatalogService catalogService = new(new InMemoryRoomDatabase([]));
+        StubMusicConnectionStore connectionStore = new();
+        StubTrackCatalogService catalogService = new();
         IOptions<SpotifyOptions> options = Options.Create(new SpotifyOptions
         {
             ClientId = "cid",
@@ -340,8 +337,8 @@ public sealed class SpotifyMusicProviderTests
             client,
             Options.Create(new SpotifyOptions { ClientId = "cid", ClientSecret = "secret" }),
             dp,
-            new InMemoryMusicConnectionStore(),
-            new InMemoryTrackCatalogService(new InMemoryRoomDatabase([])));
+            new StubMusicConnectionStore(),
+            new StubTrackCatalogService());
 
         SelectedTrack track = new(Guid.NewGuid(), "Title", "Title", "Artist", null, "spotify", "abc123", 0, 15000);
         ResolvePlaybackOutcome playbackOutcome = await provider.ResolvePlaybackAsync(track);
@@ -349,5 +346,67 @@ public sealed class SpotifyMusicProviderTests
 
         SelectedTrack emptyUri = new(Guid.NewGuid(), "Title", "Title", "Artist", null, "spotify", "  ", 0, 15000);
         Assert.True(await provider.ResolvePlaybackAsync(emptyUri) is PlaybackUnavailable);
+    }
+
+    private sealed class StubMusicConnectionStore : IMusicConnectionStore
+    {
+        private readonly Dictionary<(Guid, string), UserMusicConnectionRecord> _store = [];
+
+        public Task<UserMusicConnectionRecord?> GetConnectionAsync(Guid userId, string providerType, CancellationToken cancellationToken = default)
+        {
+            _store.TryGetValue((userId, providerType), out UserMusicConnectionRecord? record);
+            return Task.FromResult(record);
+        }
+
+        public Task UpsertConnectionAsync(Guid userId, string providerType, string externalAccountId, string encryptedRefreshToken, string scopes, CancellationToken cancellationToken = default)
+        {
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            _store[(userId, providerType)] = new UserMusicConnectionRecord(
+                userId, providerType, externalAccountId, encryptedRefreshToken, scopes, now);
+            return Task.CompletedTask;
+        }
+
+        public Task<bool> DeleteConnectionAsync(Guid userId, string providerType, CancellationToken cancellationToken = default) =>
+            Task.FromResult(_store.Remove((userId, providerType)));
+    }
+
+    private sealed class StubTrackCatalogService : ITrackCatalogService
+    {
+        private readonly Dictionary<Guid, CatalogTrackRecord> _tracks = [];
+
+        public Task<IReadOnlyList<CatalogTrackRecord>> ListTracksAsync(string? providerType = null, bool? isActive = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<CatalogTrackRecord>>(_tracks.Values.ToArray());
+
+        public Task<CatalogTrackRecord?> GetTrackByIdAsync(Guid trackId, CancellationToken cancellationToken = default)
+        {
+            _tracks.TryGetValue(trackId, out CatalogTrackRecord? track);
+            return Task.FromResult(track);
+        }
+
+        public Task<CreateTrackOutcome> CreateTrackAsync(CreateTrackInput input, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<UpdateTrackOutcome> UpdateTrackAsync(Guid trackId, UpdateTrackInput input, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<DeleteTrackOutcome> DeleteTrackAsync(Guid trackId, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<IReadOnlyList<ResolvedMusicTrack>> UpsertExternalTracksAsync(IReadOnlyList<UpsertExternalTrackInput> tracks, CancellationToken cancellationToken = default)
+        {
+            List<ResolvedMusicTrack> results = [];
+            foreach (UpsertExternalTrackInput t in tracks)
+            {
+                Guid id = Guid.NewGuid();
+                results.Add(new ResolvedMusicTrack(
+                    id, t.ProviderType, t.ExternalTrackId, t.RawTitle, t.CleanTitle, t.ArtistName,
+                    t.AlbumArtUrl, null, t.ExternalTrackId, t.StartOffsetMs, t.DurationMs, t.ReleaseYear));
+            }
+
+            return Task.FromResult<IReadOnlyList<ResolvedMusicTrack>>(results);
+        }
+
+        public Task SeedLocalDemoTracksIfMissingAsync(IReadOnlyList<CatalogTrackRecord> demoTracks, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
     }
 }

@@ -56,8 +56,8 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
                 INSERT INTO rooms (room_code, host_user_id, host_name, host_token_hash, status, current_round_number, total_rounds, owner_instance_id, heartbeat_utc)
                 VALUES (@RoomCode, @UserId, 'Host Recov', @HostTokenHash, 'Playing', 1, 10, 'dead-node-1', @StaleHeartbeat);
 
-                INSERT INTO rounds (round_id, room_code, round_number, track_id, reveal_seed, started_at_utc, paused_duration_ms, drift_adjustment_ms, last_known_audio_offset_ms)
-                VALUES (@RoundId, @RoomCode, 1, @TrackId, 12345, @StartedAt, 0, 0, 14800);
+                INSERT INTO rounds (round_id, room_code, round_number, track_id, reveal_seed, started_at_utc)
+                VALUES (@RoundId, @RoomCode, 1, @TrackId, 12345, @StartedAt);
 
                 INSERT INTO room_players (room_code, player_session_id, display_name, total_score, is_connected)
                 VALUES
@@ -198,8 +198,8 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
                 INSERT INTO rooms (room_code, host_user_id, host_name, host_token_hash, status, current_round_number, total_rounds, owner_instance_id, heartbeat_utc)
                 VALUES (@RoomCode, @UserId, 'Host Rush', @HostTokenHash, 'Playing', 1, 10, 'same-container-id', now());
 
-                INSERT INTO rounds (round_id, room_code, round_number, track_id, reveal_seed, started_at_utc, paused_duration_ms, drift_adjustment_ms, last_known_audio_offset_ms)
-                VALUES (@RoundId, @RoomCode, 1, @TrackId, 999, now() - interval '10 seconds', 0, 0, 10000);
+                INSERT INTO rounds (round_id, room_code, round_number, track_id, reveal_seed, started_at_utc)
+                VALUES (@RoundId, @RoomCode, 1, @TrackId, 999, now() - interval '10 seconds');
 
                 INSERT INTO room_players (room_code, player_session_id, display_name, total_score, is_connected)
                 VALUES (@RoomCode, @P1Sid, 'Fast Rejoiner', 450, true);
@@ -387,8 +387,10 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
     [Fact]
     public async Task RoomGrain_FinishedRoomWithZeroConnections_DeactivatesOnIdle_AndServesReplayFromEvents()
     {
+        if (fixture.DataSource is null) return;
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 14, 18, 0, 0, TimeSpan.Zero));
-        InMemoryStoreBundle stores = new(
+        PostgresStoreBundle stores = new(fixture.DataSource);
+        await stores.SeedTracksAsync(
         [
             new SelectedTrack(
                 Guid.NewGuid(),
@@ -409,7 +411,7 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
             hub,
             time,
             "node-idle",
-            eventStoreOverride: stores.RoomEvents,
+            roomEventStore: stores.RoomEvents,
             roomEventSink: eventSink);
 
         Guid hostId = Guid.NewGuid();
@@ -453,8 +455,10 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
     [Fact]
     public async Task RoomGrain_HeartbeatTimer_UpdatesHeartbeatOnlyWhileActiveInGame()
     {
+        if (fixture.DataSource is null) return;
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 14, 18, 10, 0, TimeSpan.Zero));
-        InMemoryStoreBundle stores = new(
+        PostgresStoreBundle stores = new(fixture.DataSource);
+        await stores.SeedTracksAsync(
         [
             new SelectedTrack(
                 Guid.NewGuid(),
@@ -485,14 +489,14 @@ public sealed class RoomRecoveryServiceTests(RoomEngineDatabaseFixture fixture) 
             stores.RoomMembership,
             stores.RoomRoster,
             stores.RoundStore,
-            stores.PlaybackState,
             lifecycleStore,
             stores.Moderation,
             stores.PlayerPresence,
             stores.RoomRecovery,
             hub,
             time,
-            "node-hb");
+            "node-hb",
+            roomEventStore: stores.RoomEvents);
 
         Guid hostId = Guid.NewGuid();
         CreateRoomResultDto room = await harness.Lifecycle.CreateRoomAsync(hostId, "Host", totalRounds: 1, "conn-host");

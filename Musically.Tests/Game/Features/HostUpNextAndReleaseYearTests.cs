@@ -6,8 +6,15 @@ using Musically.Tests.Infrastructure;
 
 namespace Musically.Tests.Game;
 
-public sealed class HostUpNextAndReleaseYearTests
+[Collection(nameof(PostgresPersistenceCollection))]
+public sealed class HostUpNextAndReleaseYearTests(PostgresDatabaseFixture fixture) : IAsyncLifetime
 {
+    public Task InitializeAsync() =>
+        fixture.DataSource is null
+            ? Task.CompletedTask
+            : TestMigrationRunner.TruncateAllTablesAsync(fixture.DataSource);
+
+    public Task DisposeAsync() => Task.CompletedTask;
     [Theory]
     [InlineData("2024-05-17", 2024)]
     [InlineData("1999-12", 1999)]
@@ -26,6 +33,11 @@ public sealed class HostUpNextAndReleaseYearTests
     [Fact]
     public async Task HostUpNext_AndReleaseYear_AreHostOnly_AndTransitionThroughFinalRoundSummary()
     {
+        if (fixture.DataSource is null)
+        {
+            return;
+        }
+
         SelectedTrack t1 = new(
             Guid.Parse("11111111-1111-4111-8111-111111111111"),
             "First Song", "First Song", "Artist One", null, "local", "/media/1", 0, 30000, ReleaseYear: 2021);
@@ -33,7 +45,7 @@ public sealed class HostUpNextAndReleaseYearTests
             Guid.Parse("22222222-2222-4222-8222-222222222222"),
             "Second Song", "Second Song", "Artist Two", null, "local", "/media/2", 0, 30000, ReleaseYear: 2023);
 
-        (EngineTestHarness harness, FakeHubContext hub, _, _) = EngineTestHarness.CreateStrictHarness([t1, t2]);
+        (EngineTestHarness harness, FakeHubContext hub, _, _) = EngineTestHarness.CreateStrictHarness(fixture.DataSource, [t1, t2]);
         using (harness)
         {
             Guid hostId = Guid.NewGuid();

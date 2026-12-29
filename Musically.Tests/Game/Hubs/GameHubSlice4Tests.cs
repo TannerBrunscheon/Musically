@@ -1,4 +1,3 @@
-using Musically.API.Game;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -7,29 +6,49 @@ using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Musically.API.Contracts;
+using Musically.API.Game;
 using Musically.API.Persistence.RoomState;
-using Musically.API.Persistence.RoomState.InMemory;
-using Musically.API.Persistence.Shared;
+using Musically.API.Persistence.RoomState.Postgres;
 using Musically.Tests.Infrastructure;
+using Npgsql;
 
 namespace Musically.Tests.Game;
 
-public sealed class GameHubSlice4Tests
+[Collection(nameof(PostgresPersistenceCollection))]
+public sealed class GameHubSlice4Tests(PostgresDatabaseFixture fixture) : IAsyncLifetime
 {
+    public Task InitializeAsync() =>
+        fixture.DataSource is null
+            ? Task.CompletedTask
+            : TestMigrationRunner.TruncateAllTablesAsync(fixture.DataSource);
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
     [Fact]
     public async Task SignalRHub_EndToEnd_RoundLifecycle_WorksOverWebSockets()
     {
+        string? connectionString = Environment.GetEnvironmentVariable("MUSICALLY_TEST_DB");
+        if (fixture.DataSource is null || string.IsNullOrWhiteSpace(connectionString))
+        {
+            return;
+        }
+
         TestUserContext userContext = new() { IsAuthenticated = true };
         await using WebApplicationFactory<Program> factory = new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
             {
                 builder.UseEnvironment("Development");
+                builder.UseSetting("DBConnectionString", connectionString);
                 builder.ConfigureAppConfiguration((_, configBuilder) =>
                 {
+                    (int siloPort, int gatewayPort) = EngineTestHarness.AllocateOrleansPortPair();
                     configBuilder.AddInMemoryCollection(new Dictionary<string, string?>
                     {
-                        ["DBConnectionString"] = null,
-                        ["Cors:AllowedOrigins:0"] = "https://musically.test"
+                        ["Cors:AllowedOrigins:0"] = "https://musically.test",
+                        ["Orleans:SiloPort"] = siloPort.ToString(),
+                        ["Orleans:GatewayPort"] = gatewayPort.ToString(),
+                        ["Orleans:ClusterId"] = $"hub4-{Guid.NewGuid():N}",
+                        ["Orleans:ServiceId"] = "musically-hub4"
                     });
                 });
 
@@ -47,10 +66,29 @@ public sealed class GameHubSlice4Tests
                 });
             });
 
-        // Seed a single known track so the player guess matches deterministically
-        _ = Assert.IsType<InMemoryRoundStore>(factory.Services.GetRequiredService<IRoundStore>());
-        InMemoryRoomDatabase inMemoryDb = factory.Services.GetRequiredService<InMemoryRoomDatabase>();
-        inMemoryDb.SetTracks(
+        // Seed test host user and a single known track so CreateGameRoom FK and player guesses succeed deterministically
+        _ = Assert.IsType<PostgresRoundStore>(factory.Services.GetRequiredService<IRoundStore>());
+        await using (NpgsqlConnection conn = await fixture.DataSource.OpenConnectionAsync())
+        {
+            await using NpgsqlCommand userCmd = new(
+                """
+                INSERT INTO users (user_id, logto_subject, email, display_name)
+                VALUES (@UserId, @Sub, @Email, @DisplayName)
+                ON CONFLICT (user_id) DO NOTHING;
+                """,
+                conn);
+            userCmd.Parameters.AddWithValue("UserId", userContext.UserId);
+            userCmd.Parameters.AddWithValue("Sub", $"hub4-{userContext.UserId:N}");
+            userCmd.Parameters.AddWithValue("Email", $"hub4-{userContext.UserId:N}@musically.test");
+            userCmd.Parameters.AddWithValue("DisplayName", $"Hub4_{userContext.UserId:N}"[..16]);
+            await userCmd.ExecuteNonQueryAsync();
+
+            // Clear LocalDemoTrackSeeder tracks so the single deterministic test track is always selected.
+            await using NpgsqlCommand clearCmd = new("DELETE FROM tracks WHERE track_id <> '22222222-2222-4222-8222-222222222222';", conn);
+            await clearCmd.ExecuteNonQueryAsync();
+        }
+        PostgresStoreBundle bundle = new(fixture.DataSource);
+        await bundle.SeedTracksAsync(
         [
             new SelectedTrack(
                 Guid.Parse("22222222-2222-4222-8222-222222222222"),

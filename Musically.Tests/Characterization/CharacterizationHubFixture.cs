@@ -66,9 +66,13 @@ public static class CharacterizationHubFixture
 
             // DBConnectionString is read during Program host-build, so it must be set via UseSetting
             // (host configuration) rather than ConfigureAppConfiguration, which is applied too late.
-            if (!string.IsNullOrWhiteSpace(dbConnectionString))
+            string? resolvedConnectionString = !string.IsNullOrWhiteSpace(dbConnectionString)
+                ? dbConnectionString
+                : Environment.GetEnvironmentVariable("MUSICALLY_TEST_DB");
+            if (!string.IsNullOrWhiteSpace(resolvedConnectionString))
             {
-                builder.UseSetting("DBConnectionString", dbConnectionString);
+                TestMigrationRunner.EnsureSchemaInitialized(resolvedConnectionString);
+                builder.UseSetting("DBConnectionString", resolvedConnectionString);
             }
 
             builder.ConfigureAppConfiguration((_, configBuilder) =>
@@ -119,6 +123,24 @@ public static class CharacterizationHubFixture
         string? displayName = null,
         bool isAdmin = false)
     {
+        if (userId.HasValue)
+        {
+            Npgsql.NpgsqlDataSource dataSource = factory.Services.GetRequiredService<Npgsql.NpgsqlDataSource>();
+            await using Npgsql.NpgsqlConnection conn = await dataSource.OpenConnectionAsync();
+            await using Npgsql.NpgsqlCommand cmd = new(
+                """
+                INSERT INTO users (user_id, logto_subject, email, display_name)
+                VALUES (@UserId, @Sub, @Email, @DisplayName)
+                ON CONFLICT (user_id) DO NOTHING;
+                """,
+                conn);
+            cmd.Parameters.AddWithValue("UserId", userId.Value);
+            cmd.Parameters.AddWithValue("Sub", $"char-{userId.Value:N}");
+            cmd.Parameters.AddWithValue("Email", $"char-{userId.Value:N}@musically.test");
+            cmd.Parameters.AddWithValue("DisplayName", $"Char_{userId.Value:N}"[..16]);
+            await cmd.ExecuteNonQueryAsync();
+        }
+
         HubConnection connection = new HubConnectionBuilder()
             .WithUrl(new Uri(factory.Server.BaseAddress, "/hubs/game"), options =>
             {

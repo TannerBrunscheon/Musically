@@ -178,6 +178,13 @@ public sealed class MediaAndCatalogControllersTests
         }
 
         userContext.IsAdmin = true;
+        await using (Npgsql.NpgsqlConnection conn = await Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Npgsql.NpgsqlDataSource>(factory.Services).OpenConnectionAsync())
+        {
+            await using Npgsql.NpgsqlCommand cmd = new(
+                "DELETE FROM round_results; DELETE FROM rounds; DELETE FROM tracks WHERE track_id::text NOT LIKE '00000000-0000-4000-8000-%';",
+                conn);
+            await cmd.ExecuteNonQueryAsync();
+        }
         List<CatalogTrackRecord>? initialTracks = await client.GetFromJsonAsync<List<CatalogTrackRecord>>("/api/tracks");
         Assert.NotNull(initialTracks);
         Assert.Equal(5, initialTracks.Count);

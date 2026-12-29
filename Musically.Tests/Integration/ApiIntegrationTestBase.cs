@@ -62,12 +62,21 @@ public abstract class ApiIntegrationTestBase
         return new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment(environmentName);
+            string? connectionString = Environment.GetEnvironmentVariable("MUSICALLY_TEST_DB");
+            if (string.IsNullOrWhiteSpace(connectionString))
+            {
+                throw new InvalidOperationException(
+                    "MUSICALLY_TEST_DB must be set to run API integration tests (PostgreSQL is the sole persistence backend).");
+            }
+
+            // DBConnectionString is read during Program host-build, so it must be set via UseSetting.
+            TestMigrationRunner.EnsureSchemaInitialized(connectionString);
+            builder.UseSetting("DBConnectionString", connectionString);
             builder.ConfigureAppConfiguration((_, configBuilder) =>
             {
                 (int siloPort, int gatewayPort) = EngineTestHarness.AllocateOrleansPortPair();
                 Dictionary<string, string?> settings = new()
                 {
-                    ["DBConnectionString"] = null,
                     ["Cors:AllowedOrigins:0"] = "https://musically.test",
                     ["Orleans:SiloPort"] = siloPort.ToString(),
                     ["Orleans:GatewayPort"] = gatewayPort.ToString(),
@@ -117,8 +126,28 @@ public abstract class ApiIntegrationTestBase
         return request;
     }
 
-    protected static HubConnection CreateHubConnection(WebApplicationFactory<Program> factory) =>
-        new HubConnectionBuilder()
+    protected static HubConnection CreateHubConnection(WebApplicationFactory<Program> factory)
+    {
+        TestUserContext? testUser = factory.Services.GetService<TestUserContext>();
+        if (testUser is { IsAuthenticated: true })
+        {
+            Npgsql.NpgsqlDataSource dataSource = factory.Services.GetRequiredService<Npgsql.NpgsqlDataSource>();
+            using Npgsql.NpgsqlConnection conn = dataSource.OpenConnection();
+            using Npgsql.NpgsqlCommand cmd = new(
+                """
+                INSERT INTO users (user_id, logto_subject, email, display_name)
+                VALUES (@UserId, @Sub, @Email, @DisplayName)
+                ON CONFLICT (user_id) DO NOTHING;
+                """,
+                conn);
+            cmd.Parameters.AddWithValue("UserId", testUser.UserId);
+            cmd.Parameters.AddWithValue("Sub", $"test-subj-{testUser.UserId:N}");
+            cmd.Parameters.AddWithValue("Email", $"test-{testUser.UserId:N}@musically.test");
+            cmd.Parameters.AddWithValue("DisplayName", $"Host_{testUser.UserId:N}"[..16]);
+            cmd.ExecuteNonQuery();
+        }
+
+        return new HubConnectionBuilder()
             .WithUrl(new Uri(factory.Server.BaseAddress, "/hubs/game"), options =>
             {
                 options.Transports = HttpTransportType.WebSockets;
@@ -132,4 +161,5 @@ public abstract class ApiIntegrationTestBase
                 };
             })
             .Build();
+    }
 }

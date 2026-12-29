@@ -13,9 +13,6 @@ public sealed record RoomRelationalProjection(
     int? AuthoritativeTotalScore = null,
     string? DisplayName = null,
     int? RoundNumber = null,
-    int? PausedDurationMs = null,
-    int? DriftAdjustmentMs = null,
-    int? LastKnownAudioOffsetMs = null,
     RoundCompletionProjection? RoundCompletion = null,
     ScoreAdjustmentProjection? ScoreAdjustment = null,
     PlayerKickProjection? PlayerKick = null,
@@ -35,14 +32,6 @@ public sealed record RoomRelationalProjection(
                     : ps.PointsAwarded,
                 DisplayName: ps.DisplayName,
                 RoundNumber: state.CurrentRoundNumber),
-
-            PlaybackResumedEvent => new RoomRelationalProjection(
-                PausedDurationMs: (int)Math.Clamp(state.PausedDurationMs, 0, int.MaxValue),
-                LastKnownAudioOffsetMs: state.LastKnownAudioOffsetMs),
-
-            PlaybackDriftAdjustedEvent => new RoomRelationalProjection(
-                DriftAdjustmentMs: (int)Math.Clamp(state.DriftAdjustmentMs, int.MinValue, int.MaxValue),
-                LastKnownAudioOffsetMs: state.LastKnownAudioOffsetMs),
 
             RoundCompletedEvent rc => new RoomRelationalProjection(
                 RoundCompletion: new RoundCompletionProjection(

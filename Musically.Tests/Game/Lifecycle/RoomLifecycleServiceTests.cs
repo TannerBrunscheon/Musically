@@ -14,13 +14,23 @@ using Musically.Tests.Infrastructure;
 
 namespace Musically.Tests.Game;
 
-public sealed class RoomLifecycleServiceTests
+[Collection(nameof(PostgresPersistenceCollection))]
+public sealed class RoomLifecycleServiceTests(PostgresDatabaseFixture fixture) : IAsyncLifetime
 {
+    public Task InitializeAsync() =>
+        fixture.DataSource is null
+            ? Task.CompletedTask
+            : TestMigrationRunner.TruncateAllTablesAsync(fixture.DataSource);
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
     [Fact]
     public async Task PlayerJoinsColdRoomBeforeHost_HostJoinAndRecoverPopulateHostUserId_AllowingFinishGame()
     {
+        if (fixture.DataSource is null) return;
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 2, 18, 0, 0, TimeSpan.Zero));
-        InMemoryStoreBundle stores = new(
+        PostgresStoreBundle stores = new(fixture.DataSource);
+        await stores.SeedTracksAsync(
         [
             new SelectedTrack(
                 Guid.Parse("33333333-3333-4333-8333-333333333333"),
@@ -41,6 +51,7 @@ public sealed class RoomLifecycleServiceTests
         using (EngineTestHarness origin = stores.CreateHarness(hub, time, "node-origin"))
         {
             created = await origin.Lifecycle.CreateRoomAsync(hostId, "Cold Host", 5, "conn-origin");
+            await origin.DisposeAndDrainAsync();
         }
 
         using EngineTestHarness harness = stores.CreateHarness(hub, time, "node-cold");
@@ -70,6 +81,7 @@ public sealed class RoomLifecycleServiceTests
         using (EngineTestHarness origin2 = stores.CreateHarness(hub, time, "node-origin-2"))
         {
             created2 = await origin2.Lifecycle.CreateRoomAsync(hostId2, "Cold Host 2", 5, "conn-origin-2");
+            await origin2.DisposeAndDrainAsync();
         }
 
         await harness.Membership.JoinRoomAsPlayerAsync(created2.RoomCode, Guid.NewGuid().ToString("D"), null, "Early Player 2", "conn-p2");
@@ -86,7 +98,7 @@ public sealed class RoomLifecycleServiceTests
     [Fact]
     public async Task JoinRoomAsPlayerAsync_RejectsDuplicateUsernameCaseInsensitivelyInMemory()
     {
-        (EngineTestHarness harness, _, _, _) = EngineTestHarness.CreateStrictHarness();
+        (EngineTestHarness harness, _, _, _) = EngineTestHarness.CreateStrictHarness(fixture.DataSource!);
         using (harness)
         {
             CreateRoomResultDto room = await harness.Lifecycle.CreateRoomAsync(Guid.NewGuid(), "Host", 5, "conn-host");
@@ -106,7 +118,7 @@ public sealed class RoomLifecycleServiceTests
     [Fact]
     public async Task GetRoomPlayersPageAsync_ReturnsAllInMemoryPlayersPaginatedWithoutCap()
     {
-        (EngineTestHarness harness, _, _, _) = EngineTestHarness.CreateStrictHarness();
+        (EngineTestHarness harness, _, _, _) = EngineTestHarness.CreateStrictHarness(fixture.DataSource!);
         using (harness)
         {
             Guid hostId = Guid.NewGuid();
@@ -354,7 +366,7 @@ public sealed class RoomLifecycleServiceTests
     [Fact]
     public async Task ConnectionPresenceService_UnbindsPriorRoomWhenConnectionRejoinsAnotherRoom()
     {
-        (EngineTestHarness harness, FakeHubContext hub, _, _) = EngineTestHarness.CreateStrictHarness();
+        (EngineTestHarness harness, FakeHubContext hub, _, _) = EngineTestHarness.CreateStrictHarness(fixture.DataSource!);
         using (harness)
         {
             CreateRoomResultDto roomA = await harness.Lifecycle.CreateRoomAsync(Guid.NewGuid(), "Host A", 2, "conn-host-a");
@@ -379,7 +391,12 @@ public sealed class RoomLifecycleServiceTests
     public async Task RoomGrain_OnActivateAsync_HydratesStateFromEventStreamOnColdSilo()
     {
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 14, 16, 0, 0, TimeSpan.Zero));
-        InMemoryStoreBundle stores = new();
+        if (fixture.DataSource is null) return;
+        PostgresStoreBundle stores = new(fixture.DataSource);
+        await stores.SeedTracksAsync(
+        [
+            new SelectedTrack(Guid.NewGuid(), "Lifecycle Track", "Lifecycle Track", "Lifecycle Artist", null, "local", "/media/lc", 0, 60000)
+        ]);
         using RoomEventPersistenceHostedService eventSink = new(stores.RoomEvents, stores.Projector);
         await eventSink.StartAsync(CancellationToken.None);
 
@@ -412,7 +429,7 @@ public sealed class RoomLifecycleServiceTests
     [Fact]
     public async Task RoomGrain_SerializesConcurrentPlayerJoinsAndRejectsDuplicates()
     {
-        (EngineTestHarness harness, _, _, _) = EngineTestHarness.CreateStrictHarness();
+        (EngineTestHarness harness, _, _, _) = EngineTestHarness.CreateStrictHarness(fixture.DataSource!);
         using (harness)
         {
             Guid hostId = Guid.NewGuid();

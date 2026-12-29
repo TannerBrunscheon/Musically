@@ -19,6 +19,7 @@ public sealed class RoomReplayIntegrationTests : ApiIntegrationTestBase
         TestUserContext userContext = new()
         {
             IsAuthenticated = true,
+            UserId = Guid.NewGuid(),
             DisplayName = "Integration Host"
         };
 

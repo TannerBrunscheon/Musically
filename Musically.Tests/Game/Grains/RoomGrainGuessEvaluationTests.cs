@@ -10,13 +10,20 @@ using Musically.Tests.Infrastructure;
 
 namespace Musically.Tests.Game;
 
-public sealed class RoomGrainGuessEvaluationTests
+[Collection(nameof(PostgresPersistenceCollection))]
+public sealed class RoomGrainGuessEvaluationTests(PostgresDatabaseFixture fixture) : IAsyncLifetime
 {
+    public Task InitializeAsync() =>
+        fixture.DataSource is null
+            ? Task.CompletedTask
+            : TestMigrationRunner.TruncateAllTablesAsync(fixture.DataSource);
+
+    public Task DisposeAsync() => Task.CompletedTask;
     [Fact]
     public async Task SubmitGuess_And_Tick_PerformZeroDbCalls_And_EnforceCooldownAndPauseRejection()
     {
         (EngineTestHarness harness, FakeHubContext hub, StrictHotPathStoreSet store, ManualTimeProvider time) =
-            EngineTestHarness.CreateStrictHarness();
+            EngineTestHarness.CreateStrictHarness(fixture.DataSource!);
         using (harness)
         {
             Guid hostId = Guid.NewGuid();
@@ -102,8 +109,16 @@ public sealed class RoomGrainGuessEvaluationTests
             store.FailOnAnyCall = false;
 
             await harness.DrainEventSinkAsync();
-            Assert.True(store.Database.Rooms.TryGetValue(room.RoomCode, out var roomEntry));
-            Assert.Equal(solveEvents.Sum(e => e.PointsAwarded), roomEntry!.Players[sid].TotalScore);
+            await using (Npgsql.NpgsqlConnection conn = await fixture.DataSource!.OpenConnectionAsync())
+            {
+                await using Npgsql.NpgsqlCommand cmd = new(
+                    "SELECT total_score FROM room_players WHERE room_code = @RoomCode AND player_session_id = @Sid;",
+                    conn);
+                cmd.Parameters.AddWithValue("RoomCode", room.RoomCode);
+                cmd.Parameters.AddWithValue("Sid", sid.ToLowerInvariant());
+                int dbTotalScore = Convert.ToInt32(await cmd.ExecuteScalarAsync());
+                Assert.Equal(solveEvents.Sum(e => e.PointsAwarded), dbTotalScore);
+            }
 
             // 6. Duplicate guess after solving BOTH parts -> GuessRejected("AlreadySolved", 0)
             // Add a second player so round doesn't end on tick yet
@@ -118,7 +133,7 @@ public sealed class RoomGrainGuessEvaluationTests
     public async Task ConcurrentGuesses_UnderSemaphoreSlim_AssignUniqueRanksAndExactScores()
     {
         (EngineTestHarness harness, FakeHubContext hub, _, ManualTimeProvider time) =
-            EngineTestHarness.CreateStrictHarness();
+            EngineTestHarness.CreateStrictHarness(fixture.DataSource!);
         using (harness)
         {
             Guid hostId = Guid.NewGuid();
@@ -185,7 +200,7 @@ public sealed class RoomGrainGuessEvaluationTests
     public async Task SignalRPayloads_StayStrictlyUnderByteBudgets()
     {
         (EngineTestHarness harness, FakeHubContext hub, _, ManualTimeProvider time) =
-            EngineTestHarness.CreateStrictHarness();
+            EngineTestHarness.CreateStrictHarness(fixture.DataSource!);
         using (harness)
         {
             Guid hostId = Guid.NewGuid();

@@ -25,14 +25,39 @@ internal static class MusicProviderTestFactory
         return new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment(environmentName);
+            string connectionString = Environment.GetEnvironmentVariable("MUSICALLY_TEST_DB")
+                ?? throw new InvalidOperationException("MUSICALLY_TEST_DB must be set to run music provider tests.");
+            TestMigrationRunner.EnsureSchemaInitialized(connectionString);
+            using (Npgsql.NpgsqlConnection conn = new(connectionString))
+            {
+                conn.Open();
+                using Npgsql.NpgsqlCommand cmd = new(
+                    """
+                    INSERT INTO users (user_id, logto_subject, email, display_name)
+                    VALUES (@UserId, @Sub, @Email, @DisplayName)
+                    ON CONFLICT (user_id) DO NOTHING;
+                    """,
+                    conn);
+                cmd.Parameters.AddWithValue("UserId", userContext.UserId);
+                cmd.Parameters.AddWithValue("Sub", $"mp-test-{userContext.UserId:N}");
+                cmd.Parameters.AddWithValue("Email", $"mp-test-{userContext.UserId:N}@musically.test");
+                cmd.Parameters.AddWithValue("DisplayName", $"Host_{userContext.UserId:N}"[..16]);
+                cmd.ExecuteNonQuery();
+            }
+
+            builder.UseSetting("DBConnectionString", connectionString);
             builder.ConfigureAppConfiguration((_, configBuilder) =>
             {
+                (int siloPort, int gatewayPort) = EngineTestHarness.AllocateOrleansPortPair();
                 configBuilder.AddInMemoryCollection(new Dictionary<string, string?>
                 {
-                    ["DBConnectionString"] = null,
                     ["Cors:AllowedOrigins:0"] = "https://musically.test",
                     ["Spotify:ClientId"] = "test-spotify-client",
-                    ["Spotify:ClientSecret"] = "test-spotify-secret"
+                    ["Spotify:ClientSecret"] = "test-spotify-secret",
+                    ["Orleans:SiloPort"] = siloPort.ToString(),
+                    ["Orleans:GatewayPort"] = gatewayPort.ToString(),
+                    ["Orleans:ClusterId"] = $"mp-{Guid.NewGuid():N}",
+                    ["Orleans:ServiceId"] = "musically-mp"
                 });
             });
 

@@ -131,27 +131,13 @@ public sealed class ProfileAndTelemetryIntegrationTests : ApiIntegrationTestBase
             Assert.Equal(HttpStatusCode.BadRequest, badClaimResp.StatusCode);
         }
 
-        // 3. Valid authenticated payloads return 503 database_unavailable when DB is not configured
-        using (HttpRequestMessage validPatchNoDb = CreateCsrfJsonRequest(HttpMethod.Patch, "/api/profile/me", new { displayName = "Valid Name" }))
-        {
-            HttpResponseMessage resp = await client.SendAsync(validPatchNoDb);
-            Assert.Equal(HttpStatusCode.ServiceUnavailable, resp.StatusCode);
-        }
-
-        HttpResponseMessage statsNoDb = await client.GetAsync("/api/profile/me/stats");
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, statsNoDb.StatusCode);
-
-        using (HttpRequestMessage validClaimNoDb = CreateCsrfJsonRequest(HttpMethod.Post, "/api/profile/claim-guest", new { playerSessionId = validUuidV4 }))
-        {
-            HttpResponseMessage resp = await client.SendAsync(validClaimNoDb);
-            Assert.Equal(HttpStatusCode.ServiceUnavailable, resp.StatusCode);
-        }
+        // 3. Note: no-DB 503 mode was retired in #166 (PostgreSQL is the sole persistence backend and fails fast at startup).
     }
 
     [Fact]
     public async Task ProfileEndpoints_WithUserSync_UpdatesProfileReturnsStatsLinksLiveRoomAndRateLimits()
     {
-        TestUserContext userContext = new() { IsAuthenticated = true };
+        TestUserContext userContext = new() { IsAuthenticated = true, UserId = Guid.NewGuid() };
         StubUserSyncService stubUserSync = new(userContext.UserId);
 
         EngineTestHarness.TestRoomStateObserver stateObserver = new();
@@ -159,12 +145,20 @@ public sealed class ProfileAndTelemetryIntegrationTests : ApiIntegrationTestBase
             .WithWebHostBuilder(builder =>
             {
                 builder.UseEnvironment("Development");
+                string connectionString = Environment.GetEnvironmentVariable("MUSICALLY_TEST_DB")
+                    ?? throw new InvalidOperationException("MUSICALLY_TEST_DB must be set to run profile integration tests.");
+                TestMigrationRunner.EnsureSchemaInitialized(connectionString);
+                builder.UseSetting("DBConnectionString", connectionString);
                 builder.ConfigureAppConfiguration((_, configBuilder) =>
                 {
+                    (int siloPort, int gatewayPort) = EngineTestHarness.AllocateOrleansPortPair();
                     configBuilder.AddInMemoryCollection(new Dictionary<string, string?>
                     {
-                        ["DBConnectionString"] = null,
-                        ["Cors:AllowedOrigins:0"] = "https://musically.test"
+                        ["Cors:AllowedOrigins:0"] = "https://musically.test",
+                        ["Orleans:SiloPort"] = siloPort.ToString(),
+                        ["Orleans:GatewayPort"] = gatewayPort.ToString(),
+                        ["Orleans:ClusterId"] = $"prof-{Guid.NewGuid():N}",
+                        ["Orleans:ServiceId"] = "musically-prof"
                     });
                 });
 

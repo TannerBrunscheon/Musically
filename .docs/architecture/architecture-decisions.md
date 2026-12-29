@@ -103,6 +103,17 @@
   - **Outer Shell (`Gateways/`, `Hubs/`, & `Persistence/Projectors/`):** Pre-grain coordinators and gateway implementations (`Musically.API/Gateways/`) run synchronous room-code reservation (`RoomLifecycleService.CreateRoomAsync`) and read-only catalog/Spotify queries outside grain turns; `RoomBroadcaster` and `ConnectionBindingRegistry` live at the SignalR Edge (`Musically.API/Hubs/`); `RoomEventPersistenceHostedService` + `RoomEventRelationalProjector` (`Persistence/Projectors/`) maintain relational read tables (`rooms`, `rounds`, `room_players`, `round_results`) asynchronously from emitted `RoomEvent`s (`ISolveEventSink` / `RoundPersistenceHostedService` retired; `FinishGame` calls `DrainAsync()` explicitly).
 - **Consequences:** Breaks game flow and rules completely free of inline SQL store calls, eliminates duplicate write logic alongside `#75` `room_events`, collapses artificial `1`/`2` empty tiers into a genuine pure-to-host stack, preserves relational Profile/Replay/LoadTest parity via `DrainAsync()`, and enforces automated purity guards via `EngineArchitectureDagTests` across `Layers 0–3`.
 
+## ADR 12: PostgreSQL-Only Persistence & Cross-Room Relational Projection Boundary
+
+**Status:** Accepted (`#166`) · **Date:** 2026-12-29
+
+- **Context:** After ADR 9 (`#75`), ADR 10 (`#76`), ADR 11 (`#103`), and `#123` Slice 2 (event-sourced `room_snapshots` + tail `room_events` hydration), `Musically.API/Persistence/` carried ~2,960 LOC of duplicate `InMemory*` persistence mirrors plus write-only relational playback projections (`IPlaybackStateStore` updating `paused_at_utc`, `paused_duration_ms`, `drift_adjustment_ms`, `last_known_audio_offset_ms` on `rounds`). Keeping a silent `DBConnectionString == null` fallback also risked booting a misconfigured deployment into ephemeral memory.
+- **Decision:**
+  - Delete all `InMemory*` persistence implementations from `Musically.API/Persistence/` and fail fast with `InvalidOperationException` inside `AddMusicallyPersistence(...)` when `DBConnectionString` is missing or whitespace.
+  - Pure `L0`–`L2` unit tests and `Musically.Tests/Simulation/**` stay zero-DB; `L3`/grain/lifecycle/replay/integration suites run against PostgreSQL via `PostgresStoreBundle` / `PostgresDatabaseFixture`.
+  - `RoomEventRelationalProjector` projects strictly state read by cross-room queries (Room Directory, User Profiles, Leagues, Seasons, Match Results). Retire `IPlaybackStateStore` / `PostgresPlaybackStateStore`, drop `PlaybackDriftAdjustedEvent` from the projector, route `PlaybackPausedEvent` / `PlaybackResumedEvent` to `ProjectRoomStatusAsync`, add `ProjectPlaybackStartedAsync` (updating only `rounds.started_at_utc` and `rooms.status`), and drop the four write-only columns from `rounds` via Flyway `V16__drop_rounds_playback_columns.sql`.
+- **Consequences:** Eliminates ~2,960 LOC of duplicate store drift and unnecessary intra-round SQL write transactions; prevents silent in-memory startup in misconfigured deployments; requires PostgreSQL (`MUSICALLY_TEST_DB`) to run `L3`/integration suites in `Musically.Tests`.
+
 ---
 
 **Archive:** Older entries are in [archive/architecture-decisions-history.md](../archive/architecture-decisions-history.md). Last archive sweep: session 25.

@@ -10,13 +10,20 @@ using Musically.Tests.Infrastructure;
 
 namespace Musically.Tests.Game;
 
-public sealed class RoomGrainPlaybackTests
+[Collection(nameof(PostgresPersistenceCollection))]
+public sealed class RoomGrainPlaybackTests(PostgresDatabaseFixture fixture) : IAsyncLifetime
 {
+    public Task InitializeAsync() =>
+        fixture.DataSource is null
+            ? Task.CompletedTask
+            : TestMigrationRunner.TruncateAllTablesAsync(fixture.DataSource);
+
+    public Task DisposeAsync() => Task.CompletedTask;
     [Fact]
     public async Task PauseAndResume_HandlesHostDisconnect3sGrace_Heartbeat6sGap_AndRejectsGuessesWhilePaused()
     {
         (EngineTestHarness harness, FakeHubContext hub, _, ManualTimeProvider time) =
-            EngineTestHarness.CreateStrictHarness();
+            EngineTestHarness.CreateStrictHarness(fixture.DataSource!);
         using (harness)
         {
             Guid hostId = Guid.NewGuid();
@@ -93,7 +100,7 @@ public sealed class RoomGrainPlaybackTests
     public async Task DriftSync_IgnoresSub400ms_AppliesForwardAndBackwardOver400ms_AndDedupesRevealedIndices()
     {
         (EngineTestHarness harness, FakeHubContext hub, StrictHotPathStoreSet store, ManualTimeProvider time) =
-            EngineTestHarness.CreateStrictHarness();
+            EngineTestHarness.CreateStrictHarness(fixture.DataSource!);
         using (harness)
         {
             Guid hostId = Guid.NewGuid();
@@ -165,8 +172,14 @@ public sealed class RoomGrainPlaybackTests
     [Fact]
     public async Task HostTransport_PausePlaybackAndSkipCurrentSong_TransitionsCleanly()
     {
+        if (fixture.DataSource is null) return;
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 6, 20, 10, 0, TimeSpan.Zero));
-        InMemoryStoreBundle stores = new();
+        PostgresStoreBundle stores = new(fixture.DataSource);
+        await stores.SeedTracksAsync(
+        [
+            new SelectedTrack(Guid.NewGuid(), "Transport Track 1", "Transport Track 1", "Transport Artist 1", null, "local", "/media/tp-1", 0, 60000),
+            new SelectedTrack(Guid.NewGuid(), "Transport Track 2", "Transport Track 2", "Transport Artist 2", null, "local", "/media/tp-2", 0, 60000)
+        ]);
         FakeHubContext hub = new();
         using EngineTestHarness harness = stores.CreateHarness(hub, time, "node-transport");
 

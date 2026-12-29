@@ -11,13 +11,31 @@ using Musically.Tests.Infrastructure;
 
 namespace Musically.Tests.Game;
 
-public sealed class StageDisplayServiceTests
+[Collection(nameof(PostgresPersistenceCollection))]
+public sealed class StageDisplayServiceTests(PostgresDatabaseFixture fixture) : IAsyncLifetime
 {
+    public Task InitializeAsync() =>
+        fixture.DataSource is null
+            ? Task.CompletedTask
+            : TestMigrationRunner.TruncateAllTablesAsync(fixture.DataSource);
+
+    public Task DisposeAsync() => Task.CompletedTask;
+
     [Fact]
     public async Task StageDisplay_TokenAuthRevocationAndZeroSpoilerIsolation_WorkEndToEnd()
     {
+        if (fixture.DataSource is null)
+        {
+            return;
+        }
+
         ManualTimeProvider time = new(new DateTimeOffset(2026, 12, 6, 20, 0, 0, TimeSpan.Zero));
-        InMemoryStoreBundle stores = new();
+        PostgresStoreBundle stores = new(fixture.DataSource);
+        await stores.SeedTracksAsync(
+        [
+            new SelectedTrack(Guid.NewGuid(), "Stage Track 1", "Stage Track 1", "Stage Artist 1", null, "local", "/media/stage-1", 0, 60000),
+            new SelectedTrack(Guid.NewGuid(), "Stage Track 2", "Stage Track 2", "Stage Artist 2", null, "local", "/media/stage-2", 0, 60000)
+        ]);
         FakeHubContext hub = new();
         using EngineTestHarness harness = stores.CreateHarness(hub, time, "node-stage-1");
 
@@ -161,7 +179,12 @@ public sealed class StageDisplayServiceTests
     [Fact]
     public async Task StageDisplay_GetDisplayPlayersPage_ServesFromGrainWhenLoaded_AndValidatesToken()
     {
-        (EngineTestHarness harness, _, _, _) = EngineTestHarness.CreateStrictHarness();
+        if (fixture.DataSource is null)
+        {
+            return;
+        }
+
+        (EngineTestHarness harness, _, _, _) = EngineTestHarness.CreateStrictHarness(fixture.DataSource);
         using (harness)
         {
             Guid hostId = Guid.NewGuid();
