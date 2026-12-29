@@ -70,6 +70,7 @@ public abstract class ApiIntegrationTestBase
             }
 
             // DBConnectionString is read during Program host-build, so it must be set via UseSetting.
+            TestMigrationRunner.EnsureSchemaInitialized(connectionString);
             builder.UseSetting("DBConnectionString", connectionString);
             builder.ConfigureAppConfiguration((_, configBuilder) =>
             {

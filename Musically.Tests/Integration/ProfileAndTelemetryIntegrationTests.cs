@@ -147,6 +147,7 @@ public sealed class ProfileAndTelemetryIntegrationTests : ApiIntegrationTestBase
                 builder.UseEnvironment("Development");
                 string connectionString = Environment.GetEnvironmentVariable("MUSICALLY_TEST_DB")
                     ?? throw new InvalidOperationException("MUSICALLY_TEST_DB must be set to run profile integration tests.");
+                TestMigrationRunner.EnsureSchemaInitialized(connectionString);
                 builder.UseSetting("DBConnectionString", connectionString);
                 builder.ConfigureAppConfiguration((_, configBuilder) =>
                 {

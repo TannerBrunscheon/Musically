@@ -99,6 +99,7 @@ public sealed class AuthIntegrationTests : ApiIntegrationTestBase
                 builder.UseEnvironment("Staging");
                 string connectionString = Environment.GetEnvironmentVariable("MUSICALLY_TEST_DB")
                     ?? throw new InvalidOperationException("MUSICALLY_TEST_DB must be set.");
+                Musically.Tests.Infrastructure.TestMigrationRunner.EnsureSchemaInitialized(connectionString);
                 builder.UseSetting("DBConnectionString", connectionString);
                 builder.UseSetting("Cors:AllowedOrigins:0", "https://musically.test");
                 builder.UseSetting("Logto:Authority", "https://auth.musically.test/oidc");

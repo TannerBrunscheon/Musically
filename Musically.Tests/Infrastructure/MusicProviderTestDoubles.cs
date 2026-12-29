@@ -27,6 +27,7 @@ internal static class MusicProviderTestFactory
             builder.UseEnvironment(environmentName);
             string connectionString = Environment.GetEnvironmentVariable("MUSICALLY_TEST_DB")
                 ?? throw new InvalidOperationException("MUSICALLY_TEST_DB must be set to run music provider tests.");
+            TestMigrationRunner.EnsureSchemaInitialized(connectionString);
             using (Npgsql.NpgsqlConnection conn = new(connectionString))
             {
                 conn.Open();

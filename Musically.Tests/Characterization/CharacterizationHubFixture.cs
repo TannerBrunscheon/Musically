@@ -71,6 +71,7 @@ public static class CharacterizationHubFixture
                 : Environment.GetEnvironmentVariable("MUSICALLY_TEST_DB");
             if (!string.IsNullOrWhiteSpace(resolvedConnectionString))
             {
+                TestMigrationRunner.EnsureSchemaInitialized(resolvedConnectionString);
                 builder.UseSetting("DBConnectionString", resolvedConnectionString);
             }
 
