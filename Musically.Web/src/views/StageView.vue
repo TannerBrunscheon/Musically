@@ -116,7 +116,7 @@ defineExpose({
         <span class="sr-only">Connecting Stage Display...</span>
       </div>
       <h1 class="cp-poster text-3xl mb-2">Connecting Stage Display...</h1>
-      <p class="text-ink-muted mb-0">Waiting for room state over SignalR.</p>
+      <p class="text-ink-muted mb-0">Connecting to room...</p>
     </section>
 
     <section

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { LogIn, Trophy } from '@lucide/vue';
 import { onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { leaguesApi } from '@/services/leaguesApi';
@@ -87,32 +86,29 @@ onMounted(async () => {
 
     <section
       v-else-if="!authStore.isAuthenticated"
-      class="ms-card p-4 md:p-6 text-center mx-auto my-4 max-w-xl"
+      class="mx-auto my-8 sm:my-12 max-w-xl w-full py-4"
     >
-      <div class="mb-3 flex justify-center text-accent">
-        <Trophy :size="48" aria-hidden="true" />
-      </div>
-      <h1 class="text-2xl font-bold mb-2">Weekly Leagues</h1>
-      <p class="text-ink-muted mb-4">
-        Run recurring trivia nights with persistent season standings, team or solo rosters,
-        regular-player badges, and co-host management. Sign in with Logto to create or manage your
-        leagues.
+      <h1 class="cp-poster text-4xl sm:text-5xl text-white mb-3">Weekly Leagues</h1>
+      <p class="text-ink-muted text-base leading-relaxed mb-6">
+        Run weekly trivia nights with season-long standings, solo or team rosters, Regular badges,
+        and co-hosts.
       </p>
       <button
         type="button"
-        class="ms-btn ms-btn-lg ms-btn-accent px-4"
+        class="cp-btn-accent cp-poster text-xl sm:text-2xl tracking-wider px-7 py-3"
         @click="authStore.login('/leagues')"
       >
-        <LogIn :size="18" aria-hidden="true" />
-        <span>Sign In with Logto</span>
+        Sign In
       </button>
     </section>
 
     <template v-else>
-      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
         <div>
-          <h1 class="text-2xl font-bold mb-1">Weekly Leagues</h1>
-          <p class="text-ink-muted text-sm mb-0">Recurring trivia series with persistent standings, rosters, and co-hosts.</p>
+          <h1 class="cp-poster text-4xl text-white mb-1">Weekly Leagues</h1>
+          <p class="text-ink-muted text-sm mb-0">
+            Weekly trivia nights with season-long standings, rosters, and co-hosts.
+          </p>
         </div>
         <button type="button" class="ms-btn ms-btn-accent" @click="showCreate = !showCreate">
           {{ showCreate ? 'Cancel' : 'Create League' }}
@@ -160,14 +156,13 @@ onMounted(async () => {
       No leagues yet. Create one to get started.
     </div>
     <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-      <div v-for="league in leagues" :key="league.leagueId" class="ms-card h-full flex flex-col p-3.5 text-ink">
-        <div class="flex justify-between items-start gap-2 mb-2">
+      <div v-for="league in leagues" :key="league.leagueId" class="ms-card h-full flex flex-col p-4 text-ink">
+        <div class="flex justify-between items-start gap-2 mb-4">
           <h2 class="text-lg font-semibold mb-0">{{ league.name }}</h2>
           <span class="ms-badge ms-badge-muted">
             {{ league.settings.competitionFormat === CompetitionFormat.Teams ? 'Team' : 'Solo' }}
           </span>
         </div>
-        <div class="text-xs text-ink-muted mb-3">/{{ league.slug }}</div>
         <div class="flex gap-2 mt-auto">
           <RouterLink :to="`/leagues/${league.slug}`" class="ms-btn ms-btn-sm ms-btn-outline-light flex-1">
             Open

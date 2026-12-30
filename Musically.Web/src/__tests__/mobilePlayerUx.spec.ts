@@ -57,7 +57,7 @@ describe('Mobile-First Player UX (#40)', () => {
 
       const html = await renderToString(app);
       expect(html).toContain('Join a Game');
-      expect(html).toContain('Room AB12 pre-filled from link');
+      expect(html).toContain('Room AB12 ready. Confirm your name and jump in.');
       expect(html).toContain('enterkeyhint="next"');
       expect(html).toContain('enterkeyhint="go"');
       expect(html).toContain('ms-touch-target');

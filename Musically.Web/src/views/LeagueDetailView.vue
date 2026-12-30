@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { Trophy } from '@lucide/vue';
 import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import LeagueRosterTab from '@/components/leagues/LeagueRosterTab.vue';
@@ -147,7 +146,7 @@ onMounted(load);
     <template v-else>
       <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
         <div>
-          <h1 class="text-2xl font-bold mb-1">{{ league.name }}</h1>
+          <h1 class="cp-poster text-4xl text-white mb-1">{{ league.name }}</h1>
           <div class="flex flex-wrap gap-2 items-center text-xs text-ink-muted">
             <span class="ms-badge ms-badge-muted">
               {{ league.settings.competitionFormat === CompetitionFormat.Teams ? 'Team League' : 'Solo League' }}
@@ -156,11 +155,8 @@ onMounted(load);
               Season {{ openSeason.season.seasonNumber }}: {{ openSeason.season.name }}
             </span>
             <span v-if="defendingChampions.length > 0" class="ms-badge ms-badge-accent">
-              <Trophy :size="12" aria-hidden="true" />
-              <span>
-                Defending Champ{{ defendingChampions.length > 1 ? 's' : '' }}:
-                {{ defendingChampions.map((c) => c.entityName).join(', ') }}
-              </span>
+              Defending Champ{{ defendingChampions.length > 1 ? 's' : '' }}:
+              {{ defendingChampions.map((c) => c.entityName).join(', ') }}
             </span>
             <span v-if="league.settings.regularsEnabled">
               {{ league.settings.regularDisplayLabel }}: {{ league.settings.regularPercent }}% of last {{ league.settings.regularWindowSize }} games
