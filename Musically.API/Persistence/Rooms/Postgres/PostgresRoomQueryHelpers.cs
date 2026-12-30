@@ -45,6 +45,7 @@ internal static class PostgresRoomQueryHelpers
         public string? SecretThemeAnswer { get; init; }
         public int? ThemeRevealTiming { get; init; }
         public int? ThemeRewardType { get; init; }
+        public int? SongDurationSecondsOverride { get; init; }
     }
 
     internal sealed record PlayerDbRow(Guid PlayerId, string DisplayName, int TotalScore, bool IsRegistered);
@@ -108,7 +109,8 @@ internal static class PostgresRoomQueryHelpers
                 is_theme_round AS IsThemeRound,
                 secret_theme_answer AS SecretThemeAnswer,
                 theme_reveal_timing AS ThemeRevealTiming,
-                theme_reward_type AS ThemeRewardType
+                theme_reward_type AS ThemeRewardType,
+                song_duration_seconds_override AS SongDurationSecondsOverride
             FROM game_round_configs
             WHERE room_code = @RoomCode
             ORDER BY game_round_number ASC;
@@ -131,7 +133,8 @@ internal static class PostgresRoomQueryHelpers
                 r.IsThemeRound,
                 r.SecretThemeAnswer,
                 r.ThemeRevealTiming.HasValue ? (ThemeRevealTiming)r.ThemeRevealTiming.Value : null,
-                r.ThemeRewardType.HasValue ? (ThemeRewardType)r.ThemeRewardType.Value : null))
+                r.ThemeRewardType.HasValue ? (ThemeRewardType)r.ThemeRewardType.Value : null,
+                r.SongDurationSecondsOverride))
             .ToArray();
     }
 

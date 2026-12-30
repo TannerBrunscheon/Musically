@@ -108,6 +108,12 @@ public interface IRoomGrain : IGrainWithStringKey
         int gameRoundNumber,
         RoundThemeConfigDto config);
 
+    Task<int?> UpdateRoundSongDurationAsync(
+        Guid hostUserId,
+        string hostToken,
+        int gameRoundNumber,
+        int? songDurationSecondsOverride);
+
     Task<ThemeGuessDto> SubmitThemeGuessAsync(string normalizedPlayerSessionId, string guessText);
     Task<IReadOnlyList<ThemeGuessDto>> GetHostThemeGuessesAsync(Guid hostUserId, string hostToken, int gameRoundNumber);
     Task<ThemeGuessDto> SelectThemeWinnerAsync(Guid hostUserId, string hostToken, Guid guessId);

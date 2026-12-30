@@ -70,6 +70,7 @@ public static class RoomEventSerializer
         Create<PlayerLeftTeamEvent>(e => e),
         Create<TeamRenamedEvent>(e => e),
         Create<RoundThemeConfigUpdatedEvent>(e => e),
+        Create<RoundSongDurationUpdatedEvent>(e => e),
         Create<ThemeGuessSubmittedEvent>(e => e),
         Create<ThemeWinnerSelectedEvent>(e => e),
         Create<ThemeWinnerUnselectedEvent>(e => e)

@@ -452,6 +452,26 @@ export function useHostGame(
         themeBusy.value = false;
       }
     },
+    handleUpdateRoundSongDuration: async (
+      gameRoundNumber: number,
+      songDurationSecondsOverride: number | null,
+    ) => {
+      if (!live.roomCode.value || !hostToken.value) return;
+      themeBusy.value = true;
+      try {
+        await gameHubClient.options.updateRoundSongDuration(
+          live.roomCode.value,
+          hostToken.value,
+          gameRoundNumber,
+          songDurationSecondsOverride,
+        );
+      } catch (err) {
+        errorMessage.value =
+          err instanceof Error ? err.message : 'Unable to update round song duration.';
+      } finally {
+        themeBusy.value = false;
+      }
+    },
     handleSelectThemeWinner: async (guessId: string) => {
       if (!live.roomCode.value || !hostToken.value) return;
       themeBusy.value = true;

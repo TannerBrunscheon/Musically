@@ -29,6 +29,7 @@ export interface RoundQueueGroupDto {
   secretThemeAnswer?: string | null;
   themeRevealTimingOverride?: ThemeRevealTiming | null;
   themeRewardTypeOverride?: ThemeRewardType | null;
+  songDurationSecondsOverride?: number | null;
 }
 
 export interface RoomQueueDto {

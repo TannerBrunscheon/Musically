@@ -24,6 +24,7 @@ public sealed class RoomRoundPlanState
     public string? SecretThemeAnswer { get; set; }
     public ThemeRevealTiming? ThemeRevealTimingOverride { get; set; }
     public ThemeRewardType? ThemeRewardTypeOverride { get; set; }
+    public int? SongDurationSecondsOverride { get; set; }
 
     public static RoomRoundPlanState FromSpec(RoomRoundPlanSpec spec) => new()
     {
@@ -39,7 +40,8 @@ public sealed class RoomRoundPlanState
         IsThemeRound = spec.IsThemeRound,
         SecretThemeAnswer = spec.SecretThemeAnswer,
         ThemeRevealTimingOverride = spec.ThemeRevealTimingOverride,
-        ThemeRewardTypeOverride = spec.ThemeRewardTypeOverride
+        ThemeRewardTypeOverride = spec.ThemeRewardTypeOverride,
+        SongDurationSecondsOverride = spec.SongDurationSecondsOverride
     };
 
     public RoomRoundPlanSpec ToSpec() => new(
@@ -55,7 +57,8 @@ public sealed class RoomRoundPlanState
         IsThemeRound,
         SecretThemeAnswer,
         ThemeRevealTimingOverride,
-        ThemeRewardTypeOverride);
+        ThemeRewardTypeOverride,
+        SongDurationSecondsOverride);
 
     public RoomRoundPlanDto ToDto() => new(
         GameRoundNumber,
@@ -70,5 +73,6 @@ public sealed class RoomRoundPlanState
         IsThemeRound,
         SecretThemeAnswer,
         ThemeRevealTimingOverride,
-        ThemeRewardTypeOverride);
+        ThemeRewardTypeOverride,
+        SongDurationSecondsOverride);
 }

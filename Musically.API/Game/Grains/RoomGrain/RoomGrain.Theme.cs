@@ -17,6 +17,21 @@ internal sealed partial class RoomGrain
         return await handler.UpdateRoundThemeConfigAsync(RequireState(), hostUserId, hostToken, gameRoundNumber, config);
     }
 
+    public async Task<int?> UpdateRoundSongDurationAsync(
+        Guid hostUserId,
+        string hostToken,
+        int gameRoundNumber,
+        int? songDurationSecondsOverride)
+    {
+        RoomGrainThemeHandler handler = new(rounds.Broadcaster, timeProvider);
+        return await handler.UpdateRoundSongDurationAsync(
+            RequireState(),
+            hostUserId,
+            hostToken,
+            gameRoundNumber,
+            songDurationSecondsOverride);
+    }
+
     public async Task<ThemeGuessDto> SubmitThemeGuessAsync(string normalizedPlayerSessionId, string guessText)
     {
         RoomGrainThemeHandler handler = new(rounds.Broadcaster, timeProvider);

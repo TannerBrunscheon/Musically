@@ -161,6 +161,21 @@ export function createDefaultRaffleOptions(enabled = true) {
   };
 }
 
+export const DEFAULT_SONG_DURATION_SECONDS = 60;
+export const MIN_SONG_DURATION_SECONDS = 15;
+export const MAX_SONG_DURATION_SECONDS = 90;
+export const SONG_DURATION_PRESET_SECONDS = [20, 30, 45, 60] as const;
+
+export function clampSongDurationSeconds(seconds: number): number {
+  if (!Number.isFinite(seconds)) {
+    return DEFAULT_SONG_DURATION_SECONDS;
+  }
+  return Math.min(
+    MAX_SONG_DURATION_SECONDS,
+    Math.max(MIN_SONG_DURATION_SECONDS, Math.round(seconds)),
+  );
+}
+
 export const CLASSIC_ROOM_OPTIONS: RoomOptionsDto = {
   scoring: {
     scoringMode: ScoringMode.Absolute,
@@ -196,6 +211,7 @@ export const CLASSIC_ROOM_OPTIONS: RoomOptionsDto = {
     lockRoomAfterStart: false,
     hideLiveScoresUntilSummary: false,
     showStageSolvers: true,
+    songDurationSeconds: DEFAULT_SONG_DURATION_SECONDS,
   },
   autoAdvanceEnabled: false,
   summaryDurationMs: DEFAULT_SUMMARY_DURATION_MS,
@@ -293,6 +309,7 @@ export const GAME_RULES_PRESETS: readonly GameRulesPresetDefinition[] = [
         allowPlayerPass: true,
         endSongEarlyMode: EndSongEarlyMode.FirstNSolvers,
         endSongEarlyThreshold: 3,
+        songDurationSeconds: 30,
       },
       autoAdvanceEnabled: true,
       summaryDurationMs: 5000,

@@ -15,10 +15,14 @@ import {
   type UpdateRoomOptionsInputDto,
 } from '@/types/game';
 import {
+  clampSongDurationSeconds,
   cloneRoomOptions,
   detectGameRulesPreset,
   GAME_RULES_PRESETS,
   getGameRulesPresetLabel,
+  MAX_SONG_DURATION_SECONDS,
+  MIN_SONG_DURATION_SECONDS,
+  SONG_DURATION_PRESET_SECONDS,
 } from '@/utils/gameRulePresets';
 
 const props = withDefaults(
@@ -394,6 +398,49 @@ defineExpose({
           </h3>
 
           <div class="row g-2">
+            <div class="col-12">
+              <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
+                <label class="form-label small text-secondary mb-0" for="ruleSongDurationSeconds">
+                  Song Duration (sec)
+                  <InfoTooltip
+                    label="Song Duration"
+                    text="Maximum guessing window per song (15–90 seconds). Shorter demo clips automatically cap at their audio length."
+                  />
+                </label>
+                <div class="d-flex align-items-center gap-1 flex-wrap" role="group" aria-label="Song duration presets">
+                  <button
+                    v-for="presetSec in SONG_DURATION_PRESET_SECONDS"
+                    :key="presetSec"
+                    type="button"
+                    class="btn btn-sm py-0 px-2"
+                    :class="
+                      localOptions.pacing.songDurationSeconds === presetSec
+                        ? 'btn-warning text-dark fw-semibold'
+                        : 'btn-outline-secondary text-light'
+                    "
+                    :aria-pressed="localOptions.pacing.songDurationSeconds === presetSec"
+                    :disabled="isDisabled"
+                    :data-testid="`song-duration-pill-${presetSec}`"
+                    @click="updatePacing({ songDurationSeconds: presetSec })"
+                  >
+                    {{ presetSec }}s
+                  </button>
+                </div>
+              </div>
+              <input
+                id="ruleSongDurationSeconds"
+                type="number"
+                class="form-control form-control-sm bg-dark text-light border-secondary"
+                :min="MIN_SONG_DURATION_SECONDS"
+                :max="MAX_SONG_DURATION_SECONDS"
+                step="5"
+                :value="localOptions.pacing.songDurationSeconds"
+                :disabled="isDisabled"
+                data-testid="song-duration-input"
+                @change="updatePacing({ songDurationSeconds: clampSongDurationSeconds(Number(($event.target as HTMLInputElement).value)) })"
+              />
+            </div>
+
             <div class="col-7">
               <label class="form-label small text-secondary mb-1">
                 End Song Early

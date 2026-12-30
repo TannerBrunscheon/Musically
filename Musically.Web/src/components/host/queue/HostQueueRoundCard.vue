@@ -10,6 +10,10 @@ import type {
   SpotifyPlaylistSummary,
 } from '@/types/game';
 import { MAX_SONGS_PER_ROUND } from '@/utils/maskUtils';
+import {
+  DEFAULT_SONG_DURATION_SECONDS,
+  SONG_DURATION_PRESET_SECONDS,
+} from '@/utils/gameRulePresets';
 
 export interface ActivePickerState {
   mode: 'swap' | 'add';
@@ -29,6 +33,7 @@ const props = defineProps<{
   canRemoveRound?: boolean;
   inlineMode?: boolean;
   rafflesEnabled?: boolean;
+  defaultSongDurationSeconds?: number;
   isSlotLocked: (slot: QueuedSongSlotDto) => boolean;
   isDropTarget: (gameRoundNumber: number, songNumber: number) => boolean;
 }>();
@@ -46,6 +51,7 @@ const emit = defineEmits<{
   ];
   'remove-round': [gameRoundNumber: number];
   'update-theme-config': [gameRoundNumber: number, config: RoundThemeConfigDto];
+  'update-song-duration': [gameRoundNumber: number, songDurationSecondsOverride: number | null];
   'open-swap-picker': [gameRoundNumber: number, songNumber: number];
   'open-add-picker': [gameRoundNumber: number];
   'close-picker': [];
@@ -280,6 +286,40 @@ function slotStatusLabel(slot: QueuedSongSlotDto): string {
                   <i class="bi bi-shuffle"></i>
                   <span>Shuffle</span>
                 </button>
+              </div>
+
+              <div>
+                <label
+                  :for="`queue-duration-r${round.gameRoundNumber}`"
+                  class="small text-secondary d-block mb-1"
+                >
+                  Song Duration
+                </label>
+                <select
+                  :id="`queue-duration-r${round.gameRoundNumber}`"
+                  class="form-select form-select-sm bg-dark text-light border-secondary font-monospace"
+                  :value="round.songDurationSecondsOverride ?? ''"
+                  :disabled="busy || round.isStarted || round.isCompleted"
+                  :aria-label="`Song duration for Round ${round.gameRoundNumber}`"
+                  :data-testid="`round-duration-select-${round.gameRoundNumber}`"
+                  @change="
+                    emit(
+                      'update-song-duration',
+                      round.gameRoundNumber,
+                      ($event.target as HTMLSelectElement).value === ''
+                        ? null
+                        : Number(($event.target as HTMLSelectElement).value),
+                    )
+                  "
+                >
+                  <option value="">
+                    Default ({{ defaultSongDurationSeconds ?? DEFAULT_SONG_DURATION_SECONDS }}s)
+                  </option>
+                  <option v-for="sec in SONG_DURATION_PRESET_SECONDS" :key="sec" :value="sec">
+                    {{ sec }}s
+                  </option>
+                  <option :value="90">90s</option>
+                </select>
               </div>
             </div>
           </template>

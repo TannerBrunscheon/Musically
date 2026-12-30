@@ -23,6 +23,17 @@ public static class RoomThemeEventApplier
         plan.ThemeRewardTypeOverride = evt.RewardTypeOverride;
     }
 
+    public static void ApplySongDurationUpdated(RoomRuntimeState state, RoundSongDurationUpdatedEvent evt)
+    {
+        RoomRoundPlanState? plan = state.GetRoundPlan(evt.GameRoundNumber);
+        if (plan is null)
+        {
+            return;
+        }
+
+        plan.SongDurationSecondsOverride = evt.SongDurationSecondsOverride;
+    }
+
     public static void ApplyGuessSubmitted(
         RoomRuntimeState state,
         RoomEventEnvelope envelope,

@@ -252,7 +252,8 @@ public static class RoomSyncProjections
                 plan.IsThemeRound,
                 plan.SecretThemeAnswer,
                 plan.ThemeRevealTimingOverride,
-                plan.ThemeRewardTypeOverride));
+                plan.ThemeRewardTypeOverride,
+                plan.SongDurationSecondsOverride));
         }
 
         return new RoomQueueDto(

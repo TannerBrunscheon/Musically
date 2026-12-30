@@ -96,5 +96,6 @@ export interface PacingRulesDto {
   lockRoomAfterStart: boolean;
   hideLiveScoresUntilSummary: boolean;
   showStageSolvers: boolean;
+  songDurationSeconds: number;
 }
 

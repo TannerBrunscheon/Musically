@@ -431,7 +431,9 @@ defineExpose({
       <HostQueueEditorPanel
         v-else-if="activeConsoleTab === 'queue'"
         :raffles-enabled="host.roomOptions.value?.raffles?.enabled !== false"
+        :default-song-duration-seconds="host.roomOptions.value?.pacing?.songDurationSeconds ?? 60"
         @update-theme-config="host.handleUpdateRoundThemeConfig"
+        @update-song-duration="host.handleUpdateRoundSongDuration"
       />
 
       <HostModerationPanel

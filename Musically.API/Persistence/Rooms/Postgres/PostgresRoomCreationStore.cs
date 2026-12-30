@@ -71,12 +71,12 @@ public sealed class PostgresRoomCreationStore(NpgsqlDataSource dataSource) : IRo
                 room_code, game_round_number, provider_type, external_playlist_id,
                 playlist_name, configured_songs_count, effective_songs_count,
                 is_capped_to_playlist, playlist_track_ids, queued_track_ids,
-                is_theme_round, secret_theme_answer, theme_reveal_timing, theme_reward_type
+                is_theme_round, secret_theme_answer, theme_reveal_timing, theme_reward_type, song_duration_seconds_override
             ) VALUES (
                 @RoomCode, @GameRoundNumber, @ProviderType, @ExternalPlaylistId,
                 @PlaylistName, @ConfiguredSongsCount, @EffectiveSongsCount,
                 @IsCappedToPlaylist, @PlaylistTrackIds, @QueuedTrackIds,
-                @IsThemeRound, @SecretThemeAnswer, @ThemeRevealTiming, @ThemeRewardType
+                @IsThemeRound, @SecretThemeAnswer, @ThemeRevealTiming, @ThemeRewardType, @SongDurationSecondsOverride
             );
             """;
 
@@ -154,7 +154,8 @@ public sealed class PostgresRoomCreationStore(NpgsqlDataSource dataSource) : IRo
                                         : (int?)null,
                                     ThemeRewardType = plan.ThemeRewardTypeOverride.HasValue
                                         ? (int)plan.ThemeRewardTypeOverride.Value
-                                        : (int?)null
+                                        : (int?)null,
+                                    plan.SongDurationSecondsOverride
                                 },
                                 transaction: transaction,
                                 cancellationToken: cancellationToken));

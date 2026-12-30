@@ -31,6 +31,20 @@ export function createOptionsHubRpc(invoke: HubInvokeFn) {
     ): Promise<RoundThemeConfigDto> =>
       invoke<RoundThemeConfigDto>('UpdateRoundThemeConfig', roomCode, hostToken, gameRoundNumber, config),
 
+    updateRoundSongDuration: (
+      roomCode: string,
+      hostToken: string,
+      gameRoundNumber: number,
+      songDurationSecondsOverride: number | null,
+    ): Promise<number | null> =>
+      invoke<number | null>(
+        'UpdateRoundSongDuration',
+        roomCode,
+        hostToken,
+        gameRoundNumber,
+        songDurationSecondsOverride,
+      ),
+
     getHostThemeGuesses: (
       roomCode: string,
       hostToken: string,

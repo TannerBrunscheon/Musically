@@ -18,6 +18,21 @@ public sealed partial class GameHub
         return grains.GetGrain<IRoomGrain>(code).UpdateRoundThemeConfigAsync(RequireUserId(), hostToken, gameRoundNumber, config);
     }
 
+    [Authorize]
+    public Task<int?> UpdateRoundSongDuration(
+        string roomCode,
+        string hostToken,
+        int gameRoundNumber,
+        int? songDurationSecondsOverride)
+    {
+        string code = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);
+        return grains.GetGrain<IRoomGrain>(code).UpdateRoundSongDurationAsync(
+            RequireUserId(),
+            hostToken,
+            gameRoundNumber,
+            songDurationSecondsOverride);
+    }
+
     public Task<ThemeGuessDto> SubmitThemeGuess(string roomCode, string playerSessionId, string guessText)
     {
         string code = RoomInputGuards.ValidateRoomCodeOrThrow(roomCode);

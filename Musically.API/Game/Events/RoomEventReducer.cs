@@ -151,6 +151,9 @@ public static class RoomEventReducer
             case RoundThemeConfigUpdatedEvent themeConfigUpdated:
                 RoomThemeEventApplier.ApplyConfigUpdated(state, themeConfigUpdated);
                 break;
+            case RoundSongDurationUpdatedEvent roundSongDurationUpdated:
+                RoomThemeEventApplier.ApplySongDurationUpdated(state, roundSongDurationUpdated);
+                break;
             case ThemeGuessSubmittedEvent themeGuessSubmitted:
                 RoomThemeEventApplier.ApplyGuessSubmitted(state, envelope, themeGuessSubmitted);
                 break;
@@ -207,6 +210,7 @@ public static class RoomEventReducer
             or PlayerLeftTeamEvent
             or TeamRenamedEvent
             or RoundThemeConfigUpdatedEvent
+            or RoundSongDurationUpdatedEvent
             or ThemeGuessSubmittedEvent
             or ThemeWinnerSelectedEvent
             or ThemeWinnerUnselectedEvent;
