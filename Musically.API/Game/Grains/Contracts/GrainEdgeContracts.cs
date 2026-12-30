@@ -25,7 +25,8 @@ public sealed record CommitUpdatedPlaylistRequest(
     [property: Id(4)] string? ExternalPlaylistId,
     [property: Id(5)] string? PlaylistName,
     [property: Id(6)] IReadOnlyList<SelectedTrack> ResolvedTracks,
-    [property: Id(7)] Guid[] DistinctIds);
+    [property: Id(7)] Guid[] DistinctIds,
+    [property: Id(8)] long ExpectedQueueRevision = 0);
 
 /// <summary>
 /// [Layer 3] Host-protection snapshot returned by <see cref="IRoomGrain.GetHostRoomActivityAsync"/>.

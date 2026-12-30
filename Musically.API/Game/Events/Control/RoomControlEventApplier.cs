@@ -99,6 +99,7 @@ internal static class RoomControlEventApplier
         plan.ConfiguredSongsCount = evt.ConfiguredSongsCount;
         plan.EffectiveSongsCount = evt.EffectiveSongsCount;
         plan.IsCappedToPlaylist = evt.IsCappedToPlaylist;
+        state.QueueRevision++;
     }
 
     public static void ApplyRoundPlaylistUpdated(RoomRuntimeState state, RoundPlaylistUpdatedEvent evt)
@@ -122,6 +123,7 @@ internal static class RoomControlEventApplier
         plan.ConfiguredSongsCount = evt.ConfiguredSongsCount;
         plan.EffectiveSongsCount = evt.EffectiveSongsCount;
         plan.IsCappedToPlaylist = evt.IsCappedToPlaylist;
+        state.QueueRevision++;
     }
 
     public static void ApplyQueueShrunkSummaryCompleted(
@@ -167,6 +169,7 @@ internal static class RoomControlEventApplier
         state.RoundPlans.RemoveAll(p => p.GameRoundNumber == evt.GameRoundNumber);
         state.RoundPlans.Add(newPlan);
         state.RoundPlans.Sort((a, b) => a.GameRoundNumber.CompareTo(b.GameRoundNumber));
+        state.QueueRevision++;
         RefreshSummaryIfInSummaryPhase(state);
     }
 
@@ -185,6 +188,7 @@ internal static class RoomControlEventApplier
         }
         state.RoundPlans.Sort((a, b) => a.GameRoundNumber.CompareTo(b.GameRoundNumber));
         state.TotalRounds = evt.NewTotalRounds;
+        state.QueueRevision++;
 
         if (evt.TransitionToStatus == RoomStatus.Finished)
         {

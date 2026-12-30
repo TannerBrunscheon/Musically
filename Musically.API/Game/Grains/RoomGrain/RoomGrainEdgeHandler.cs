@@ -312,7 +312,8 @@ internal sealed class RoomGrainEdgeHandler(
             request.SongCount,
             request.ResolvedTracks,
             request.DistinctIds,
-            timeProvider.GetUtcNow());
+            timeProvider.GetUtcNow(),
+            request.ExpectedQueueRevision);
 
         syncTickTimer();
         return DispatchRoundPlanMutationAsync(state, dispatch);
@@ -383,7 +384,8 @@ internal sealed class RoomGrainEdgeHandler(
             request.PlaylistName,
             request.ResolvedTracks,
             request.DistinctIds,
-            timeProvider.GetUtcNow());
+            timeProvider.GetUtcNow(),
+            request.ExpectedQueueRevision);
 
         syncTickTimer();
         return DispatchQueueMutationAsync(state, dispatch);

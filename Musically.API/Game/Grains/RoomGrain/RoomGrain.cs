@@ -118,9 +118,12 @@ internal sealed partial class RoomGrain(
     public Task<StartRoundPreparation> PrepareStartNextRoundAsync(Guid hostUserId, string? hostToken, bool allowAutoAdvance) =>
         Task.FromResult(RoomGrainRoundHandler.PrepareStartNextRound(_state, hostUserId, hostToken, allowAutoAdvance));
 
-    public Task CancelStartingRoundAsync()
+    public Task CancelStartingRoundAsync(long startGeneration)
     {
-        if (_state is not null) { _state.IsStartingRound = false; }
+        if (_state is not null && _state.ActiveStartGeneration == startGeneration)
+        {
+            _state.IsStartingRound = false;
+        }
         return Task.CompletedTask;
     }
 
@@ -367,8 +370,19 @@ internal sealed partial class RoomGrain(
             SyncTimers);
     }
 
-    public Task EnsureHostAndUnstartedRoundAsync(Guid hostUserId, string hostToken, int gameRoundNumber) { RoomGrainEdgeHandler.EnsureHostAndUnstartedRound(RequireState(), hostUserId, hostToken, gameRoundNumber); return Task.CompletedTask; }
-    public Task EnsureHostCanAddRoundAsync(Guid hostUserId, string hostToken) { RoomGrainEdgeHandler.EnsureHostCanAddRound(RequireState(), hostUserId, hostToken); return Task.CompletedTask; }
+    public Task<long> EnsureHostAndUnstartedRoundAsync(Guid hostUserId, string hostToken, int gameRoundNumber)
+    {
+        RoomRuntimeState state = RequireState();
+        RoomGrainEdgeHandler.EnsureHostAndUnstartedRound(state, hostUserId, hostToken, gameRoundNumber);
+        return Task.FromResult(state.QueueRevision);
+    }
+
+    public Task<long> EnsureHostCanAddRoundAsync(Guid hostUserId, string hostToken)
+    {
+        RoomRuntimeState state = RequireState();
+        RoomGrainEdgeHandler.EnsureHostCanAddRound(state, hostUserId, hostToken);
+        return Task.FromResult(state.QueueRevision);
+    }
     public Task<RoomQueueDto> AddGameRoundAsync(AddGameRoundRequest request) => edge.AddGameRoundAsync(RequireState(), request, SyncTimers);
     public Task<RoomQueueDto> RemoveGameRoundAsync(Guid hostUserId, string hostToken, int gameRoundNumber) => edge.RemoveGameRoundAsync(RequireState(), hostUserId, hostToken, gameRoundNumber, SyncTimers);
 

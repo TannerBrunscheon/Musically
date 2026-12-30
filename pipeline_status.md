@@ -7,12 +7,12 @@
 | **Integrity Score** | 🟢 [Integrity: 100%] |
 | **Mission State** | [ACTIVE] |
 | **Active Persona** | Architect |
-| **Active Mission** | `#166` — Retire InMemory Persistence Mirrors & Trim Write-Only Relational Projections (`refactor/166-retire-inmemory-projections`) |
+| **Active Mission** | `#167` — Harden Check-Exit-Commit Grain Flows with Scoped QueueRevision & StartGeneration Fencing (`core/167-scoped-grain-fencing`) |
 | **Pipeline Phase** | Builder & verification complete — ready for commit/PR |
 | **Coordination Files** | 01 ✅  02 ✅  03 ✅  plan ⬜  plan_critique ⬜  build ✅  tdd ✅  critique ⬜  inspect ⬜ |
 | **Session Count** | 37 |
 | **Last Architecture Sweep** | 37 (2026-12-21) |
-| **Authorized Scope** | `Musically.API/Persistence/**`, `Musically.API/DependencyInjection/**`, `Musically.API/Program.cs`, `Musically.API/Game/State/Projections/RoomRelationalProjection.cs`, `Musically.Database/migrations/V16__drop_rounds_playback_columns.sql`, `Musically.Tests/**`, `.docs/architecture/**` |
+| **Authorized Scope** | `Musically.API/Game/**`, `Musically.API/Gateways/**`, `Musically.Tests/**` |
 
 ---
 
