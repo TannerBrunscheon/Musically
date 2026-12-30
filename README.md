@@ -8,13 +8,13 @@
 [![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)](Musically.Database/README.md)
 [![Live Test](https://img.shields.io/badge/test-musically--test.northforty.dev-2ea44f)](https://musically-test.northforty.dev)
 
-Monorepo for **Musically** — a real-time, multiplayer, host-led musical Wheel-of-Fortune trivia game built on `.NET 11`, `ASP.NET Core SignalR`, `PostgreSignalR`, `PostgreSQL 17`, `Flyway 13`, and `Vue 3`, hosted on Railway.
+Monorepo for **Musically** — a real-time, multiplayer, host-led musical Wheel-of-Fortune trivia game built on `.NET 11`, **Microsoft Orleans** (`IRoomGrain` actor runtime), `ASP.NET Core SignalR`, `PostgreSignalR`, `PostgreSQL 17`, `Flyway 13`, and `Vue 3`, hosted on Railway.
 
-> **Current Status:** Live on `develop` (`https://musically-test.northforty.dev`) with Host & Guest Player SignalR rooms, multi-round `Game -> GameRound -> Song` progression, Logto OIDC BFF, demo `/media/{trackId}` range streaming, Spotify Premium playlists, automated demo runner & load tests, unique guest names, paginated lobbies, and OpenTelemetry tracing. Tracked on the **[GitHub Issue Board](https://github.com/TannerBrunscheon/Musically/issues)** and managed with **Library-First Engineering (LFE)**.
+> **Current Status:** Live on `develop` (`https://musically-test.northforty.dev`) with Host Admin Console (`Tonight's Show`, `Game Rules` with progressive disclosure & live scoring/reveal previews, `Show Controls`), Guest-first Player UI, silent read-only **Stage Display** (`/stage`), multi-round `Game -> GameRound -> Song` progression, **Teams Mode**, **Theme Rounds**, **Drink Raffles**, **Weekly Leagues & Seasons**, **Room Chat** with Anti-Spoiler filter, **Game Tape Replay** (`/replay`), event-sourced Orleans `RoomGrain` state, Logto OIDC BFF, demo `/media/{trackId}` & Spotify Premium playback, Club Pop design system, Playwright E2E suite, and OpenTelemetry tracing. Tracked on the **[GitHub Issue Board](https://github.com/TannerBrunscheon/Musically/issues)** and managed with **Library-First Engineering (LFE)**.
 
 ## Repository Layout
 
-- `Musically.API/` — `.NET 11` Web API & SignalR Hub (`Controllers/`, `GameHub`, and room engine)
+- `Musically.API/` — `.NET 11` Web API, SignalR Hub (`Controllers/`, `GameHub`), event-sourced Orleans `RoomGrain` actor runtime, and room engine
 - `Musically.Tests/` — `xUnit` test project for pure domain logic & Postgres integration
 - `Musically.Web/` — `Vue 3 + TypeScript + Vite + Pinia + Tailwind CSS v4 + @lucide/vue` SPA (served via `Caddy 2`)
 - `Musically.Database/` — `PostgreSQL 17` Flyway migrations (`migrations/`) and local-only seeds (`seeds/`)
@@ -23,7 +23,7 @@ Monorepo for **Musically** — a real-time, multiplayer, host-led musical Wheel-
 
 ## Branching Workflow
 
-* **`develop`** (default branch) — integration branch deployed to Railway `test`. PRs include `Refs #<issue>` (issues move to `In Test`).
+* **`develop`** (default branch) — integration branch deployed to Railway `test`. PRs include `Refs #<issue>` (issues move to `In review`).
 * **`main`** — production release branch deployed to Railway `production`. PRs from `develop` include `Closes #<issue>` (issues move to `Done`).
 
 ## Quick Start (Local Development)
@@ -43,4 +43,6 @@ Or run services individually for fast hot-reload:
 dotnet watch --project Musically.API
 dotnet test Musically.sln
 npm --prefix Musically.Web run dev
+npm --prefix Musically.Web test -- --run
+npm --prefix Musically.Web run test:e2e # requires local stack w/ ENABLE_DEV_LOGIN=true
 ```
