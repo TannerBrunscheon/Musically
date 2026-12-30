@@ -28,11 +28,12 @@ const activeDecayDescription = computed(() =>
 
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
       <div class="sm:col-span-2">
-        <label class="inline-flex items-center text-xs text-ink-muted font-semibold mb-1">
-          Rollup Mode
+        <div class="inline-flex items-center mb-1">
+          <label for="ruleRollupMode" class="text-xs text-ink-muted font-semibold">Rollup Mode</label>
           <InfoTooltip label="Rollup Mode" text="Absolute adds up all round points directly. Relative awards the round winner a fixed target score and scales everyone else proportionally." />
-        </label>
+        </div>
         <select
+          id="ruleRollupMode"
           class="ms-select ms-select-sm"
           :value="scoring.scoringMode"
           :disabled="disabled"
@@ -44,11 +45,12 @@ const activeDecayDescription = computed(() =>
       </div>
 
       <div class="sm:col-span-2">
-        <label class="inline-flex items-center text-xs text-ink-muted font-semibold mb-1">
-          Point Drop Curve
+        <div class="inline-flex items-center mb-1">
+          <label for="ruleDecayCurve" class="text-xs text-ink-muted font-semibold">Point Drop Curve</label>
           <InfoTooltip label="Point Drop Curve" text="Controls how quickly available points shrink as the song plays." />
-        </label>
+        </div>
         <select
+          id="ruleDecayCurve"
           class="ms-select ms-select-sm"
           :value="scoring.decayCurve"
           :disabled="disabled"
@@ -62,11 +64,12 @@ const activeDecayDescription = computed(() =>
       </div>
 
       <div>
-        <label class="inline-flex items-center text-xs text-ink-muted mb-1">
-          Max Points / Song
+        <div class="inline-flex items-center mb-1">
+          <label for="ruleMaxSongPoints" class="text-xs text-ink-muted">Max Points / Song</label>
           <InfoTooltip label="Max Points / Song" text="Highest possible points for solving a song immediately at the start." />
-        </label>
+        </div>
         <input
+          id="ruleMaxSongPoints"
           type="number"
           class="ms-input ms-input-sm"
           min="100"
@@ -79,11 +82,12 @@ const activeDecayDescription = computed(() =>
       </div>
 
       <div>
-        <label class="inline-flex items-center text-xs text-ink-muted mb-1">
-          Min Floor Points
+        <div class="inline-flex items-center mb-1">
+          <label for="ruleMinFloorPoints" class="text-xs text-ink-muted">Min Floor Points</label>
           <InfoTooltip label="Min Floor Points" text="Lowest points a correct guess can earn near the end of a song. Set to 0 to allow zero-point late solves." />
-        </label>
+        </div>
         <input
+          id="ruleMinFloorPoints"
           type="number"
           class="ms-input ms-input-sm"
           min="0"
@@ -96,11 +100,12 @@ const activeDecayDescription = computed(() =>
       </div>
 
       <div>
-        <label class="inline-flex items-center text-xs text-ink-muted mb-1">
-          Title Share (%)
+        <div class="inline-flex items-center mb-1">
+          <label for="ruleTitlePointShare" class="text-xs text-ink-muted">Title Share (%)</label>
           <InfoTooltip label="Title Share" text="How points split between song title and artist when both are required. 50% splits evenly. Ignored in single-target modes." />
-        </label>
+        </div>
         <input
+          id="ruleTitlePointShare"
           type="number"
           class="ms-input ms-input-sm"
           min="0"
@@ -113,11 +118,12 @@ const activeDecayDescription = computed(() =>
       </div>
 
       <div>
-        <label class="inline-flex items-center text-xs text-ink-muted mb-1">
-          Wrong Guess Penalty
+        <div class="inline-flex items-center mb-1">
+          <label for="ruleWrongGuessPenalty" class="text-xs text-ink-muted">Wrong Guess Penalty</label>
           <InfoTooltip label="Wrong Guess Penalty" text="Points subtracted each time a player submits a wrong guess. Player totals never drop below 0." />
-        </label>
+        </div>
         <input
+          id="ruleWrongGuessPenalty"
           type="number"
           class="ms-input ms-input-sm"
           min="0"
@@ -130,11 +136,12 @@ const activeDecayDescription = computed(() =>
       </div>
 
       <div v-if="scoring.scoringMode === ScoringMode.Relative" class="sm:col-span-2">
-        <label class="inline-flex items-center text-xs text-ink-muted mb-1">
-          Round Winner Points
+        <div class="inline-flex items-center mb-1">
+          <label for="ruleRelativeRoundTarget" class="text-xs text-ink-muted">Round Winner Points</label>
           <InfoTooltip label="Round Winner Points" text="In Relative mode, whoever wins a round earns this many Game points (default 1,000). Everyone else earns a proportional share." />
-        </label>
+        </div>
         <input
+          id="ruleRelativeRoundTarget"
           type="number"
           class="ms-input ms-input-sm"
           min="100"

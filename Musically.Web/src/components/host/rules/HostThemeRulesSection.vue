@@ -55,63 +55,67 @@ function handleNumberInput(
 
     <div class="flex flex-col gap-3">
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <div :class="model.revealTiming !== ThemeRevealTiming.OnSolve ? '' : 'md:col-span-2'">
+        <div
+          class="inline-flex items-center gap-1"
+          :class="model.revealTiming !== ThemeRevealTiming.OnSolve ? '' : 'md:col-span-2'"
+        >
           <label class="inline-flex items-center gap-2 text-xs text-ink cursor-pointer" :for="`${idPrefix}HidePlaylists`">
             <input
               :id="`${idPrefix}HidePlaylists`"
               type="checkbox"
+              switch
               role="switch"
-              class="ms-checkbox"
+              class="ms-switch"
               :checked="model.hidePlaylistNames"
               :disabled="locked || disabled"
               @change="updateField('hidePlaylistNames', ($event.target as HTMLInputElement).checked)"
             />
-            <span class="inline-flex items-center">
-              Hide Playlist Names from Players &amp; Stage
-              <InfoTooltip
-                label="Hide Playlist Names"
-                text="Keeps round playlist names strictly Host-only on non-Theme rounds so playlists never spoil themes."
-              />
-            </span>
+            <span>Hide Playlist Names from Players &amp; Stage</span>
           </label>
+          <InfoTooltip
+            label="Hide Playlist Names"
+            text="Keeps round playlist names strictly Host-only on non-Theme rounds so playlists never spoil themes."
+          />
         </div>
 
         <div
           v-if="model.revealTiming !== ThemeRevealTiming.OnSolve"
+          class="inline-flex items-center gap-1"
           data-testid="theme-rules-close-on-solve"
         >
           <label class="inline-flex items-center gap-2 text-xs text-ink cursor-pointer" :for="`${idPrefix}CloseOnSolve`">
             <input
               :id="`${idPrefix}CloseOnSolve`"
               type="checkbox"
+              switch
               role="switch"
-              class="ms-checkbox"
+              class="ms-switch"
               :checked="model.closeThemeGuessesOnSolve"
               :disabled="locked || disabled"
               @change="
                 updateField('closeThemeGuessesOnSolve', ($event.target as HTMLInputElement).checked)
               "
             />
-            <span class="inline-flex items-center">
-              Close Guesses When Solved
-              <InfoTooltip
-                label="Close Guesses When Solved"
-                text="Under End of Round or Never reveal timing, closes the player guess box and shows 'Theme Solved!' as soon as the first winner is picked."
-              />
-            </span>
+            <span>Close Guesses When Solved</span>
           </label>
+          <InfoTooltip
+            label="Close Guesses When Solved"
+            text="Under End of Round or Never reveal timing, closes the player guess box and shows 'Theme Solved!' as soon as the first winner is picked."
+          />
         </div>
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
         <div>
-          <label :for="`${idPrefix}RevealTiming`" class="inline-flex items-center text-xs text-ink-muted mb-1">
-            Default Reveal Timing
+          <div class="inline-flex items-center mb-1">
+            <label :for="`${idPrefix}RevealTiming`" class="text-xs text-ink-muted">
+              Default Reveal Timing
+            </label>
             <InfoTooltip
               label="Default Reveal Timing"
               text="Controls when the Stage Display reveals the winning theme answer."
             />
-          </label>
+          </div>
           <select
             :id="`${idPrefix}RevealTiming`"
             class="ms-select ms-select-sm"
@@ -131,13 +135,15 @@ function handleNumberInput(
         </div>
 
         <div>
-          <label :for="`${idPrefix}RewardType`" class="inline-flex items-center text-xs text-ink-muted mb-1">
-            Default Winner Reward
+          <div class="inline-flex items-center mb-1">
+            <label :for="`${idPrefix}RewardType`" class="text-xs text-ink-muted">
+              Default Winner Reward
+            </label>
             <InfoTooltip
               label="Default Winner Reward"
               text="Choose whether Theme winners earn Bonus Points (added on top of Relative scoring) or Drink Raffle Tickets."
             />
-          </label>
+          </div>
           <select
             :id="`${idPrefix}RewardType`"
             class="ms-select ms-select-sm"
@@ -158,13 +164,15 @@ function handleNumberInput(
         </div>
 
         <div v-if="model.defaultRewardType === ThemeRewardType.BonusPoints">
-          <label :for="`${idPrefix}BonusPoints`" class="inline-flex items-center text-xs text-ink-muted mb-1">
-            Default Bonus Points
+          <div class="inline-flex items-center mb-1">
+            <label :for="`${idPrefix}BonusPoints`" class="text-xs text-ink-muted">
+              Default Bonus Points
+            </label>
             <InfoTooltip
               label="Default Bonus Points"
               text="Points awarded to each winning guess (50–5000). Added on top of the 1,000-pt Relative round rollup."
             />
-          </label>
+          </div>
           <input
             :id="`${idPrefix}BonusPoints`"
             type="number"
@@ -179,13 +187,15 @@ function handleNumberInput(
         </div>
 
         <div v-else>
-          <label :for="`${idPrefix}RaffleTickets`" class="inline-flex items-center text-xs text-ink-muted mb-1">
-            Default Raffle Tickets
+          <div class="inline-flex items-center mb-1">
+            <label :for="`${idPrefix}RaffleTickets`" class="text-xs text-ink-muted">
+              Default Raffle Tickets
+            </label>
             <InfoTooltip
               label="Default Raffle Tickets"
               text="Number of raffle tickets minted for the winning player (1–10)."
             />
-          </label>
+          </div>
           <input
             :id="`${idPrefix}RaffleTickets`"
             type="number"

@@ -14,6 +14,9 @@ import {
   LeagueMemberRole,
   type LeagueSettingsDto,
 } from '@/types/leagues';
+import { handleTablistKeydown } from '@/utils/tablistKeys';
+
+const MANAGE_TABS = ['settings', 'rules', 'hosts', 'seasons'] as const;
 
 const route = useRoute();
 const router = useRouter();
@@ -29,6 +32,12 @@ const busy = ref(false);
 const error = ref('');
 const statusMessage = ref('');
 const manageTab = ref<'settings' | 'rules' | 'hosts' | 'seasons'>('settings');
+
+function handleManageTabKeydown(event: KeyboardEvent): void {
+  handleTablistKeydown(event, MANAGE_TABS, manageTab.value, (next) => {
+    manageTab.value = next;
+  });
+}
 
 async function loadMembersAndInvites() {
   if (!league.value || league.value.currentUserRole !== LeagueMemberRole.Admin) return;
@@ -128,13 +137,19 @@ onMounted(load);
       <div v-if="error" class="ms-alert ms-alert-danger py-2 text-xs mb-0">{{ error }}</div>
       <div v-if="statusMessage" class="ms-alert ms-alert-success py-2 text-xs mb-0">{{ statusMessage }}</div>
 
-      <div class="ms-tab-bar ms-tabs-scroll" role="tablist" aria-label="Manage league sections">
+      <div
+        class="ms-tab-bar ms-tabs-scroll"
+        role="tablist"
+        aria-label="Manage league sections"
+        @keydown="handleManageTabKeydown"
+      >
         <button
           type="button"
           role="tab"
           class="ms-tab-btn shrink-0"
           :class="{ 'ms-tab-btn--active': manageTab === 'settings' }"
           :aria-selected="manageTab === 'settings'"
+          :tabindex="manageTab === 'settings' ? 0 : -1"
           @click="manageTab = 'settings'"
         >
           Settings
@@ -145,6 +160,7 @@ onMounted(load);
           class="ms-tab-btn shrink-0"
           :class="{ 'ms-tab-btn--active': manageTab === 'rules' }"
           :aria-selected="manageTab === 'rules'"
+          :tabindex="manageTab === 'rules' ? 0 : -1"
           @click="manageTab = 'rules'"
         >
           Default Rules
@@ -155,6 +171,7 @@ onMounted(load);
           class="ms-tab-btn shrink-0"
           :class="{ 'ms-tab-btn--active': manageTab === 'hosts' }"
           :aria-selected="manageTab === 'hosts'"
+          :tabindex="manageTab === 'hosts' ? 0 : -1"
           @click="manageTab = 'hosts'"
         >
           Hosts
@@ -165,6 +182,7 @@ onMounted(load);
           class="ms-tab-btn shrink-0"
           :class="{ 'ms-tab-btn--active': manageTab === 'seasons' }"
           :aria-selected="manageTab === 'seasons'"
+          :tabindex="manageTab === 'seasons' ? 0 : -1"
           @click="manageTab = 'seasons'"
         >
           Seasons

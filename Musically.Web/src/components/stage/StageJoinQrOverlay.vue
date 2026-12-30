@@ -132,7 +132,7 @@ watch(
 
 .stage-qr-code {
   font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: clamp(2.5rem, 6vw, 4.5rem);
+  font-size: clamp(2.5rem, 1.5rem + 4vw, 4.5rem);
   font-weight: 800;
   letter-spacing: 0.25rem;
   line-height: 1;

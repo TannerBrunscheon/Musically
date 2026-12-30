@@ -540,7 +540,7 @@ defineExpose({
 
 .ms-stage-room-code {
   color: var(--color-accent);
-  font-size: clamp(2.5rem, 6vw, 4.5rem);
+  font-size: clamp(2.5rem, 1.5rem + 4vw, 4.5rem);
   font-weight: 800;
   letter-spacing: 0.25rem;
   line-height: 1;

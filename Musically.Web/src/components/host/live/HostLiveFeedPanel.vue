@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import HostChatPanel from '@/components/host/live/HostChatPanel.vue';
 import type { LiveSolveFeedEntry, RoomChatMessageDto } from '@/types/game';
+import { handleTablistKeydown } from '@/utils/tablistKeys';
 
-defineProps<{
+const FEED_TABS = ['solve', 'public', 'direct'] as const;
+
+const props = defineProps<{
   activeTab: 'solve' | 'public' | 'direct';
   liveSolveFeed: readonly LiveSolveFeedEntry[];
   publicChatMessages: readonly RoomChatMessageDto[];
@@ -20,18 +23,28 @@ const emit = defineEmits<{
   'resolve-chat-message': [messageId: string, isResolved: boolean];
   'toggle-chat-mute': [playerId: string, isMuted: boolean];
 }>();
+
+function handleFeedTabKeydown(event: KeyboardEvent): void {
+  handleTablistKeydown(event, FEED_TABS, props.activeTab, (tab) => emit('select-tab', tab));
+}
 </script>
 
 <template>
   <section class="ms-card p-3.5 md:p-4">
     <div class="flex justify-between items-center mb-3 gap-2 flex-wrap">
-      <div class="inline-flex rounded-md overflow-hidden" role="tablist" aria-label="Live Console Feed Tabs">
+      <div
+        class="inline-flex rounded-md overflow-hidden"
+        role="tablist"
+        aria-label="Live Console Feed Tabs"
+        @keydown="handleFeedTabKeydown"
+      >
         <button
           type="button"
           role="tab"
           class="ms-btn ms-btn-sm rounded-r-none"
           :class="activeTab === 'solve' ? 'ms-btn-accent' : 'ms-btn-ghost'"
           :aria-selected="activeTab === 'solve'"
+          :tabindex="activeTab === 'solve' ? 0 : -1"
           data-testid="host-feed-tab-solve"
           @click="emit('select-tab', 'solve')"
         >
@@ -44,6 +57,7 @@ const emit = defineEmits<{
           class="ms-btn ms-btn-sm rounded-none -ml-px"
           :class="activeTab === 'public' ? 'ms-btn-accent' : 'ms-btn-ghost'"
           :aria-selected="activeTab === 'public'"
+          :tabindex="activeTab === 'public' ? 0 : -1"
           data-testid="host-feed-tab-public-chat"
           @click="emit('select-tab', 'public')"
         >
@@ -62,6 +76,7 @@ const emit = defineEmits<{
           class="ms-btn ms-btn-sm rounded-l-none -ml-px"
           :class="activeTab === 'direct' ? 'ms-btn-info' : 'ms-btn-ghost'"
           :aria-selected="activeTab === 'direct'"
+          :tabindex="activeTab === 'direct' ? 0 : -1"
           data-testid="host-feed-tab-direct-inbox"
           @click="emit('select-tab', 'direct')"
         >

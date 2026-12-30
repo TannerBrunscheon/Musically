@@ -10,7 +10,7 @@ import {
   Volume2,
   VolumeX,
 } from '@lucide/vue';
-import { onMounted, onScopeDispose, shallowRef, watch } from 'vue';
+import { onBeforeUnmount, onMounted, onScopeDispose, shallowRef, useTemplateRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import HostAdminMonitorPanel from '@/components/host/live/HostAdminMonitorPanel.vue';
 import HostGameRulesPanel from '@/components/host/rules/HostGameRulesPanel.vue';
@@ -47,6 +47,30 @@ function handleConsoleTabKeydown(event: KeyboardEvent): void {
 const activeRightFeedTab = shallowRef<'solve' | 'public' | 'direct'>('solve');
 const upcomingSongCount = shallowRef(0);
 const confirmingEndGame = shallowRef(false);
+const endGameDialogRef = useTemplateRef<HTMLDialogElement>('endGameDialogRef');
+
+watch(
+  [confirmingEndGame, endGameDialogRef, () => host.status.value],
+  ([confirming, el, status]) => {
+    if (!el) {
+      return;
+    }
+    const shouldShow = confirming && status !== RoomStatus.Finished;
+    if (shouldShow && !el.open && typeof el.showModal === 'function') {
+      el.showModal();
+    } else if (!shouldShow && el.open && typeof el.close === 'function') {
+      el.close();
+    }
+  },
+  { immediate: true, flush: 'post' },
+);
+
+onBeforeUnmount(() => {
+  const el = endGameDialogRef.value;
+  if (el?.open && typeof el.close === 'function') {
+    el.close();
+  }
+});
 
 const hostChat = useRoomChat({
   hub: gameHubClient,
@@ -292,39 +316,45 @@ defineExpose({
           </div>
         </div>
 
-        <div
+        <dialog
           v-if="confirmingEndGame && host.status.value !== RoomStatus.Finished"
+          ref="endGameDialogRef"
           role="alertdialog"
           aria-labelledby="host-end-game-confirm-title"
-          class="ms-subcard border border-danger/50 p-3 mt-3 flex flex-wrap items-center justify-between gap-2"
+          aria-describedby="host-end-game-confirm-desc"
+          class="ms-card ms-confirm-dialog border-danger/50 p-5 shadow-2xl"
+          @cancel.prevent="confirmingEndGame = false"
         >
-          <div>
-            <strong id="host-end-game-confirm-title" class="text-red-300">
-              End this game early?
-            </strong>
-            <div class="text-xs text-ink-muted">
-              Connected players and Stage will move to Final Standings immediately.
+          <div class="flex flex-col gap-4">
+            <div>
+              <h1 id="host-end-game-confirm-title" class="text-lg font-bold text-danger mb-1">
+                End this game early?
+              </h1>
+              <p id="host-end-game-confirm-desc" class="text-xs text-ink-muted mb-0">
+                Connected players and Stage will move to Final Standings immediately.
+              </p>
+            </div>
+            <div class="flex justify-end gap-2 flex-wrap">
+              <button
+                type="button"
+                autofocus
+                class="ms-btn ms-btn-sm ms-btn-ghost"
+                :disabled="host.busyAction.value"
+                @click="confirmingEndGame = false"
+              >
+                Keep Playing
+              </button>
+              <button
+                type="button"
+                class="ms-btn ms-btn-sm ms-btn-danger"
+                :disabled="host.busyAction.value"
+                @click="confirmEndGameNow"
+              >
+                Confirm End Game
+              </button>
             </div>
           </div>
-          <div class="flex gap-2">
-            <button
-              type="button"
-              class="ms-btn ms-btn-sm ms-btn-ghost"
-              :disabled="host.busyAction.value"
-              @click="confirmingEndGame = false"
-            >
-              Keep Playing
-            </button>
-            <button
-              type="button"
-              class="ms-btn ms-btn-sm ms-btn-danger"
-              :disabled="host.busyAction.value"
-              @click="confirmEndGameNow"
-            >
-              Confirm End Game
-            </button>
-          </div>
-        </div>
+        </dialog>
 
         <div v-if="host.errorMessage.value" class="ms-alert ms-alert-danger py-2 text-xs mt-3 mb-0 flex items-center gap-2">
           <AlertTriangle :size="15" class="shrink-0" aria-hidden="true" />
@@ -382,7 +412,7 @@ defineExpose({
       <!-- Console / Song Queue View Switcher -->
       <div class="flex items-center justify-between flex-wrap gap-2">
         <div
-          class="ms-tab-bar"
+          class="ms-tab-bar ms-tabs-scroll"
           role="tablist"
           aria-label="Host Console Sections"
           @keydown="handleConsoleTabKeydown"
@@ -390,7 +420,7 @@ defineExpose({
           <button
             type="button"
             role="tab"
-            class="ms-tab-btn"
+            class="ms-tab-btn shrink-0"
             :class="{ 'ms-tab-btn--active': activeConsoleTab === 'console' }"
             :aria-selected="activeConsoleTab === 'console'"
             :tabindex="activeConsoleTab === 'console' ? 0 : -1"
@@ -401,7 +431,7 @@ defineExpose({
           <button
             type="button"
             role="tab"
-            class="ms-tab-btn"
+            class="ms-tab-btn shrink-0"
             :class="{ 'ms-tab-btn--active': activeConsoleTab === 'queue' }"
             :aria-selected="activeConsoleTab === 'queue'"
             :tabindex="activeConsoleTab === 'queue' ? 0 : -1"
@@ -415,7 +445,7 @@ defineExpose({
           <button
             type="button"
             role="tab"
-            class="ms-tab-btn"
+            class="ms-tab-btn shrink-0"
             :class="{ 'ms-tab-btn--active': activeConsoleTab === 'players' }"
             :aria-selected="activeConsoleTab === 'players'"
             :tabindex="activeConsoleTab === 'players' ? 0 : -1"
@@ -429,7 +459,7 @@ defineExpose({
           <button
             type="button"
             role="tab"
-            class="ms-tab-btn inline-flex items-center gap-1.5"
+            class="ms-tab-btn shrink-0 inline-flex items-center gap-1.5"
             :class="{ 'ms-tab-btn--active': activeConsoleTab === 'settings' }"
             :aria-selected="activeConsoleTab === 'settings'"
             :tabindex="activeConsoleTab === 'settings' ? 0 : -1"
@@ -441,7 +471,7 @@ defineExpose({
           <button
             type="button"
             role="tab"
-            class="ms-tab-btn inline-flex items-center gap-1.5"
+            class="ms-tab-btn shrink-0 inline-flex items-center gap-1.5"
             :class="{ 'ms-tab-btn--active': activeConsoleTab === 'rules' }"
             :aria-selected="activeConsoleTab === 'rules'"
             :tabindex="activeConsoleTab === 'rules' ? 0 : -1"
@@ -519,3 +549,20 @@ defineExpose({
     </template>
   </div>
 </template>
+
+<style scoped>
+.ms-confirm-dialog {
+  width: min(26rem, calc(100dvw - 2rem));
+  margin: auto;
+  color: var(--color-ink);
+}
+
+.ms-confirm-dialog:not([open]) {
+  display: none;
+}
+
+.ms-confirm-dialog::backdrop {
+  background-color: rgb(8 7 12 / 0.78);
+  backdrop-filter: blur(4px);
+}
+</style>

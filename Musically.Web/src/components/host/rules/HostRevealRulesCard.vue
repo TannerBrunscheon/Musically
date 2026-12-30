@@ -27,11 +27,12 @@ const emit = defineEmits<{
 
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
       <div>
-        <label class="inline-flex items-center text-xs text-ink-muted mb-1">
-          Max Reveal (%)
+        <div class="inline-flex items-center mb-1">
+          <label for="ruleMaxRevealPercent" class="text-xs text-ink-muted">Max Reveal (%)</label>
           <InfoTooltip label="Max Reveal" text="Maximum share of letters that will ever be shown before the song ends. Set to 0% for audio-only mode with no hints." />
-        </label>
+        </div>
         <input
+          id="ruleMaxRevealPercent"
           type="number"
           class="ms-input ms-input-sm"
           min="0"
@@ -45,10 +46,10 @@ const emit = defineEmits<{
 
       <div>
         <div class="flex justify-between items-center mb-1 gap-2">
-          <label class="inline-flex items-center text-xs text-ink-muted mb-0">
-            Start Delay (s)
+          <div class="inline-flex items-center">
+            <label for="ruleStartDelaySeconds" class="text-xs text-ink-muted mb-0">Start Delay (s)</label>
             <InfoTooltip label="Start Delay" text="Seconds to wait after the song starts before revealing the first letter. Check Off to reveal letters immediately at 0s." />
-          </label>
+          </div>
           <label class="inline-flex items-center gap-1.5 text-xs text-ink-muted cursor-pointer shrink-0" for="ruleStartDelayOff">
             <input
               id="ruleStartDelayOff"
@@ -63,6 +64,7 @@ const emit = defineEmits<{
         </div>
         <input
           v-if="reveals.initialSilenceSeconds > 0"
+          id="ruleStartDelaySeconds"
           type="number"
           class="ms-input ms-input-sm"
           min="1"
@@ -81,11 +83,12 @@ const emit = defineEmits<{
       </div>
 
       <div class="sm:col-span-2">
-        <label class="inline-flex items-center text-xs text-ink-muted mb-1">
-          Final Reveal Buffer (s)
+        <div class="inline-flex items-center mb-1">
+          <label for="ruleFinalRevealBuffer" class="text-xs text-ink-muted">Final Reveal Buffer (s)</label>
           <InfoTooltip label="Final Reveal Buffer" text="Seconds before the song ends when the final scheduled letter finishes revealing." />
-        </label>
+        </div>
         <input
+          id="ruleFinalRevealBuffer"
           type="number"
           class="ms-input ms-input-sm"
           min="0"
@@ -98,11 +101,12 @@ const emit = defineEmits<{
       </div>
 
       <div class="sm:col-span-2">
-        <label class="inline-flex items-center text-xs text-ink-muted mb-1">
-          Reveal Order
+        <div class="inline-flex items-center mb-1">
+          <label for="ruleRevealOrder" class="text-xs text-ink-muted">Reveal Order</label>
           <InfoTooltip label="Reveal Order" text="Chooses which letters appear first: rare letters, common letters, random order, first letters of words, or left to right." />
-        </label>
+        </div>
         <select
+          id="ruleRevealOrder"
           class="ms-select ms-select-sm"
           :value="reveals.revealOrder"
           :disabled="disabled"
@@ -117,11 +121,12 @@ const emit = defineEmits<{
       </div>
 
       <div>
-        <label class="inline-flex items-center text-xs text-ink-muted mb-1">
-          Target Mode
+        <div class="inline-flex items-center mb-1">
+          <label for="ruleTargetMode" class="text-xs text-ink-muted">Target Mode</label>
           <InfoTooltip label="Target Mode" text="Controls which line(s) receive letter hints: one shared pool across Title and Artist, balanced separate pools, Title hints only, or Artist hints only." />
-        </label>
+        </div>
         <select
+          id="ruleTargetMode"
           class="ms-select ms-select-sm"
           :value="reveals.revealTargetMode"
           :disabled="disabled"
@@ -135,11 +140,12 @@ const emit = defineEmits<{
       </div>
 
       <div>
-        <label class="inline-flex items-center text-xs text-ink-muted mb-1">
-          Word Structure
+        <div class="inline-flex items-center mb-1">
+          <label for="ruleWordStructure" class="text-xs text-ink-muted">Word Structure</label>
           <InfoTooltip label="Word Structure" text="Controls whether blanks show spaces and punctuation, spaces only for word lengths, or hide word breaks completely." />
-        </label>
+        </div>
         <select
+          id="ruleWordStructure"
           class="ms-select ms-select-sm"
           :value="reveals.showWordStructure"
           :disabled="disabled"

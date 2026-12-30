@@ -418,13 +418,15 @@ onScopeDispose(() => {
       @submit.prevent="submitAddRound"
     >
       <div class="flex-1 min-w-[12rem]">
-        <label for="newRoundPlaylist" class="inline-flex items-center text-xs text-ink-muted mb-1">
-          Playlist
+        <div class="inline-flex items-center mb-1">
+          <label for="newRoundPlaylist" class="text-xs text-ink-muted">
+            Playlist
+          </label>
           <InfoTooltip
             label="New Round Playlist"
             text="Choose the playlist for the new round. Defaults to the last round's playlist."
           />
-        </label>
+        </div>
         <select
           id="newRoundPlaylist"
           v-model="newRoundPlaylistValue"
@@ -447,13 +449,15 @@ onScopeDispose(() => {
         </select>
       </div>
       <div class="w-[7rem]">
-        <label for="newRoundSongCount" class="inline-flex items-center text-xs text-ink-muted mb-1">
-          Songs
+        <div class="inline-flex items-center mb-1">
+          <label for="newRoundSongCount" class="text-xs text-ink-muted">
+            Songs
+          </label>
           <InfoTooltip
             label="New Round Songs"
             text="Number of songs to queue for this round. Short playlists automatically cap to available tracks."
           />
-        </label>
+        </div>
         <input
           id="newRoundSongCount"
           v-model.number="newRoundSongCount"

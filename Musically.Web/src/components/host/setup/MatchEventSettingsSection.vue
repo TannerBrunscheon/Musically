@@ -105,13 +105,15 @@ function updateField<K extends keyof MatchEventSettingsDto>(
 
       <!-- Optional Event Title -->
       <div>
-        <label :for="`${idPrefix}EventTitle`" class="text-xs text-ink-muted inline-flex items-center mb-1">
-          <span>Event Title (optional)</span>
+        <div class="inline-flex items-center mb-1">
+          <label :for="`${idPrefix}EventTitle`" class="text-xs text-ink-muted">
+            Event Title (optional)
+          </label>
           <InfoTooltip
             label="Event Title"
             text="Shown in the Lobby and on the Stage Display for themed nights or venue events."
           />
-        </label>
+        </div>
         <input
           :id="`${idPrefix}EventTitle`"
           type="text"
@@ -127,19 +129,16 @@ function updateField<K extends keyof MatchEventSettingsDto>(
       <!-- Team-specific settings -->
       <template v-if="model.competitionFormat === CompetitionFormat.Teams">
         <div>
-          <label
-            :for="`${idPrefix}MaxTeamSize`"
-            class="text-xs text-ink-muted flex justify-between items-center mb-1"
-          >
+          <div class="text-xs text-ink-muted flex justify-between items-center mb-1">
             <span class="inline-flex items-center">
-              <span>Max Team Size</span>
+              <label :for="`${idPrefix}MaxTeamSize`">Max Team Size</label>
               <InfoTooltip
                 label="Max Team Size"
                 text="Maximum number of players allowed on one team (2–12)."
               />
             </span>
             <span class="text-ink font-semibold font-mono">{{ model.maxTeamSize }}</span>
-          </label>
+          </div>
           <input
             :id="`${idPrefix}MaxTeamSize`"
             type="range"
@@ -153,75 +152,72 @@ function updateField<K extends keyof MatchEventSettingsDto>(
           />
         </div>
 
-        <div class="flex items-center">
+        <div class="flex items-center gap-1">
           <label class="inline-flex items-center gap-2 text-xs text-ink cursor-pointer" :for="`${idPrefix}AllowCreate`">
             <input
               :id="`${idPrefix}AllowCreate`"
               type="checkbox"
+              switch
               role="switch"
-              class="ms-checkbox"
+              class="ms-switch"
               :checked="model.allowTeamCreationInLobby"
               :disabled="locked || disabled"
               @change="
                 updateField('allowTeamCreationInLobby', ($event.target as HTMLInputElement).checked)
               "
             />
-            <span class="inline-flex items-center">
-              Allow Team Creation in Lobby
-              <InfoTooltip
-                label="Allow Team Creation"
-                text="Lets players create new teams and generate shareable 4-character codes while in the Lobby."
-              />
-            </span>
+            <span>Allow Team Creation in Lobby</span>
           </label>
+          <InfoTooltip
+            label="Allow Team Creation"
+            text="Lets players create new teams and generate shareable 4-character codes while in the Lobby."
+          />
         </div>
 
-        <div class="md:col-span-2">
+        <div class="md:col-span-2 inline-flex items-center gap-1">
           <label class="inline-flex items-center gap-2 text-xs text-ink cursor-pointer" :for="`${idPrefix}ShowMembersOnStage`">
             <input
               :id="`${idPrefix}ShowMembersOnStage`"
               type="checkbox"
+              switch
               role="switch"
-              class="ms-checkbox"
+              class="ms-switch"
               :checked="model.showTeamMembersOnStage"
               :disabled="disabled"
               @change="
                 updateField('showTeamMembersOnStage', ($event.target as HTMLInputElement).checked)
               "
             />
-            <span class="inline-flex items-center">
-              Show Team Members on Stage
-              <InfoTooltip
-                label="Show Team Members on Stage"
-                text="Live toggle (can be changed anytime). When off, the Stage Display shows only team names and scores without listing individual teammates underneath."
-              />
-            </span>
+            <span>Show Team Members on Stage</span>
           </label>
+          <InfoTooltip
+            label="Show Team Members on Stage"
+            text="Live toggle (can be changed anytime). When off, the Stage Display shows only team names and scores without listing individual teammates underneath."
+          />
         </div>
       </template>
 
       <!-- Require Registered Account -->
-      <div class="md:col-span-2">
+      <div class="md:col-span-2 inline-flex items-center gap-1">
         <label class="inline-flex items-center gap-2 text-xs text-ink cursor-pointer" :for="`${idPrefix}RequireAccount`">
           <input
             :id="`${idPrefix}RequireAccount`"
             type="checkbox"
+            switch
             role="switch"
-            class="ms-checkbox"
+            class="ms-switch"
             :checked="model.requireRegisteredAccount"
             :disabled="locked || disabled"
             @change="
               updateField('requireRegisteredAccount', ($event.target as HTMLInputElement).checked)
             "
           />
-          <span class="inline-flex items-center">
-            Require Registered Account
-            <InfoTooltip
-              label="Require Registered Account"
-              text="Requires players to sign in before joining so stats and league attribution are never lost."
-            />
-          </span>
+          <span>Require Registered Account</span>
         </label>
+        <InfoTooltip
+          label="Require Registered Account"
+          text="Requires players to sign in before joining so stats and league attribution are never lost."
+        />
       </div>
     </div>
   </section>
