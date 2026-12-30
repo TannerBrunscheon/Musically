@@ -193,7 +193,7 @@ function handleNumberInput(
             </label>
             <InfoTooltip
               label="Default Raffle Tickets"
-              text="Number of raffle tickets minted for the winning player (1–10)."
+              text="Number of raffle tickets awarded to the winning player (1–10)."
             />
           </div>
           <input

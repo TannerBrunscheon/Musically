@@ -1,15 +1,5 @@
 <script setup lang="ts">
-import {
-  AlertTriangle,
-  BarChart3,
-  CheckCircle2,
-  CloudUpload,
-  IdCard,
-  Link,
-  LogIn,
-  RefreshCw,
-  Trophy,
-} from '@lucide/vue';
+import { AlertTriangle, CheckCircle2 } from '@lucide/vue';
 import { computed, onMounted, ref, shallowRef, watch } from 'vue';
 import { seasonsApi } from '@/services/seasonsApi';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -166,31 +156,27 @@ onMounted(() => {
     <!-- Sign-In Gate -->
     <section
       v-else-if="!authStore.isAuthenticated"
-      class="ms-card p-4 md:p-6 text-center mx-auto my-4 max-w-xl"
+      class="mx-auto my-8 sm:my-12 max-w-xl w-full py-4"
     >
-      <div class="mb-3 flex justify-center text-accent">
-        <IdCard :size="48" aria-hidden="true" />
-      </div>
-      <h1 class="text-2xl font-bold mb-2">Sign In to View Your Profile</h1>
-      <p class="text-ink-muted mb-4">
-        Sign in with Logto to customize your display name, track lifetime trivia stats, and claim
-        any games you played as a guest on this device.
+      <h1 class="cp-poster text-4xl sm:text-5xl text-white mb-3">Sign In to View Your Profile</h1>
+      <p class="text-ink-muted text-base leading-relaxed mb-6">
+        Customize your display name, track your lifetime stats, and claim guest games played on this
+        device.
       </p>
       <button
         type="button"
-        class="ms-btn ms-btn-lg ms-btn-accent px-4"
+        class="cp-btn-accent cp-poster text-xl sm:text-2xl tracking-wider px-7 py-3"
         @click="authStore.login('/profile')"
       >
-        <LogIn :size="18" aria-hidden="true" />
-        <span>Sign In with Logto</span>
+        Sign In
       </button>
     </section>
 
     <!-- Authenticated Profile -->
-    <div v-else class="flex flex-col gap-4">
-      <section class="ms-card p-4">
-        <div class="flex justify-between items-center flex-wrap gap-3 mb-4">
-          <div class="flex items-center gap-3">
+    <div v-else class="flex flex-col gap-6 py-2">
+      <section>
+        <div class="flex justify-between items-center flex-wrap gap-3 mb-5">
+          <div class="flex items-center gap-3.5">
             <img
               v-if="authStore.profile?.avatarUrl || authStore.user?.avatarUrl"
               :src="authStore.profile?.avatarUrl || authStore.user?.avatarUrl || ''"
@@ -201,18 +187,18 @@ onMounted(() => {
             />
             <div
               v-else
-              class="rounded-full bg-accent text-canvas font-bold inline-flex items-center justify-center w-14 h-14 text-xl"
+              class="rounded-full bg-accent text-canvas font-bold inline-flex items-center justify-center w-14 h-14 text-xl cp-poster"
             >
               {{ (authStore.displayName || 'P').charAt(0).toUpperCase() }}
             </div>
 
             <div>
-              <h1 class="text-xl font-bold mb-0 flex items-center gap-2">
+              <h1 class="cp-poster text-3xl sm:text-4xl text-white mb-0.5 flex items-center gap-2.5">
                 <span>{{ authStore.displayName }}</span>
-                <span v-if="authStore.isAdmin" class="ms-badge ms-badge-accent">Admin</span>
+                <span v-if="authStore.isAdmin" class="ms-badge ms-badge-accent font-sans">Admin</span>
               </h1>
               <div class="text-ink-muted text-xs">
-                {{ authStore.profile?.email || 'Authenticated via Logto' }}
+                {{ authStore.profile?.email || 'Signed in' }}
               </div>
             </div>
           </div>
@@ -223,14 +209,13 @@ onMounted(() => {
             :disabled="loadingData"
             @click="loadProfileAndStats"
           >
-            <RefreshCw :size="14" aria-hidden="true" />
-            <span>Refresh</span>
+            Refresh
           </button>
         </div>
 
-        <form class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end" @submit.prevent="handleSaveDisplayName">
+        <form class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end max-w-xl" @submit.prevent="handleSaveDisplayName">
           <div class="sm:col-span-8">
-            <label for="profileDisplayName" class="block text-xs text-ink-muted font-semibold mb-1">
+            <label for="profileDisplayName" class="block text-xs uppercase tracking-[0.12em] text-ink-muted font-bold mb-1.5">
               Display Name (1–40 chars)
             </label>
             <input
@@ -262,86 +247,109 @@ onMounted(() => {
         </div>
       </section>
 
-      <!-- Lifetime Stats Grid -->
-      <section class="ms-card p-4">
-        <h2 class="text-lg font-bold mb-3 flex items-center gap-2">
-          <BarChart3 :size="19" class="text-accent" aria-hidden="true" />
-          <span>Lifetime Stats</span>
-        </h2>
+      <!-- Lifetime Stats Scoreboard -->
+      <section class="border-t border-white/10 pt-6">
+        <h2 class="cp-poster text-2xl sm:text-3xl text-white mb-4">Lifetime Stats</h2>
 
-        <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
-          <div class="ms-subcard p-3 text-center h-full">
-            <div class="text-xs text-ink-muted mb-1">Rounds Solved</div>
-            <div class="text-3xl font-bold text-info">{{ authStore.stats?.roundsSolved ?? 0 }}</div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-6 items-end">
+          <div class="col-span-2 sm:col-span-1">
+            <div class="text-xs uppercase tracking-[0.14em] text-ink-muted font-bold mb-1">
+              Match Wins
+            </div>
+            <div class="cp-mono text-5xl sm:text-6xl font-extrabold text-accent tabular-nums leading-none">
+              {{ authStore.stats?.matchWins ?? 0 }}
+            </div>
           </div>
-          <div class="ms-subcard p-3 text-center h-full">
-            <div class="text-xs text-ink-muted mb-1">Match Wins</div>
-            <div class="text-3xl font-bold text-accent">{{ authStore.stats?.matchWins ?? 0 }}</div>
+          <div>
+            <div class="text-xs uppercase tracking-[0.12em] text-ink-muted font-semibold mb-1">
+              1st-Place Finishes
+            </div>
+            <div class="cp-mono text-3xl font-bold text-ink tabular-nums leading-none">
+              {{ authStore.stats?.firstPlaceFinishes ?? 0 }}
+            </div>
           </div>
-          <div class="ms-subcard p-3 text-center h-full">
-            <div class="text-xs text-ink-muted mb-1">1st-Place Finishes</div>
-            <div class="text-3xl font-bold text-accent">{{ authStore.stats?.firstPlaceFinishes ?? 0 }}</div>
+          <div>
+            <div class="text-xs uppercase tracking-[0.12em] text-ink-muted font-semibold mb-1">
+              Games Played
+            </div>
+            <div class="cp-mono text-3xl font-bold text-ink tabular-nums leading-none">
+              {{ authStore.stats?.gamesPlayed ?? 0 }}
+            </div>
           </div>
-          <div class="ms-subcard p-3 text-center h-full">
-            <div class="text-xs text-ink-muted mb-1">Avg Solve Speed</div>
-            <div class="text-3xl font-bold text-success">{{ formattedAverageSolve }}</div>
+        </div>
+
+        <div class="border-t border-white/10 mt-6 pt-5 grid grid-cols-2 sm:grid-cols-4 gap-5">
+          <div>
+            <div class="text-xs uppercase tracking-[0.12em] text-ink-muted font-semibold mb-1">
+              Total Points
+            </div>
+            <div class="cp-mono text-xl sm:text-2xl font-bold text-ink tabular-nums">
+              {{ (authStore.stats?.totalPoints ?? 0).toLocaleString() }}
+            </div>
           </div>
-          <div class="ms-subcard p-3 text-center h-full">
-            <div class="text-xs text-ink-muted mb-1">Avg Pts / Guessed Song</div>
-            <div class="text-3xl font-bold text-info">{{ formattedAvgPointsPerSong }}</div>
+          <div>
+            <div class="text-xs uppercase tracking-[0.12em] text-ink-muted font-semibold mb-1">
+              Rounds Solved
+            </div>
+            <div class="cp-mono text-xl sm:text-2xl font-bold text-ink tabular-nums">
+              {{ authStore.stats?.roundsSolved ?? 0 }}
+            </div>
           </div>
-          <div class="ms-subcard p-3 text-center h-full">
-            <div class="text-xs text-ink-muted mb-1">Games Played</div>
-            <div class="text-3xl font-bold">{{ authStore.stats?.gamesPlayed ?? 0 }}</div>
+          <div>
+            <div class="text-xs uppercase tracking-[0.12em] text-ink-muted font-semibold mb-1">
+              Avg Solve Speed
+            </div>
+            <div class="cp-mono text-xl sm:text-2xl font-bold text-ink tabular-nums">
+              {{ formattedAverageSolve }}
+            </div>
           </div>
-          <div class="col-span-2 md:col-span-3">
-            <div class="ms-subcard py-2 px-3 flex justify-between items-center">
-              <span class="text-xs text-ink-muted">Total Points (All-Time)</span>
-              <span class="font-bold text-ink">
-                {{ (authStore.stats?.totalPoints ?? 0).toLocaleString() }}
-              </span>
+          <div>
+            <div class="text-xs uppercase tracking-[0.12em] text-ink-muted font-semibold mb-1">
+              Avg Pts / Song
+            </div>
+            <div class="cp-mono text-xl sm:text-2xl font-bold text-ink tabular-nums">
+              {{ formattedAvgPointsPerSong }}
             </div>
           </div>
         </div>
       </section>
 
       <!-- Season Trophies -->
-      <section v-if="seasonTrophies.length > 0" class="ms-card p-4">
-        <h2 class="text-lg font-bold mb-3 flex items-center gap-2">
-          <Trophy :size="19" class="text-accent" aria-hidden="true" />
-          <span>Season Trophies</span>
-        </h2>
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <div v-for="trophy in seasonTrophies" :key="`${trophy.seasonId}-${trophy.entityId}`">
-            <div class="ms-subcard p-3 h-full flex flex-col gap-1">
-              <div class="flex justify-between items-center gap-2">
-                <span class="ms-badge ms-badge-accent">Season Champion</span>
-                <span class="text-xs text-ink-muted">
-                  {{ new Date(trophy.awardedAtUtc).toLocaleDateString() }}
-                </span>
+      <section v-if="seasonTrophies.length > 0" class="border-t border-white/10 pt-6">
+        <h2 class="cp-poster text-2xl sm:text-3xl text-white mb-3">Season Trophies</h2>
+        <div class="divide-y divide-white/10">
+          <div
+            v-for="trophy in seasonTrophies"
+            :key="`${trophy.seasonId}-${trophy.entityId}`"
+            class="py-3 flex flex-wrap justify-between items-center gap-2"
+          >
+            <div>
+              <div class="font-semibold text-white">
+                {{ trophy.leagueName }} &middot; {{ trophy.seasonName }}
               </div>
-              <div class="font-semibold text-accent mt-1">
-                {{ trophy.leagueName }} — {{ trophy.seasonName }}
+              <div class="text-xs text-ink-muted">
+                {{ trophy.entityName }} &middot;
+                <span class="cp-mono tabular-nums text-ink">{{ trophy.finalPoints.toLocaleString() }} pts</span>
               </div>
-              <div class="text-xs text-ink">
-                {{ trophy.entityName }} · {{ trophy.finalPoints.toLocaleString() }} pts
-              </div>
+            </div>
+            <div class="flex items-center gap-3">
+              <span class="ms-badge ms-badge-accent">Season Champion</span>
+              <span class="text-xs text-ink-muted cp-mono tabular-nums">
+                {{ new Date(trophy.awardedAtUtc).toLocaleDateString() }}
+              </span>
             </div>
           </div>
         </div>
       </section>
 
       <!-- Claim Guest Game History -->
-      <section class="ms-card p-4">
+      <section class="border-t border-white/10 pt-6">
         <div class="flex justify-between items-center flex-wrap gap-3">
           <div>
-            <h2 class="text-lg font-bold mb-1 flex items-center gap-2">
-              <CloudUpload :size="19" class="text-info" aria-hidden="true" />
-              <span>Claim Guest Game History</span>
-            </h2>
+            <h2 class="cp-poster text-2xl text-white mb-1">Claim Guest Game History</h2>
             <p class="text-ink-muted text-xs mb-0">
               Links unclaimed guest rounds played from this browser session
-              (<code class="text-accent font-mono">{{ maskedSessionId }}</code>) to your account.
+              (<code class="text-accent cp-mono">{{ maskedSessionId }}</code>) to your account.
             </p>
           </div>
 
@@ -352,7 +360,6 @@ onMounted(() => {
             @click="handleClaimGuestHistory"
           >
             <span v-if="claiming" class="ms-spinner w-4 h-4"></span>
-            <Link v-else :size="16" aria-hidden="true" />
             <span>Claim Guest Game History</span>
           </button>
         </div>

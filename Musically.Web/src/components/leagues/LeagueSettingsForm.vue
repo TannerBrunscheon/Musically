@@ -58,7 +58,7 @@ function patch(partial: Partial<LeagueSettingsDto>) {
       <div class="md:col-span-6">
         <div class="inline-flex items-center mb-1">
           <label class="text-xs font-semibold" for="league-format-select">Competition Format</label>
-          <InfoTooltip label="Competition Format" text="Solo Leagues track individual standings; Team Leagues track persistent teams (including solo players as a team of 1)." />
+          <InfoTooltip label="Competition Format" text="Solo Leagues track individual standings; Team Leagues track saved teams (including solo players as a team of 1)." />
         </div>
         <select
           id="league-format-select"
@@ -99,7 +99,7 @@ function patch(partial: Partial<LeagueSettingsDto>) {
           />
           <span>Require Signed-In Account</span>
         </label>
-        <InfoTooltip label="Require Signed-In Account" text="Requires players to sign in so League Standings and Regular badge attribution are never lost." />
+        <InfoTooltip label="Require Signed-In Account" text="Requires players to sign in so scores and Regular badges stay linked to your account." />
       </div>
     </div>
 
@@ -186,7 +186,7 @@ function patch(partial: Partial<LeagueSettingsDto>) {
             />
             <span>Allow Solo in Team League</span>
           </label>
-          <InfoTooltip label="Allow Solo in Team League" text="Allows drop-ins or rostered members ('Play Solo Tonight') to compete as a team of 1 without leaving their persistent team." />
+          <InfoTooltip label="Allow Solo in Team League" text="Allows drop-ins or rostered members ('Play Solo Tonight') to compete as a team of 1 without leaving their saved team." />
         </div>
 
         <div class="md:col-span-4 inline-flex items-center gap-1">
@@ -287,7 +287,7 @@ function patch(partial: Partial<LeagueSettingsDto>) {
           />
           <span>Count Exhibition Games</span>
         </label>
-        <InfoTooltip label="Count Exhibition Games" text="When on, matches marked CountsTowardStandings = false still count toward Regular attendance." />
+        <InfoTooltip label="Count Exhibition Games" text="Count exhibition/unranked matches toward Regular attendance." />
       </div>
 
       <div class="md:col-span-6 inline-flex items-center gap-1">

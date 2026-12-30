@@ -121,7 +121,7 @@ onMounted(load);
   <div class="w-full max-w-6xl mx-auto py-2 text-ink">
     <div class="flex items-center justify-between mb-4">
       <div>
-        <h1 class="text-2xl font-bold mb-1">Manage League</h1>
+        <h1 class="cp-poster text-4xl text-white mb-1">Manage League</h1>
         <RouterLink :to="`/leagues/${slug}`" class="text-xs text-accent no-underline hover:underline">
           &larr; Back to League
         </RouterLink>

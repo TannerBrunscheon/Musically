@@ -247,7 +247,7 @@ async function copyJoinCode(team: LeagueTeamDto) {
       </div>
 
       <div v-if="teams.length === 0" class="ms-card p-4 text-center text-ink-muted">
-        No persistent teams yet. Create a team above to start building the League roster.
+        No saved teams yet. Create a team above to start building the League roster.
       </div>
 
       <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-3">

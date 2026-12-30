@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { AlertTriangle, Gamepad2, LogIn, Play, Shuffle } from '@lucide/vue';
+import { AlertTriangle, Shuffle } from '@lucide/vue';
 import { computed, onMounted, shallowRef, watch } from 'vue';
 import { useRoute } from 'vue-router';
+import RoomCodeInput from '@/components/shared/RoomCodeInput.vue';
 import { PLAYER_DISPLAY_NAME_KEY, readSavedActiveRoom } from '@/composables/player/usePlayerGame';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { fetchSuggestedGuestUsername, generateLocalMusicGuestName } from '@/utils/guestNames';
@@ -100,54 +101,45 @@ function handleSignInToSave(): void {
 </script>
 
 <template>
-  <section class="ms-card p-4 sm:p-6 md:p-8 mx-auto my-2 max-w-lg w-full">
-    <div class="text-center mb-4 md:mb-5">
-      <div class="flex justify-center text-accent mb-2">
-        <Gamepad2 :size="40" aria-hidden="true" />
-      </div>
-      <h1 class="text-2xl font-bold mb-1">Join a Game</h1>
-      <p class="text-ink-muted text-sm mb-0">
+  <section class="mx-auto my-4 sm:my-8 max-w-lg w-full">
+    <div class="mb-6">
+      <h1 class="cp-poster text-4xl sm:text-5xl text-white mb-2">Join a Game</h1>
+      <p class="text-ink-muted text-sm sm:text-base mb-0">
         {{
           isQrPrefilled
-            ? `Room ${roomCodeInput} pre-filled from link — confirm your name and hop in!`
-            : 'Play immediately as a guest — no account needed.'
+            ? `Room ${roomCodeInput} ready. Confirm your name and jump in.`
+            : 'No account needed.'
         }}
       </p>
     </div>
 
-    <div v-if="joinError" class="ms-alert ms-alert-danger py-2 text-xs mb-3 flex items-center gap-2">
+    <div v-if="joinError" class="ms-alert ms-alert-danger py-2 text-xs mb-4 flex items-center gap-2">
       <AlertTriangle :size="15" class="shrink-0" aria-hidden="true" />
       <span>{{ joinError }}</span>
     </div>
 
-    <form class="flex flex-col gap-3" @submit.prevent="handleSubmit">
+    <form class="flex flex-col gap-5" @submit.prevent="handleSubmit">
       <div>
         <label
           for="playerRoomCode"
-          class="block text-xs uppercase text-ink-muted font-semibold mb-1.5"
+          class="block text-xs uppercase tracking-[0.14em] text-ink-muted font-bold mb-2.5"
         >
           Room Code
         </label>
-        <input
+        <RoomCodeInput
           id="playerRoomCode"
           v-model="roomCodeInput"
-          type="text"
-          maxlength="12"
+          aria-label="Room Code"
+          enter-key-hint="next"
           required
-          autocomplete="off"
-          autocapitalize="characters"
-          autocorrect="off"
-          spellcheck="false"
-          enterkeyhint="next"
-          placeholder="ABCD"
-          class="ms-input ms-input-lg ms-room-code uppercase"
+          :disabled="joining"
         />
       </div>
 
       <div>
         <label
           for="playerDisplayName"
-          class="block text-xs uppercase text-ink-muted font-semibold mb-1.5"
+          class="block text-xs uppercase tracking-[0.14em] text-ink-muted font-bold mb-2"
         >
           Your Username
         </label>
@@ -178,36 +170,31 @@ function handleSignInToSave(): void {
             <Shuffle v-else :size="18" aria-hidden="true" />
           </button>
         </div>
-        <div v-if="!authStore.isAuthenticated" class="text-xs text-ink-muted mt-1.5">
-          Unique music-themed guest name generated for you — edit or shuffle anytime.
-        </div>
       </div>
 
       <button
         type="submit"
-        class="ms-btn ms-btn-lg ms-btn-accent mt-1 ms-touch-target w-full"
+        class="cp-btn-accent cp-poster text-xl sm:text-2xl tracking-wider py-3 ms-touch-target w-full inline-flex items-center justify-center gap-2"
         :disabled="joining"
       >
         <span v-if="joining" class="ms-spinner w-4 h-4"></span>
-        <Play v-else :size="18" aria-hidden="true" />
         <span>Join Room</span>
       </button>
     </form>
 
     <div
       v-if="!authStore.isAuthenticated"
-      class="mt-4 pt-4 border-t border-white/10 text-center"
+      class="mt-6 pt-5 border-t border-white/10"
     >
-      <p class="text-ink-muted text-xs mb-2">
-        Want your solves and points tracked on your lifetime profile?
+      <p class="text-ink-muted text-xs mb-3">
+        Want your solves and points saved to your profile?
       </p>
       <button
         type="button"
         class="ms-btn ms-btn-sm ms-btn-outline-light ms-touch-target w-full"
         @click="handleSignInToSave"
       >
-        <LogIn :size="15" aria-hidden="true" />
-        <span>Sign in to Save Stats</span>
+        Sign in to Save Stats
       </button>
     </div>
   </section>

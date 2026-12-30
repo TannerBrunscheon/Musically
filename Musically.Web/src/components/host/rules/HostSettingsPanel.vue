@@ -332,7 +332,7 @@ defineExpose({
             <InfoTooltip label="Stage Leaderboard Reveal Speed" text="Controls how fast rankings animate in from bottom to top on the Stage Display during summaries." />
           </div>
           <p class="text-xs text-ink-muted mb-2">
-            Controls bottom-up reveal cadence on <code class="font-mono text-accent">/stage</code> for upcoming summaries.
+            Controls how fast rankings reveal on the Stage Display.
           </p>
           <div class="grid gap-2 grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]">
             <button

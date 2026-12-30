@@ -83,7 +83,7 @@ describe('Views SSR rendering & auth gates', () => {
     expect(html).not.toContain('API:');
   });
 
-  it('gates LeaguesView behind Logto sign-in pitch when unauthenticated', async () => {
+  it('gates LeaguesView behind sign-in pitch when unauthenticated', async () => {
     const pinia = createPinia();
     setActivePinia(pinia);
     const authStore = useAuthStore();
@@ -99,12 +99,14 @@ describe('Views SSR rendering & auth gates', () => {
 
     const html = await renderToString(app);
     expect(html).toContain('Weekly Leagues');
-    expect(html).toContain('persistent season standings');
-    expect(html).toContain('Sign In with Logto');
+    expect(html).toContain('season-long standings');
+    expect(html).toContain('Sign In');
+    expect(html).not.toContain('Logto');
+    expect(html).not.toContain('persistent');
     expect(html).not.toContain('Authentication is required.');
   });
 
-  it('gates HostView behind Logto sign-in when unauthenticated and shows Create Room when signed in', async () => {
+  it('gates HostView behind sign-in when unauthenticated and shows Create Room when signed in', async () => {
     const pinia = createPinia();
     setActivePinia(pinia);
     const authStore = useAuthStore();
@@ -119,6 +121,9 @@ describe('Views SSR rendering & auth gates', () => {
     unauthApp.use(r);
     const unauthHtml = await renderToString(unauthApp);
     expect(unauthHtml).toContain('Sign In to Host a Room');
+    expect(unauthHtml).toContain('Sign In to Host');
+    expect(unauthHtml).not.toContain('Logto');
+    expect(unauthHtml).not.toContain('seamlessly');
 
     authStore.user = {
       userId: '11111111-1111-4111-8111-111111111111',
@@ -165,6 +170,7 @@ describe('Views SSR rendering & auth gates', () => {
     unauthApp.use(r);
     const unauthHtml = await renderToString(unauthApp);
     expect(unauthHtml).toContain('Sign In to View Your Profile');
+    expect(unauthHtml).not.toContain('Logto');
 
     authStore.user = {
       userId: '11111111-1111-4111-8111-111111111111',
@@ -183,10 +189,12 @@ describe('Views SSR rendering & auth gates', () => {
     authApp.use(pinia);
     authApp.use(r);
     const authHtml = await renderToString(authApp);
+    expect(authHtml).toContain('Match Wins');
     expect(authHtml).toContain('Lifetime Stats');
     expect(authHtml).toContain('Claim Guest Game History');
     expect(authHtml).toContain('6.4s');
     expect(authHtml).toContain('19,250');
+    expect(authHtml).not.toContain('Authenticated via Logto');
   });
 });
 

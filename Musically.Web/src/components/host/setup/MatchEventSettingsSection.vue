@@ -216,7 +216,7 @@ function updateField<K extends keyof MatchEventSettingsDto>(
         </label>
         <InfoTooltip
           label="Require Registered Account"
-          text="Requires players to sign in before joining so stats and league attribution are never lost."
+          text="Requires players to sign in before joining so scores and badges stay linked to your account."
         />
       </div>
     </div>

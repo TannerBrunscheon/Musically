@@ -2,9 +2,7 @@
 import {
   AlertTriangle,
   Lock,
-  LogIn,
   Play,
-  Radio,
   Sliders,
   SlidersVertical,
   Volume2,
@@ -208,23 +206,19 @@ defineExpose({
 
     <section
       v-else-if="!authStore.isAuthenticated"
-      class="ms-card p-4 md:p-6 text-center mx-auto my-4 max-w-[36rem]"
+      class="mx-auto my-8 sm:my-12 max-w-xl w-full py-4"
     >
-      <div class="mb-3 flex justify-center text-accent">
-        <Radio :size="48" aria-hidden="true" />
-      </div>
-      <h1 class="text-2xl font-bold mb-2">Sign In to Host a Room</h1>
-      <p class="text-ink-muted mb-4">
-        Hosts sign in with Logto to create rooms, stream audio through venue speakers, and recover
-        active rounds seamlessly across browser refreshes.
+      <h1 class="cp-poster text-4xl sm:text-5xl text-white mb-3">Sign In to Host a Room</h1>
+      <p class="text-ink-muted text-base leading-relaxed mb-6">
+        Create rooms, play music through venue speakers, and pick up right where you left off after
+        a refresh.
       </p>
       <button
         type="button"
-        class="ms-btn ms-btn-lg ms-btn-accent px-4"
+        class="cp-btn-accent cp-poster text-xl sm:text-2xl tracking-wider px-7 py-3"
         @click="authStore.login(route.fullPath || '/host')"
       >
-        <LogIn :size="18" aria-hidden="true" />
-        <span>Sign In with Logto</span>
+        Sign In to Host
       </button>
     </section>
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { BadgeCheck, Trophy, Users } from '@lucide/vue';
+import { BadgeCheck, Users } from '@lucide/vue';
 import { computed } from 'vue';
 import type { PlayerSummaryDto } from '@/types/game';
 
@@ -53,7 +53,7 @@ function isHighlighted(player: PlayerSummaryDto): boolean {
 function podiumIconColor(rank: number): string {
   if (rank === 1) return 'text-accent';
   if (rank === 2) return 'text-ink';
-  return 'text-amber-500';
+  return 'text-ink-muted';
 }
 
 function podiumLabel(rank: number): string {
@@ -79,11 +79,10 @@ function podiumLabel(rank: number): string {
       >
         <div class="ms-podium-card h-full" :class="`ms-podium-card--${entry.rank}`">
           <div
-            class="text-xs uppercase font-semibold mb-1 inline-flex items-center justify-center gap-1"
+            class="text-xs uppercase font-semibold mb-1"
             :class="podiumIconColor(entry.rank)"
           >
-            <Trophy :size="13" aria-hidden="true" />
-            <span>{{ podiumLabel(entry.rank) }}</span>
+            {{ podiumLabel(entry.rank) }}
           </div>
           <div class="font-bold truncate inline-flex items-center justify-center gap-1 max-w-full">
             <Users
@@ -100,7 +99,10 @@ function podiumLabel(rank: number): string {
               aria-label="Registered player"
             />
           </div>
-          <div class="text-xl font-bold text-accent mt-1">
+          <div
+            class="cp-mono text-xl font-bold mt-1 tabular-nums"
+            :class="entry.rank === 1 ? 'text-accent' : 'text-ink'"
+          >
             {{ entry.player.totalScore.toLocaleString() }}
             <span class="text-sm font-normal">pts</span>
           </div>
@@ -136,7 +138,7 @@ function podiumLabel(rank: number): string {
         <div class="flex items-center justify-between gap-2">
           <div class="flex items-center gap-2 min-w-0 flex-1">
             <span
-              class="text-xs font-mono font-bold shrink-0 min-w-7"
+              class="text-xs cp-mono tabular-nums font-bold shrink-0 min-w-7"
               :class="idx === 0 ? 'text-accent' : 'text-ink-muted'"
             >
               #{{ idx + 1 }}
@@ -159,11 +161,11 @@ function podiumLabel(rank: number): string {
           <div class="flex items-center gap-2 shrink-0">
             <span
               v-if="showLastSongPoints && player.lastSongPoints && player.lastSongPoints > 0"
-              class="text-xs font-semibold text-success font-mono"
+              class="text-xs font-semibold text-success cp-mono tabular-nums"
             >
               +{{ player.lastSongPoints }}
             </span>
-            <span class="font-bold text-ink font-mono">{{ player.totalScore.toLocaleString() }} pts</span>
+            <span class="font-bold text-ink cp-mono tabular-nums">{{ player.totalScore.toLocaleString() }} pts</span>
           </div>
         </div>
         <ul

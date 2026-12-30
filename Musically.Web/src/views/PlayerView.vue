@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Hourglass, LogOut, MessageCircle } from '@lucide/vue';
+import { LogOut, MessageCircle } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
@@ -298,18 +298,15 @@ defineExpose({
 
       <section
         v-if="player.status.value === RoomStatus.Lobby"
-        class="ms-card p-4 text-center flex flex-col gap-3"
+        class="ms-card p-5 text-center flex flex-col gap-3"
       >
         <div>
-          <div class="flex justify-center text-info mb-2">
-            <Hourglass :size="38" aria-hidden="true" />
-          </div>
-          <h2 class="text-xl font-bold mb-1">You're in the Lobby!</h2>
+          <h2 class="cp-poster text-3xl sm:text-4xl text-white mb-1">You're in the Lobby!</h2>
           <p v-if="player.matchSettings.value.eventTitle" class="text-accent text-xs font-semibold mb-1">
             {{ player.matchSettings.value.eventTitle }}
           </p>
-          <p class="text-ink-muted text-xs mb-0">
-            Waiting for the host to enable audio and start Round 1...
+          <p class="text-ink-muted text-sm mb-0">
+            Waiting for the host to hit play...
           </p>
         </div>
         <PlayerTeamLobbyCard
@@ -333,12 +330,12 @@ defineExpose({
 
       <section
         v-else-if="player.status.value === RoomStatus.Buffering"
-        class="ms-card p-4 text-center"
+        class="ms-card p-6 text-center"
       >
-        <div class="ms-spinner text-accent mb-2 w-6 h-6" role="status"></div>
-        <h2 class="text-lg font-bold mb-1">Loading Track...</h2>
-        <p class="text-ink-muted text-xs mb-0">
-          Host speakers are buffering the audio. Get ready!
+        <div class="ms-spinner text-accent mb-3 w-6 h-6" role="status"></div>
+        <h2 class="cp-poster text-3xl text-white mb-1">Loading Track...</h2>
+        <p class="text-ink-muted text-sm mb-0">
+          Next track coming up...
         </p>
       </section>
 
