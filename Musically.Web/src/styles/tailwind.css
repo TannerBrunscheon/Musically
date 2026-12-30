@@ -4,6 +4,13 @@
 @import "bootstrap/dist/css/bootstrap.min.css" layer(bootstrap);
 @import "tailwindcss";
 
+@layer bootstrap {
+  /* Restore WCAG AA secondary text color without altering --bs-secondary-rgb (used by .bg-secondary). Removed in Slice 4 with Bootstrap. */
+  .text-secondary {
+    color: #b5c1d6 !important;
+  }
+}
+
 @theme {
   --color-canvas: #0c0e17;
   --color-elevated: #141827;
