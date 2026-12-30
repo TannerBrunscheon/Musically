@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { Menu, Music, X } from '@lucide/vue';
+import { computed, onMounted, shallowRef } from 'vue';
 import { RouterLink, RouterView, useRoute } from 'vue-router';
 import { gameHubClient } from '@/services/gameHubClient';
 import { useAuthStore } from '@/stores/useAuthStore';
 
 const route = useRoute();
 const authStore = useAuthStore();
-const navOpen = ref(false);
+const navOpen = shallowRef(false);
 const hideNavbar = computed(() => Boolean(route.meta.hideNavbar));
 
 onMounted(() => {
@@ -28,75 +29,85 @@ function closeNav(): void {
 </script>
 
 <template>
-  <div class="ms-app-shell text-light d-flex flex-column">
-    <a href="#main-content" class="ms-skip-link visually-hidden-focusable">
+  <div class="ms-app-shell text-ink flex flex-col">
+    <a href="#main-content" class="ms-skip-link sr-only focus:not-sr-only">
       Skip to main content
     </a>
-    <header v-if="!hideNavbar" class="sticky-top">
-      <nav aria-label="Primary navigation" class="navbar navbar-expand-md navbar-dark ms-navbar px-3 py-2">
-        <div class="container-xl px-0">
-          <RouterLink class="navbar-brand fw-bold d-flex align-items-center gap-2" to="/" @click="closeNav">
-            <i class="bi bi-music-note-beamed text-warning"></i>
+
+    <header v-if="!hideNavbar" class="sticky top-0 z-40">
+      <nav aria-label="Primary navigation" class="ms-navbar px-3 py-2">
+        <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+          <RouterLink
+            class="inline-flex items-center gap-2 text-ink font-bold text-lg no-underline hover:text-white"
+            to="/"
+            @click="closeNav"
+          >
+            <Music :size="20" class="text-accent shrink-0" aria-hidden="true" />
             <span>Musically</span>
           </RouterLink>
 
           <button
-            class="navbar-toggler border-secondary"
+            class="md:hidden ms-btn ms-btn-sm ms-btn-ghost p-2"
             type="button"
             aria-controls="mainNavbar"
             :aria-expanded="navOpen"
             aria-label="Toggle navigation"
             @click="navOpen = !navOpen"
           >
-            <span class="navbar-toggler-icon"></span>
+            <X v-if="navOpen" :size="20" aria-hidden="true" />
+            <Menu v-else :size="20" aria-hidden="true" />
           </button>
 
-          <div id="mainNavbar" class="collapse navbar-collapse" :class="{ show: navOpen }">
-            <ul class="navbar-nav me-auto mb-2 mb-md-0 gap-md-2">
-              <li class="nav-item">
-                <RouterLink class="nav-link" exact-active-class="ms-nav-active" to="/" @click="closeNav">
+          <div
+            id="mainNavbar"
+            class="w-full md:w-auto md:flex md:flex-1 md:items-center md:justify-between gap-4"
+            :class="navOpen ? 'flex flex-col items-start pt-2 md:pt-0 md:flex-row' : 'hidden'"
+          >
+            <ul class="list-none m-0 p-0 flex flex-col md:flex-row md:items-center gap-1 md:gap-3.5 md:ml-3">
+              <li>
+                <RouterLink class="ms-nav-link" exact-active-class="ms-nav-active" to="/" @click="closeNav">
                   Home
                 </RouterLink>
               </li>
-              <li class="nav-item">
-                <RouterLink class="nav-link" active-class="ms-nav-active" to="/play" @click="closeNav">
+              <li>
+                <RouterLink class="ms-nav-link" active-class="ms-nav-active" to="/play" @click="closeNav">
                   Play
                 </RouterLink>
               </li>
-              <li class="nav-item">
-                <RouterLink class="nav-link" active-class="ms-nav-active" to="/host" @click="closeNav">
+              <li>
+                <RouterLink class="ms-nav-link" active-class="ms-nav-active" to="/host" @click="closeNav">
                   Host
                 </RouterLink>
               </li>
-              <li class="nav-item">
-                <RouterLink class="nav-link" active-class="ms-nav-active" to="/leagues" @click="closeNav">
+              <li>
+                <RouterLink class="ms-nav-link" active-class="ms-nav-active" to="/leagues" @click="closeNav">
                   Leagues
                 </RouterLink>
               </li>
-              <li class="nav-item">
-                <RouterLink class="nav-link" active-class="ms-nav-active" to="/profile" @click="closeNav">
+              <li>
+                <RouterLink class="ms-nav-link" active-class="ms-nav-active" to="/profile" @click="closeNav">
                   Profile
                 </RouterLink>
               </li>
             </ul>
 
-            <div class="d-flex align-items-center gap-3 flex-wrap">
-              <span v-if="!authStore.initialized && authStore.loading" class="small text-secondary">
+            <div class="flex items-center gap-3 flex-wrap">
+              <span v-if="!authStore.initialized && authStore.loading" class="text-xs text-ink-muted">
                 Checking session...
               </span>
 
               <template v-else-if="authStore.isAuthenticated">
                 <RouterLink
                   to="/profile"
-                  class="small text-light text-decoration-none fw-medium d-inline-flex align-items-center gap-2"
+                  class="text-sm text-ink no-underline font-medium inline-flex items-center gap-1.5 hover:text-accent"
                   @click="closeNav"
                 >
                   <span>{{ authStore.displayName }}</span>
-                  <span v-if="authStore.isAdmin" class="text-warning small">(Admin)</span>
+                  <span v-if="authStore.isAdmin" class="text-accent text-xs">(Admin)</span>
                 </RouterLink>
                 <button
                   type="button"
-                  class="btn btn-sm ms-btn-ghost"
+                  class="ms-btn ms-btn-sm ms-btn-ghost"
                   :disabled="authStore.loading"
                   @click="handleSignOut"
                 >
@@ -105,10 +116,10 @@ function closeNav(): void {
               </template>
 
               <template v-else>
-                <span class="small text-secondary">Guest Mode</span>
+                <span class="text-xs text-ink-muted">Guest Mode</span>
                 <button
                   type="button"
-                  class="btn btn-sm btn-warning fw-semibold text-dark"
+                  class="ms-btn ms-btn-sm ms-btn-accent"
                   @click="handleSignIn"
                 >
                   Sign In
@@ -123,8 +134,8 @@ function closeNav(): void {
     <main
       id="main-content"
       tabindex="-1"
-      class="flex-grow-1 d-flex flex-column ms-main-container"
-      :class="hideNavbar ? 'container-fluid py-3 px-3 px-md-4' : 'container-xl py-4 px-3'"
+      class="flex-1 flex flex-col ms-main-container w-full mx-auto"
+      :class="hideNavbar ? 'px-3 md:px-4 py-3' : 'max-w-6xl px-3 py-4'"
     >
       <RouterView />
     </main>

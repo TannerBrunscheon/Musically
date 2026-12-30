@@ -104,7 +104,9 @@ p {
   }
 
   .ms-navbar .nav-link[aria-current='page'],
-  .ms-navbar .nav-link.ms-nav-active {
+  .ms-navbar .nav-link.ms-nav-active,
+  .ms-navbar .ms-nav-link[aria-current='page'],
+  .ms-navbar .ms-nav-link.ms-nav-active {
     color: Highlight;
     border-bottom-color: Highlight;
   }
@@ -290,12 +292,26 @@ p {
   border-bottom: 1px solid var(--ms-border);
 }
 
-.ms-navbar .nav-link {
+.ms-navbar .nav-link,
+.ms-navbar .ms-nav-link {
+  display: inline-block;
+  padding: 0.45rem 0.25rem;
+  color: #b5c1d6;
+  font-size: 0.95rem;
+  font-weight: 500;
+  text-decoration: none;
   border-bottom: 2px solid transparent;
 }
 
+.ms-navbar .ms-nav-link:hover,
+.ms-navbar .ms-nav-link:focus-visible {
+  color: #ffffff;
+}
+
 .ms-navbar .nav-link[aria-current='page'],
-.ms-navbar .nav-link.ms-nav-active {
+.ms-navbar .nav-link.ms-nav-active,
+.ms-navbar .ms-nav-link[aria-current='page'],
+.ms-navbar .ms-nav-link.ms-nav-active {
   color: var(--ms-accent);
   border-bottom-color: var(--ms-accent);
 }

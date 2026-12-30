@@ -5,11 +5,11 @@
 | Category | Status / Value |
 | :--- | :--- |
 | **Integrity Score** | 🟢 [Integrity: 100%] |
-| **Mission State** | [IDLE] |
-| **Active Persona** | None |
-| **Active Mission** | None (`#168` PR opened on `feat/168-frontend-a11y-modernization`) |
-| **Pipeline Phase** | Idle (ready for next mission) |
-| **Coordination Files** | 01 ⬜  02 ⬜  03 ⬜  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
+| **Mission State** | [IN-FLIGHT: Architect] |
+| **Active Persona** | Architect |
+| **Active Mission** | `#170` Slice 2 — Stage, Shared, Player, Profile & Replay Migration (Slice 1 PR opened) |
+| **Pipeline Phase** | Phase 1: Architect (ready for Slice 2) |
+| **Coordination Files** | 01 ✅  02 ✅  03 ✅  plan ⬜  plan_critique ⬜  build ⬜  tdd ⬜  critique ⬜  inspect ⬜ |
 | **Session Count** | 38 |
 | **Last Architecture Sweep** | 37 (2026-12-21) |
 | **Authorized Scope** | `(none)` |
