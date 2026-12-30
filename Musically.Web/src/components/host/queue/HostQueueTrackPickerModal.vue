@@ -60,3 +60,44 @@ const emit = defineEmits<{
     </div>
   </div>
 </template>
+
+<style scoped>
+.ms-picker-results {
+  max-height: 14rem;
+  overflow-y: auto;
+}
+
+.ms-picker-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  width: 100%;
+  text-align: left;
+  padding: 0.4rem 0.6rem;
+  border-radius: 0.35rem;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  background-color: rgb(255 255 255 / 0.02);
+  color: var(--color-ink);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ms-picker-option {
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease;
+  }
+}
+
+.ms-picker-option:hover:not(:disabled) {
+  background-color: rgb(255 255 255 / 0.08);
+  border-color: var(--color-border-strong);
+}
+
+.ms-picker-option:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+</style>

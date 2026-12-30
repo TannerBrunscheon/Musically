@@ -428,3 +428,40 @@ watch(
     </div>
   </div>
 </template>
+
+<style scoped>
+/* Native <dialog> chat drawer */
+.ms-chat-dialog {
+  position: fixed;
+  inset: auto 1rem 4.75rem auto;
+  z-index: 1050;
+  width: min(23rem, calc(100% - 2rem));
+  max-height: min(26rem, calc(100dvh - 9.5rem));
+  margin: 0;
+  overflow-y: auto;
+  color: var(--color-ink);
+}
+
+.ms-chat-dialog:not([open]) {
+  display: none;
+}
+
+.ms-chat-dialog::backdrop {
+  background-color: rgb(0 0 0 / 0.62);
+}
+
+@media (max-width: 767.98px) {
+  .ms-chat-dialog {
+    inset: auto 0 0 0;
+    width: 100%;
+    max-width: 100%;
+    max-height: 75dvh;
+    margin: auto 0 0 0;
+    border-radius: 1rem 1rem 0 0;
+    border-left: 0;
+    border-right: 0;
+    border-bottom: 0;
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom)) !important;
+  }
+}
+</style>

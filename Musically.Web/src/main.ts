@@ -1,6 +1,6 @@
 import './styles/tailwind.css';
 import './styles/game.css';
-import './styles/host.css';
+import './styles/reveal-board.css';
 import { createPinia } from 'pinia';
 import { createApp } from 'vue';
 import App from './App.vue';

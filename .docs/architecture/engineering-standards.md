@@ -36,7 +36,7 @@ All production and test files across `Musically.API`, `Musically.Tests`, and `Mu
 | Source / Test File | `<= ~400` lines | `> 500` lines | Split by capability/domain; zero `.cs`, `.ts`, `.vue`, or `.css` files in `Musically.API`, `Musically.Tests`, or `Musically.Web/src` currently exceed `500` lines (`RoomGrain.cs` `492`L, `HostAdminMonitorPanel.vue` `477`L, `RoundQueueServiceTests.cs` `420`L). |
 | Type / Class / Record | `<= ~300` lines | `> 400` lines | Cohesive single responsibility per type; extract projection/mutation helpers (`RoomLeaderboardProjections`, `RoomSyncProjections`, `QueuePlanMutationHelper`) when a domain entity grows. |
 | Method / Function / Action | `<= ~35` lines | `> 50` lines | Decompose hot-path collaborators into private decision/transition steps and extract large `.vue` handlers into domain composables. |
-| Component Template + Script | `<= ~350` lines | `> 480` lines | Extract sub-cards, modals, and panel stylesheets (`styles/host.css`) before a panel accumulates multiple workflows. |
+| Component Template + Script | `<= ~350` lines | `> 480` lines | Extract sub-cards, modals, and co-located `<style scoped>` blocks (or feature sheets like `styles/reveal-board.css`) before a panel accumulates multiple workflows. |
 
 Any exception (`> 500` lines) requires a documented entry in this section explaining why splitting would harm cohesion rather than improve it.
 
@@ -70,7 +70,7 @@ Backed by [`Musically.Web/AGENTS.md`](../../Musically.Web/AGENTS.md) and `vue-be
 - **Scoped Session Context (`provideHostSession`):** `HostView.vue` provides a typed `InjectionKey` (`HostSessionContext`) exposing only the singleton `GameHubClient`, room identity/credentials, and a `readonly` reactive room projection — never dumping controller internals through multi-level props.
 - **Capability-Owned Composables:** Panel state and actions live inside single-workflow composables (`Musically.Web/src/composables/host/*`, `usePlayerGuess`, `useSpotifySetup`, `useGameTimers`, `useScoreboards`, `useLobbyRoster`); `useHostGame.ts` acts solely as a lifecycle/listener coordinator with explicit teardown on unmount.
 - **Shared Live State & Shallow Reactivity:** `useRoomLiveState.ts` owns the canonical `FullStateSync` snapshot and incremental SignalR delta folding via `shallowRef` + `computed` + `readonly` exports across Host, Player, and Stage views. Replace immutable arrays/objects atomically rather than mutating deep reactive proxies.
-- **Focused Presentation Panels:** Keep view panels (`components/host/`, `components/player/`) thin, extract sub-cards/modals when templates grow, and isolate host-only styling in `styles/host.css`.
+- **Focused Presentation Panels:** Keep view panels (`components/host/`, `components/player/`) thin, extract sub-cards/modals when templates grow, and co-locate component-only styling in `<style scoped>` blocks (with shared cross-view board tiles in `styles/reveal-board.css`).
 
 ## Stack-Specific Global Skills (`~/.agents/skills/`)
 When modifying stack layers below, read and follow the installed global skill before coding or reviewing:

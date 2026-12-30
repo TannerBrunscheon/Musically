@@ -418,7 +418,7 @@ defineExpose({
 
 .podium-slot--revealed {
   border-style: solid;
-  background: var(--cp-surface);
+  background: var(--color-surface);
 }
 
 .podium-slot--revealed.podium-slot--1 {

@@ -78,3 +78,86 @@ const rows = computed(() => [
     </div>
   </div>
 </template>
+
+<style scoped>
+/* Host-perspective live reveal preview (lit = visible to players, dim = ghosted hidden letter) */
+.ms-host-hint-words {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.7rem;
+}
+
+.ms-host-hint-word {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.16rem;
+}
+
+.ms-host-hint-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.45rem;
+  height: 1.75rem;
+  border-radius: 0.3rem;
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  line-height: 1;
+  user-select: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ms-host-hint-tile {
+    transition:
+      background-color 160ms ease,
+      border-color 160ms ease,
+      color 160ms ease;
+  }
+}
+
+.ms-host-hint-tile--revealed {
+  background-color: #ffffff;
+  border: 1px solid #ffffff;
+  color: var(--color-canvas);
+  box-shadow: 0 2px 0 var(--color-accent);
+}
+
+.ms-host-hint-tile--hidden {
+  background-color: rgb(255 255 255 / 0.03);
+  border: 1px dashed rgb(196 184 192 / 0.28);
+  color: rgb(196 184 192 / 0.45);
+  font-weight: 500;
+}
+
+.ms-host-hint-tile--punct {
+  width: auto;
+  min-width: 0.55rem;
+  padding: 0 0.05rem;
+  background-color: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--color-accent-text);
+}
+
+.ms-host-hint-swatch {
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 0.15rem;
+  vertical-align: -1px;
+}
+
+.ms-host-hint-swatch--revealed {
+  background-color: #ffffff;
+  border: 1px solid var(--color-accent);
+}
+
+.ms-host-hint-swatch--hidden {
+  background-color: rgb(255 255 255 / 0.04);
+  border: 1px dashed rgb(196 184 192 / 0.45);
+}
+</style>

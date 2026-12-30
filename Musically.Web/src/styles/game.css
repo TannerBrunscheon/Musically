@@ -1,787 +1,333 @@
-:root {
-  color-scheme: dark;
-  /* Club Pop tokens — Cold Obsidian + Electric Magenta + Mint */
-  --cp-bg: #0e0d12;
-  --cp-elevated: #17151f;
-  --cp-surface: #211e2d;
-  --cp-border: rgba(255, 255, 255, 0.14);
-  --cp-border-strong: rgba(255, 255, 255, 0.28);
-  --cp-ink: #ffffff;
-  --cp-ink-muted: #c4b8c0;
-  --cp-ink-faint: #8c7d87;
-  --cp-accent: #de0f57;
-  --cp-accent-hover: #f21763;
-  --cp-accent-shadow: #8a0634;
-  --cp-accent-text: #ff5c8d;
-  --cp-gold: #ffb800;
-  --cp-gold-shadow: rgba(255, 184, 0, 0.35);
-  --cp-gold-ink: #0e0d12;
-  --cp-success: #22c55e;
-  --cp-error: #ff477e;
-
-  --ms-bg: var(--cp-bg);
-  --ms-bg-elevated: var(--cp-elevated);
-  --ms-surface: var(--cp-surface);
-  --ms-surface-soft: rgba(255, 255, 255, 0.04);
-  --ms-border: var(--cp-border);
-  --ms-accent: var(--cp-accent);
-  --ms-accent-glow: rgba(222, 15, 87, 0.25);
-  --ms-primary: var(--cp-accent);
-  --ms-success: var(--cp-success);
-  --ms-danger: var(--cp-error);
-  --ms-gold: var(--cp-gold);
-  --ms-silver: #e2e8f0;
-  --ms-bronze: var(--cp-accent-text);
-  accent-color: var(--cp-accent);
-  scrollbar-color: rgba(196, 184, 192, 0.45) var(--cp-bg);
-}
-
-html {
-  scroll-padding-top: 4.5rem;
-  scroll-padding-bottom: 5.5rem;
-}
-
-.ms-skip-link {
-  position: fixed;
-  top: 0.5rem;
-  left: 0.5rem;
-  z-index: 2000;
-  padding: 0.5rem 0.9rem;
-  border-radius: 0.45rem;
-  background-color: var(--cp-accent);
-  color: #ffffff;
-  font-weight: 700;
-  text-decoration: none;
-}
-
-a:focus-visible,
-button:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible,
-[tabindex]:focus-visible {
-  outline: 2px solid var(--cp-accent);
-  outline-offset: 2px;
-}
-
-body {
-  background-color: var(--cp-bg);
-  color: var(--cp-ink);
-  overflow-wrap: break-word;
-  font-family: var(
-    --font-sans,
-    'DM Sans',
-    ui-sans-serif,
-    -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    sans-serif
-  );
-}
-
-h1,
-h2,
-h3,
-h4,
-.h1,
-.h2,
-.h3,
-.h4 {
-  text-wrap: balance;
-}
-
-p {
-  text-wrap: pretty;
-}
-
-@media (forced-colors: active) {
-  .ms-tab-btn--active,
-  .ms-choice-card--active,
-  .ms-choice-card--active-info,
-  .ms-choice-card--active-success {
-    border: 2px solid Highlight;
-    outline: 2px solid Highlight;
-    outline-offset: 1px;
-    forced-color-adjust: auto;
+@layer components {
+  .ms-skip-link {
+    position: fixed;
+    top: 0.5rem;
+    left: 0.5rem;
+    z-index: 2000;
+    padding: 0.5rem 0.9rem;
+    border-radius: 0.45rem;
+    background-color: var(--color-accent);
+    color: #ffffff;
+    font-weight: 700;
+    text-decoration: none;
   }
 
-  .reveal-board--solved {
-    border: 2px solid Highlight;
-    outline: 2px solid Highlight;
-    outline-offset: 1px;
+  @media (forced-colors: active) {
+    .ms-tab-btn--active,
+    .ms-choice-card--active,
+    .ms-choice-card--active-info,
+    .ms-choice-card--active-success {
+      border: 2px solid Highlight;
+      outline: 2px solid Highlight;
+      outline-offset: 1px;
+      forced-color-adjust: auto;
+    }
+
+    .ms-navbar .ms-nav-link[aria-current='page'],
+    .ms-navbar .ms-nav-link.ms-nav-active {
+      color: Highlight;
+      border-bottom-color: Highlight;
+    }
+
+    .ms-song-progress {
+      border: 1px solid CanvasText;
+    }
+  }
+
+  .ms-app-shell {
+    min-height: 100dvh;
+    background-color: var(--color-canvas);
+  }
+
+  .ms-touch-target {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  @media (max-width: 767.98px) {
+    body.ms-player-in-room .ms-navbar {
+      display: none !important;
+    }
+
+    body.ms-player-in-room .ms-main-container {
+      padding-top: max(0.5rem, env(safe-area-inset-top)) !important;
+      padding-bottom: max(0.75rem, env(safe-area-inset-bottom)) !important;
+      padding-left: max(0.5rem, env(safe-area-inset-left)) !important;
+      padding-right: max(0.5rem, env(safe-area-inset-right)) !important;
+    }
+
+    /* Prevent iOS Safari auto-zoom on focus across all player text controls */
+    .ms-player-root input:not([type='checkbox']):not([type='radio']),
+    .ms-player-root textarea,
+    .ms-player-root select {
+      font-size: 1rem !important;
+    }
+
+    .ms-guess-dock {
+      position: sticky;
+      bottom: 0;
+      z-index: 1010;
+      background-color: var(--color-elevated);
+      padding-top: 0.5rem;
+      padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+      margin-left: -0.5rem;
+      margin-right: -0.5rem;
+      padding-left: 0.5rem;
+      padding-right: 0.5rem;
+      border-top: 1px solid var(--color-border);
+      border-radius: 0 0 0.65rem 0.65rem;
+    }
+  }
+
+  .ms-tabs-scroll {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+
+  .ms-navbar {
+    background-color: rgb(14 13 18 / 0.96);
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .ms-navbar .ms-nav-link {
+    display: inline-block;
+    padding: 0.45rem 0.25rem;
+    color: var(--color-ink-muted);
+    font-size: 0.95rem;
+    font-weight: 500;
+    text-decoration: none;
+    border-bottom: 2px solid transparent;
+  }
+
+  .ms-navbar .ms-nav-link:hover,
+  .ms-navbar .ms-nav-link:focus-visible {
+    color: #ffffff;
   }
 
   .ms-navbar .ms-nav-link[aria-current='page'],
   .ms-navbar .ms-nav-link.ms-nav-active {
-    color: Highlight;
-    border-bottom-color: Highlight;
+    color: var(--color-accent-text);
+    border-bottom-color: var(--color-accent);
   }
 
-  .ms-song-progress {
-    border: 1px solid CanvasText;
-  }
-}
-
-.ms-app-shell {
-  min-height: 100dvh;
-  background-color: var(--cp-bg);
-}
-
-.ms-safe-top {
-  padding-top: max(0.45rem, env(safe-area-inset-top));
-}
-
-.ms-safe-bottom {
-  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
-}
-
-.ms-touch-target {
-  min-width: 44px;
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.ms-player-sticky-header {
-  position: sticky;
-  top: 0;
-  z-index: 30;
-  background-color: rgba(14, 13, 18, 0.96);
-}
-
-@media (min-width: 768px) {
-  .ms-player-sticky-header {
-    top: 3.5rem;
-  }
-}
-
-.ms-header-eyebrow {
-  font-size: 0.65rem;
-  letter-spacing: 0.08em;
-  line-height: 1.1;
-  text-transform: uppercase;
-  color: var(--cp-ink-muted);
-  font-weight: 700;
-}
-
-.ms-header-value {
-  font-size: 1rem;
-  line-height: 1.2;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-}
-
-.ms-header-divider {
-  width: 1px;
-  height: 1.8rem;
-  background-color: var(--cp-border);
-  flex-shrink: 0;
-}
-
-.ms-header-icon-btn {
-  color: var(--cp-ink-muted);
-  background-color: transparent;
-  border: 1px solid transparent;
-  border-radius: 0.5rem;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .ms-header-icon-btn {
-    transition:
-      background-color 140ms ease,
-      color 140ms ease,
-      border-color 140ms ease;
-  }
-}
-
-.ms-header-icon-btn:hover,
-.ms-header-icon-btn:focus-visible {
-  color: #ffffff;
-  background-color: rgba(255, 255, 255, 0.08);
-  border-color: var(--cp-border);
-}
-
-@media (max-width: 767.98px) {
-  body.ms-player-in-room .ms-navbar {
-    display: none !important;
+  .ms-card {
+    background-color: var(--color-elevated);
+    border: 1px solid var(--color-border);
+    border-radius: 0.75rem;
   }
 
-  body.ms-player-in-room .ms-main-container {
-    padding-top: max(0.5rem, env(safe-area-inset-top)) !important;
-    padding-bottom: max(0.75rem, env(safe-area-inset-bottom)) !important;
-    padding-left: max(0.5rem, env(safe-area-inset-left)) !important;
-    padding-right: max(0.5rem, env(safe-area-inset-right)) !important;
+  .ms-subcard {
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 0.5rem;
   }
 
-  /* Prevent iOS Safari auto-zoom on focus across all player text controls */
-  .ms-player-root input:not([type='checkbox']):not([type='radio']),
-  .ms-player-root textarea,
-  .ms-player-root select {
-    font-size: 1rem !important;
-  }
-
-  .ms-guess-dock {
-    position: sticky;
-    bottom: 0;
-    z-index: 1010;
-    background-color: var(--cp-elevated);
-    padding-top: 0.5rem;
-    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
-    margin-left: -0.5rem;
-    margin-right: -0.5rem;
-    padding-left: 0.5rem;
-    padding-right: 0.5rem;
-    border-top: 1px solid var(--cp-border);
-    border-radius: 0 0 0.65rem 0.65rem;
-  }
-
-  .ms-keyboard-open .reveal-board {
-    padding: 0.55rem 0.45rem;
-    gap: 0.35rem 0.5rem;
-  }
-
-  .ms-keyboard-open .reveal-tile {
-    width: clamp(1.12rem, 0.65rem + 2.6cqi, 1.55rem);
-    height: clamp(1.42rem, 0.85rem + 3.2cqi, 1.95rem);
-    font-size: clamp(0.78rem, 0.48rem + 1.5cqi, 0.95rem);
-  }
-}
-
-.ms-tabs-scroll {
-  display: flex;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: thin;
-}
-
-/* Native <dialog> chat drawer */
-.ms-chat-dialog {
-  position: fixed;
-  inset: auto 1rem 4.75rem auto;
-  z-index: 1050;
-  width: min(23rem, calc(100% - 2rem));
-  max-height: min(26rem, calc(100dvh - 9.5rem));
-  margin: 0;
-  overflow-y: auto;
-  color: var(--cp-ink);
-}
-
-.ms-chat-dialog:not([open]) {
-  display: none;
-}
-
-.ms-chat-dialog::backdrop {
-  background-color: rgba(0, 0, 0, 0.62);
-}
-
-@media (max-width: 767.98px) {
-  .ms-chat-dialog {
-    inset: auto 0 0 0;
-    width: 100%;
-    max-width: 100%;
-    max-height: 75dvh;
-    margin: auto 0 0 0;
-    border-radius: 1rem 1rem 0 0;
-    border-left: 0;
-    border-right: 0;
-    border-bottom: 0;
-    padding-bottom: max(0.75rem, env(safe-area-inset-bottom)) !important;
-  }
-}
-
-.min-w-0 {
-  min-width: 0 !important;
-}
-
-.ms-navbar {
-  background-color: rgba(14, 13, 18, 0.96);
-  border-bottom: 1px solid var(--cp-border);
-}
-
-.ms-navbar .ms-nav-link {
-  display: inline-block;
-  padding: 0.45rem 0.25rem;
-  color: var(--cp-ink-muted);
-  font-size: 0.95rem;
-  font-weight: 500;
-  text-decoration: none;
-  border-bottom: 2px solid transparent;
-}
-
-.ms-navbar .ms-nav-link:hover,
-.ms-navbar .ms-nav-link:focus-visible {
-  color: #ffffff;
-}
-
-.ms-navbar .nav-link[aria-current='page'],
-.ms-navbar .nav-link.ms-nav-active,
-.ms-navbar .ms-nav-link[aria-current='page'],
-.ms-navbar .ms-nav-link.ms-nav-active {
-  color: var(--cp-accent-text);
-  border-bottom-color: var(--cp-accent);
-}
-
-.ms-card {
-  background-color: var(--cp-elevated);
-  border: 1px solid var(--cp-border);
-  border-radius: 0.75rem;
-}
-
-.ms-subcard {
-  background-color: var(--cp-surface);
-  border: 1px solid var(--cp-border);
-  border-radius: 0.5rem;
-}
-
-/* Restrained dark choice cards */
-.ms-choice-card {
-  display: block;
-  width: 100%;
-  text-align: left;
-  padding: 0.75rem 0.9rem;
-  border-radius: 0.5rem;
-  border: 1px solid var(--cp-border);
-  background-color: rgba(255, 255, 255, 0.025);
-  color: var(--cp-ink);
-  cursor: pointer;
-}
-
-@media (prefers-reduced-motion: no-preference) {
+  /* Restrained dark choice cards */
   .ms-choice-card {
-    transition:
-      background-color 140ms ease,
-      border-color 140ms ease;
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 0.75rem 0.9rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--color-border);
+    background-color: rgb(255 255 255 / 0.025);
+    color: var(--color-ink);
+    cursor: pointer;
   }
-}
 
-.ms-choice-card:hover {
-  background-color: rgba(255, 255, 255, 0.065);
-  border-color: var(--cp-border-strong);
-  color: #ffffff;
-}
+  @media (prefers-reduced-motion: no-preference) {
+    .ms-choice-card {
+      transition:
+        background-color 140ms ease,
+        border-color 140ms ease;
+    }
+  }
 
-.ms-choice-card:focus-visible {
-  outline: 2px solid var(--cp-accent);
-  outline-offset: 2px;
-}
+  .ms-choice-card:hover {
+    background-color: rgb(255 255 255 / 0.065);
+    border-color: var(--color-border-strong);
+    color: #ffffff;
+  }
 
-.ms-choice-card--active {
-  border-color: var(--cp-accent);
-  background-color: rgba(222, 15, 87, 0.14);
-}
+  .ms-choice-card:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
 
-.ms-choice-card--active:hover {
-  border-color: var(--cp-accent);
-  background-color: rgba(222, 15, 87, 0.2);
-}
+  .ms-choice-card--active {
+    border-color: var(--color-accent);
+    background-color: rgb(222 15 87 / 0.14);
+  }
 
-.ms-choice-card--active-info {
-  border-color: var(--cp-gold);
-  background-color: rgba(255, 184, 0, 0.14);
-}
+  .ms-choice-card--active:hover {
+    border-color: var(--color-accent);
+    background-color: rgb(222 15 87 / 0.2);
+  }
 
-.ms-choice-card--active-info:hover {
-  border-color: var(--cp-gold);
-  background-color: rgba(255, 184, 0, 0.2);
-}
+  .ms-choice-card--active-info {
+    border-color: var(--color-gold);
+    background-color: rgb(255 184 0 / 0.14);
+  }
 
-.ms-choice-card--active-success {
-  border-color: var(--cp-success);
-  background-color: rgba(34, 197, 94, 0.14);
-}
+  .ms-choice-card--active-info:hover {
+    border-color: var(--color-gold);
+    background-color: rgb(255 184 0 / 0.2);
+  }
 
-.ms-choice-card--active-success:hover {
-  border-color: var(--cp-success);
-  background-color: rgba(34, 197, 94, 0.2);
-}
+  .ms-choice-card--active-success {
+    border-color: var(--color-success);
+    background-color: rgb(34 197 94 / 0.14);
+  }
 
-.ms-choice-card--muted {
-  opacity: 0.7;
-}
+  .ms-choice-card--active-success:hover {
+    border-color: var(--color-success);
+    background-color: rgb(34 197 94 / 0.2);
+  }
 
-/* Subtle dark ghost button */
-.ms-btn-ghost {
-  background-color: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  color: #ffffff;
-}
+  .ms-choice-card--muted {
+    opacity: 0.7;
+  }
 
-@media (prefers-reduced-motion: no-preference) {
+  /* Subtle dark ghost button */
   .ms-btn-ghost {
-    transition:
-      background-color 140ms ease,
-      border-color 140ms ease,
-      color 140ms ease;
-  }
-}
-
-.ms-btn-ghost:hover:not(:disabled) {
-  background-color: rgba(255, 255, 255, 0.1);
-  border-color: var(--cp-border-strong);
-  color: #ffffff;
-}
-
-.ms-btn-ghost:disabled {
-  opacity: 0.5;
-}
-
-.ms-status-dot {
-  display: inline-block;
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.ms-room-code {
-  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace);
-  letter-spacing: 0.18em;
-  font-weight: 800;
-}
-
-.ms-qr-frame {
-  background-color: #ffffff;
-  border-radius: 0.75rem;
-  padding: 0.6rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-/* RevealBoard — flat graphic Club Pop tiles */
-.reveal-board {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  width: 100%;
-  container-type: inline-size;
-  container-name: reveal-board;
-  gap: clamp(0.45rem, 0.35rem + 0.8cqi, 0.75rem) clamp(0.65rem, 0.4rem + 1.2cqi, 1.15rem);
-  padding: clamp(0.75rem, 0.5rem + 1.2cqi, 1.25rem) clamp(0.5rem, 0.4rem + 0.6cqi, 0.75rem);
-  border-radius: 0.9rem;
-  background-color: var(--cp-elevated);
-  border: 1px solid var(--cp-border);
-}
-
-.reveal-board--compact {
-  padding: clamp(0.6rem, 0.45rem + 0.8cqi, 0.85rem) clamp(0.45rem, 0.35rem + 0.5cqi, 0.6rem);
-  gap: clamp(0.35rem, 0.25rem + 0.5cqi, 0.5rem) clamp(0.5rem, 0.35rem + 0.75cqi, 0.75rem);
-}
-
-.reveal-board--paused {
-  opacity: 0.7;
-  filter: grayscale(0.25);
-}
-
-.reveal-board--solved {
-  border-color: var(--cp-success);
-}
-
-.reveal-word {
-  display: inline-flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  gap: clamp(0.18rem, 0.12rem + 0.35cqi, 0.28rem);
-  max-width: 100%;
-}
-
-.reveal-tile {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: clamp(1.22rem, 0.72rem + 3.1cqi, 2.3rem);
-  height: clamp(1.62rem, 0.92rem + 4cqi, 2.9rem);
-  border-radius: 8px;
-  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace);
-  font-size: clamp(0.82rem, 0.52rem + 1.75cqi, 1.3rem);
-  font-weight: 800;
-  text-transform: uppercase;
-  user-select: none;
-}
-
-.reveal-board--compact .reveal-tile {
-  width: clamp(1.1rem, 0.65rem + 2.4cqi, 1.75rem);
-  height: clamp(1.45rem, 0.85rem + 3.1cqi, 2.2rem);
-  font-size: clamp(0.75rem, 0.48rem + 1.35cqi, 1rem);
-}
-
-.reveal-tile--hidden {
-  background-color: rgba(255, 255, 255, 0.04);
-  border: 2px solid rgba(255, 255, 255, 0.22);
-  color: transparent;
-}
-
-.reveal-tile--revealed {
-  background-color: #ffffff;
-  border: 2px solid #ffffff;
-  color: var(--cp-bg);
-  box-shadow: 0 3px 0 var(--cp-accent);
-}
-
-.reveal-tile--title {
-  box-shadow: 0 3px 0 var(--cp-accent);
-}
-
-.reveal-tile--artist {
-  box-shadow: 0 3px 0 var(--cp-gold);
-}
-
-.reveal-tile--solved {
-  background-color: var(--cp-success);
-  border: 2px solid var(--cp-success);
-  color: var(--cp-bg);
-  box-shadow: 0 3px 0 rgba(34, 197, 94, 0.35);
-}
-
-/* Locked-geometry Stage TV reveal board (scales purely in cqi/cqh, zero reflow on resize) */
-.stage-board {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: calc(var(--tile-w) * 0.32);
-  padding-bottom: max(4px, calc(var(--tile-w) * 0.1));
-  --tile-w: min(calc(84cqi / var(--cols, 14)), calc(40cqh / var(--rows, 2) / 1.28), 10.6cqh);
-  --tile-h: calc(var(--tile-w) * 1.28);
-}
-
-.stage-board--paused {
-  opacity: 0.7;
-  filter: grayscale(0.25);
-}
-
-.stage-row {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  flex-wrap: nowrap;
-  gap: calc(var(--tile-w) * 0.55);
-}
-
-.stage-word {
-  display: inline-flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: calc(var(--tile-w) * 0.14);
-}
-
-.stage-tile {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--tile-w);
-  height: var(--tile-h);
-  font-family: var(--font-mono, 'JetBrains Mono', ui-monospace, monospace);
-  font-size: calc(var(--tile-w) * 0.64);
-  font-weight: 800;
-  line-height: 1;
-  text-transform: uppercase;
-  border-radius: calc(var(--tile-w) * 0.16);
-  user-select: none;
-}
-
-.stage-tile.reveal-tile--title {
-  box-shadow: 0 max(3px, calc(var(--tile-w) * 0.08)) 0 var(--cp-accent);
-}
-
-.stage-tile.reveal-tile--artist {
-  box-shadow: 0 max(3px, calc(var(--tile-w) * 0.08)) 0 var(--cp-gold);
-}
-
-.stage-tile.reveal-tile--solved {
-  box-shadow: 0 max(3px, calc(var(--tile-w) * 0.08)) 0 rgba(34, 197, 94, 0.35);
-}
-
-.stage-tile--punct {
-  width: auto;
-  min-width: calc(var(--tile-w) * 0.45);
-  padding: 0 calc(var(--tile-w) * 0.08);
-  background-color: transparent;
-  border-color: transparent;
-  box-shadow: none;
-  color: var(--cp-ink-muted);
-}
-
-.reveal-tile--punct {
-  width: auto;
-  min-width: clamp(0.7rem, 0.5rem + 0.8cqi, 1.1rem);
-  padding: 0 0.12rem;
-  background-color: transparent;
-  border-color: transparent;
-  box-shadow: none;
-  color: var(--cp-ink-muted);
-}
-
-/* Club Pop arcade keyframes declared at top level for cross-browser resolution */
-@keyframes cpPopSnap {
-  0% {
-    transform: scale(0.55) translateY(4px);
-    opacity: 0.25;
-  }
-  55% {
-    transform: scale(1.18) translateY(-3px);
-    opacity: 1;
-  }
-  100% {
-    transform: scale(1) translateY(0);
-    opacity: 1;
-  }
-}
-
-@keyframes cpWrongShake {
-  0%,
-  100% {
-    transform: translateX(0);
-  }
-  20% {
-    transform: translateX(-7px);
-  }
-  45% {
-    transform: translateX(6px);
-  }
-  70% {
-    transform: translateX(-4px);
-  }
-  85% {
-    transform: translateX(2px);
-  }
-}
-
-/* Club Pop arcade motion (strictly gated behind prefers-reduced-motion) */
-@media (prefers-reduced-motion: no-preference) {
-  .reveal-tile {
-    transition:
-      transform 160ms ease,
-      background-color 180ms ease,
-      border-color 180ms ease;
+    background-color: rgb(255 255 255 / 0.04);
+    border: 1px solid rgb(255 255 255 / 0.18);
+    color: #ffffff;
   }
 
-  .cp-tile-pop {
-    animation: cpPopSnap 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  @media (prefers-reduced-motion: no-preference) {
+    .ms-btn-ghost {
+      transition:
+        background-color 140ms ease,
+        border-color 140ms ease,
+        color 140ms ease;
+    }
   }
 
-  .cp-tile-pop-wave {
-    animation: cpPopSnap 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
-    animation-delay: calc(var(--tile-idx, 0) * 26ms);
+  .ms-btn-ghost:hover:not(:disabled) {
+    background-color: rgb(255 255 255 / 0.1);
+    border-color: var(--color-border-strong);
+    color: #ffffff;
   }
 
-  .cp-shake-error {
-    animation: cpWrongShake 280ms ease-out;
+  .ms-btn-ghost:disabled {
+    opacity: 0.5;
   }
-}
 
-/* Podium & Leaderboard */
-.ms-podium-card {
-  border-radius: 0.85rem;
-  padding: 0.9rem 0.75rem;
-  background-color: var(--cp-surface);
-  border: 1px solid var(--cp-border);
-  text-align: center;
-}
-
-.ms-podium-card--1 {
-  border-color: rgba(255, 184, 0, 0.65);
-  box-shadow: 0 3px 0 rgba(255, 184, 0, 0.35);
-}
-
-.ms-podium-card--2 {
-  border-color: rgba(226, 232, 240, 0.5);
-}
-
-.ms-podium-card--3 {
-  border-color: rgba(255, 92, 141, 0.55);
-}
-
-.ms-leaderboard-row {
-  background-color: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 0.6rem;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.ms-leaderboard-row--highlight {
-  background-color: rgba(222, 15, 87, 0.14);
-  border-color: rgba(255, 92, 141, 0.5);
-}
-
-/* Cooldown & native progress bars */
-.ms-song-progress {
-  appearance: none;
-  display: block;
-  width: 100%;
-  height: 0.45rem;
-  border: 0;
-  border-radius: 999px;
-  overflow: hidden;
-  background-color: rgba(255, 255, 255, 0.1);
-}
-
-.ms-song-progress--stage {
-  height: 0.75rem;
-}
-
-.ms-song-progress::-webkit-progress-bar {
-  background-color: rgba(255, 255, 255, 0.1);
-  border-radius: 999px;
-}
-
-.ms-song-progress::-webkit-progress-value {
-  background-color: var(--cp-gold);
-  border-radius: 999px;
-}
-
-.ms-song-progress::-moz-progress-bar {
-  background-color: var(--cp-gold);
-  border-radius: 999px;
-}
-
-.ms-song-progress--paused::-webkit-progress-value {
-  background-color: var(--cp-accent-text);
-}
-
-.ms-song-progress--paused::-moz-progress-bar {
-  background-color: var(--cp-accent-text);
-}
-
-.ms-cooldown-track {
-  height: 0.38rem;
-  border-radius: 999px;
-  background-color: rgba(255, 255, 255, 0.1);
-  overflow: hidden;
-}
-
-.ms-cooldown-fill {
-  width: 100%;
-  height: 100%;
-  background-color: var(--cp-error);
-  transform-origin: left center;
-  will-change: transform;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .ms-cooldown-fill {
-    transition: transform 80ms linear;
+  .ms-status-dot {
+    display: inline-block;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    flex-shrink: 0;
   }
-}
 
-.ms-album-art {
-  width: 88px;
-  height: 88px;
-  border-radius: 0.75rem;
-  object-fit: cover;
-  border: 1px solid var(--cp-border);
-}
+  .ms-room-code {
+    font-family: var(--font-mono);
+    letter-spacing: 0.18em;
+    font-weight: 800;
+  }
 
-.ms-album-placeholder {
-  width: 88px;
-  height: 88px;
-  border-radius: 0.75rem;
-  background-color: var(--cp-surface);
-  border: 1px solid var(--cp-border-strong);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  .ms-qr-frame {
+    background-color: #ffffff;
+    border-radius: 0.75rem;
+    padding: 0.6rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Podium & Leaderboard */
+  .ms-podium-card {
+    border-radius: 0.85rem;
+    padding: 0.9rem 0.75rem;
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    text-align: center;
+  }
+
+  .ms-podium-card--1 {
+    border-color: rgb(255 184 0 / 0.65);
+    box-shadow: 0 3px 0 rgb(255 184 0 / 0.35);
+  }
+
+  .ms-podium-card--2 {
+    border-color: rgb(226 232 240 / 0.5);
+  }
+
+  .ms-podium-card--3 {
+    border-color: rgb(255 92 141 / 0.55);
+  }
+
+  .ms-leaderboard-row {
+    background-color: rgb(255 255 255 / 0.03);
+    border: 1px solid rgb(255 255 255 / 0.08);
+    border-radius: 0.6rem;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .ms-leaderboard-row--highlight {
+    background-color: rgb(222 15 87 / 0.14);
+    border-color: rgb(255 92 141 / 0.5);
+  }
+
+  /* Native song progress bar */
+  .ms-song-progress {
+    appearance: none;
+    display: block;
+    width: 100%;
+    height: 0.45rem;
+    border: 0;
+    border-radius: 999px;
+    overflow: hidden;
+    background-color: rgb(255 255 255 / 0.1);
+  }
+
+  .ms-song-progress::-webkit-progress-bar {
+    background-color: rgb(255 255 255 / 0.1);
+    border-radius: 999px;
+  }
+
+  .ms-song-progress::-webkit-progress-value {
+    background-color: var(--color-gold);
+    border-radius: 999px;
+  }
+
+  .ms-song-progress::-moz-progress-bar {
+    background-color: var(--color-gold);
+    border-radius: 999px;
+  }
+
+  .ms-song-progress--paused::-webkit-progress-value {
+    background-color: var(--color-accent-text);
+  }
+
+  .ms-song-progress--paused::-moz-progress-bar {
+    background-color: var(--color-accent-text);
+  }
+
+  .ms-album-art {
+    width: 88px;
+    height: 88px;
+    border-radius: 0.75rem;
+    object-fit: cover;
+    border: 1px solid var(--color-border);
+  }
+
+  .ms-album-placeholder {
+    width: 88px;
+    height: 88px;
+    border-radius: 0.75rem;
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border-strong);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
 }
