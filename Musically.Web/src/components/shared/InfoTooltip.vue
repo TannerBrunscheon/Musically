@@ -108,7 +108,7 @@ function handlePointerLeave(event: PointerEvent): void {
 
 .ms-info-tip:hover,
 .ms-info-tip:focus-visible {
-  color: var(--color-accent, #f59e0b);
+  color: var(--color-accent-text, #ff5c8d);
 }
 
 .ms-info-tip__bubble {
@@ -122,7 +122,7 @@ function handlePointerLeave(event: PointerEvent): void {
   margin: 0;
   padding: 0.5rem 0.7rem;
   border-radius: 0.45rem;
-  background: rgba(15, 23, 42, 0.98);
+  background: rgba(23, 21, 31, 0.98);
   border: 1px solid rgba(255, 255, 255, 0.2);
   color: #f8fafc;
   font-size: 0.78rem;

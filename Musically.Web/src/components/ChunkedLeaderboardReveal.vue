@@ -433,11 +433,11 @@ defineExpose({
 
 .podium-slot--fresh {
   transform: translateY(-4px);
-  box-shadow: 0 0 28px rgba(255, 193, 7, 0.42);
+  box-shadow: 0 3px 0 rgba(255, 184, 0, 0.4);
 }
 
 .podium-slot--highlight {
-  outline: 2px solid var(--color-info, #0dcaf0);
+  outline: 2px solid var(--color-info, #ffb800);
 }
 
 .podium-rank {

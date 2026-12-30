@@ -116,8 +116,8 @@ watch(
   gap: 1.25rem;
   padding: 2.5rem 3rem;
   border-radius: 1.25rem;
-  background: rgba(20, 24, 42, 0.96);
-  border: 1px solid rgba(255, 193, 7, 0.35);
+  background: rgba(23, 21, 31, 0.98);
+  border: 1px solid rgba(222, 15, 87, 0.5);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
   text-align: center;
 }
@@ -127,7 +127,7 @@ watch(
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--color-accent, #f59e0b);
+  color: var(--color-accent-text, #ff5c8d);
 }
 
 .stage-qr-code {
