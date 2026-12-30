@@ -1,5 +1,4 @@
-:root,
-[data-bs-theme='dark'] {
+:root {
   color-scheme: dark;
   --ms-bg: #0c0e17;
   --ms-bg-elevated: #141827;
@@ -14,9 +13,6 @@
   --ms-gold: #fbbf24;
   --ms-silver: #cbd5e1;
   --ms-bronze: #d97706;
-  --bs-body-color: #f8fafc;
-  --bs-secondary-color: #b5c1d6;
-  --bs-secondary-border-subtle: rgba(255, 255, 255, 0.1);
   accent-color: var(--ms-accent);
   scrollbar-color: rgba(181, 193, 214, 0.45) var(--ms-bg);
 }
@@ -24,15 +20,6 @@
 html {
   scroll-padding-top: 4.5rem;
   scroll-padding-bottom: 5.5rem;
-}
-
-/* Keep Bootstrap text-secondary WCAG AA (>= 4.5:1) and dark dividers subtle */
-.text-secondary {
-  color: #b5c1d6 !important;
-}
-
-[data-bs-theme='dark'] .border-secondary-subtle {
-  border-color: var(--ms-border) !important;
 }
 
 .ms-skip-link {
@@ -104,8 +91,6 @@ p {
     outline-offset: 1px;
   }
 
-  .ms-navbar .nav-link[aria-current='page'],
-  .ms-navbar .nav-link.ms-nav-active,
   .ms-navbar .ms-nav-link[aria-current='page'],
   .ms-navbar .ms-nav-link.ms-nav-active {
     color: Highlight;
@@ -151,7 +136,7 @@ p {
   letter-spacing: 0.08em;
   line-height: 1.1;
   text-transform: uppercase;
-  color: var(--bs-secondary-color);
+  color: var(--color-ink-muted, #b5c1d6);
   font-weight: 600;
 }
 
@@ -245,10 +230,6 @@ p {
   scrollbar-width: thin;
 }
 
-.ms-tabs-scroll .nav-item {
-  flex: 0 0 auto;
-}
-
 /* Native <dialog> chat drawer */
 .ms-chat-dialog {
   position: fixed;
@@ -293,7 +274,6 @@ p {
   border-bottom: 1px solid var(--ms-border);
 }
 
-.ms-navbar .nav-link,
 .ms-navbar .ms-nav-link {
   display: inline-block;
   padding: 0.45rem 0.25rem;

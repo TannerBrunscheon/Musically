@@ -98,7 +98,7 @@ export const RAFFLE_RULE_DESCRIPTORS: readonly RaffleRuleDescriptor[] = [
     label: 'Song Participation',
     tooltip:
       'Awards tickets once per song when a player submits at least one real guess. Passing without guessing awards 0.',
-    icon: 'bi-check2-circle',
+    icon: 'check-circle',
     iconClass: 'text-success',
     hasDigitPattern: false,
     allowMultiple: false,
@@ -110,8 +110,8 @@ export const RAFFLE_RULE_DESCRIPTORS: readonly RaffleRuleDescriptor[] = [
     label: 'Song Winner',
     tooltip:
       'Awards tickets to the highest-scoring player(s) on the song (ties included; once per winning team in Teams Mode).',
-    icon: 'bi-trophy',
-    iconClass: 'text-warning',
+    icon: 'trophy',
+    iconClass: 'text-accent',
     hasDigitPattern: false,
     allowMultiple: false,
     defaultTicketsAwarded: 1,
@@ -122,8 +122,8 @@ export const RAFFLE_RULE_DESCRIPTORS: readonly RaffleRuleDescriptor[] = [
     label: 'Score Ends In',
     tooltip:
       'Awards tickets when a player’s song score ends in these digits. Longest matching suffix wins precedence (e.g., 111 replaces 11).',
-    icon: 'bi-hash',
-    iconClass: 'text-warning',
+    icon: 'hash',
+    iconClass: 'text-accent',
     hasDigitPattern: true,
     allowMultiple: true,
     defaultTicketsAwarded: 2,
@@ -134,7 +134,7 @@ export const RAFFLE_RULE_DESCRIPTORS: readonly RaffleRuleDescriptor[] = [
     label: 'Score Includes',
     tooltip:
       'Awards tickets when these digits appear anywhere in the player’s song score (e.g., 11 matches 1120 or 411). Longest match wins precedence.',
-    icon: 'bi-search',
+    icon: 'search',
     iconClass: 'text-info',
     hasDigitPattern: true,
     allowMultiple: true,

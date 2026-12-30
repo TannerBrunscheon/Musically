@@ -1,15 +1,4 @@
-/* Keep bootstrap after Tailwind base (Preflight) so unmigrated Bootstrap forms/grids stay intact during Slices 1-3, while .ms-* components and Tailwind utilities override Bootstrap. */
-@layer theme, base, bootstrap, components, utilities;
-
-@import "bootstrap/dist/css/bootstrap.min.css" layer(bootstrap);
 @import "tailwindcss";
-
-@layer bootstrap {
-  /* Restore WCAG AA secondary text color without altering --bs-secondary-rgb (used by .bg-secondary). Removed in Slice 4 with Bootstrap. */
-  .text-secondary {
-    color: #b5c1d6 !important;
-  }
-}
 
 @theme {
   --color-canvas: #0c0e17;

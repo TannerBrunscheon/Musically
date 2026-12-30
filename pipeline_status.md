@@ -5,11 +5,11 @@
 | Category | Status / Value |
 | :--- | :--- |
 | **Integrity Score** | 🟢 [Integrity: 100%] |
-| **Mission State** | [IN-FLIGHT: Architect] |
-| **Active Persona** | Architect |
-| **Active Mission** | `#170` Slice 4 — Remove Bootstrap & Bootstrap Icons (Slice 3 complete: `VISUAL-OK 2026-12-29T20:06:47-06:00`) |
-| **Pipeline Phase** | Phase 1: Plan |
-| **Coordination Files** | 01 ✅  02 ✅  03 ✅  plan ⬜  critique ⬜  build ⬜  tdd ⬜  inspect ⬜ |
+| **Mission State** | [IDLE] |
+| **Active Persona** | None |
+| **Active Mission** | (none) |
+| **Pipeline Phase** | Idle |
+| **Coordination Files** | (none) |
 | **Session Count** | 38 |
 | **Last Architecture Sweep** | 37 (2026-12-21) |
 | **Authorized Scope** | `(none)` |
@@ -27,9 +27,9 @@
 5. **Skill Authority:** Brain types `/lfe-boot`, `/lfe-whats-next`, `/lfe-scout`, `/lfe-extract-domain`, or `LFE-FORCE`.
 
 ## 📜 Recent Missions (max 3 — full history: [.docs/quality/CHANGELOG.md](.docs/quality/CHANGELOG.md) → [.docs/archive/changelog-history.md](.docs/archive/changelog-history.md))
+- `#170` — Migrate `Musically.Web` from Bootstrap 5 & Bootstrap Icons to Tailwind CSS v4 + `@lucide/vue` (4 stacked PRs `#176` → `#177` → `#179` → Slice 4; Midnight Amber `@theme` tokens handed off to `#169`, zero `bi-`/`--bs-`/`bootstrap` remnants, CSS bundle `371.46 kB` → `54.74 kB` `-85%`, zero `@charset` warnings, `126/126` Vitest, `VISUAL-OK`) → `README.md`, `Musically.Web/AGENTS.md` (2026-12-29)
 - `#40` — Mobile-First Player Experience Optimization Pass (single PR `feat/40-mobile-player-ux`: `viewport-fit=cover` + `interactive-widget=resizes-content`, `100dvh` + safe areas, `>= 16px` mobile inputs, `>= 44×44px` `.ms-touch-target`, fluid `clamp()` `RevealBoard` w/ wrapping words, collapsed mobile navbar, redesigned Round/Song/Score sticky header w/ Chat & Leave icons, sticky bottom guess dock, mobile chat bottom sheet, debounced `visibilitychange`/`pageshow` resync; `115/115` Vitest, `mobile-player.spec.ts`, `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#40` 2026-12-21)
 - `#91` — WCAG 2.2 AA Accessibility Audit, Dark-Theme Dividers & Hygiene Sweep 37 (single PR `chore/91-wcag-accessibility-audit`: `#b5c1d6` `text-secondary` contrast, global `.border-secondary-subtle` → `var(--ms-border)`, `Create a Game` headings & semantic `role="group"`, skip-to-content link, `:focus-visible` rings, `prefers-reduced-motion`, `aria-live` alerts, Escape-to-close modal, `CHANGELOG` rollover `#92/#49/#48`, `## Index` headers; `109/109` Vitest) → `.docs/quality/CHANGELOG.md` (`#91` 2026-12-21)
-- `#122` — Season Management (single PR `feat/122-season-management`: `V15` schema, opt-in `SeasonsEnabled = false` in dedicated `Seasons` tab on `/leagues/:slug/manage`, pure `SeasonRulesNormalizer` & `SeasonStandingsCalculator`, `ISeasonStore` Postgres + InMemory, reversible Void/Restore excluding from standings & `Regular` window, atomic archive + `season_champions`, `Season History` tab, `/profile` `Season Trophies`; `39/39` xUnit, `109/109` Vitest, `VISUAL-OK`) → `.docs/quality/CHANGELOG.md` (`#122` 2026-12-21)
 
 ---
 

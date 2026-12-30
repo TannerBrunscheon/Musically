@@ -18,8 +18,6 @@
     "@lucide/vue": "^1.96.0",
     "@microsoft/signalr": "^11.0.0",
     "@tailwindcss/vite": "^4.3.5",
-    "bootstrap": "^5.3.9",
-    "bootstrap-icons": "^1.13.2",
     "pinia": "^4.1.1",
     "qrcode": "^1.5.4",
     "tailwindcss": "^4.3.5",
