@@ -16,6 +16,8 @@
   --ms-bronze: #d97706;
   --bs-body-color: #f8fafc;
   --bs-secondary-color: #b5c1d6;
+  --bs-secondary-rgb: 181, 193, 214;
+  --bs-secondary-border-subtle: rgba(255, 255, 255, 0.1);
   accent-color: var(--ms-accent);
   scrollbar-color: rgba(181, 193, 214, 0.45) var(--ms-bg);
 }

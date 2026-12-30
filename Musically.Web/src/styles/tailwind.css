@@ -1,4 +1,5 @@
-@layer bootstrap, theme, base, components, utilities;
+/* Keep bootstrap after Tailwind base (Preflight) so unmigrated Bootstrap forms/grids stay intact during Slices 1-3, while .ms-* components and Tailwind utilities override Bootstrap. */
+@layer theme, base, bootstrap, components, utilities;
 
 @import "bootstrap/dist/css/bootstrap.min.css" layer(bootstrap);
 @import "tailwindcss";

@@ -74,7 +74,7 @@ onMounted(() => {
 
 <template>
   <div class="my-auto mx-auto w-full max-w-4xl">
-    <div class="text-center mb-5">
+    <div class="text-center mb-4">
       <div class="text-xs uppercase tracking-wider text-accent font-semibold mb-2">
         Live Host-Led Musical Trivia
       </div>
@@ -89,7 +89,7 @@ onMounted(() => {
 
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
       <div class="lg:col-span-7">
-        <section class="ms-card p-5 h-full flex flex-col justify-between">
+        <section class="ms-card p-4 h-full flex flex-col justify-between">
           <div>
             <h2 class="text-xl font-bold text-ink mb-1">Quick Join a Room</h2>
             <p class="text-ink-muted text-sm mb-4">
@@ -119,7 +119,7 @@ onMounted(() => {
                   />
                   <button
                     type="submit"
-                    class="ms-btn ms-btn-lg ms-btn-accent rounded-l-none px-5 shrink-0"
+                    class="ms-btn ms-btn-lg ms-btn-accent rounded-l-none px-4 shrink-0"
                   >
                     <span>Join</span>
                     <ArrowRight :size="18" aria-hidden="true" />
