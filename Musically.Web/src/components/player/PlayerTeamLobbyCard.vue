@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Users } from '@lucide/vue';
 import { computed, shallowRef } from 'vue';
 import { CompetitionFormat, type MatchEventSettingsDto, type RoomTeamDto } from '@/types/game';
 
@@ -70,23 +71,24 @@ function handleRename(): void {
 </script>
 
 <template>
-  <section v-if="isTeamsMode" class="ms-subcard p-3 text-start d-flex flex-column gap-3" data-testid="player-team-lobby-card">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-      <div class="fw-semibold text-light small">
-        <i class="bi bi-people-fill text-warning me-1"></i>Your Team
+  <section v-if="isTeamsMode" class="ms-subcard p-3 text-left flex flex-col gap-3" data-testid="player-team-lobby-card">
+    <div class="flex justify-between items-center flex-wrap gap-2">
+      <div class="font-semibold text-ink text-xs inline-flex items-center gap-1.5">
+        <Users :size="14" class="text-accent" aria-hidden="true" />
+        <span>Your Team</span>
       </div>
-      <span class="badge bg-dark border border-secondary text-secondary small">
+      <span class="ms-badge ms-badge-muted">
         Max {{ maxTeamSize }} / team
       </span>
     </div>
 
-    <div v-if="currentTeam" class="d-flex flex-column gap-2">
-      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div v-if="currentTeam" class="flex flex-col gap-2">
+      <div class="flex justify-between items-center flex-wrap gap-2">
         <div>
-          <div class="fw-bold text-light">{{ currentTeam.name }}</div>
-          <div class="small text-secondary">
+          <div class="font-bold text-ink">{{ currentTeam.name }}</div>
+          <div class="text-xs text-ink-muted">
             Code:
-            <span class="font-monospace fw-bold text-warning" data-testid="my-team-code">
+            <span class="font-mono font-bold text-accent" data-testid="my-team-code">
               {{ currentTeam.teamCode }}
             </span>
             &middot; {{ currentTeam.memberCount }}/{{ maxTeamSize }} joined
@@ -95,7 +97,7 @@ function handleRename(): void {
         <button
           v-if="isLobby"
           type="button"
-          class="btn btn-sm ms-btn-ghost"
+          class="ms-btn ms-btn-sm ms-btn-ghost"
           :disabled="busy"
           data-testid="leave-team-btn"
           @click="emit('leave-team')"
@@ -103,19 +105,19 @@ function handleRename(): void {
           Leave Team
         </button>
       </div>
-      <form v-if="isLobby" class="d-flex gap-2" @submit.prevent="handleRename">
+      <form v-if="isLobby" class="flex gap-2" @submit.prevent="handleRename">
         <input
           v-model="renameInput"
           type="text"
           maxlength="32"
-          class="form-control form-control-sm bg-dark text-light border-secondary"
+          class="ms-input py-1 text-xs flex-1 min-w-0"
           placeholder="Rename team..."
           :disabled="busy"
           data-testid="rename-team-input"
         />
         <button
           type="submit"
-          class="btn btn-sm ms-btn-ghost flex-shrink-0"
+          class="ms-btn ms-btn-sm ms-btn-ghost shrink-0"
           :disabled="busy || !renameInput.trim()"
           data-testid="rename-team-btn"
         >
@@ -124,24 +126,24 @@ function handleRename(): void {
       </form>
     </div>
 
-    <div v-else class="small text-secondary">
+    <div v-else class="text-xs text-ink-muted">
       Playing <strong>Solo</strong> unless you create or join a team below.
     </div>
 
-    <div v-if="isLobby" class="row g-2">
-      <form v-if="canCreateTeam" class="col-12 col-sm-6 d-flex gap-2" @submit.prevent="handleCreate">
+    <div v-if="isLobby" class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+      <form v-if="canCreateTeam" class="flex gap-2" @submit.prevent="handleCreate">
         <input
           v-model="newTeamName"
           type="text"
           maxlength="32"
-          class="form-control form-control-sm bg-dark text-light border-secondary"
+          class="ms-input py-1 text-xs flex-1 min-w-0"
           placeholder="New team name"
           :disabled="busy"
           data-testid="create-team-name-input"
         />
         <button
           type="submit"
-          class="btn btn-sm btn-warning text-dark fw-semibold flex-shrink-0"
+          class="ms-btn ms-btn-sm ms-btn-accent shrink-0"
           :disabled="busy || !newTeamName.trim()"
           data-testid="create-team-btn"
         >
@@ -149,19 +151,19 @@ function handleRename(): void {
         </button>
       </form>
 
-      <form class="col-12 col-sm-6 d-flex gap-2" @submit.prevent="handleJoin">
+      <form class="flex gap-2" @submit.prevent="handleJoin">
         <input
           v-model="joinCode"
           type="text"
           maxlength="4"
-          class="form-control form-control-sm bg-dark text-light border-secondary text-uppercase font-monospace"
+          class="ms-input py-1 text-xs uppercase font-mono flex-1 min-w-0"
           placeholder="4-char code"
           :disabled="busy"
           data-testid="join-team-code-input"
         />
         <button
           type="submit"
-          class="btn btn-sm ms-btn-ghost flex-shrink-0"
+          class="ms-btn ms-btn-sm ms-btn-ghost shrink-0"
           :disabled="busy || joinCode.trim().length < 4"
           data-testid="join-team-btn"
         >
@@ -170,6 +172,6 @@ function handleRename(): void {
       </form>
     </div>
 
-    <div v-if="errorMessage" class="small text-danger">{{ errorMessage }}</div>
+    <div v-if="errorMessage" class="text-xs text-danger">{{ errorMessage }}</div>
   </section>
 </template>

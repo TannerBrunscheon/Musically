@@ -1,4 +1,13 @@
 <script setup lang="ts">
+import {
+  Check,
+  CheckCircle2,
+  Music,
+  PauseCircle,
+  SkipForward,
+  User,
+  XCircle,
+} from '@lucide/vue';
 import { computed, toRef } from 'vue';
 import RevealBoard from '@/components/RevealBoard.vue';
 import { usePlayerGuess } from '@/composables/player/usePlayerGuess';
@@ -69,18 +78,23 @@ const rejectedMessage = computed(() => {
 </script>
 
 <template>
-  <div v-if="status === RoomStatus.Paused" class="alert alert-warning mb-0 fw-semibold" role="status" aria-live="polite">
-    <i class="bi bi-pause-circle-fill me-2"></i>
-    Round paused — waiting for host audio to resume.
+  <div
+    v-if="status === RoomStatus.Paused"
+    class="ms-alert ms-alert-warning mb-0 font-semibold flex items-center gap-2"
+    role="status"
+    aria-live="polite"
+  >
+    <PauseCircle :size="18" class="shrink-0" aria-hidden="true" />
+    <span>Round paused — waiting for host audio to resume.</span>
   </div>
 
-  <section class="ms-card p-2 p-sm-3 p-md-4 d-flex flex-column gap-2 gap-md-3">
-    <div class="d-flex justify-content-between align-items-center">
-      <span class="small text-uppercase text-secondary fw-semibold">
-        <span class="d-none d-sm-inline">Guess Song Title &amp; Artist (Any Order)</span>
-        <span class="d-sm-none">Title &amp; Artist (Any Order)</span>
+  <section class="ms-card p-2.5 sm:p-3.5 md:p-5 flex flex-col gap-2.5 md:gap-3">
+    <div class="flex justify-between items-center gap-2">
+      <span class="text-xs uppercase text-ink-muted font-semibold">
+        <span class="hidden sm:inline">Guess Song Title &amp; Artist (Any Order)</span>
+        <span class="sm:hidden">Title &amp; Artist (Any Order)</span>
       </span>
-      <span class="fw-bold font-monospace">
+      <span class="font-bold font-mono">
         {{ formatDurationMs(timeRemainingMs) }}
       </span>
     </div>
@@ -93,14 +107,16 @@ const rejectedMessage = computed(() => {
       aria-label="Song progress"
     ></progress>
 
-    <div class="d-flex flex-column gap-2 gap-md-3">
+    <div class="flex flex-col gap-2.5 md:gap-3">
       <div v-if="currentTitleMask.trim().length > 0">
-        <div class="d-flex justify-content-between align-items-center mb-1">
-          <span class="small text-uppercase text-secondary fw-semibold">
-            <i class="bi bi-music-note me-1"></i>Song Title
+        <div class="flex justify-between items-center mb-1 gap-2">
+          <span class="text-xs uppercase text-ink-muted font-semibold inline-flex items-center gap-1">
+            <Music :size="14" aria-hidden="true" />
+            <span>Song Title</span>
           </span>
-          <span v-if="hasSolvedTitle" class="badge text-bg-success">
-            <i class="bi bi-check-lg me-1"></i>Solved
+          <span v-if="hasSolvedTitle" class="ms-badge ms-badge-success">
+            <Check :size="13" aria-hidden="true" />
+            <span>Solved</span>
             <template v-if="personalOutcome?.titleSolve">
               +{{ personalOutcome.titleSolve.pointsAwarded }} pts (#{{
                 personalOutcome.titleSolve.rankInRound
@@ -117,12 +133,14 @@ const rejectedMessage = computed(() => {
       </div>
 
       <div v-if="currentArtistMask.trim().length > 0">
-        <div class="d-flex justify-content-between align-items-center mb-1">
-          <span class="small text-uppercase text-secondary fw-semibold">
-            <i class="bi bi-person-fill me-1"></i>Artist
+        <div class="flex justify-between items-center mb-1 gap-2">
+          <span class="text-xs uppercase text-ink-muted font-semibold inline-flex items-center gap-1">
+            <User :size="14" aria-hidden="true" />
+            <span>Artist</span>
           </span>
-          <span v-if="hasSolvedArtist" class="badge text-bg-success">
-            <i class="bi bi-check-lg me-1"></i>Solved
+          <span v-if="hasSolvedArtist" class="ms-badge ms-badge-success">
+            <Check :size="13" aria-hidden="true" />
+            <span>Solved</span>
             <template v-if="personalOutcome?.artistSolve">
               +{{ personalOutcome.artistSolve.pointsAwarded }} pts (#{{
                 personalOutcome.artistSolve.rankInRound
@@ -141,34 +159,36 @@ const rejectedMessage = computed(() => {
 
     <div
       v-if="hasSolvedCurrentSong"
-      class="alert alert-success mb-0 py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2"
+      class="ms-alert ms-alert-success mb-0 py-2 px-3 flex justify-between items-center flex-wrap gap-2"
       role="status"
       aria-live="polite"
     >
       <div>
-        <div class="fw-bold fs-6 fs-md-5">
-          <i class="bi bi-check-circle-fill me-2"></i>Nailed both Title &amp; Artist!
+        <div class="font-bold text-base md:text-lg flex items-center gap-2">
+          <CheckCircle2 :size="18" aria-hidden="true" />
+          <span>Nailed both Title &amp; Artist!</span>
         </div>
-        <div v-if="personalOutcome" class="small">
+        <div v-if="personalOutcome" class="text-xs">
           Song points: <strong>+{{ personalOutcome.pointsAwarded }} pts</strong>
         </div>
       </div>
-      <div v-if="personalOutcome" class="text-end">
-        <div class="fs-5 fs-md-4 fw-bold">+{{ personalOutcome.pointsAwarded }} pts</div>
-        <div class="small">Total: {{ personalOutcome.totalScore.toLocaleString() }} pts</div>
+      <div v-if="personalOutcome" class="text-right">
+        <div class="text-lg md:text-xl font-bold">+{{ personalOutcome.pointsAwarded }} pts</div>
+        <div class="text-xs">Total: {{ personalOutcome.totalScore.toLocaleString() }} pts</div>
       </div>
     </div>
 
     <div
       v-else-if="hasPassedCurrentSong"
-      class="alert alert-secondary mb-0 py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2"
+      class="ms-alert bg-white/5 border-white/15 text-ink mb-0 py-2 px-3 flex justify-between items-center flex-wrap gap-2"
       data-testid="player-passed-banner"
     >
       <div>
-        <div class="fw-bold">
-          <i class="bi bi-skip-forward-circle me-2"></i>You gave up on this song
+        <div class="font-bold flex items-center gap-2">
+          <SkipForward :size="18" aria-hidden="true" />
+          <span>You gave up on this song</span>
         </div>
-        <div class="small text-secondary">
+        <div class="text-xs text-ink-muted">
           <template v-if="personalOutcome">
             Keeping earned partial points: <strong>+{{ personalOutcome.pointsAwarded }} pts</strong>
           </template>
@@ -177,8 +197,8 @@ const rejectedMessage = computed(() => {
       </div>
     </div>
 
-    <form v-else class="ms-guess-dock d-flex flex-column gap-2" @submit.prevent="guess.submitGuess">
-      <div class="input-group input-group-lg">
+    <form v-else class="ms-guess-dock flex flex-col gap-2" @submit.prevent="guess.submitGuess">
+      <div class="flex items-stretch">
         <input
           v-model="guess.guessInput.value"
           type="text"
@@ -188,22 +208,22 @@ const rejectedMessage = computed(() => {
           spellcheck="false"
           enterkeyhint="send"
           :placeholder="guessPlaceholder"
-          class="form-control bg-dark text-light border-secondary"
+          class="ms-input ms-input-lg rounded-r-none border-r-0 flex-1 min-w-0"
           :disabled="status !== RoomStatus.Playing"
           data-testid="player-guess-input"
         />
         <button
           type="submit"
-          class="btn btn-warning fw-bold text-dark px-3 px-md-4 ms-touch-target"
+          class="ms-btn ms-btn-lg ms-btn-accent rounded-l-none px-4 md:px-5 ms-touch-target shrink-0"
           :disabled="!guess.canSubmitGuess.value"
           data-testid="player-guess-submit"
         >
-          <span v-if="guess.submittingGuess.value" class="spinner-border spinner-border-sm"></span>
+          <span v-if="guess.submittingGuess.value" class="ms-spinner w-4 h-4"></span>
           <span v-else>Guess</span>
         </button>
       </div>
 
-      <div v-if="guess.cooldownRemainingMs.value > 0" class="d-flex flex-column gap-1">
+      <div v-if="guess.cooldownRemainingMs.value > 0" class="flex flex-col gap-1">
         <div
           class="ms-cooldown-track"
           role="progressbar"
@@ -219,24 +239,31 @@ const rejectedMessage = computed(() => {
             }"
           ></div>
         </div>
-        <div class="small text-warning">
+        <div class="text-xs text-accent">
           Cooldown: {{ (guess.cooldownRemainingMs.value / 1000).toFixed(1) }}s
         </div>
       </div>
 
-      <div v-if="guess.rejectedFeedback.value" class="text-danger small fw-semibold" role="alert" aria-live="assertive">
-        <i class="bi bi-x-circle me-1"></i>{{ rejectedMessage }}
+      <div
+        v-if="guess.rejectedFeedback.value"
+        class="text-danger text-xs font-semibold flex items-center gap-1"
+        role="alert"
+        aria-live="assertive"
+      >
+        <XCircle :size="14" class="shrink-0" aria-hidden="true" />
+        <span>{{ rejectedMessage }}</span>
       </div>
 
-      <div v-if="allowPlayerPass" class="d-flex justify-content-end">
+      <div v-if="allowPlayerPass" class="flex justify-end">
         <button
           type="button"
-          class="btn btn-sm btn-outline-secondary ms-touch-target px-3"
+          class="ms-btn ms-btn-sm ms-btn-ghost ms-touch-target px-3"
           :disabled="status !== RoomStatus.Playing"
           data-testid="player-pass-button"
           @click="emit('pass')"
         >
-          <i class="bi bi-skip-forward me-1"></i>Give Up
+          <SkipForward :size="14" aria-hidden="true" />
+          <span>Give Up</span>
         </button>
       </div>
     </form>

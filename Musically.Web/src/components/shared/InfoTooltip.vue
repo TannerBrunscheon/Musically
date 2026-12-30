@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Info } from '@lucide/vue';
 import { computed, useId, useTemplateRef } from 'vue';
 
 const { text, label } = defineProps<{
@@ -52,7 +53,7 @@ function handlePointerLeave(event: PointerEvent): void {
 </script>
 
 <template>
-  <span class="ms-info-tip-wrap d-inline-flex align-items-center ms-1">
+  <span class="ms-info-tip-wrap inline-flex items-center shrink-0 ml-1">
     <button
       type="button"
       class="ms-info-tip"
@@ -65,7 +66,7 @@ function handlePointerLeave(event: PointerEvent): void {
       @blur="hideTip"
       @click.stop
     >
-      <i class="bi bi-info-circle" aria-hidden="true"></i>
+      <Info :size="13" aria-hidden="true" />
     </button>
     <span
       :id="tipId"

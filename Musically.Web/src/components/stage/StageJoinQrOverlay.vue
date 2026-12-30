@@ -127,11 +127,11 @@ watch(
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--bs-warning, #ffc107);
+  color: var(--color-accent, #f59e0b);
 }
 
 .stage-qr-code {
-  font-family: var(--bs-font-monospace, monospace);
+  font-family: var(--font-mono, ui-monospace, monospace);
   font-size: clamp(2.5rem, 6vw, 4.5rem);
   font-weight: 800;
   letter-spacing: 0.25rem;

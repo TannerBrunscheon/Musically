@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { AlertTriangle, Gamepad2, LogIn, Play, Shuffle } from '@lucide/vue';
+import { computed, onMounted, shallowRef, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { PLAYER_DISPLAY_NAME_KEY, readSavedActiveRoom } from '@/composables/player/usePlayerGame';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -18,15 +19,15 @@ const emit = defineEmits<{
 const route = useRoute();
 const authStore = useAuthStore();
 
-const roomCodeInput = ref(
+const roomCodeInput = shallowRef(
   typeof route.params.roomCode === 'string' ? normalizeRoomCode(route.params.roomCode) : '',
 );
 const isQrPrefilled = computed(
   () => typeof route.params.roomCode === 'string' && route.params.roomCode.trim().length > 0,
 );
-const displayNameInput = ref('');
-const nameEditedByUser = ref(false);
-const shufflingName = ref(false);
+const displayNameInput = shallowRef('');
+const nameEditedByUser = shallowRef(false);
+const shufflingName = shallowRef(false);
 
 watch(
   () => route.params.roomCode,
@@ -99,11 +100,13 @@ function handleSignInToSave(): void {
 </script>
 
 <template>
-  <section class="ms-card p-3 p-sm-4 p-md-5 mx-auto my-2" style="max-width: 34rem">
-    <div class="text-center mb-3 mb-md-4">
-      <i class="bi bi-controller display-6 display-md-5 text-warning"></i>
-      <h1 class="h3 fw-bold mt-2 mb-1">Join a Game</h1>
-      <p class="text-secondary small mb-0">
+  <section class="ms-card p-4 sm:p-6 md:p-8 mx-auto my-2 max-w-lg w-full">
+    <div class="text-center mb-4 md:mb-5">
+      <div class="flex justify-center text-accent mb-2">
+        <Gamepad2 :size="40" aria-hidden="true" />
+      </div>
+      <h1 class="text-2xl font-bold mb-1">Join a Game</h1>
+      <p class="text-ink-muted text-sm mb-0">
         {{
           isQrPrefilled
             ? `Room ${roomCodeInput} pre-filled from link — confirm your name and hop in!`
@@ -112,15 +115,16 @@ function handleSignInToSave(): void {
       </p>
     </div>
 
-    <div v-if="joinError" class="alert alert-danger py-2 small">
-      <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ joinError }}
+    <div v-if="joinError" class="ms-alert ms-alert-danger py-2 text-xs mb-3 flex items-center gap-2">
+      <AlertTriangle :size="15" class="shrink-0" aria-hidden="true" />
+      <span>{{ joinError }}</span>
     </div>
 
-    <form class="d-flex flex-column gap-3" @submit.prevent="handleSubmit">
+    <form class="flex flex-col gap-3" @submit.prevent="handleSubmit">
       <div>
         <label
           for="playerRoomCode"
-          class="form-label small text-uppercase text-secondary fw-semibold"
+          class="block text-xs uppercase text-ink-muted font-semibold mb-1.5"
         >
           Room Code
         </label>
@@ -136,18 +140,18 @@ function handleSignInToSave(): void {
           spellcheck="false"
           enterkeyhint="next"
           placeholder="ABCD"
-          class="form-control form-control-lg bg-dark text-light border-secondary ms-room-code text-uppercase"
+          class="ms-input ms-input-lg ms-room-code uppercase"
         />
       </div>
 
       <div>
         <label
           for="playerDisplayName"
-          class="form-label small text-uppercase text-secondary fw-semibold"
+          class="block text-xs uppercase text-ink-muted font-semibold mb-1.5"
         >
           Your Username
         </label>
-        <div class="input-group input-group-lg">
+        <div class="flex items-stretch">
           <input
             id="playerDisplayName"
             v-model="displayNameInput"
@@ -157,50 +161,53 @@ function handleSignInToSave(): void {
             autocomplete="nickname"
             enterkeyhint="go"
             placeholder="e.g. VinylFox"
-            class="form-control bg-dark text-light border-secondary"
+            class="ms-input ms-input-lg flex-1 min-w-0"
+            :class="{ 'rounded-r-none border-r-0': !authStore.isAuthenticated }"
             @input="nameEditedByUser = true"
           />
           <button
             v-if="!authStore.isAuthenticated"
             type="button"
-            class="btn btn-outline-secondary ms-touch-target"
+            class="ms-btn ms-btn-ghost rounded-l-none ms-touch-target shrink-0 px-3"
             title="Roll a random music username"
             aria-label="Roll a random music username"
             :disabled="shufflingName || joining"
             @click="handleShuffleGuestName"
           >
-            <span v-if="shufflingName" class="spinner-border spinner-border-sm"></span>
-            <i v-else class="bi bi-shuffle"></i>
+            <span v-if="shufflingName" class="ms-spinner w-4 h-4"></span>
+            <Shuffle v-else :size="18" aria-hidden="true" />
           </button>
         </div>
-        <div v-if="!authStore.isAuthenticated" class="form-text text-secondary">
+        <div v-if="!authStore.isAuthenticated" class="text-xs text-ink-muted mt-1.5">
           Unique music-themed guest name generated for you — edit or shuffle anytime.
         </div>
       </div>
 
       <button
         type="submit"
-        class="btn btn-warning btn-lg fw-bold text-dark mt-1 ms-touch-target w-100"
+        class="ms-btn ms-btn-lg ms-btn-accent mt-1 ms-touch-target w-full"
         :disabled="joining"
       >
-        <span v-if="joining" class="spinner-border spinner-border-sm me-2"></span>
-        <i v-else class="bi bi-play-fill me-1"></i>Join Room
+        <span v-if="joining" class="ms-spinner w-4 h-4"></span>
+        <Play v-else :size="18" aria-hidden="true" />
+        <span>Join Room</span>
       </button>
     </form>
 
     <div
       v-if="!authStore.isAuthenticated"
-      class="mt-4 pt-3 border-top border-secondary-subtle text-center"
+      class="mt-4 pt-4 border-t border-white/10 text-center"
     >
-      <p class="text-secondary small mb-2">
+      <p class="text-ink-muted text-xs mb-2">
         Want your solves and points tracked on your lifetime profile?
       </p>
       <button
         type="button"
-        class="btn btn-sm btn-outline-light ms-touch-target w-100"
+        class="ms-btn ms-btn-sm ms-btn-outline-light ms-touch-target w-full"
         @click="handleSignInToSave"
       >
-        <i class="bi bi-box-arrow-in-right me-1"></i>Sign in to Save Stats
+        <LogIn :size="15" aria-hidden="true" />
+        <span>Sign in to Save Stats</span>
       </button>
     </div>
   </section>

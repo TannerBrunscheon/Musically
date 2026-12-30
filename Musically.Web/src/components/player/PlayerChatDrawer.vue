@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { MessageCircle, X } from '@lucide/vue';
 import {
   computed,
   nextTick,
@@ -248,20 +249,20 @@ watch(
 </script>
 
 <template>
-  <div class="position-fixed bottom-0 end-0 m-0 m-md-3" style="z-index: 1050">
+  <div class="fixed bottom-0 right-0 m-0 md:m-3 z-50">
     <dialog
       v-if="isOpen"
       ref="dialogRef"
-      class="ms-card ms-chat-dialog border-secondary p-3 shadow-lg"
+      class="ms-card ms-chat-dialog border-white/20 p-3 shadow-2xl"
       aria-label="Room chat drawer"
       data-testid="player-chat-drawer"
       @cancel.prevent="closeDrawer"
       @click="handleBackdropClick"
     >
-      <div class="d-flex flex-column gap-2">
-        <div class="d-flex justify-content-between align-items-center gap-2">
+      <div class="flex flex-col gap-2">
+        <div class="flex justify-between items-center gap-2">
           <div
-            class="btn-group btn-group-sm"
+            class="inline-flex items-stretch"
             role="tablist"
             aria-label="Chat channels"
             @keydown="handleChatTabKeydown"
@@ -269,17 +270,17 @@ watch(
             <button
               type="button"
               role="tab"
-              class="btn"
-              :class="activeTab === 'public' ? 'btn-warning text-dark fw-semibold' : 'ms-btn-ghost'"
+              class="ms-btn ms-btn-sm rounded-r-none"
+              :class="activeTab === 'public' ? 'ms-btn-accent' : 'ms-btn-ghost'"
               :aria-selected="activeTab === 'public'"
               :tabindex="activeTab === 'public' ? 0 : -1"
               data-testid="player-chat-tab-public"
               @click="selectTab('public')"
             >
-              Room Chat
+              <span>Room Chat</span>
               <span
                 v-if="unreadPublicCount > 0"
-                class="badge text-bg-danger ms-1"
+                class="ms-badge ms-badge-danger ml-1"
                 data-testid="player-chat-unread-public"
               >
                 {{ unreadPublicCount }}
@@ -288,17 +289,17 @@ watch(
             <button
               type="button"
               role="tab"
-              class="btn"
-              :class="activeTab === 'direct' ? 'btn-info text-dark fw-semibold' : 'ms-btn-ghost'"
+              class="ms-btn ms-btn-sm rounded-l-none"
+              :class="activeTab === 'direct' ? 'bg-info text-canvas border-info' : 'ms-btn-ghost'"
               :aria-selected="activeTab === 'direct'"
               :tabindex="activeTab === 'direct' ? 0 : -1"
               data-testid="player-chat-tab-direct"
               @click="selectTab('direct')"
             >
-              Message Host
+              <span>Message Host</span>
               <span
                 v-if="unreadDirectCount > 0"
-                class="badge text-bg-danger ms-1"
+                class="ms-badge ms-badge-danger ml-1"
                 data-testid="player-chat-unread-direct"
               >
                 {{ unreadDirectCount }}
@@ -307,25 +308,25 @@ watch(
           </div>
           <button
             type="button"
-            class="btn btn-sm ms-btn-ghost ms-touch-target py-0 px-2"
+            class="ms-btn ms-btn-sm ms-btn-ghost ms-touch-target p-0"
             aria-label="Close chat drawer"
             @click="closeDrawer"
           >
-            <i class="bi bi-x-lg" aria-hidden="true"></i>
+            <X :size="16" aria-hidden="true" />
           </button>
         </div>
 
-        <p v-if="activeTab === 'direct'" class="small text-secondary mb-0">
+        <p v-if="activeTab === 'direct'" class="text-xs text-ink-muted mb-0">
           Private thread visible only to you and the host.
         </p>
 
         <div
           ref="listRef"
-          class="d-flex flex-column gap-2 overflow-auto py-1 pe-1"
+          class="flex flex-col gap-2 overflow-auto py-1 pr-1"
           style="min-height: 9rem; max-height: 15rem"
           data-testid="player-chat-messages"
         >
-          <p v-if="activeMessages.length === 0" class="text-secondary small text-center my-auto mb-0">
+          <p v-if="activeMessages.length === 0" class="text-ink-muted text-xs text-center my-auto mb-0">
             {{
               activeTab === 'public'
                 ? 'No messages yet. Say hello!'
@@ -336,32 +337,32 @@ watch(
           <article
             v-for="msg in activeMessages"
             :key="msg.messageId"
-            class="ms-subcard p-2 small"
-            :class="msg.isHost ? 'border-warning' : ''"
+            class="ms-subcard p-2 text-xs"
+            :class="msg.isHost ? 'border-accent' : ''"
           >
-            <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
-              <span class="fw-semibold text-truncate" :class="msg.isHost ? 'text-warning' : 'text-light'">
-                {{ msg.senderDisplayName }}
-                <span v-if="msg.isHost" class="badge text-bg-warning text-dark ms-1">Host</span>
+            <div class="flex justify-between items-center gap-2 mb-1">
+              <span class="font-semibold truncate inline-flex items-center gap-1" :class="msg.isHost ? 'text-accent' : 'text-ink'">
+                <span class="truncate">{{ msg.senderDisplayName }}</span>
+                <span v-if="msg.isHost" class="ms-badge ms-badge-accent">Host</span>
               </span>
-              <span class="text-secondary flex-shrink-0" style="font-size: 0.72rem">
+              <span class="text-ink-muted shrink-0" style="font-size: 0.72rem">
                 {{ formatTime(msg.sentAtUtc) }}
               </span>
             </div>
-            <div class="text-light text-break">{{ msg.text }}</div>
+            <div class="text-ink break-words">{{ msg.text }}</div>
           </article>
         </div>
 
         <div
           v-if="lastRejection"
-          class="alert alert-warning py-1 px-2 small mb-0 d-flex justify-content-between align-items-center gap-2"
+          class="ms-alert ms-alert-warning py-1.5 px-2 text-xs mb-0 flex justify-between items-center gap-2"
           role="alert"
           data-testid="player-chat-rejection"
         >
           <span>{{ lastRejection.message }}</span>
           <button
             type="button"
-            class="btn btn-sm p-0 text-dark fw-bold"
+            class="bg-transparent border-0 p-0 text-ink font-bold cursor-pointer"
             aria-label="Dismiss notice"
             @click="emit('clear-rejection')"
           >
@@ -369,17 +370,17 @@ watch(
           </button>
         </div>
 
-        <div v-if="activeBlockedReason" class="small text-warning">
+        <div v-if="activeBlockedReason" class="text-xs text-accent">
           {{ activeBlockedReason }}
         </div>
 
-        <form class="d-flex gap-2" @submit.prevent="handleSubmit">
+        <form class="flex gap-2" @submit.prevent="handleSubmit">
           <input
             v-model="draftText"
             type="text"
             maxlength="240"
             enterkeyhint="send"
-            class="form-control bg-dark text-light border-secondary"
+            class="ms-input flex-1 min-w-0"
             :placeholder="
               activeTab === 'public'
                 ? 'Message the room...'
@@ -395,7 +396,7 @@ watch(
           />
           <button
             type="submit"
-            class="btn btn-warning fw-bold text-dark flex-shrink-0 ms-touch-target px-3"
+            class="ms-btn ms-btn-accent shrink-0 ms-touch-target px-3"
             :disabled="Boolean(activeBlockedReason) || sending || !draftText.trim()"
             data-testid="player-chat-send-btn"
           >
@@ -405,20 +406,20 @@ watch(
       </div>
     </dialog>
 
-    <div class="d-flex justify-content-end" :class="{ 'd-none d-md-flex': hideMobileTrigger }">
+    <div class="justify-end" :class="hideMobileTrigger ? 'hidden md:flex' : 'flex'">
       <button
         ref="toggleBtnRef"
         type="button"
-        class="btn btn-warning fw-bold text-dark shadow d-flex align-items-center gap-2 ms-touch-target"
+        class="ms-btn ms-btn-accent shadow-lg ms-touch-target"
         :aria-expanded="isOpen"
         data-testid="player-chat-toggle-btn"
         @click="toggleDrawer"
       >
-        <i class="bi bi-chat-dots-fill" aria-hidden="true"></i>
+        <MessageCircle :size="17" aria-hidden="true" />
         <span>Chat</span>
         <span
           v-if="totalUnread > 0 && !isOpen"
-          class="badge text-bg-danger"
+          class="ms-badge ms-badge-danger"
           data-testid="player-chat-unread-badge"
         >
           {{ totalUnread }}

@@ -113,7 +113,7 @@ export async function assertDarkModeContrast(page: Page, routeLabel: string): Pr
     }
 
     const candidates = Array.from(
-      document.querySelectorAll('h1, h2, h3, h4, h5, label, p, a, button, th, td, .badge'),
+      document.querySelectorAll('h1, h2, h3, h4, h5, label, p, a, button, th, td, .badge, .ms-badge'),
     );
 
     const issues: ContrastViolation[] = [];

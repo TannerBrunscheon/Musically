@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Music, Pause, Play, RefreshCw } from '@lucide/vue';
 import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
@@ -65,7 +66,7 @@ function feedDeltaClass(entry: ReplayFeedEntry): string {
     return 'text-success';
   }
   if (entry.tone === 'warning') {
-    return 'text-warning';
+    return 'text-accent';
   }
   if (entry.tone === 'danger') {
     return 'text-danger';
@@ -80,19 +81,19 @@ defineExpose({ player });
 </script>
 
 <template>
-  <div class="container py-4">
-    <div class="ms-card p-3 p-md-4 mb-3">
-      <div class="d-flex justify-content-between align-items-baseline flex-wrap gap-2">
+  <div class="max-w-6xl mx-auto py-2 w-full">
+    <div class="ms-card p-4 md:p-5 mb-3">
+      <div class="flex justify-between items-baseline flex-wrap gap-2">
         <div>
-          <h1 class="h4 fw-bold mb-1">
+          <h1 class="text-xl font-bold mb-1">
             {{
               player.replay.value
                 ? `${player.playedRoundsCount.value} Round${player.playedRoundsCount.value === 1 ? '' : 's'} Played · ${player.replay.value.playedSongsCount} Song${player.replay.value.playedSongsCount === 1 ? '' : 's'}`
                 : 'Game Replay'
             }}
           </h1>
-          <div class="small ms-replay-muted">
-            <span v-if="roomCode" class="font-monospace">Room {{ roomCode }}</span>
+          <div class="text-xs ms-replay-muted">
+            <span v-if="roomCode" class="font-mono">Room {{ roomCode }}</span>
             <span v-if="player.replay.value"> &middot; {{ scoringModeLabel }}</span>
           </div>
         </div>
@@ -101,59 +102,65 @@ defineExpose({ player });
 
     <section
       v-if="player.loading.value"
-      class="ms-card p-5 text-center"
+      class="ms-card p-8 text-center"
     >
-      <div class="spinner-border text-warning mb-3" role="status"></div>
-      <h2 class="h5 fw-bold mb-1">Loading Game Tape...</h2>
-      <p class="ms-replay-muted small mb-0">
+      <div class="ms-spinner text-accent mb-3 w-7 h-7" role="status"></div>
+      <h2 class="text-lg font-bold mb-1">Loading Game Tape...</h2>
+      <p class="ms-replay-muted text-xs mb-0">
         Reconstructing reveals and standings for {{ roomCode }}.
       </p>
     </section>
 
     <section
       v-else-if="player.loadState.value === 'not_finished'"
-      class="ms-card p-4 p-md-5 text-center"
+      class="ms-card p-6 md:p-8 text-center"
     >
-      <h2 class="h4 fw-bold mb-2">Replay Locked Until Game Ends</h2>
+      <h2 class="text-xl font-bold mb-2">Replay Locked Until Game Ends</h2>
       <p class="ms-replay-muted mb-3">
         {{ player.errorMessage.value || 'This room is still in progress. Check back once Final Results are shown.' }}
       </p>
-      <button type="button" class="btn btn-warning fw-bold text-dark" @click="player.reload">
-        <i class="bi bi-arrow-clockwise me-1"></i>Check Again
+      <button type="button" class="ms-btn ms-btn-accent" @click="player.reload">
+        <RefreshCw :size="15" aria-hidden="true" />
+        <span>Check Again</span>
       </button>
     </section>
 
     <section
       v-else-if="player.errorMessage.value || !player.replay.value || !player.frame.value"
-      class="ms-card p-4 p-md-5 text-center"
+      class="ms-card p-6 md:p-8 text-center"
     >
-      <h2 class="h4 fw-bold mb-2">Replay Unavailable</h2>
+      <h2 class="text-xl font-bold mb-2">Replay Unavailable</h2>
       <p class="ms-replay-muted mb-0">
         {{ player.errorMessage.value || 'This room replay could not be found.' }}
       </p>
     </section>
 
     <template v-else>
-      <section class="ms-card p-3 p-md-4 mb-3">
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-          <div class="d-flex align-items-center gap-2">
+      <section class="ms-card p-4 md:p-5 mb-3">
+        <div class="flex justify-between items-center flex-wrap gap-2 mb-3">
+          <div class="flex items-center gap-2">
             <button
               type="button"
-              class="btn btn-warning fw-bold text-dark px-3"
+              class="ms-btn ms-btn-accent px-3"
               aria-label="Toggle replay playback"
               @click="player.togglePlay"
             >
-              <i :class="player.isPlaying.value ? 'bi bi-pause-fill me-1' : 'bi bi-play-fill me-1'"></i>
-              {{ player.isPlaying.value ? 'Pause' : 'Play' }}
+              <Pause v-if="player.isPlaying.value" :size="16" aria-hidden="true" />
+              <Play v-else :size="16" aria-hidden="true" />
+              <span>{{ player.isPlaying.value ? 'Pause' : 'Play' }}</span>
             </button>
 
-            <div class="btn-group btn-group-sm" role="group" aria-label="Playback speed">
+            <div class="inline-flex items-stretch" role="group" aria-label="Playback speed">
               <button
-                v-for="mult in REPLAY_SPEED_OPTIONS"
+                v-for="(mult, idx) in REPLAY_SPEED_OPTIONS"
                 :key="mult"
                 type="button"
-                class="btn"
-                :class="player.speed.value === mult ? 'btn-light text-dark fw-bold' : 'ms-btn-ghost'"
+                class="ms-btn ms-btn-sm"
+                :class="[
+                  player.speed.value === mult ? 'bg-ink text-canvas font-bold' : 'ms-btn-ghost',
+                  idx > 0 ? 'rounded-l-none border-l-0' : '',
+                  idx < REPLAY_SPEED_OPTIONS.length - 1 ? 'rounded-r-none' : '',
+                ]"
                 @click="player.setSpeed(mult)"
               >
                 {{ mult }}x
@@ -161,8 +168,8 @@ defineExpose({ player });
             </div>
           </div>
 
-          <div class="font-monospace small ms-replay-muted">
-            <span class="text-light fw-semibold">{{ formatDurationMs(player.playheadMs.value) }}</span>
+          <div class="font-mono text-xs ms-replay-muted">
+            <span class="text-ink font-semibold">{{ formatDurationMs(player.playheadMs.value) }}</span>
             <span> / {{ formatDurationMs(player.totalDurationMs.value) }}</span>
           </div>
         </div>
@@ -170,7 +177,7 @@ defineExpose({ player });
         <div class="ms-replay-scrubber-wrap">
           <input
             type="range"
-            class="form-range ms-replay-range mb-1"
+            class="w-full mb-1 ms-replay-range"
             min="0"
             :max="Math.max(1, player.totalDurationMs.value)"
             :value="player.playheadMs.value"
@@ -211,18 +218,18 @@ defineExpose({ player });
         </div>
       </section>
 
-      <section class="ms-card p-3 p-md-4 mb-3">
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-          <div class="fw-semibold text-light">
+      <section class="ms-card p-4 md:p-5 mb-3">
+        <div class="flex justify-between items-center flex-wrap gap-2 mb-3">
+          <div class="font-semibold text-ink">
             <span>{{ activeRoundLabel }}</span>
-            <span v-if="player.frame.value.isPaused" class="text-warning ms-2">&middot; Paused</span>
-            <span v-else-if="player.frame.value.isRoundCompleted" class="text-success ms-2">
+            <span v-if="player.frame.value.isPaused" class="text-accent ml-2">&middot; Paused</span>
+            <span v-else-if="player.frame.value.isRoundCompleted" class="text-success ml-2">
               &middot; Completed
             </span>
           </div>
           <span
             v-if="player.frame.value.activeRound"
-            class="small font-monospace ms-replay-muted"
+            class="text-xs font-mono ms-replay-muted"
           >
             Song {{ formatDurationMs(player.frame.value.songElapsedMs) }} /
             {{ formatDurationMs(player.frame.value.activeRound.durationMs) }}
@@ -231,7 +238,7 @@ defineExpose({ player });
 
         <div
           v-if="player.frame.value.isRoundCompleted && player.frame.value.activeRound"
-          class="ms-subcard p-3 mb-3 d-flex align-items-center gap-3"
+          class="ms-subcard p-3 mb-3 flex items-center gap-3"
         >
           <img
             v-if="player.frame.value.activeRound.albumArtUrl"
@@ -240,18 +247,18 @@ defineExpose({ player });
             class="ms-album-art"
           />
           <div v-else class="ms-album-placeholder">
-            <i class="bi bi-music-note-beamed fs-2 text-warning"></i>
+            <Music :size="32" class="text-accent" aria-hidden="true" />
           </div>
           <div class="min-w-0">
-            <div class="small text-uppercase text-success fw-semibold">Answer</div>
-            <div class="h5 fw-bold mb-0 text-truncate">{{ player.frame.value.activeRound.cleanTitle }}</div>
-            <div class="ms-replay-muted text-truncate">{{ player.frame.value.activeRound.artistName }}</div>
+            <div class="text-xs uppercase text-success font-semibold">Answer</div>
+            <div class="text-lg font-bold mb-0 truncate">{{ player.frame.value.activeRound.cleanTitle }}</div>
+            <div class="ms-replay-muted truncate">{{ player.frame.value.activeRound.artistName }}</div>
           </div>
         </div>
 
-        <div class="d-flex flex-column gap-3">
+        <div class="flex flex-col gap-3">
           <div>
-            <div class="small ms-replay-muted mb-1">Title Reveal</div>
+            <div class="text-xs ms-replay-muted mb-1">Title Reveal</div>
             <RevealBoard
               :mask="player.frame.value.titleMask"
               label="Replay title reveal board"
@@ -260,7 +267,7 @@ defineExpose({ player });
             />
           </div>
           <div>
-            <div class="small ms-replay-muted mb-1">Artist Reveal</div>
+            <div class="text-xs ms-replay-muted mb-1">Artist Reveal</div>
             <RevealBoard
               :mask="player.frame.value.artistMask"
               label="Replay artist reveal board"
@@ -272,41 +279,41 @@ defineExpose({ player });
         </div>
       </section>
 
-      <div class="row g-3">
-        <div class="col-12 col-lg-5">
-          <section class="ms-card p-3 p-md-4 h-100">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-              <h2 class="h6 text-light fw-semibold mb-0">Timeline Feed</h2>
-              <span class="small font-monospace ms-replay-muted">{{ player.frame.value.feed.length }}</span>
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+        <div class="lg:col-span-5">
+          <section class="ms-card p-4 md:p-5 h-full">
+            <div class="flex justify-between items-center mb-3">
+              <h2 class="text-sm text-ink font-semibold mb-0">Timeline Feed</h2>
+              <span class="text-xs font-mono ms-replay-muted">{{ player.frame.value.feed.length }}</span>
             </div>
 
-            <p v-if="player.frame.value.feed.length === 0" class="ms-replay-muted small mb-0">
+            <p v-if="player.frame.value.feed.length === 0" class="ms-replay-muted text-xs mb-0">
               Press Play or scrub forward to watch solves and round milestones.
             </p>
 
-            <ul v-else class="list-group list-group-flush ms-replay-feed">
+            <ul v-else class="list-none p-0 m-0 divide-y divide-white/10">
               <li
                 v-for="item in player.frame.value.feed"
                 :key="item.sequence"
-                class="list-group-item bg-transparent text-light px-0 py-2 d-flex justify-content-between align-items-center gap-2 ms-replay-feed-item"
+                class="bg-transparent text-ink py-2 flex justify-between items-center gap-2"
               >
                 <div class="min-w-0">
-                  <div class="fw-semibold text-truncate">{{ item.headline }}</div>
-                  <div class="small ms-replay-muted">
-                    <span class="font-monospace me-1">{{ formatDurationMs(item.replayOffsetMs) }}</span>
+                  <div class="font-semibold truncate">{{ item.headline }}</div>
+                  <div class="text-xs ms-replay-muted">
+                    <span class="font-mono mr-1">{{ formatDurationMs(item.replayOffsetMs) }}</span>
                     <span>&middot; {{ item.detail }}</span>
                   </div>
                 </div>
                 <span
                   v-if="item.badgeText"
-                  class="font-monospace fw-semibold flex-shrink-0"
+                  class="font-mono font-semibold shrink-0"
                   :class="feedDeltaClass(item)"
                 >
                   {{ item.badgeText }}
                 </span>
                 <span
                   v-else-if="item.kind === GameTapeEventKind.RoundStarted"
-                  class="small fw-semibold text-info flex-shrink-0"
+                  class="text-xs font-semibold text-info shrink-0"
                 >
                   Start
                 </span>
@@ -315,8 +322,8 @@ defineExpose({ player });
           </section>
         </div>
 
-        <div class="col-12 col-lg-7">
-          <section class="ms-card p-3 p-md-4 h-100">
+        <div class="lg:col-span-7">
+          <section class="ms-card p-4 md:p-5 h-full">
             <LeaderboardPanel
               :players="player.frame.value.leaderboard"
               title="Leaderboard Progression"
@@ -339,6 +346,10 @@ defineExpose({ player });
 
 .ms-replay-scrubber-wrap {
   position: relative;
+}
+
+.ms-replay-range {
+  cursor: pointer;
 }
 
 .ms-replay-segments {
@@ -365,7 +376,12 @@ defineExpose({ player });
   font-size: 0.72rem;
   font-weight: 600;
   opacity: 0.78;
-  transition: opacity 120ms ease;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ms-replay-seg {
+    transition: opacity 120ms ease;
+  }
 }
 
 .ms-replay-seg:hover,
@@ -424,13 +440,5 @@ defineExpose({ player });
 .ms-replay-marker--round-end {
   width: 0.36rem;
   background-color: var(--ms-gold);
-}
-
-.ms-replay-feed-item {
-  border-color: var(--ms-border) !important;
-}
-
-.ms-replay-feed-item:last-child {
-  border-bottom: 0 !important;
 }
 </style>

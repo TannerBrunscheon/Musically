@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ArrowLeft, CloudUpload, EyeOff, Film, Music, Trophy } from '@lucide/vue';
 import { useRoute } from 'vue-router';
 import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
 import { useGuestClaim } from '@/composables/useGuestClaim';
@@ -55,8 +56,8 @@ const { replayHref, openReplay } = useReplayNavigation(
   <!-- SONG SUMMARY / ROUND SUMMARY (Immediate dual leaderboards + placement) -->
   <section
     v-if="status === RoomStatus.SongSummary || status === RoomStatus.RoundSummary"
-    class="ms-card p-3 p-md-4 d-flex flex-column gap-3 gap-md-4"
-    :class="status === RoomStatus.RoundSummary ? 'border-warning' : ''"
+    class="ms-card p-3.5 md:p-5 flex flex-col gap-3 md:gap-4"
+    :class="status === RoomStatus.RoundSummary ? 'border-accent' : ''"
     :data-testid="
       status === RoomStatus.RoundSummary
         ? 'player-round-summary-banner'
@@ -65,8 +66,8 @@ const { replayHref, openReplay } = useReplayNavigation(
   >
     <div>
       <span
-        class="small text-uppercase fw-semibold"
-        :class="status === RoomStatus.RoundSummary ? 'text-warning' : 'text-info'"
+        class="text-xs uppercase font-semibold"
+        :class="status === RoomStatus.RoundSummary ? 'text-accent' : 'text-info'"
       >
         {{
           status === RoomStatus.SongSummary
@@ -75,7 +76,7 @@ const { replayHref, openReplay } = useReplayNavigation(
         }}
       </span>
     </div>
-    <div class="d-flex align-items-center gap-3">
+    <div class="flex items-center gap-3">
       <img
         v-if="roundSummary?.albumArtUrl"
         :src="roundSummary.albumArtUrl"
@@ -83,52 +84,52 @@ const { replayHref, openReplay } = useReplayNavigation(
         class="ms-album-art"
       />
       <div v-else class="ms-album-placeholder">
-        <i class="bi bi-music-note-beamed fs-2 text-warning"></i>
+        <Music :size="32" class="text-accent" aria-hidden="true" />
       </div>
       <div class="min-w-0">
-        <h2 class="h4 fw-bold mb-1">{{ roundSummary?.title || 'Round Complete' }}</h2>
-        <div class="text-secondary">{{ roundSummary?.artist || '' }}</div>
+        <h2 class="text-xl font-bold mb-1">{{ roundSummary?.title || 'Round Complete' }}</h2>
+        <div class="text-ink-muted">{{ roundSummary?.artist || '' }}</div>
       </div>
     </div>
 
     <div class="ms-subcard p-3">
-      <div class="row text-center g-2">
-        <div class="col-4">
-          <div class="small text-secondary">
+      <div class="grid grid-cols-3 text-center gap-2">
+        <div>
+          <div class="text-xs text-ink-muted">
             {{ status === RoomStatus.SongSummary ? 'Song Rank' : 'Round Rank' }}
           </div>
-          <div class="fs-5 fw-bold text-info">
+          <div class="text-lg font-bold text-info">
             {{ primaryPlacementRank ? `#${primaryPlacementRank}` : '—' }}
           </div>
         </div>
-        <div class="col-4">
-          <div class="small text-secondary">
+        <div>
+          <div class="text-xs text-ink-muted">
             {{ status === RoomStatus.SongSummary ? 'Round Rank' : 'Game Rank' }}
           </div>
-          <div class="fs-5 fw-bold text-warning">
+          <div class="text-lg font-bold text-accent">
             {{ secondaryPlacementRank ? `#${secondaryPlacementRank}` : '—' }}
           </div>
         </div>
-        <div class="col-4">
-          <div class="small text-secondary">Total Score</div>
-          <div class="fs-5 fw-bold">{{ callerTotalScore.toLocaleString() }}</div>
+        <div>
+          <div class="text-xs text-ink-muted">Total Score</div>
+          <div class="text-lg font-bold">{{ callerTotalScore.toLocaleString() }}</div>
         </div>
       </div>
-      <div class="text-center mt-2 pt-2 border-top border-secondary-subtle small">
+      <div class="text-center mt-2 pt-2 border-t border-white/10 text-xs">
         <template v-if="personalOutcome">
           <span
-            class="badge me-2"
-            :class="personalOutcome.fullySolved ? 'text-bg-success' : 'text-bg-info'"
+            class="ms-badge mr-2"
+            :class="personalOutcome.fullySolved ? 'ms-badge-success' : 'ms-badge-info'"
           >
             +{{ personalOutcome.pointsAwarded }} song pts
           </span>
-          <span class="text-secondary">Round: {{ callerRoundScore.toLocaleString() }} pts</span>
+          <span class="text-ink-muted">Round: {{ callerRoundScore.toLocaleString() }} pts</span>
         </template>
         <template v-else-if="hasSolvedCurrentSong">
-          <span class="text-success fw-semibold">You nailed that track!</span>
+          <span class="text-success font-semibold">You nailed that track!</span>
         </template>
         <template v-else>
-          <span class="text-secondary">
+          <span class="text-ink-muted">
             Next {{ status === RoomStatus.SongSummary ? 'song' : 'round' }} starting soon...
           </span>
         </template>
@@ -137,10 +138,11 @@ const { replayHref, openReplay } = useReplayNavigation(
 
     <div
       v-if="status === RoomStatus.SongSummary && hideLiveScoresUntilSummary"
-      class="ms-subcard p-3 text-center text-secondary small"
+      class="ms-subcard p-3 text-center text-ink-muted text-xs inline-flex items-center justify-center gap-1.5"
       data-testid="player-hidden-standings-notice"
     >
-      <i class="bi bi-eye-slash me-1"></i>Standings will be revealed at the end of the round.
+      <EyeOff :size="14" aria-hidden="true" />
+      <span>Standings will be revealed at the end of the round.</span>
     </div>
     <template v-else>
       <LeaderboardPanel
@@ -162,65 +164,64 @@ const { replayHref, openReplay } = useReplayNavigation(
   </section>
 
   <!-- FINISHED -->
-  <section v-else-if="status === RoomStatus.Finished" class="ms-card p-3 p-md-4 d-flex flex-column gap-3 gap-md-4">
+  <section v-else-if="status === RoomStatus.Finished" class="ms-card p-3.5 md:p-5 flex flex-col gap-3 md:gap-4">
     <div class="text-center">
-      <span class="badge text-bg-warning text-dark mb-2">Final Results</span>
-      <h2 class="h3 fw-bold mb-1">Game Over!</h2>
-      <p class="text-secondary small mb-0">{{ totalRounds }} rounds played</p>
+      <span class="ms-badge ms-badge-accent mb-2">Final Results</span>
+      <h2 class="text-2xl font-bold mb-1">Game Over!</h2>
+      <p class="text-ink-muted text-xs mb-0">{{ totalRounds }} rounds played</p>
     </div>
 
     <div class="ms-subcard p-3">
-      <div class="row text-center g-2">
-        <div class="col-4">
-          <div class="small text-secondary">Final Rank</div>
-          <div class="fs-4 fw-bold text-warning">{{ finalRank ? `#${finalRank}` : '—' }}</div>
+      <div class="grid grid-cols-3 text-center gap-2">
+        <div>
+          <div class="text-xs text-ink-muted">Final Rank</div>
+          <div class="text-2xl font-bold text-accent">{{ finalRank ? `#${finalRank}` : '—' }}</div>
         </div>
-        <div class="col-4">
-          <div class="small text-secondary">Game Score</div>
-          <div class="fs-4 fw-bold">{{ callerTotalScore.toLocaleString() }}</div>
+        <div>
+          <div class="text-xs text-ink-muted">Game Score</div>
+          <div class="text-2xl font-bold">{{ callerTotalScore.toLocaleString() }}</div>
         </div>
-        <div class="col-4">
-          <div class="small text-secondary">Songs Solved</div>
-          <div class="fs-4 fw-bold">{{ roundsSolvedCount }}</div>
+        <div>
+          <div class="text-xs text-ink-muted">Songs Solved</div>
+          <div class="text-2xl font-bold">{{ roundsSolvedCount }}</div>
         </div>
       </div>
     </div>
 
-    <div class="ms-subcard p-3 d-flex flex-column flex-sm-row justify-content-between align-items-stretch align-items-sm-center gap-2">
+    <div class="ms-subcard p-3 flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-2">
       <template v-if="!authStore.isAuthenticated">
-        <div class="small text-secondary">Save this game to your permanent Musically profile!</div>
+        <div class="text-xs text-ink-muted">Save this game to your permanent Musically profile!</div>
         <button
           type="button"
-          class="btn btn-warning fw-bold text-dark ms-touch-target"
+          class="ms-btn ms-btn-accent ms-touch-target shrink-0"
           @click="guestClaim.startSignUpAndClaim(route.fullPath || '/play')"
         >
-          <i class="bi bi-trophy me-2"></i>Sign In &amp; Claim These Stats
+          <Trophy :size="16" aria-hidden="true" />
+          <span>Sign In &amp; Claim These Stats</span>
         </button>
       </template>
       <template v-else>
-        <div class="small text-secondary">
-          Signed in as <strong class="text-light">{{ authStore.displayName }}</strong>. Link any guest
+        <div class="text-xs text-ink-muted">
+          Signed in as <strong class="text-ink">{{ authStore.displayName }}</strong>. Link any guest
           history from this browser:
         </div>
         <button
           type="button"
-          class="btn btn-outline-warning fw-semibold ms-touch-target"
+          class="ms-btn ms-btn-outline-accent ms-touch-target shrink-0"
           :disabled="guestClaim.claimingStats.value"
           @click="guestClaim.claimGuestStats(false)"
         >
-          <span
-            v-if="guestClaim.claimingStats.value"
-            class="spinner-border spinner-border-sm me-2"
-          ></span>
-          <i v-else class="bi bi-cloud-arrow-up me-1"></i>Claim These Stats
+          <span v-if="guestClaim.claimingStats.value" class="ms-spinner w-4 h-4"></span>
+          <CloudUpload v-else :size="16" aria-hidden="true" />
+          <span>Claim These Stats</span>
         </button>
       </template>
     </div>
 
-    <div v-if="guestClaim.claimResultMessage.value" class="alert alert-success py-2 small mb-0">
+    <div v-if="guestClaim.claimResultMessage.value" class="ms-alert ms-alert-success py-2 text-xs mb-0">
       {{ guestClaim.claimResultMessage.value }}
     </div>
-    <div v-if="guestClaim.claimErrorMessage.value" class="alert alert-warning py-2 small mb-0">
+    <div v-if="guestClaim.claimErrorMessage.value" class="ms-alert ms-alert-warning py-2 text-xs mb-0">
       {{ guestClaim.claimErrorMessage.value }}
     </div>
 
@@ -232,21 +233,23 @@ const { replayHref, openReplay } = useReplayNavigation(
       :highlight-display-name="joinedDisplayName"
     />
 
-    <div class="d-flex flex-column flex-sm-row gap-2">
+    <div class="flex flex-col sm:flex-row gap-2">
       <a
         v-if="replayHref"
         :href="replayHref"
-        class="btn btn-outline-info fw-semibold ms-touch-target"
+        class="ms-btn ms-btn-outline-light border-info/60 text-info ms-touch-target"
         @click.prevent="openReplay"
       >
-        <i class="bi bi-film me-2"></i>Watch Replay
+        <Film :size="16" aria-hidden="true" />
+        <span>Watch Replay</span>
       </a>
       <button
         type="button"
-        class="btn btn-outline-light flex-grow-1 ms-touch-target"
+        class="ms-btn ms-btn-outline-light flex-1 ms-touch-target"
         @click="emit('leave-room')"
       >
-        <i class="bi bi-arrow-left me-2"></i>Join Another Room
+        <ArrowLeft :size="16" aria-hidden="true" />
+        <span>Join Another Room</span>
       </button>
     </div>
   </section>

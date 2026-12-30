@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { BadgeCheck, ChevronLeft, ChevronRight, Pause, Play, Users } from '@lucide/vue';
+import { computed, onMounted, onUnmounted, shallowRef, watch } from 'vue';
 import type { PlayerSummaryDto, RoomTeamDto } from '@/types/game';
 
 const props = withDefaults(
@@ -29,8 +30,8 @@ const emit = defineEmits<{
   (e: 'update:page', nextPage: number): void;
 }>();
 
-const autoScrollPaused = ref(false);
-const hovering = ref(false);
+const autoScrollPaused = shallowRef(false);
+const hovering = shallowRef(false);
 let autoTimerId: ReturnType<typeof setInterval> | null = null;
 
 const safeTotalPages = computed(() => Math.max(1, props.totalPages));
@@ -97,84 +98,89 @@ onUnmounted(() => {
     @mouseenter="hovering = true"
     @mouseleave="hovering = false"
   >
-    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
-      <div class="d-flex align-items-baseline gap-2">
-        <h3 class="h6 text-secondary fw-semibold mb-0">
+    <div class="flex items-center justify-between flex-wrap gap-2 mb-3">
+      <div class="flex items-baseline gap-2">
+        <h3 class="text-sm text-ink-muted font-semibold mb-0">
           {{ hasTeamRows ? 'Joined Teams & Players' : 'Joined Players' }}
         </h3>
-        <span class="small text-secondary font-monospace">
+        <span class="text-xs text-ink-muted font-mono">
           {{ totalCount }}
         </span>
       </div>
 
-      <div v-if="safeTotalPages > 1" class="d-flex align-items-center gap-2">
+      <div v-if="safeTotalPages > 1" class="flex items-center gap-2">
         <button
           type="button"
-          class="btn btn-sm btn-outline-secondary"
+          class="ms-btn ms-btn-sm ms-btn-ghost p-1.5"
           :title="autoScrollPaused ? 'Resume auto-scroll' : 'Pause auto-scroll'"
           :aria-label="autoScrollPaused ? 'Resume auto-scroll' : 'Pause auto-scroll'"
           @click="toggleAutoScroll"
         >
-          <i class="bi" :class="autoScrollPaused ? 'bi-play-fill' : 'bi-pause-fill'"></i>
+          <Play v-if="autoScrollPaused" :size="14" aria-hidden="true" />
+          <Pause v-else :size="14" aria-hidden="true" />
         </button>
-        <div class="btn-group btn-group-sm" role="group" aria-label="Lobby player pagination">
+        <div class="inline-flex items-stretch" role="group" aria-label="Lobby player pagination">
           <button
             type="button"
-            class="btn ms-btn-ghost"
+            class="ms-btn ms-btn-sm ms-btn-ghost rounded-r-none px-2"
             aria-label="Previous players page"
             @click="goPrev"
           >
-            <i class="bi bi-chevron-left"></i>
+            <ChevronLeft :size="14" aria-hidden="true" />
           </button>
-          <span class="btn btn-dark disabled text-light opacity-100 border-secondary font-monospace">
+          <span
+            class="inline-flex items-center px-2.5 text-xs font-mono text-ink bg-canvas border-y border-white/20"
+          >
             {{ safePage }} / {{ safeTotalPages }}
           </span>
           <button
             type="button"
-            class="btn ms-btn-ghost"
+            class="ms-btn ms-btn-sm ms-btn-ghost rounded-l-none px-2"
             aria-label="Next players page"
             @click="goNext"
           >
-            <i class="bi bi-chevron-right"></i>
+            <ChevronRight :size="14" aria-hidden="true" />
           </button>
         </div>
       </div>
     </div>
 
-    <div v-if="players.length === 0" class="text-center text-secondary py-4 small">
+    <div v-if="players.length === 0" class="text-center text-ink-muted py-6 text-sm">
       {{ emptyText }}
     </div>
 
-    <ul v-else class="list-unstyled d-flex flex-column gap-2 mb-0" data-testid="stage-lobby-roster-list">
+    <ul v-else class="list-none p-0 flex flex-col gap-2 mb-0" data-testid="stage-lobby-roster-list">
       <li
         v-for="(player, idx) in players"
         :key="player.playerId"
-        class="ms-leaderboard-row d-flex flex-column gap-2 px-3 py-2 rounded-3"
+        class="ms-leaderboard-row flex flex-col gap-2 px-3 py-2 rounded-lg"
       >
-        <div class="d-flex align-items-center justify-content-between gap-2">
-          <div class="d-flex align-items-center gap-2 min-w-0">
-            <span class="small font-monospace text-secondary" style="min-width: 2rem">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="text-xs font-mono text-ink-muted min-w-8">
               #{{ startIndex + idx + 1 }}
             </span>
-            <i
+            <Users
               v-if="player.isTeam"
-              class="bi bi-people-fill text-warning small flex-shrink-0"
-              title="Team"
-            ></i>
-            <span class="fw-semibold text-truncate">{{ player.displayName }}</span>
+              :size="14"
+              class="text-accent shrink-0"
+              aria-label="Team"
+            />
+            <span class="font-semibold truncate">{{ player.displayName }}</span>
             <span
               v-if="player.isTeam && player.teamCode"
-              class="badge bg-dark border border-warning text-warning font-monospace small flex-shrink-0"
+              class="ms-badge bg-canvas border border-accent/60 text-accent font-mono shrink-0"
             >
               {{ player.teamCode }}
             </span>
-            <i
+            <BadgeCheck
               v-if="player.isRegistered"
-              class="bi bi-patch-check-fill text-info small"
-              title="Verified Registered Account"
-            ></i>
+              :size="14"
+              class="text-info shrink-0"
+              aria-label="Verified Registered Account"
+            />
           </div>
-          <span class="small text-secondary flex-shrink-0">
+          <span class="text-xs text-ink-muted shrink-0">
             {{
               player.isTeam
                 ? `${player.teamMembers?.length ?? 0} member${(player.teamMembers?.length ?? 0) === 1 ? '' : 's'}`
@@ -184,13 +190,13 @@ onUnmounted(() => {
         </div>
         <div
           v-if="props.showTeamMembers && player.isTeam && player.teamMembers?.length"
-          class="d-flex flex-wrap gap-2 ps-4"
+          class="flex flex-wrap gap-1.5 pl-8"
           data-testid="stage-lobby-team-members"
         >
           <span
             v-for="member in player.teamMembers"
             :key="member.playerId"
-            class="badge bg-dark border border-secondary text-light fw-normal"
+            class="ms-badge bg-canvas border border-white/20 text-ink font-normal"
           >
             {{ member.displayName }}
           </span>

@@ -43,7 +43,7 @@ test.describe('Classic Solo game, full leaderboards, controls, reconnect & repla
     await submitPlayerGuess(playerA.page, track.cleanTitle);
     await expect(playerA.page.getByText(/Solved/i).first()).toBeVisible({ timeout: 15_000 });
     await submitPlayerGuess(playerA.page, track.artistName);
-    await expect(playerA.page.locator('.alert-success')).toContainText(/Nailed both/i, {
+    await expect(playerA.page.locator('.ms-alert-success')).toContainText(/Nailed both/i, {
       timeout: 15_000,
     });
 

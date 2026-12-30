@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { CheckCircle2, HelpCircle } from '@lucide/vue';
+import { shallowRef } from 'vue';
 import type { RoundThemeStateDto } from '@/types/game';
 
 const props = withDefaults(
@@ -16,7 +17,7 @@ const emit = defineEmits<{
   (e: 'submit-guess', guessText: string): void;
 }>();
 
-const guessInput = ref('');
+const guessInput = shallowRef('');
 
 function handleSubmit(): void {
   const trimmed = guessInput.value.trim();
@@ -29,14 +30,15 @@ function handleSubmit(): void {
 <template>
   <section
     v-if="themeState?.isThemeRound"
-    class="ms-subcard p-3 d-flex flex-column gap-2"
+    class="ms-subcard p-3 flex flex-col gap-2"
     data-testid="player-theme-guess-card"
   >
-    <div class="d-flex justify-content-between align-items-center gap-2">
-      <span class="small fw-semibold text-warning text-uppercase">
-        <i class="bi bi-question-diamond-fill me-1"></i>Theme Round
+    <div class="flex justify-between items-center gap-2">
+      <span class="text-xs font-semibold text-accent uppercase inline-flex items-center gap-1">
+        <HelpCircle :size="14" aria-hidden="true" />
+        <span>Theme Round</span>
       </span>
-      <span v-if="themeState.hasAnyWinner && !themeState.revealedThemeAnswer" class="badge text-bg-success">
+      <span v-if="themeState.hasAnyWinner && !themeState.revealedThemeAnswer" class="ms-badge ms-badge-success">
         Theme Solved!
       </span>
     </div>
@@ -46,13 +48,13 @@ function handleSubmit(): void {
       class="text-center py-1"
       data-testid="player-theme-revealed"
     >
-      <div class="small text-secondary">Round Theme</div>
-      <div class="fw-bold text-warning fs-5">{{ themeState.revealedThemeAnswer }}</div>
+      <div class="text-xs text-ink-muted">Round Theme</div>
+      <div class="font-bold text-accent text-lg">{{ themeState.revealedThemeAnswer }}</div>
     </div>
 
     <div
       v-else-if="!themeState.guessesOpen"
-      class="small text-secondary"
+      class="text-xs text-ink-muted"
       data-testid="player-theme-closed"
     >
       <template v-if="themeState.hasAnyWinner">
@@ -65,25 +67,26 @@ function handleSubmit(): void {
 
     <div
       v-else-if="themeState.hasCallerGuessedCurrentSong"
-      class="small text-info"
+      class="text-xs text-info inline-flex items-center gap-1"
       data-testid="player-theme-already-guessed"
     >
-      <i class="bi bi-check2-circle me-1"></i>Theme guess submitted for this song. Try again next song if not yet solved!
+      <CheckCircle2 :size="14" aria-hidden="true" />
+      <span>Theme guess submitted for this song. Try again next song if not yet solved!</span>
     </div>
 
-    <form v-else class="d-flex gap-2" @submit.prevent="handleSubmit">
+    <form v-else class="flex gap-2" @submit.prevent="handleSubmit">
       <input
         v-model="guessInput"
         type="text"
         maxlength="80"
-        class="form-control form-control-sm bg-dark text-light border-secondary"
+        class="ms-input py-1 text-xs flex-1 min-w-0"
         placeholder="Guess Round Theme..."
         aria-label="Guess Round Theme"
         :disabled="busy"
       />
       <button
         type="submit"
-        class="btn btn-sm btn-warning text-dark fw-semibold flex-shrink-0"
+        class="ms-btn ms-btn-sm ms-btn-accent shrink-0"
         :disabled="busy || !guessInput.trim()"
       >
         Guess
