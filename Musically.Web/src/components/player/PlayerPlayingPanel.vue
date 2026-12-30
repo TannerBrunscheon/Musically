@@ -1,14 +1,6 @@
 <script setup lang="ts">
-import {
-  Check,
-  CheckCircle2,
-  Music,
-  PauseCircle,
-  SkipForward,
-  User,
-  XCircle,
-} from '@lucide/vue';
-import { computed, toRef } from 'vue';
+import { Check, CheckCircle2, PauseCircle, SkipForward, XCircle } from '@lucide/vue';
+import { computed, nextTick, onScopeDispose, shallowRef, toRef, watch } from 'vue';
 import RevealBoard from '@/components/RevealBoard.vue';
 import { usePlayerGuess } from '@/composables/player/usePlayerGuess';
 import { type PlayerSolveOutcome, RoomStatus } from '@/types/game';
@@ -41,6 +33,34 @@ const guess = usePlayerGuess({
   playerSessionId: props.playerSessionId,
   status: toRef(props, 'status'),
   hasSolvedCurrentSong: toRef(props, 'hasSolvedCurrentSong'),
+});
+
+const shakeActive = shallowRef(false);
+let shakeTimerId: ReturnType<typeof setTimeout> | null = null;
+
+watch(
+  () => guess.rejectedFeedback.value,
+  async (feedback) => {
+    if (!feedback) {
+      return;
+    }
+    shakeActive.value = false;
+    await nextTick();
+    shakeActive.value = true;
+    if (shakeTimerId !== null) {
+      clearTimeout(shakeTimerId);
+    }
+    shakeTimerId = setTimeout(() => {
+      shakeActive.value = false;
+      shakeTimerId = null;
+    }, 320);
+  },
+);
+
+onScopeDispose(() => {
+  if (shakeTimerId !== null) {
+    clearTimeout(shakeTimerId);
+  }
 });
 
 const guessPlaceholder = computed(() => {
@@ -90,11 +110,11 @@ const rejectedMessage = computed(() => {
 
   <section class="ms-card p-2.5 sm:p-3.5 md:p-5 flex flex-col gap-2.5 md:gap-3">
     <div class="flex justify-between items-center gap-2">
-      <span class="text-xs uppercase text-ink-muted font-semibold">
-        <span class="hidden sm:inline">Guess Song Title &amp; Artist (Any Order)</span>
-        <span class="sm:hidden">Title &amp; Artist (Any Order)</span>
+      <span class="text-xs uppercase text-ink-muted font-semibold tracking-wider">
+        <span class="hidden sm:inline">Guess Title &amp; Artist (Any Order)</span>
+        <span class="sm:hidden">Title &amp; Artist</span>
       </span>
-      <span class="font-bold font-mono">
+      <span class="font-bold cp-mono text-white">
         {{ formatDurationMs(timeRemainingMs) }}
       </span>
     </div>
@@ -107,13 +127,10 @@ const rejectedMessage = computed(() => {
       aria-label="Song progress"
     ></progress>
 
-    <div class="flex flex-col gap-2.5 md:gap-3">
+    <div class="flex flex-col gap-3 md:gap-4">
       <div v-if="currentTitleMask.trim().length > 0">
-        <div class="flex justify-between items-center mb-1 gap-2">
-          <span class="text-xs uppercase text-ink-muted font-semibold inline-flex items-center gap-1">
-            <Music :size="14" aria-hidden="true" />
-            <span>Song Title</span>
-          </span>
+        <div class="flex justify-between items-center mb-1.5 gap-2">
+          <span class="cp-poster text-base sm:text-lg text-white tracking-wider">Title</span>
           <span v-if="hasSolvedTitle" class="ms-badge ms-badge-success">
             <Check :size="13" aria-hidden="true" />
             <span>Solved</span>
@@ -126,6 +143,7 @@ const rejectedMessage = computed(() => {
         </div>
         <RevealBoard
           :mask="currentTitleMask"
+          variant="title"
           label="Song title reveal board"
           :is-paused="status === RoomStatus.Paused"
           :solved="hasSolvedTitle"
@@ -133,11 +151,8 @@ const rejectedMessage = computed(() => {
       </div>
 
       <div v-if="currentArtistMask.trim().length > 0">
-        <div class="flex justify-between items-center mb-1 gap-2">
-          <span class="text-xs uppercase text-ink-muted font-semibold inline-flex items-center gap-1">
-            <User :size="14" aria-hidden="true" />
-            <span>Artist</span>
-          </span>
+        <div class="flex justify-between items-center mb-1.5 gap-2">
+          <span class="cp-poster text-base sm:text-lg text-white tracking-wider">Artist</span>
           <span v-if="hasSolvedArtist" class="ms-badge ms-badge-success">
             <Check :size="13" aria-hidden="true" />
             <span>Solved</span>
@@ -150,6 +165,7 @@ const rejectedMessage = computed(() => {
         </div>
         <RevealBoard
           :mask="currentArtistMask"
+          variant="artist"
           label="Artist reveal board"
           :is-paused="status === RoomStatus.Paused"
           :solved="hasSolvedArtist"
@@ -198,7 +214,7 @@ const rejectedMessage = computed(() => {
     </div>
 
     <form v-else class="ms-guess-dock flex flex-col gap-2" @submit.prevent="guess.submitGuess">
-      <div class="flex items-stretch">
+      <div class="flex items-stretch" :class="{ 'cp-shake-error': shakeActive }">
         <input
           v-model="guess.guessInput.value"
           type="text"
@@ -214,7 +230,7 @@ const rejectedMessage = computed(() => {
         />
         <button
           type="submit"
-          class="ms-btn ms-btn-lg ms-btn-accent rounded-l-none px-4 md:px-5 ms-touch-target shrink-0"
+          class="cp-btn-accent cp-poster text-lg tracking-wider rounded-l-none px-5 md:px-6 ms-touch-target shrink-0"
           :disabled="!guess.canSubmitGuess.value"
           data-testid="player-guess-submit"
         >
@@ -239,7 +255,7 @@ const rejectedMessage = computed(() => {
             }"
           ></div>
         </div>
-        <div class="text-xs text-accent">
+        <div class="text-xs text-danger font-semibold">
           Cooldown: {{ (guess.cooldownRemainingMs.value / 1000).toFixed(1) }}s
         </div>
       </div>

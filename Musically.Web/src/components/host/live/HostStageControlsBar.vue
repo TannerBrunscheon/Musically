@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { ExternalLink, Monitor } from '@lucide/vue';
 import { computed } from 'vue';
+import InfoTooltip from '@/components/shared/InfoTooltip.vue';
 import { useOptionalHostSession } from '@/composables/host/hostSessionContext';
 
 const props = defineProps<{
@@ -52,18 +54,18 @@ function handleRegenerateStageLink(): void {
 </script>
 
 <template>
-  <section class="ms-card p-3">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <div class="flex flex-wrap items-center gap-2">
-        <span class="text-xs text-ink-muted font-semibold mr-1">Stage Display</span>
-        <button
-          type="button"
-          class="ms-btn ms-btn-sm ms-btn-accent"
-          :disabled="resolvedBusyAction"
-          @click="handleOpenStage"
-        >
-          Open Stage Display
-        </button>
+  <section class="ms-card px-3.5 py-2.5">
+    <div class="flex flex-wrap items-center justify-between gap-2.5">
+      <div class="inline-flex items-center gap-2">
+        <Monitor :size="16" class="text-accent shrink-0" aria-hidden="true" />
+        <span class="text-sm font-bold text-ink">Stage Display</span>
+        <InfoTooltip
+          label="Stage Display"
+          text="Silent read-only TV screen · audio plays strictly from this Host Console."
+        />
+      </div>
+
+      <div class="flex flex-wrap items-center justify-end gap-2">
         <button
           type="button"
           class="ms-btn ms-btn-sm ms-btn-ghost"
@@ -81,9 +83,15 @@ function handleRegenerateStageLink(): void {
         >
           Regenerate Display Link
         </button>
-      </div>
-      <div class="text-xs text-ink-muted">
-        Silent read-only TV screen &middot; audio plays strictly from this Host Console.
+        <button
+          type="button"
+          class="ms-btn ms-btn-sm ms-btn-accent"
+          :disabled="resolvedBusyAction"
+          @click="handleOpenStage"
+        >
+          <span>Open Stage Display</span>
+          <ExternalLink :size="14" aria-hidden="true" />
+        </button>
       </div>
     </div>
   </section>

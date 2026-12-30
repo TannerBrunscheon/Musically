@@ -415,12 +415,12 @@ defineExpose({
 
 .podium-slot--revealed {
   border-style: solid;
-  background: rgba(22, 27, 46, 0.92);
+  background: var(--cp-surface);
 }
 
 .podium-slot--revealed.podium-slot--1 {
-  border-color: rgba(255, 193, 7, 0.75);
-  box-shadow: 0 0 24px rgba(255, 193, 7, 0.22);
+  border-color: rgba(255, 184, 0, 0.75);
+  box-shadow: 0 3px 0 rgba(255, 184, 0, 0.35);
 }
 
 .podium-slot--revealed.podium-slot--2 {

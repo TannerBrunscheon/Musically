@@ -1,30 +1,46 @@
 <script setup lang="ts">
-import {
-  EyeOff,
-  HelpCircle,
-  ListMusic,
-  Monitor,
-  Music,
-  PauseCircle,
-  ShieldAlert,
-  User,
-} from '@lucide/vue';
+import { EyeOff, HelpCircle, Monitor, Music, PauseCircle, ShieldAlert } from '@lucide/vue';
 import QRCode from 'qrcode';
-import { onMounted, shallowRef, watch } from 'vue';
+import { computed, onMounted, shallowRef, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import ChunkedLeaderboardReveal from '@/components/ChunkedLeaderboardReveal.vue';
-import StageJoinQrOverlay from '@/components/stage/StageJoinQrOverlay.vue';
-import StageRaffleDrawOverlay from '@/components/stage/StageRaffleDrawOverlay.vue';
 import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
 import PaginatedLobbyRoster from '@/components/PaginatedLobbyRoster.vue';
 import RevealBoard from '@/components/RevealBoard.vue';
+import StageJoinQrOverlay from '@/components/stage/StageJoinQrOverlay.vue';
+import StageRaffleDrawOverlay from '@/components/stage/StageRaffleDrawOverlay.vue';
 import { STAGE_LOBBY_PAGE_SIZE, useStageDisplay } from '@/composables/useStageDisplay';
 import { RoomStatus } from '@/types/game';
 import { formatDurationMs } from '@/utils/maskUtils';
+import {
+  computeBeatMeterState,
+  computeSharedStageCols,
+  STAGE_BEAT_METER_BLOCKS,
+} from '@/utils/stageBoardLayout';
 
 const route = useRoute();
 const stage = useStageDisplay(route);
 const qrCodeDataUrl = shallowRef<string | null>(null);
+const beatMeterIndices = Array.from({ length: STAGE_BEAT_METER_BLOCKS }, (_, i) => i);
+
+const isActivePlay = computed(
+  () =>
+    stage.status.value === RoomStatus.Buffering ||
+    stage.status.value === RoomStatus.Playing ||
+    stage.status.value === RoomStatus.Paused,
+);
+
+const stageLayout = computed(() =>
+  computeSharedStageCols(stage.currentTitleMask.value, stage.currentArtistMask.value),
+);
+
+const stageTotalRows = computed(() =>
+  Math.max(2, stageLayout.value.titleLines.length + stageLayout.value.artistLines.length),
+);
+
+const beatMeter = computed(() =>
+  computeBeatMeterState(stage.timeRemainingMs.value, stage.durationMs.value),
+);
 
 watch(
   stage.joinUrl,
@@ -43,7 +59,7 @@ watch(
       const rendered = await QRCode.toDataURL(url, {
         width: 260,
         margin: 1,
-        color: { dark: '#0f111a', light: '#ffffff' },
+        color: { dark: '#0e0d12', light: '#ffffff' },
       });
       if (!stale) {
         qrCodeDataUrl.value = rendered;
@@ -87,7 +103,10 @@ defineExpose({
 </script>
 
 <template>
-  <div class="ms-stage-shell mx-auto w-full flex flex-col gap-4">
+  <div
+    class="ms-stage-shell mx-auto w-full flex flex-col"
+    :class="isActivePlay ? 'ms-stage-tv-canvas gap-2' : 'gap-4'"
+  >
     <!-- Connecting / Error / Revoked State -->
     <section
       v-if="stage.connecting.value && !stage.connected.value"
@@ -96,7 +115,7 @@ defineExpose({
       <div class="ms-spinner text-accent mb-3 w-8 h-8" role="status">
         <span class="sr-only">Connecting Stage Display...</span>
       </div>
-      <h1 class="text-2xl font-bold mb-2">Connecting Stage Display...</h1>
+      <h1 class="cp-poster text-3xl mb-2">Connecting Stage Display...</h1>
       <p class="text-ink-muted mb-0">Waiting for room state over SignalR.</p>
     </section>
 
@@ -108,7 +127,7 @@ defineExpose({
         <ShieldAlert v-if="stage.revoked.value" :size="48" class="text-accent" aria-hidden="true" />
         <Monitor v-else :size="48" class="text-danger" aria-hidden="true" />
       </div>
-      <h1 class="text-3xl font-bold mb-2">
+      <h1 class="cp-poster text-4xl mb-2">
         {{ stage.revoked.value ? 'Stage Display Link Revoked' : 'Stage Display Unavailable' }}
       </h1>
       <p class="text-ink-muted mb-0">{{ stage.errorMessage.value }}</p>
@@ -116,16 +135,16 @@ defineExpose({
 
     <!-- Live Read-Only Stage Display -->
     <template v-else-if="stage.roomCode.value">
-      <header class="ms-card px-4 py-3 ms-stage-header">
+      <header class="ms-stage-header px-4 py-2.5">
         <div class="flex items-center gap-3 flex-wrap">
-          <div class="flex items-center gap-2 font-bold text-xl">
-            <Music :size="22" class="text-accent" aria-hidden="true" />
-            <span>Musically</span>
+          <div class="flex items-center gap-2">
+            <Music :size="20" class="text-accent" aria-hidden="true" />
+            <span class="cp-poster text-2xl tracking-wide text-white leading-none">Musically</span>
           </div>
           <div class="hidden sm:block w-px h-6 bg-white/20" aria-hidden="true"></div>
           <div class="flex items-baseline gap-2">
-            <span class="text-xs uppercase text-ink-muted">Room</span>
-            <span class="ms-room-code text-accent text-3xl">{{ stage.roomCode.value }}</span>
+            <span class="text-xs uppercase font-bold tracking-wider ms-stage-label-muted">Room</span>
+            <span class="ms-stage-header-code cp-mono">{{ stage.roomCode.value }}</span>
           </div>
         </div>
 
@@ -143,7 +162,11 @@ defineExpose({
           </div>
           <div
             v-if="stage.leagueName.value"
-            :class="stage.eventTitle.value ? 'text-xs text-accent font-semibold' : 'text-2xl font-bold text-ink leading-tight'"
+            :class="
+              stage.eventTitle.value
+                ? 'text-xs text-accent font-semibold'
+                : 'text-2xl font-bold text-ink leading-tight'
+            "
             data-testid="stage-league-name"
           >
             {{ stage.leagueName.value }}
@@ -151,21 +174,28 @@ defineExpose({
         </div>
         <div v-else class="hidden lg:block"></div>
 
-        <div class="flex items-center gap-3 flex-wrap text-ink-muted lg:justify-end">
-          <span v-if="stage.status.value !== RoomStatus.Lobby" class="text-lg font-semibold text-ink">
+        <div class="flex items-center gap-3 flex-wrap lg:justify-end">
+          <span
+            v-if="stage.status.value !== RoomStatus.Lobby"
+            class="text-base sm:text-lg font-bold text-white"
+          >
             Round {{ stage.gameRoundNumber.value || 1 }} / {{ stage.totalRounds.value }} &middot;
             Song {{ stage.songNumber.value || 1 }} / {{ stage.effectiveSongsInRound.value }}
           </span>
-          <span v-if="stage.roundPlaylistName.value" class="text-base text-ink">
-            &middot; {{ stage.roundPlaylistName.value }}
+          <span class="text-sm sm:text-base ms-stage-label-muted">
+            {{ stage.activePlayerCount.value }} players
           </span>
-          <span class="text-base">{{ stage.activePlayerCount.value }} players</span>
-          <span v-if="stage.reconnecting.value" class="text-accent text-xs">Reconnecting...</span>
+          <span v-if="stage.reconnecting.value" class="text-accent text-xs font-semibold">
+            Reconnecting...
+          </span>
         </div>
       </header>
 
       <div
-        v-if="stage.roundTheme.value?.isThemeRound && (stage.roundTheme.value.revealedThemeAnswer || stage.roundTheme.value.hasAnyWinner)"
+        v-if="
+          stage.roundTheme.value?.isThemeRound &&
+          (stage.roundTheme.value.revealedThemeAnswer || stage.roundTheme.value.hasAnyWinner)
+        "
         class="ms-card px-4 py-2 text-center font-bold text-lg flex items-center justify-center gap-2"
         :class="
           stage.roundTheme.value.revealedThemeAnswer
@@ -176,18 +206,27 @@ defineExpose({
       >
         <HelpCircle :size="20" aria-hidden="true" />
         <span>
-          {{ stage.roundTheme.value.revealedThemeAnswer ? `Round Theme: ${stage.roundTheme.value.revealedThemeAnswer}` : 'Theme Solved!' }}
+          {{
+            stage.roundTheme.value.revealedThemeAnswer
+              ? `Round Theme: ${stage.roundTheme.value.revealedThemeAnswer}`
+              : 'Theme Solved!'
+          }}
         </span>
       </div>
 
       <!-- LOBBY: Room Code + QR + Auto-Scrolling Paginated Roster -->
-      <div v-if="stage.status.value === RoomStatus.Lobby" class="grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1">
+      <div
+        v-if="stage.status.value === RoomStatus.Lobby"
+        class="grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1"
+      >
         <div class="lg:col-span-5">
-          <section class="ms-card p-6 md:p-8 text-center h-full flex flex-col justify-center items-center gap-3">
-            <div class="text-xs uppercase text-ink-muted font-semibold">
+          <section
+            class="ms-card p-6 md:p-8 text-center h-full flex flex-col justify-center items-center gap-3"
+          >
+            <div class="text-xs uppercase text-ink-muted font-bold tracking-wider">
               {{ stage.eventTitle.value || 'Join the Game' }}
             </div>
-            <div class="ms-stage-room-code text-accent font-bold">{{ stage.roomCode.value }}</div>
+            <div class="ms-stage-room-code cp-mono">{{ stage.roomCode.value }}</div>
             <div v-if="qrCodeDataUrl" class="ms-qr-frame">
               <img
                 :src="qrCodeDataUrl"
@@ -196,9 +235,11 @@ defineExpose({
                 height="260"
               />
             </div>
-            <div class="text-base text-info break-all">{{ stage.joinUrl.value }}</div>
+            <div class="text-base text-info break-all font-semibold">{{ stage.joinUrl.value }}</div>
             <p class="text-ink-muted text-xs mb-0">
-              Scan the QR code or visit <code class="text-accent font-mono">/play/{{ stage.roomCode.value }}</code> on your phone.
+              Scan the QR code or visit
+              <code class="text-accent font-mono">/play/{{ stage.roomCode.value }}</code> on your
+              phone.
             </p>
           </section>
         </div>
@@ -221,74 +262,90 @@ defineExpose({
         </div>
       </div>
 
-      <!-- ACTIVE PLAY: Clean Letter Reveal Game Board (Zero Standings / Zero Solve Feed) -->
-      <section
-        v-else-if="
-          stage.status.value === RoomStatus.Buffering ||
-          stage.status.value === RoomStatus.Playing ||
-          stage.status.value === RoomStatus.Paused
-        "
-        class="ms-card p-6 md:p-8 my-auto"
-      >
-        <div class="flex justify-between items-center mb-3 gap-3">
-          <span class="uppercase text-ink-muted font-semibold inline-flex items-center gap-2 text-sm">
-            <ListMusic :size="18" class="text-info" aria-hidden="true" />
-            <span>Guess the Song Title &amp; Artist</span>
-          </span>
-          <span class="text-3xl sm:text-4xl font-bold font-mono text-accent">
-            {{ formatDurationMs(stage.timeRemainingMs.value) }}
-          </span>
-        </div>
-
-        <progress
-          class="ms-song-progress ms-song-progress--stage mb-4"
-          :class="{ 'ms-song-progress--paused': stage.status.value === RoomStatus.Paused }"
-          :value="stage.progressPercent.value"
-          max="100"
-          aria-label="Song progress"
-        ></progress>
-
-        <div v-if="stage.status.value === RoomStatus.Buffering" class="text-center py-10 text-ink-muted">
-          <div class="ms-spinner text-accent mb-3 w-8 h-8" role="status"></div>
-          <div class="text-xl">Get ready &mdash; loading next track...</div>
-        </div>
-
-        <template v-else>
+      <!-- ACTIVE PLAY: Locked-Geometry Proportional Board + Bottom-Center Straddle Pill Timer -->
+      <template v-else-if="isActivePlay">
+        <div
+          class="flex-1 flex flex-col justify-center items-center gap-[clamp(0.75rem,3.2cqh,2.25rem)] min-h-0 px-2"
+        >
           <div
-            v-if="stage.status.value === RoomStatus.Paused"
-            class="ms-alert ms-alert-warning text-center text-lg mb-4 flex items-center justify-center gap-2"
+            v-if="stage.status.value === RoomStatus.Buffering"
+            class="text-center text-ink-muted"
           >
-            <PauseCircle :size="20" aria-hidden="true" />
-            <span>Paused &mdash; waiting for host audio to resume</span>
+            <div class="ms-spinner text-accent mb-3 w-8 h-8" role="status"></div>
+            <div class="cp-poster text-3xl text-white">Get Ready &mdash; Loading Next Track</div>
           </div>
 
-          <div class="flex flex-col gap-4">
-            <div v-if="stage.currentTitleMask.value.trim().length > 0">
-              <div class="uppercase text-ink-muted font-semibold mb-2 text-sm inline-flex items-center gap-1.5">
-                <Music :size="15" aria-hidden="true" />
-                <span>Song Title</span>
-              </div>
+          <template v-else>
+            <div
+              v-if="stage.status.value === RoomStatus.Paused"
+              class="ms-alert ms-alert-warning text-center text-base sm:text-lg flex items-center justify-center gap-2"
+            >
+              <PauseCircle :size="20" aria-hidden="true" />
+              <span>Paused &mdash; waiting for host audio to resume</span>
+            </div>
+
+            <div
+              v-if="stage.currentTitleMask.value.trim().length > 0"
+              class="flex flex-col items-center w-full"
+            >
+              <div class="cp-poster text-white ms-stage-board-label">Title</div>
               <RevealBoard
                 :mask="stage.currentTitleMask.value"
+                variant="title"
                 label="Stage song title reveal board"
                 :is-paused="stage.status.value === RoomStatus.Paused"
+                stage-mode
+                :stage-lines="stageLayout.titleLines"
+                :stage-cols="stageLayout.cols"
+                :stage-total-rows="stageTotalRows"
               />
             </div>
 
-            <div v-if="stage.currentArtistMask.value.trim().length > 0">
-              <div class="uppercase text-ink-muted font-semibold mb-2 text-sm inline-flex items-center gap-1.5">
-                <User :size="15" aria-hidden="true" />
-                <span>Artist</span>
-              </div>
+            <div
+              v-if="stage.currentArtistMask.value.trim().length > 0"
+              class="flex flex-col items-center w-full"
+            >
+              <div class="cp-poster text-white ms-stage-board-label">Artist</div>
               <RevealBoard
                 :mask="stage.currentArtistMask.value"
+                variant="artist"
                 label="Stage artist reveal board"
                 :is-paused="stage.status.value === RoomStatus.Paused"
+                stage-mode
+                :stage-lines="stageLayout.artistLines"
+                :stage-cols="stageLayout.cols"
+                :stage-total-rows="stageTotalRows"
               />
             </div>
+          </template>
+        </div>
+
+        <!-- Option C: Bottom-Center Straddle Pill Timer (30 Left-to-Right Beat Meter Blocks) -->
+        <div
+          class="ms-stage-beat-wrap"
+          data-testid="stage-beat-meter"
+          role="timer"
+          :aria-label="`Time remaining ${formatDurationMs(stage.timeRemainingMs.value)}`"
+        >
+          <div class="ms-stage-beat-track" aria-hidden="true">
+            <span
+              v-for="idx in beatMeterIndices"
+              :key="idx"
+              class="ms-stage-beat-block"
+              :class="{
+                'ms-stage-beat-block--lit': idx < beatMeter.litBlocks && !beatMeter.isUrgent,
+                'ms-stage-beat-block--urgent': idx < beatMeter.litBlocks && beatMeter.isUrgent,
+              }"
+            ></span>
           </div>
-        </template>
-      </section>
+          <div
+            class="ms-stage-timer-pill cp-mono"
+            :class="{ 'ms-stage-timer-pill--urgent': beatMeter.isUrgent }"
+          >
+            {{ formatDurationMs(stage.timeRemainingMs.value) }}
+          </div>
+        </div>
+      </template>
 
       <!-- SONG SUMMARY / ROUND SUMMARY: Answer Reveal + Dual Bottom-Up Chunked Scoreboards -->
       <div
@@ -310,7 +367,7 @@ defineExpose({
           >
             <div class="mb-2">
               <span
-                class="text-xs uppercase font-semibold"
+                class="text-xs uppercase font-bold tracking-wider"
                 :class="stage.status.value === RoomStatus.RoundSummary ? 'text-accent' : 'text-info'"
               >
                 {{
@@ -369,7 +426,7 @@ defineExpose({
             data-testid="stage-hidden-standings-notice"
           >
             <EyeOff :size="44" class="mb-3 text-accent" aria-hidden="true" />
-            <h3 class="text-2xl font-bold text-ink mb-2">Standings Hidden</h3>
+            <h3 class="cp-poster text-3xl text-ink mb-2">Standings Hidden</h3>
             <p class="mb-0">Scores will be revealed at the end of this round.</p>
           </section>
           <section v-else class="ms-card p-4 h-full">
@@ -378,7 +435,9 @@ defineExpose({
               :players="stage.secondaryBoardPlayers.value"
               :title="stage.secondaryBoardTitle.value"
               :revealed-step-index="stage.revealedStepIndex.value"
-              :immediate="stage.scoreboardRevealed.value || stage.scoreboardRevealIntervalMs.value === 0"
+              :immediate="
+                stage.scoreboardRevealed.value || stage.scoreboardRevealIntervalMs.value === 0
+              "
               :auto-paginate-after-complete="true"
               :show-team-members="stage.showTeamMembersOnStage.value"
               show-podium
@@ -394,10 +453,10 @@ defineExpose({
         data-testid="stage-finished-screen"
       >
         <div class="text-center">
-          <div class="text-xs uppercase text-accent font-semibold mb-1">
+          <div class="text-xs uppercase text-accent font-bold tracking-wider mb-1">
             Game Ended
           </div>
-          <h1 class="text-3xl sm:text-4xl font-bold mb-0">
+          <h1 class="cp-poster text-4xl sm:text-5xl mb-0">
             Final Standings ({{ stage.totalRounds.value }} Round{{
               stage.totalRounds.value === 1 ? '' : 's'
             }})
@@ -410,7 +469,9 @@ defineExpose({
             :players="stage.secondaryBoardPlayers.value"
             :title="stage.secondaryBoardTitle.value"
             :revealed-step-index="stage.revealedStepIndex.value"
-            :immediate="stage.scoreboardRevealed.value || stage.scoreboardRevealIntervalMs.value === 0"
+            :immediate="
+              stage.scoreboardRevealed.value || stage.scoreboardRevealIntervalMs.value === 0
+            "
             :auto-paginate-after-complete="true"
             :show-team-members="stage.showTeamMembersOnStage.value"
             show-podium
@@ -431,8 +492,19 @@ defineExpose({
 
 <style scoped>
 .ms-stage-shell {
-  max-width: 90rem;
-  min-height: calc(100dvh - 2rem);
+  max-width: 96rem;
+  min-height: calc(100dvh - 1.5rem);
+}
+
+.ms-stage-tv-canvas {
+  container-type: size;
+  height: calc(100dvh - 1.5rem);
+  overflow-x: hidden;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: clamp(0.5rem, 2cqh, 1.25rem);
 }
 
 .ms-stage-header {
@@ -440,7 +512,10 @@ defineExpose({
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0.75rem 1rem;
+  background-color: var(--cp-elevated);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: max(10px, 1.1cqi);
 }
 
 @media (min-width: 992px) {
@@ -451,9 +526,80 @@ defineExpose({
   }
 }
 
+.ms-stage-label-muted {
+  color: #9e94a0;
+}
+
+.ms-stage-header-code {
+  color: var(--cp-accent);
+  font-size: clamp(1.35rem, 2.3cqi, 2rem);
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  line-height: 1;
+}
+
 .ms-stage-room-code {
+  color: var(--cp-accent);
   font-size: clamp(2.5rem, 6vw, 4.5rem);
+  font-weight: 800;
   letter-spacing: 0.25rem;
   line-height: 1;
+}
+
+.ms-stage-board-label {
+  font-size: max(1.1rem, 2.5cqi);
+  margin-bottom: max(0.5rem, 1.25cqi);
+  letter-spacing: 0.08em;
+}
+
+/* Option C: Bottom-Center Straddle Pill Timer */
+.ms-stage-beat-wrap {
+  position: relative;
+  flex-shrink: 0;
+  width: 100%;
+  min-height: max(3.25rem, 7.5cqh);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(0.65rem, 1.4cqh) max(0.5rem, 1.5cqi);
+}
+
+.ms-stage-beat-track {
+  display: grid;
+  grid-template-columns: repeat(30, minmax(0, 1fr));
+  gap: max(2px, 0.45cqi);
+  width: 100%;
+  height: max(8px, 1.3cqi);
+}
+
+.ms-stage-beat-block {
+  border-radius: max(2px, 0.25cqi);
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.ms-stage-beat-block--lit {
+  background-color: var(--cp-gold);
+}
+
+.ms-stage-beat-block--urgent {
+  background-color: var(--cp-accent);
+}
+
+.ms-stage-timer-pill {
+  position: absolute;
+  z-index: 10;
+  background-color: var(--cp-bg);
+  border: max(1.5px, 0.2cqi) solid var(--cp-gold);
+  color: #ffffff;
+  font-size: clamp(1.1rem, min(2.6cqi, 4.2cqh), 2.4rem);
+  font-weight: 800;
+  line-height: 1;
+  padding: max(0.28rem, 0.45cqi) max(0.75rem, 1.4cqi);
+  border-radius: max(6px, 0.8cqi);
+}
+
+.ms-stage-timer-pill--urgent {
+  border-color: var(--cp-accent);
+  color: var(--cp-accent);
 }
 </style>
