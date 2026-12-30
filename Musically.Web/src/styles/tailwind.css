@@ -1,0 +1,291 @@
+/* Keep bootstrap after Tailwind base (Preflight) so unmigrated Bootstrap forms/grids stay intact during Slices 1-3, while .ms-* components and Tailwind utilities override Bootstrap. */
+@layer theme, base, bootstrap, components, utilities;
+
+@import "bootstrap/dist/css/bootstrap.min.css" layer(bootstrap);
+@import "tailwindcss";
+
+@layer bootstrap {
+  /* Restore WCAG AA secondary text color without altering --bs-secondary-rgb (used by .bg-secondary). Removed in Slice 4 with Bootstrap. */
+  .text-secondary {
+    color: #b5c1d6 !important;
+  }
+}
+
+@theme {
+  --color-canvas: #0c0e17;
+  --color-elevated: #141827;
+  --color-surface: #1b2136;
+  --color-accent: #f59e0b;
+  --color-accent-hover: #fbbf24;
+  --color-primary: #6366f1;
+  --color-primary-hover: #4f46e5;
+  --color-success: #10b981;
+  --color-danger: #ef4444;
+  --color-info: #0dcaf0;
+  --color-ink: #f8fafc;
+  --color-ink-muted: #b5c1d6;
+  --color-gold: #fbbf24;
+  --color-silver: #cbd5e1;
+  --color-bronze: #d97706;
+  --font-sans:
+    'Inter',
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@layer components {
+  /* Semantic buttons */
+  .ms-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.4rem 0.8rem;
+    border-radius: 0.375rem;
+    border: 1px solid transparent;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.4;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .ms-btn {
+      transition:
+        background-color 140ms ease,
+        border-color 140ms ease,
+        color 140ms ease;
+    }
+  }
+
+  .ms-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .ms-btn-sm {
+    padding: 0.25rem 0.55rem;
+    font-size: 0.8125rem;
+    gap: 0.35rem;
+  }
+
+  .ms-btn-lg {
+    padding: 0.55rem 1rem;
+    font-size: 1rem;
+    gap: 0.5rem;
+  }
+
+  .ms-btn-accent {
+    background-color: var(--color-accent);
+    border-color: var(--color-accent);
+    color: var(--color-canvas);
+  }
+
+  .ms-btn-accent:hover:not(:disabled) {
+    background-color: var(--color-accent-hover);
+    border-color: var(--color-accent-hover);
+    color: var(--color-canvas);
+  }
+
+  .ms-btn-primary {
+    background-color: var(--color-primary);
+    border-color: var(--color-primary);
+    color: #ffffff;
+  }
+
+  .ms-btn-primary:hover:not(:disabled) {
+    background-color: var(--color-primary-hover);
+    border-color: var(--color-primary-hover);
+    color: #ffffff;
+  }
+
+  .ms-btn-outline-accent {
+    background-color: transparent;
+    border-color: rgb(245 158 11 / 0.7);
+    color: var(--color-accent);
+  }
+
+  .ms-btn-outline-accent:hover:not(:disabled) {
+    background-color: rgb(245 158 11 / 0.14);
+    border-color: var(--color-accent);
+    color: var(--color-accent-hover);
+  }
+
+  .ms-btn-outline-light {
+    background-color: transparent;
+    border-color: rgb(255 255 255 / 0.3);
+    color: var(--color-ink);
+  }
+
+  .ms-btn-outline-light:hover:not(:disabled) {
+    background-color: rgb(255 255 255 / 0.1);
+    border-color: rgb(255 255 255 / 0.5);
+    color: #ffffff;
+  }
+
+  .ms-btn-danger {
+    background-color: var(--color-danger);
+    border-color: var(--color-danger);
+    color: #ffffff;
+  }
+
+  .ms-btn-danger:hover:not(:disabled) {
+    background-color: #dc2626;
+    border-color: #dc2626;
+    color: #ffffff;
+  }
+
+  /* Semantic inputs & selects */
+  .ms-input,
+  .ms-select {
+    display: block;
+    width: 100%;
+    padding: 0.4rem 0.7rem;
+    border-radius: 0.375rem;
+    border: 1px solid rgb(255 255 255 / 0.22);
+    background-color: #0f1320;
+    color: var(--color-ink);
+    font-size: 0.875rem;
+    line-height: 1.5;
+  }
+
+  .ms-input::placeholder {
+    color: var(--color-ink-muted);
+    opacity: 0.7;
+  }
+
+  .ms-input:focus-visible,
+  .ms-select:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 0;
+    border-color: var(--color-accent);
+  }
+
+  .ms-input:disabled,
+  .ms-select:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .ms-input-lg {
+    padding: 0.55rem 0.85rem;
+    font-size: 1.125rem;
+  }
+
+  /* Semantic badges */
+  .ms-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.2em 0.55em;
+    border-radius: 0.375rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1.15;
+    white-space: nowrap;
+  }
+
+  .ms-badge-accent {
+    background-color: var(--color-accent);
+    color: var(--color-canvas);
+  }
+
+  .ms-badge-success {
+    background-color: var(--color-success);
+    color: var(--color-canvas);
+  }
+
+  .ms-badge-danger {
+    background-color: var(--color-danger);
+    color: #ffffff;
+  }
+
+  .ms-badge-info {
+    background-color: var(--color-info);
+    color: var(--color-canvas);
+  }
+
+  .ms-badge-muted {
+    background-color: rgb(255 255 255 / 0.1);
+    border: 1px solid rgb(255 255 255 / 0.16);
+    color: var(--color-ink-muted);
+  }
+
+  /* Semantic alerts */
+  .ms-alert {
+    padding: 0.65rem 0.9rem;
+    border-radius: 0.45rem;
+    border: 1px solid transparent;
+    font-size: 0.875rem;
+    line-height: 1.45;
+  }
+
+  .ms-alert-info {
+    background-color: rgb(13 202 240 / 0.12);
+    border-color: rgb(13 202 240 / 0.4);
+    color: #cff4fc;
+  }
+
+  .ms-alert-success {
+    background-color: rgb(16 185 129 / 0.14);
+    border-color: rgb(16 185 129 / 0.45);
+    color: #d1fae5;
+  }
+
+  .ms-alert-warning {
+    background-color: rgb(245 158 11 / 0.14);
+    border-color: rgb(245 158 11 / 0.45);
+    color: #fef3c7;
+  }
+
+  .ms-alert-danger {
+    background-color: rgb(239 68 68 / 0.14);
+    border-color: rgb(239 68 68 / 0.45);
+    color: #fee2e2;
+  }
+
+  /* Semantic dark table */
+  .ms-table {
+    width: 100%;
+    border-collapse: collapse;
+    color: var(--color-ink);
+    font-size: 0.875rem;
+  }
+
+  .ms-table th,
+  .ms-table td {
+    padding: 0.55rem 0.65rem;
+    border-bottom: 1px solid rgb(255 255 255 / 0.1);
+    vertical-align: middle;
+  }
+
+  .ms-table thead th {
+    font-weight: 600;
+    color: var(--color-ink-muted);
+    border-bottom-color: rgb(255 255 255 / 0.2);
+  }
+
+  /* Semantic spinner */
+  .ms-spinner {
+    display: inline-block;
+    width: 1.25rem;
+    height: 1.25rem;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 9999px;
+    animation: ms-spin 0.75s linear infinite;
+  }
+
+  @keyframes ms-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+}

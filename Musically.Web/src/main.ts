@@ -1,4 +1,4 @@
-import 'bootstrap/dist/css/bootstrap.min.css';
+import './styles/tailwind.css';
 import 'bootstrap-icons/font/bootstrap-icons.css';
 import './styles/game.css';
 import './styles/host.css';
