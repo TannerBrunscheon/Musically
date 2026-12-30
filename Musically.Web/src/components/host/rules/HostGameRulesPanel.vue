@@ -547,12 +547,14 @@ defineExpose({
     </div>
 
     <HostRaffleRulesSection
+      :class="{ 'opacity-75': locked }"
       :model-value="localOptions.raffles"
       :disabled="isDisabled"
       @update:model-value="emitDraft({ ...localOptions, raffles: $event })"
     />
 
     <HostThemeRulesSection
+      :class="{ 'opacity-75': locked }"
       :model-value="localOptions.theme ?? DEFAULT_THEME_RULES"
       :locked="locked"
       :disabled="busy"

@@ -263,8 +263,9 @@ describe('HostView, StageView & PlayerView live state rendering', () => {
       exposed.currentTitleMask.value = 'M_______ S______';
       exposed.currentArtistMask.value = 'S_____ Q______';
     });
-    expect(playHtml).toContain('Guess the Song Title');
     expect(playHtml).toContain('Stage song title reveal board');
+    expect(playHtml).toContain('Stage artist reveal board');
+    expect(playHtml).toContain('data-testid="stage-beat-meter"');
     expect(playHtml).not.toContain('Live Solve Feed');
     expect(playHtml).not.toContain('Top Standings');
     expect(playHtml).not.toContain('Skip Song');

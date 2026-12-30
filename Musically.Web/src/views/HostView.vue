@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   AlertTriangle,
+  Lock,
   LogIn,
   Play,
   Radio,
@@ -448,6 +449,12 @@ defineExpose({
           >
             <SlidersVertical :size="14" aria-hidden="true" />
             <span>Game Rules</span>
+            <Lock
+              v-if="host.status.value !== RoomStatus.Lobby"
+              :size="13"
+              class="text-ink-muted shrink-0"
+              aria-label="Locked"
+            />
           </button>
         </div>
       </div>

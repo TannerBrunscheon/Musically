@@ -118,21 +118,16 @@ function descriptorIconClass(ruleKey: string): string {
 </script>
 
 <template>
-  <div class="ms-subcard p-3 flex flex-col gap-3" data-testid="host-raffle-rules-section">
+  <section class="ms-card p-3.5 md:p-4 flex flex-col gap-3" data-testid="host-raffle-rules-section">
     <div class="flex justify-between items-center gap-2 flex-wrap">
-      <div>
-        <div class="font-semibold inline-flex items-center gap-1.5">
-          <Ticket :size="16" class="text-accent shrink-0" aria-hidden="true" />
-          <span>Drink Raffles</span>
-          <InfoTooltip
-            label="Drink Raffles"
-            text="Players earn numbered raffle tickets during songs. Draw winners between songs or rounds on the Stage Display."
-          />
-        </div>
-        <div class="text-xs text-ink-muted">
-          Locked once Round 1 starts. Disabled automatically on Hardcore Purist.
-        </div>
-      </div>
+      <h3 class="text-sm font-bold mb-0 text-accent inline-flex items-center gap-1.5">
+        <Ticket :size="15" aria-hidden="true" />
+        <span>Drink Raffles</span>
+        <InfoTooltip
+          label="Drink Raffles"
+          text="Players earn numbered raffle tickets during songs. Draw winners between songs or rounds on the Stage Display. Disabled automatically on Hardcore Purist."
+        />
+      </h3>
       <label class="inline-flex items-center gap-2 text-xs text-ink cursor-pointer" for="rafflesEnabledSwitch">
         <input
           id="rafflesEnabledSwitch"
@@ -257,5 +252,5 @@ function descriptorIconClass(ruleKey: string): string {
         </ul>
       </div>
     </template>
-  </div>
+  </section>
 </template>

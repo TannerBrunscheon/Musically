@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { HelpCircle, Lock } from '@lucide/vue';
+import { HelpCircle } from '@lucide/vue';
 import InfoTooltip from '@/components/shared/InfoTooltip.vue';
 import {
   ThemeRevealTiming,
@@ -41,24 +41,16 @@ function handleNumberInput(
 </script>
 
 <template>
-  <section class="ms-subcard p-3" data-testid="host-theme-rules-section">
-    <div class="flex justify-between items-center flex-wrap gap-2 mb-2">
-      <div class="font-semibold text-xs text-ink inline-flex items-center gap-1">
-        <HelpCircle :size="14" class="text-accent shrink-0" aria-hidden="true" />
+  <section class="ms-card p-3.5 md:p-4 flex flex-col gap-3" data-testid="host-theme-rules-section">
+    <div class="flex justify-between items-center flex-wrap gap-2">
+      <h3 class="text-sm font-bold mb-0 text-accent inline-flex items-center gap-1.5">
+        <HelpCircle :size="15" aria-hidden="true" />
         <span>Theme Rounds &amp; Playlist Privacy</span>
         <InfoTooltip
           label="Theme Rounds & Playlist Privacy"
           text="Hides playlist names from players/stage on non-Theme rounds and sets default rules for Theme Rounds."
         />
-      </div>
-      <span
-        v-if="locked"
-        class="ms-badge ms-badge-muted"
-        data-testid="theme-rules-locked-badge"
-      >
-        <Lock :size="11" aria-hidden="true" />
-        <span>Locked</span>
-      </span>
+      </h3>
     </div>
 
     <div class="flex flex-col gap-3">
