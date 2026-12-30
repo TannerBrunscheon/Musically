@@ -46,6 +46,9 @@ import {
   DEFAULT_REVEAL_INTERVAL_MS,
   REVEAL_SPEED_PRESETS,
 } from '@/utils/scoreboardReveal';
+import { handleTablistKeydown } from '@/utils/tablistKeys';
+
+const SETUP_TABS = ['setup', 'rules'] as const;
 
 const props = defineProps<{
   authDisplayName: string | null;
@@ -70,6 +73,12 @@ const hostDisplayName = ref(props.authDisplayName || 'Host');
 const totalRoundsInput = ref(DEFAULT_GAME_ROUNDS);
 const songsPerRoundInput = ref(DEFAULT_SONGS_PER_ROUND);
 const activeSetupTab = ref<'setup' | 'rules'>('setup');
+
+function handleSetupTabKeydown(event: KeyboardEvent): void {
+  handleTablistKeydown(event, SETUP_TABS, activeSetupTab.value, (next) => {
+    activeSetupTab.value = next;
+  });
+}
 const matchSettingsModel = defineModel<MatchEventSettingsDto>('matchSettings', {
   default: () => ({ ...DEFAULT_MATCH_EVENT_SETTINGS }),
 });
@@ -352,18 +361,18 @@ defineExpose({
           <div class="font-semibold text-ink">{{ boundLeague.name }}</div>
         </div>
         <div class="flex flex-wrap items-center gap-3">
-          <label class="inline-flex items-center gap-2 text-xs font-semibold text-ink cursor-pointer" for="league-counts-toward-standings">
-            <input
-              id="league-counts-toward-standings"
-              v-model="countsTowardStandings"
-              class="ms-checkbox"
-              type="checkbox"
-            />
-            <span class="inline-flex items-center">
-              Counts Toward Standings
-              <InfoTooltip text="Uncheck for an Exhibition / Fun Night (scores won't affect League Standings; attendance still counts toward Regular if enabled)." />
-            </span>
-          </label>
+          <div class="inline-flex items-center gap-1">
+            <label class="inline-flex items-center gap-2 text-xs font-semibold text-ink cursor-pointer" for="league-counts-toward-standings">
+              <input
+                id="league-counts-toward-standings"
+                v-model="countsTowardStandings"
+                class="ms-checkbox"
+                type="checkbox"
+              />
+              <span>Counts Toward Standings</span>
+            </label>
+            <InfoTooltip label="Counts Toward Standings" text="Uncheck for an Exhibition / Fun Night (scores won't affect League Standings; attendance still counts toward Regular if enabled)." />
+          </div>
           <button
             v-if="isLeagueAdmin && isLeagueRulesModified"
             type="button"
@@ -411,13 +420,19 @@ defineExpose({
         <span>{{ displayedError }}</span>
       </div>
 
-      <div class="ms-tab-bar mb-3" role="tablist" aria-label="Game Setup Sections">
+      <div
+        class="ms-tab-bar ms-tabs-scroll mb-3"
+        role="tablist"
+        aria-label="Game Setup Sections"
+        @keydown="handleSetupTabKeydown"
+      >
         <button
           type="button"
           role="tab"
-          class="ms-tab-btn"
+          class="ms-tab-btn shrink-0"
           :class="{ 'ms-tab-btn--active': activeSetupTab === 'setup' }"
           :aria-selected="activeSetupTab === 'setup'"
+          :tabindex="activeSetupTab === 'setup' ? 0 : -1"
           @click="activeSetupTab = 'setup'"
         >
           Room Setup
@@ -425,9 +440,10 @@ defineExpose({
         <button
           type="button"
           role="tab"
-          class="ms-tab-btn inline-flex items-center gap-1.5"
+          class="ms-tab-btn shrink-0 inline-flex items-center gap-1.5"
           :class="{ 'ms-tab-btn--active': activeSetupTab === 'rules' }"
           :aria-selected="activeSetupTab === 'rules'"
+          :tabindex="activeSetupTab === 'rules' ? 0 : -1"
           @click="activeSetupTab = 'rules'"
         >
           <SlidersVertical :size="14" aria-hidden="true" />
@@ -572,8 +588,9 @@ defineExpose({
             <input
               id="setupAutoAdvance"
               v-model="autoAdvanceEnabled"
-              class="ms-checkbox"
+              class="ms-switch"
               type="checkbox"
+              switch
               role="switch"
             />
             <span>Auto-advance after Summary</span>

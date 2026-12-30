@@ -54,6 +54,8 @@ export function handleTablistKeydown<T extends string>(
   const container = event.currentTarget;
   if (typeof HTMLElement !== 'undefined' && container instanceof HTMLElement) {
     const buttons = container.querySelectorAll<HTMLButtonElement>('[role="tab"]');
-    buttons.item(nextIndex)?.focus();
+    const targetBtn = buttons.item(nextIndex);
+    targetBtn?.focus();
+    targetBtn?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }
 }

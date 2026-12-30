@@ -231,7 +231,6 @@ defineExpose({
           v-if="isPaginating"
           type="button"
           class="ms-btn ms-btn-sm ms-btn-ghost py-0.5 px-2"
-          :aria-pressed="paginationPaused"
           :aria-label="
             paginationPaused
               ? 'Resume leaderboard auto-pagination'

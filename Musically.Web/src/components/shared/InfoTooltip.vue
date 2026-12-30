@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Info } from '@lucide/vue';
-import { computed, useId, useTemplateRef } from 'vue';
+import { computed, onScopeDispose, shallowRef, useId, useTemplateRef } from 'vue';
 
 const { text, label } = defineProps<{
   text: string;
@@ -8,17 +8,52 @@ const { text, label } = defineProps<{
 }>();
 
 const tipId = useId();
+const triggerRef = useTemplateRef<HTMLButtonElement>('triggerRef');
 const bubbleRef = useTemplateRef<HTMLElement>('bubbleRef');
+const isOpen = shallowRef(false);
 const anchorName = computed(() => `--ms-tip-${tipId.replace(/[^a-zA-Z0-9_-]/g, '')}`);
 
+let closeTimerId: ReturnType<typeof setTimeout> | null = null;
+let cachedHintSupport: boolean | null = null;
+
+function supportsPopoverHint(): boolean {
+  if (cachedHintSupport !== null) {
+    return cachedHintSupport;
+  }
+  if (typeof document === 'undefined') {
+    return true;
+  }
+  try {
+    const probe = document.createElement('div');
+    probe.popover = 'hint';
+    cachedHintSupport = probe.popover === 'hint';
+  } catch {
+    cachedHintSupport = false;
+  }
+  return cachedHintSupport;
+}
+
+function cancelClose(): void {
+  if (closeTimerId !== null) {
+    clearTimeout(closeTimerId);
+    closeTimerId = null;
+  }
+}
+
 function showTip(): void {
+  cancelClose();
   const el = bubbleRef.value;
   if (!el || typeof el.showPopover !== 'function') {
     return;
   }
   try {
+    if (!supportsPopoverHint() && el.getAttribute('popover') === 'hint') {
+      el.setAttribute('popover', 'auto');
+    }
     if (!el.matches(':popover-open')) {
-      el.showPopover();
+      const show = el.showPopover as (options?: { source?: HTMLElement }) => void;
+      const trigger = triggerRef.value ?? undefined;
+      show.call(el, trigger ? { source: trigger } : undefined);
     }
   } catch {
     // Ignore unsupported popover state errors.
@@ -26,6 +61,7 @@ function showTip(): void {
 }
 
 function hideTip(): void {
+  cancelClose();
   const el = bubbleRef.value;
   if (!el || typeof el.hidePopover !== 'function') {
     return;
@@ -39,6 +75,14 @@ function hideTip(): void {
   }
 }
 
+function scheduleClose(): void {
+  cancelClose();
+  closeTimerId = setTimeout(() => {
+    closeTimerId = null;
+    hideTip();
+  }, 120);
+}
+
 function handlePointerEnter(event: PointerEvent): void {
   if (event.pointerType !== 'touch') {
     showTip();
@@ -47,23 +91,46 @@ function handlePointerEnter(event: PointerEvent): void {
 
 function handlePointerLeave(event: PointerEvent): void {
   if (event.pointerType !== 'touch') {
-    hideTip();
+    scheduleClose();
   }
 }
+
+function handleBeforeToggle(event: Event): void {
+  const toggleEvent = event as Event & { newState?: string };
+  const el = bubbleRef.value;
+  if (
+    el &&
+    toggleEvent.newState === 'open' &&
+    !supportsPopoverHint() &&
+    el.getAttribute('popover') === 'hint'
+  ) {
+    el.setAttribute('popover', 'auto');
+  }
+}
+
+function handleToggle(event: Event): void {
+  const toggleEvent = event as Event & { newState?: string };
+  isOpen.value = toggleEvent.newState === 'open';
+}
+
+onScopeDispose(cancelClose);
 </script>
 
 <template>
   <span class="ms-info-tip-wrap inline-flex items-center shrink-0 ml-1">
     <button
+      ref="triggerRef"
       type="button"
       class="ms-info-tip"
       :popovertarget="tipId"
+      popovertargetaction="show"
+      :aria-expanded="isOpen"
       :aria-label="label ? `Info about ${label}` : 'More information'"
       :style="{ anchorName }"
       @pointerenter="handlePointerEnter"
       @pointerleave="handlePointerLeave"
       @focus="showTip"
-      @blur="hideTip"
+      @blur="scheduleClose"
       @click.stop
     >
       <Info :size="13" aria-hidden="true" />
@@ -71,10 +138,14 @@ function handlePointerLeave(event: PointerEvent): void {
     <span
       :id="tipId"
       ref="bubbleRef"
-      popover="auto"
+      popover="hint"
       role="tooltip"
       class="ms-info-tip__bubble"
       :style="{ positionAnchor: anchorName }"
+      @beforetoggle="handleBeforeToggle"
+      @toggle="handleToggle"
+      @pointerenter="cancelClose"
+      @pointerleave="handlePointerLeave"
     >
       {{ text }}
     </span>
@@ -87,10 +158,13 @@ function handlePointerLeave(event: PointerEvent): void {
 }
 
 .ms-info-tip {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0.1rem;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0.15rem;
   border: 0;
   border-radius: 999px;
   background: transparent;
@@ -98,6 +172,14 @@ function handlePointerLeave(event: PointerEvent): void {
   cursor: help;
   font-size: 0.9em;
   line-height: 1;
+}
+
+@media (pointer: coarse) {
+  .ms-info-tip::after {
+    content: '';
+    position: absolute;
+    inset: -10px;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -118,7 +200,7 @@ function handlePointerLeave(event: PointerEvent): void {
   left: 50%;
   transform: translate(-50%, -50%);
   width: max-content;
-  max-width: min(18rem, calc(100vw - 2rem));
+  max-width: min(18rem, calc(100dvw - 2rem));
   margin: 0;
   padding: 0.5rem 0.7rem;
   border-radius: 0.45rem;

@@ -81,7 +81,7 @@ describe('accessibility and platform modernization (#168)', () => {
     expect(getNextTabIndex(0, 0, 'ArrowRight')).toBeNull();
   });
 
-  it('renders InfoTooltip as a native button toggletip with popover="auto" and no duplicate title', async () => {
+  it('renders InfoTooltip as a native button toggletip with popover="hint", show action, aria-expanded, and no duplicate title', async () => {
     const app = createSSRApp(InfoTooltip, {
       label: 'Scoring Mode',
       text: 'Choose how round scores roll up.',
@@ -91,7 +91,9 @@ describe('accessibility and platform modernization (#168)', () => {
     expect(html).toContain('<button');
     expect(html).toContain('type="button"');
     expect(html).toContain('popovertarget=');
-    expect(html).toContain('popover="auto"');
+    expect(html).toContain('popovertargetaction="show"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('popover="hint"');
     expect(html).toContain('role="tooltip"');
     expect(html).toContain('Choose how round scores roll up.');
     expect(html).not.toContain('tabindex="0"');
@@ -117,7 +119,7 @@ describe('accessibility and platform modernization (#168)', () => {
     expect(html).toContain('1 Ticket');
   });
 
-  it('shows Pause/Play toggle in ChunkedLeaderboardReveal only while paginating', async () => {
+  it('shows Pause/Play toggle in ChunkedLeaderboardReveal only while paginating without conflicting aria-pressed', async () => {
     const paginatingApp = createSSRApp(ChunkedLeaderboardReveal, {
       players: makePlayers(12),
       immediate: true,
@@ -126,7 +128,7 @@ describe('accessibility and platform modernization (#168)', () => {
     });
     const paginatingHtml = await renderToString(paginatingApp);
     expect(paginatingHtml).toContain('data-testid="leaderboard-pagination-toggle"');
-    expect(paginatingHtml).toContain('aria-pressed="false"');
+    expect(paginatingHtml).not.toContain('aria-pressed=');
     expect(paginatingHtml).toContain('Pause');
 
     const staticApp = createSSRApp(ChunkedLeaderboardReveal, {

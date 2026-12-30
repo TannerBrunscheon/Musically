@@ -133,24 +133,25 @@ function handleRewardChange(event: Event): void {
         <hr class="border-white/10 my-1" />
 
         <div class="flex justify-between items-center gap-2">
-          <label class="inline-flex items-center gap-2 text-xs text-ink cursor-pointer" :for="`roundThemeToggle-${gameRoundNumber}`">
-            <input
-              :id="`roundThemeToggle-${gameRoundNumber}`"
-              type="checkbox"
-              role="switch"
-              class="ms-checkbox"
-              :checked="isThemeRound"
-              :disabled="disabled || themeLocked"
-              @change="emitPatch({ isThemeRound: ($event.target as HTMLInputElement).checked })"
-            />
-            <span class="inline-flex items-center">
-              Theme Round
-              <InfoTooltip
-                label="Theme Round"
-                text="Lets players submit 1 theme guess per song for Host-approved Bonus Points or Raffle Tickets. Locked once the round starts."
+          <div class="inline-flex items-center gap-1">
+            <label class="inline-flex items-center gap-2 text-xs text-ink cursor-pointer" :for="`roundThemeToggle-${gameRoundNumber}`">
+              <input
+                :id="`roundThemeToggle-${gameRoundNumber}`"
+                type="checkbox"
+                switch
+                role="switch"
+                class="ms-switch"
+                :checked="isThemeRound"
+                :disabled="disabled || themeLocked"
+                @change="emitPatch({ isThemeRound: ($event.target as HTMLInputElement).checked })"
               />
-            </span>
-          </label>
+              <span>Theme Round</span>
+            </label>
+            <InfoTooltip
+              label="Theme Round"
+              text="Lets players submit 1 theme guess per song for Host-approved Bonus Points or Raffle Tickets. Locked once the round starts."
+            />
+          </div>
           <span v-if="themeLocked" class="ms-badge ms-badge-muted">
             <Lock :size="10" aria-hidden="true" />
             <span>Locked</span>
@@ -229,7 +230,7 @@ function handleRewardChange(event: Event): void {
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  width: min(21rem, calc(100vw - 2rem));
+  width: min(21rem, calc(100dvw - 2rem));
   max-height: min(85dvh, 36rem);
   margin: 0;
   overflow-y: auto;

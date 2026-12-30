@@ -239,11 +239,12 @@ defineExpose({
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div>
-            <label class="inline-flex items-center text-xs text-ink-muted mb-1">
-              Required Targets
+            <div class="inline-flex items-center mb-1">
+              <label for="ruleRequiredTargets" class="text-xs text-ink-muted">Required Targets</label>
               <InfoTooltip label="Required Targets" text="What players must guess: both Title and Artist, Title only, Artist only, or either one for full points. Single-target modes hide the other line until summary." />
-            </label>
+            </div>
             <select
+              id="ruleRequiredTargets"
               class="ms-select ms-select-sm"
               :value="localOptions.matching.requiredTargets"
               :disabled="isDisabled"
@@ -257,11 +258,12 @@ defineExpose({
           </div>
 
           <div>
-            <label class="inline-flex items-center text-xs text-ink-muted mb-1">
-              Typo Tolerance
+            <div class="inline-flex items-center mb-1">
+              <label for="ruleTypoTolerance" class="text-xs text-ink-muted">Typo Tolerance</label>
               <InfoTooltip label="Typo Tolerance" text="How forgiving spelling checks are: Strict requires exact matches, Standard allows small typos, Forgiving allows extra typos." />
-            </label>
+            </div>
             <select
+              id="ruleTypoTolerance"
               class="ms-select ms-select-sm"
               :value="localOptions.matching.typoTolerance"
               :disabled="isDisabled"
@@ -274,11 +276,12 @@ defineExpose({
           </div>
 
           <div>
-            <label class="inline-flex items-center text-xs text-ink-muted mb-1">
-              Wrong Cooldown (ms)
+            <div class="inline-flex items-center mb-1">
+              <label for="ruleWrongCooldownMs" class="text-xs text-ink-muted">Wrong Cooldown (ms)</label>
               <InfoTooltip label="Wrong Cooldown" text="Pause before a player can guess again after a wrong answer, in milliseconds. Set to 0 for no wait." />
-            </label>
+            </div>
             <input
+              id="ruleWrongCooldownMs"
               type="number"
               class="ms-input ms-input-sm"
               min="0"
@@ -292,10 +295,10 @@ defineExpose({
 
           <div>
             <div class="flex justify-between items-center flex-wrap mb-1 gap-1">
-              <label class="text-xs text-ink-muted mb-0 inline-flex items-center whitespace-nowrap">
-                Max Guesses / Song
+              <div class="inline-flex items-center whitespace-nowrap">
+                <label for="ruleMaxGuessesPerSong" class="text-xs text-ink-muted mb-0">Max Guesses / Song</label>
                 <InfoTooltip label="Max Guesses / Song" text="Limits total wrong/submitted attempts per song. Turn off Unlimited to cap guesses; locked-out players count as finished for early end." />
-              </label>
+              </div>
               <label class="inline-flex items-center gap-1.5 text-xs text-ink-muted cursor-pointer shrink-0" for="ruleMaxGuessesUnlimited">
                 <input
                   id="ruleMaxGuessesUnlimited"
@@ -310,6 +313,7 @@ defineExpose({
             </div>
             <input
               v-if="localOptions.matching.maxGuessesPerSong !== null"
+              id="ruleMaxGuessesPerSong"
               type="number"
               class="ms-input ms-input-sm"
               min="1"
@@ -327,66 +331,70 @@ defineExpose({
           </div>
 
           <div class="sm:col-span-2 flex flex-col gap-2 mt-1">
-            <label class="inline-flex items-center gap-2 text-xs cursor-pointer" for="ruleIgnoreLeadingThe">
-              <input
-                id="ruleIgnoreLeadingThe"
-                class="ms-checkbox"
-                type="checkbox"
-                role="switch"
-                :checked="localOptions.matching.ignoreLeadingThe"
-                :disabled="isDisabled"
-                @change="updateMatching({ ignoreLeadingThe: ($event.target as HTMLInputElement).checked })"
-              />
-              <span class="inline-flex items-center">
-                Ignore leading "The"
-                <InfoTooltip label="Ignore leading The" text="Accepts answers with or without a starting 'The' (e.g. 'Beatles' matches 'The Beatles')." />
-              </span>
-            </label>
-            <label class="inline-flex items-center gap-2 text-xs cursor-pointer" for="ruleAllowAmpersandSwap">
-              <input
-                id="ruleAllowAmpersandSwap"
-                class="ms-checkbox"
-                type="checkbox"
-                role="switch"
-                :checked="localOptions.matching.allowAmpersandSwap"
-                :disabled="isDisabled"
-                @change="updateMatching({ allowAmpersandSwap: ($event.target as HTMLInputElement).checked })"
-              />
-              <span class="inline-flex items-center">
-                Allow "&amp;" / "and" swap
-                <InfoTooltip label="Allow & / and swap" text="Treats '&' and 'and' as interchangeable in guesses." />
-              </span>
-            </label>
-            <label class="inline-flex items-center gap-2 text-xs cursor-pointer" for="ruleRequireFeaturedArtist">
-              <input
-                id="ruleRequireFeaturedArtist"
-                class="ms-checkbox"
-                type="checkbox"
-                role="switch"
-                :checked="localOptions.matching.requireFeaturedArtist"
-                :disabled="isDisabled"
-                @change="updateMatching({ requireFeaturedArtist: ($event.target as HTMLInputElement).checked })"
-              />
-              <span class="inline-flex items-center">
-                Require featured artists
-                <InfoTooltip label="Require featured artists" text="When on, players must include featured or collaborating artists (e.g. 'Daft Punk feat. Pharrell'). When off, naming any individually credited artist counts." />
-              </span>
-            </label>
-            <label class="inline-flex items-center gap-2 text-xs cursor-pointer" for="ruleStripEditionTags">
-              <input
-                id="ruleStripEditionTags"
-                class="ms-checkbox"
-                type="checkbox"
-                role="switch"
-                :checked="localOptions.matching.stripEditionTags"
-                :disabled="isDisabled"
-                @change="updateMatching({ stripEditionTags: ($event.target as HTMLInputElement).checked })"
-              />
-              <span class="inline-flex items-center">
-                Strip edition tags (Remastered, Live, etc.)
-                <InfoTooltip label="Strip edition tags" text="Removes trailing tags like '(Remastered)' or '- Radio Edit' so players don't have to type them." />
-              </span>
-            </label>
+            <div class="inline-flex items-center gap-1">
+              <label class="inline-flex items-center gap-2 text-xs cursor-pointer" for="ruleIgnoreLeadingThe">
+                <input
+                  id="ruleIgnoreLeadingThe"
+                  class="ms-switch"
+                  type="checkbox"
+                  switch
+                  role="switch"
+                  :checked="localOptions.matching.ignoreLeadingThe"
+                  :disabled="isDisabled"
+                  @change="updateMatching({ ignoreLeadingThe: ($event.target as HTMLInputElement).checked })"
+                />
+                <span>Ignore leading "The"</span>
+              </label>
+              <InfoTooltip label="Ignore leading The" text="Accepts answers with or without a starting 'The' (e.g. 'Beatles' matches 'The Beatles')." />
+            </div>
+            <div class="inline-flex items-center gap-1">
+              <label class="inline-flex items-center gap-2 text-xs cursor-pointer" for="ruleAllowAmpersandSwap">
+                <input
+                  id="ruleAllowAmpersandSwap"
+                  class="ms-switch"
+                  type="checkbox"
+                  switch
+                  role="switch"
+                  :checked="localOptions.matching.allowAmpersandSwap"
+                  :disabled="isDisabled"
+                  @change="updateMatching({ allowAmpersandSwap: ($event.target as HTMLInputElement).checked })"
+                />
+                <span>Allow "&amp;" / "and" swap</span>
+              </label>
+              <InfoTooltip label="Allow & / and swap" text="Treats '&' and 'and' as interchangeable in guesses." />
+            </div>
+            <div class="inline-flex items-center gap-1">
+              <label class="inline-flex items-center gap-2 text-xs cursor-pointer" for="ruleRequireFeaturedArtist">
+                <input
+                  id="ruleRequireFeaturedArtist"
+                  class="ms-switch"
+                  type="checkbox"
+                  switch
+                  role="switch"
+                  :checked="localOptions.matching.requireFeaturedArtist"
+                  :disabled="isDisabled"
+                  @change="updateMatching({ requireFeaturedArtist: ($event.target as HTMLInputElement).checked })"
+                />
+                <span>Require featured artists</span>
+              </label>
+              <InfoTooltip label="Require featured artists" text="When on, players must include featured or collaborating artists (e.g. 'Daft Punk feat. Pharrell'). When off, naming any individually credited artist counts." />
+            </div>
+            <div class="inline-flex items-center gap-1">
+              <label class="inline-flex items-center gap-2 text-xs cursor-pointer" for="ruleStripEditionTags">
+                <input
+                  id="ruleStripEditionTags"
+                  class="ms-switch"
+                  type="checkbox"
+                  switch
+                  role="switch"
+                  :checked="localOptions.matching.stripEditionTags"
+                  :disabled="isDisabled"
+                  @change="updateMatching({ stripEditionTags: ($event.target as HTMLInputElement).checked })"
+                />
+                <span>Strip edition tags (Remastered, Live, etc.)</span>
+              </label>
+              <InfoTooltip label="Strip edition tags" text="Removes trailing tags like '(Remastered)' or '- Radio Edit' so players don't have to type them." />
+            </div>
           </div>
         </div>
       </section>
@@ -401,13 +409,15 @@ defineExpose({
         <div class="grid grid-cols-12 gap-2.5">
           <div class="col-span-12">
             <div class="flex justify-between items-center flex-wrap gap-2 mb-1">
-              <label class="inline-flex items-center text-xs text-ink-muted mb-0" for="ruleSongDurationSeconds">
-                Song Duration (sec)
+              <div class="inline-flex items-center">
+                <label class="text-xs text-ink-muted mb-0" for="ruleSongDurationSeconds">
+                  Song Duration (sec)
+                </label>
                 <InfoTooltip
                   label="Song Duration"
                   text="Maximum guessing window per song (15–90 seconds). Shorter demo clips automatically cap at their audio length."
                 />
-              </label>
+              </div>
               <div class="flex items-center gap-1 flex-wrap" role="group" aria-label="Song duration presets">
                 <button
                   v-for="presetSec in SONG_DURATION_PRESET_SECONDS"
@@ -443,11 +453,12 @@ defineExpose({
           </div>
 
           <div class="col-span-7">
-            <label class="inline-flex items-center text-xs text-ink-muted mb-1">
-              End Song Early
+            <div class="inline-flex items-center mb-1">
+              <label for="ruleEndSongEarlyMode" class="text-xs text-ink-muted">End Song Early</label>
               <InfoTooltip label="End Song Early" text="Ends the song before playback finishes once enough players are done (solved, passed, or out of guesses)." />
-            </label>
+            </div>
             <select
+              id="ruleEndSongEarlyMode"
               class="ms-select ms-select-sm"
               :value="localOptions.pacing.endSongEarlyMode"
               :disabled="isDisabled"
@@ -461,11 +472,12 @@ defineExpose({
           </div>
 
           <div class="col-span-5">
-            <label class="inline-flex items-center text-xs text-ink-muted mb-1">
-              Threshold
+            <div class="inline-flex items-center mb-1">
+              <label for="ruleEndSongEarlyThreshold" class="text-xs text-ink-muted">Threshold</label>
               <InfoTooltip label="Threshold" text="Percent of players (for % mode) or number of solvers (for First N mode) needed to end the song early." />
-            </label>
+            </div>
             <input
+              id="ruleEndSongEarlyThreshold"
               type="number"
               class="ms-input ms-input-sm"
               min="1"
@@ -481,66 +493,70 @@ defineExpose({
           </div>
 
           <div class="col-span-12 flex flex-col gap-2 mt-1">
-            <label class="inline-flex items-center gap-2 text-xs cursor-pointer" for="ruleAllowPlayerPass">
-              <input
-                id="ruleAllowPlayerPass"
-                class="ms-checkbox"
-                type="checkbox"
-                role="switch"
-                :checked="localOptions.pacing.allowPlayerPass"
-                :disabled="isDisabled"
-                @change="updatePacing({ allowPlayerPass: ($event.target as HTMLInputElement).checked })"
-              />
-              <span class="inline-flex items-center">
-                Allow Give Up button
-                <InfoTooltip label="Allow Give Up" text="Shows a Give Up button on player phones so stuck players can forfeit the rest of the song while keeping any partial points." />
-              </span>
-            </label>
-            <label class="inline-flex items-center gap-2 text-xs cursor-pointer" for="ruleLockRoomAfterStart">
-              <input
-                id="ruleLockRoomAfterStart"
-                class="ms-checkbox"
-                type="checkbox"
-                role="switch"
-                :checked="localOptions.pacing.lockRoomAfterStart"
-                :disabled="isDisabled"
-                @change="updatePacing({ lockRoomAfterStart: ($event.target as HTMLInputElement).checked })"
-              />
-              <span class="inline-flex items-center">
-                Lock room to new players after start
-                <InfoTooltip label="Lock room after start" text="Blocks new players from joining once Round 1 begins. Already-joined players can still reconnect." />
-              </span>
-            </label>
-            <label class="inline-flex items-center gap-2 text-xs cursor-pointer" for="ruleHideLiveScores">
-              <input
-                id="ruleHideLiveScores"
-                class="ms-checkbox"
-                type="checkbox"
-                role="switch"
-                :checked="localOptions.pacing.hideLiveScoresUntilSummary"
-                :disabled="isDisabled"
-                @change="updatePacing({ hideLiveScoresUntilSummary: ($event.target as HTMLInputElement).checked })"
-              />
-              <span class="inline-flex items-center">
-                Hide standings until Round Summary
-                <InfoTooltip label="Hide standings until Round Summary" text="Keeps room standings hidden after each individual song and reveals them only at Round Summary and Final Standings." />
-              </span>
-            </label>
-            <label class="inline-flex items-center gap-2 text-xs cursor-pointer" for="ruleShowStageSolvers">
-              <input
-                id="ruleShowStageSolvers"
-                class="ms-checkbox"
-                type="checkbox"
-                role="switch"
-                :checked="localOptions.pacing.showStageSolvers"
-                :disabled="isDisabled"
-                @change="updatePacing({ showStageSolvers: ($event.target as HTMLInputElement).checked })"
-              />
-              <span class="inline-flex items-center">
-                Show solver names/counts on Stage
-                <InfoTooltip label="Show solver names/counts on Stage" text="Shows who has solved and solver counts on the big-screen Stage Display during active play." />
-              </span>
-            </label>
+            <div class="inline-flex items-center gap-1">
+              <label class="inline-flex items-center gap-2 text-xs cursor-pointer" for="ruleAllowPlayerPass">
+                <input
+                  id="ruleAllowPlayerPass"
+                  class="ms-switch"
+                  type="checkbox"
+                  switch
+                  role="switch"
+                  :checked="localOptions.pacing.allowPlayerPass"
+                  :disabled="isDisabled"
+                  @change="updatePacing({ allowPlayerPass: ($event.target as HTMLInputElement).checked })"
+                />
+                <span>Allow Give Up button</span>
+              </label>
+              <InfoTooltip label="Allow Give Up" text="Shows a Give Up button on player phones so stuck players can forfeit the rest of the song while keeping any partial points." />
+            </div>
+            <div class="inline-flex items-center gap-1">
+              <label class="inline-flex items-center gap-2 text-xs cursor-pointer" for="ruleLockRoomAfterStart">
+                <input
+                  id="ruleLockRoomAfterStart"
+                  class="ms-switch"
+                  type="checkbox"
+                  switch
+                  role="switch"
+                  :checked="localOptions.pacing.lockRoomAfterStart"
+                  :disabled="isDisabled"
+                  @change="updatePacing({ lockRoomAfterStart: ($event.target as HTMLInputElement).checked })"
+                />
+                <span>Lock room to new players after start</span>
+              </label>
+              <InfoTooltip label="Lock room after start" text="Blocks new players from joining once Round 1 begins. Already-joined players can still reconnect." />
+            </div>
+            <div class="inline-flex items-center gap-1">
+              <label class="inline-flex items-center gap-2 text-xs cursor-pointer" for="ruleHideLiveScores">
+                <input
+                  id="ruleHideLiveScores"
+                  class="ms-switch"
+                  type="checkbox"
+                  switch
+                  role="switch"
+                  :checked="localOptions.pacing.hideLiveScoresUntilSummary"
+                  :disabled="isDisabled"
+                  @change="updatePacing({ hideLiveScoresUntilSummary: ($event.target as HTMLInputElement).checked })"
+                />
+                <span>Hide standings until Round Summary</span>
+              </label>
+              <InfoTooltip label="Hide standings until Round Summary" text="Keeps room standings hidden after each individual song and reveals them only at Round Summary and Final Standings." />
+            </div>
+            <div class="inline-flex items-center gap-1">
+              <label class="inline-flex items-center gap-2 text-xs cursor-pointer" for="ruleShowStageSolvers">
+                <input
+                  id="ruleShowStageSolvers"
+                  class="ms-switch"
+                  type="checkbox"
+                  switch
+                  role="switch"
+                  :checked="localOptions.pacing.showStageSolvers"
+                  :disabled="isDisabled"
+                  @change="updatePacing({ showStageSolvers: ($event.target as HTMLInputElement).checked })"
+                />
+                <span>Show solver names/counts on Stage</span>
+              </label>
+              <InfoTooltip label="Show solver names/counts on Stage" text="Shows who has solved and solver counts on the big-screen Stage Display during active play." />
+            </div>
           </div>
         </div>
       </section>

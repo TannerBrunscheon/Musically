@@ -191,10 +191,29 @@ function toggleDrawer(): void {
   notifyVisibility();
 }
 
-function handleBackdropClick(event: MouseEvent): void {
-  if (isMobileViewport.value && event.target === dialogRef.value) {
+let pressedOutsideDialog = false;
+
+function isOutsideDialogBounds(event: PointerEvent, dialog: HTMLDialogElement): boolean {
+  const rect = dialog.getBoundingClientRect();
+  return (
+    event.clientX < rect.left ||
+    event.clientX > rect.right ||
+    event.clientY < rect.top ||
+    event.clientY > rect.bottom
+  );
+}
+
+function handleDialogPointerDown(event: PointerEvent): void {
+  const el = dialogRef.value;
+  pressedOutsideDialog = Boolean(isMobileViewport.value && el && isOutsideDialogBounds(event, el));
+}
+
+function handleDialogPointerUp(event: PointerEvent): void {
+  const el = dialogRef.value;
+  if (pressedOutsideDialog && isMobileViewport.value && el && isOutsideDialogBounds(event, el)) {
     closeDrawer();
   }
+  pressedOutsideDialog = false;
 }
 
 watch(
@@ -257,7 +276,8 @@ watch(
       aria-label="Room chat drawer"
       data-testid="player-chat-drawer"
       @cancel.prevent="closeDrawer"
-      @click="handleBackdropClick"
+      @pointerdown="handleDialogPointerDown"
+      @pointerup="handleDialogPointerUp"
     >
       <div class="flex flex-col gap-2">
         <div class="flex justify-between items-center gap-2">

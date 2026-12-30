@@ -62,7 +62,7 @@ function handleQuickJoin(): void {
       </label>
 
       <div class="flex flex-col sm:flex-row sm:items-stretch gap-3 w-full sm:w-auto">
-        <div class="relative inline-flex items-center gap-1.5 sm:gap-2 self-start">
+        <div class="cp-code-group relative inline-flex items-center gap-1.5 sm:gap-2 self-start rounded-xl">
           <input
             id="quickJoinRoomCode"
             :value="roomCodeInput"
@@ -126,6 +126,11 @@ function handleQuickJoin(): void {
 </template>
 
 <style scoped>
+.cp-code-group:has(input:focus-visible) {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 4px;
+}
+
 .cp-code-slot {
   display: inline-flex;
   align-items: center;
@@ -164,5 +169,21 @@ function handleQuickJoin(): void {
 .cp-code-slot--filled.cp-code-slot--active {
   outline: 2px solid var(--color-accent-text);
   outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  .cp-code-slot {
+    border: 2px solid CanvasText;
+  }
+
+  .cp-code-slot--active {
+    border-color: Highlight;
+    outline: 2px solid Highlight;
+    outline-offset: 1px;
+  }
+
+  .cp-code-slot--filled {
+    border-color: Highlight;
+  }
 }
 </style>

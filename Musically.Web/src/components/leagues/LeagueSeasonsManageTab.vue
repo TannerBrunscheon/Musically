@@ -235,11 +235,12 @@ onMounted(load);
             Enable Seasons to run resettable seasonal leaderboards, placement points, drop-lowest-week rules, frozen rosters, and Champion trophies.
           </p>
         </div>
-        <label class="inline-flex items-center gap-2 cursor-pointer text-sm font-semibold text-ink">
+        <label class="inline-flex items-center gap-2 cursor-pointer text-sm font-semibold text-ink" for="seasons-enabled-toggle">
           <input
             id="seasons-enabled-toggle"
-            class="ms-checkbox"
+            class="ms-switch"
             type="checkbox"
+            switch
             role="switch"
             :checked="seasonsEnabled"
             :disabled="busy || loading"

@@ -278,20 +278,21 @@ defineExpose({
         <!-- Auto-Advance Summary + Hold Duration -->
         <div class="ms-subcard p-3 h-full flex flex-col justify-between gap-2">
           <div>
-            <label class="inline-flex items-center gap-2 font-semibold text-sm text-ink cursor-pointer mb-1" for="settingsAutoAdvance">
-              <input
-                id="settingsAutoAdvance"
-                v-model="draftAutoAdvance"
-                class="ms-checkbox"
-                type="checkbox"
-                role="switch"
-                :disabled="resolvedBusyAction || isFinished"
-              />
-              <span class="inline-flex items-center">
-                Auto-Advance Summary
-                <InfoTooltip label="Auto-Advance Summary" text="Automatically moves to the next song or round after the summary screen finishes holding." />
-              </span>
-            </label>
+            <div class="inline-flex items-center gap-1 mb-1">
+              <label class="inline-flex items-center gap-2 font-semibold text-sm text-ink cursor-pointer" for="settingsAutoAdvance">
+                <input
+                  id="settingsAutoAdvance"
+                  v-model="draftAutoAdvance"
+                  class="ms-switch"
+                  type="checkbox"
+                  switch
+                  role="switch"
+                  :disabled="resolvedBusyAction || isFinished"
+                />
+                <span>Auto-Advance Summary</span>
+              </label>
+              <InfoTooltip label="Auto-Advance Summary" text="Automatically moves to the next song or round after the summary screen finishes holding." />
+            </div>
             <p class="text-xs text-ink-muted mb-2">
               Hold summary screens briefly after the Stage leaderboard finishes revealing, then
               advance automatically.
@@ -299,16 +300,13 @@ defineExpose({
           </div>
 
           <div v-if="draftAutoAdvance">
-            <label
-              for="settingsSummaryDelay"
-              class="text-xs text-ink-muted flex justify-between items-center mb-1"
-            >
+            <div class="text-xs text-ink-muted flex justify-between items-center mb-1">
               <span class="inline-flex items-center">
-                Summary Hold Duration
+                <label for="settingsSummaryDelay">Summary Hold Duration</label>
                 <InfoTooltip label="Summary Hold Duration" text="How many seconds to stay on the summary screen after the Stage leaderboard finishes revealing before advancing." />
               </span>
               <span class="text-ink font-semibold">{{ draftSummaryDelaySeconds }}s</span>
-            </label>
+            </div>
             <input
               id="settingsSummaryDelay"
               type="range"
@@ -375,8 +373,9 @@ defineExpose({
               <input
                 id="settingsChatEnabled"
                 v-model="draftChatEnabled"
-                class="ms-checkbox"
+                class="ms-switch"
                 type="checkbox"
+                switch
                 role="switch"
                 :disabled="resolvedBusyAction || isFinished"
                 data-testid="settings-chat-enabled"
@@ -387,8 +386,9 @@ defineExpose({
               <input
                 id="settingsChatActivePlay"
                 v-model="draftAllowPublicChatDuringActivePlay"
-                class="ms-checkbox"
+                class="ms-switch"
                 type="checkbox"
+                switch
                 role="switch"
                 :disabled="resolvedBusyAction || isFinished || !draftChatEnabled"
                 data-testid="settings-chat-active-play"
@@ -399,8 +399,9 @@ defineExpose({
               <input
                 id="settingsChatGlobalMute"
                 v-model="draftGlobalChatMute"
-                class="ms-checkbox"
+                class="ms-switch"
                 type="checkbox"
+                switch
                 role="switch"
                 :disabled="resolvedBusyAction || isFinished || !draftChatEnabled"
                 data-testid="settings-chat-global-mute"

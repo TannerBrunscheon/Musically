@@ -266,8 +266,9 @@ onScopeDispose(() => {
             id="moderationHideOffline"
             v-model="hideOffline"
             type="checkbox"
+            switch
             role="switch"
-            class="ms-checkbox"
+            class="ms-switch"
             data-testid="moderation-hide-offline-toggle"
           />
           <span>Hide offline</span>
