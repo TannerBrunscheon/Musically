@@ -28,7 +28,7 @@ test.describe('Weekly Leagues (#67), teams, standings, solo league & profile', (
 
     // Persistent Team flow: Create -> Join by code -> Make Captain -> Leave -> last-member archive warning
     await captain.page.goto(`/leagues/${slug}`, { waitUntil: 'networkidle' });
-    await captain.page.getByRole('button', { name: /^Roster$/i }).click();
+    await captain.page.getByRole('tab', { name: /^Roster$/i }).click();
     const teamName = `Wizards-${suffix}`;
     await captain.page.getByLabel(/Create a League Team/i).fill(teamName);
     await captain.page.getByRole('button', { name: /Create Team/i }).click();
@@ -42,7 +42,7 @@ test.describe('Weekly Leagues (#67), teams, standings, solo league & profile', (
     expect(joinCode.length).toBeGreaterThanOrEqual(4);
 
     await mate.page.goto(`/leagues/${slug}`, { waitUntil: 'networkidle' });
-    await mate.page.getByRole('button', { name: /^Roster$/i }).click();
+    await mate.page.getByRole('tab', { name: /^Roster$/i }).click();
     await mate.page.getByLabel(/Join Team by Code/i).fill(joinCode);
     await mate.page.getByRole('button', { name: /Join Team/i }).click();
     await expect(mate.page.locator('.alert-success')).toContainText(`Joined ${teamName}`, {
@@ -51,7 +51,7 @@ test.describe('Weekly Leagues (#67), teams, standings, solo league & profile', (
 
     // Captain transfers Captain to mate and leaves cleanly
     await captain.page.reload({ waitUntil: 'networkidle' });
-    await captain.page.getByRole('button', { name: /^Roster$/i }).click();
+    await captain.page.getByRole('tab', { name: /^Roster$/i }).click();
     await captain.page.getByRole('button', { name: /Make Captain/i }).first().click();
     await expect(captain.page.locator('.alert-success')).toContainText(/is now Captain/i, {
       timeout: 15_000,
@@ -63,7 +63,7 @@ test.describe('Weekly Leagues (#67), teams, standings, solo league & profile', (
 
     // Mate is now last member -> Leave triggers archive confirmation warning (409)
     await mate.page.reload({ waitUntil: 'networkidle' });
-    await mate.page.getByRole('button', { name: /^Roster$/i }).click();
+    await mate.page.getByRole('tab', { name: /^Roster$/i }).click();
     await mate.page.getByRole('button', { name: /Leave Team/i }).click();
     await expect(mate.page.locator('.alert-warning')).toContainText(/Archive/i, { timeout: 15_000 });
     await mate.page.getByRole('button', { name: /Leave & Archive Team/i }).click();
@@ -92,7 +92,7 @@ test.describe('Weekly Leagues (#67), teams, standings, solo league & profile', (
     const { slug } = await createLeagueViaApi(admin, `Solo League ${suffix}`, 0);
 
     await admin.page.goto(`/leagues/${slug}`, { waitUntil: 'networkidle' });
-    await admin.page.getByRole('button', { name: /^Roster$/i }).click();
+    await admin.page.getByRole('tab', { name: /^Roster$/i }).click();
     await expect(admin.page.getByRole('heading', { name: /Solo League Roster/i })).toBeVisible();
     await assertDarkModeContrast(admin.page, `solo-league:${slug}`);
 
