@@ -39,6 +39,7 @@ const {
 }>();
 
 const currentPage = shallowRef(0);
+const paginationPaused = shallowRef(false);
 let pageTimerId: ReturnType<typeof setInterval> | null = null;
 
 const steps = computed(() => buildBottomUpRevealSteps(players));
@@ -149,12 +150,16 @@ function stopPageTimer(): void {
 
 function syncPageTimer(): void {
   stopPageTimer();
-  if (!isPaginating.value || autoPaginateIntervalMs <= 0) {
+  if (!isPaginating.value) {
     currentPage.value = 0;
+    paginationPaused.value = false;
+    return;
+  }
+  if (paginationPaused.value || autoPaginateIntervalMs <= 0) {
     return;
   }
   pageTimerId = setInterval(() => {
-    if (!isPaginating.value) {
+    if (!isPaginating.value || paginationPaused.value) {
       stopPageTimer();
       return;
     }
@@ -162,7 +167,11 @@ function syncPageTimer(): void {
   }, autoPaginateIntervalMs);
 }
 
-watch([isPaginating, totalPages], () => {
+function togglePaginationPaused(): void {
+  paginationPaused.value = !paginationPaused.value;
+}
+
+watch([isPaginating, totalPages, paginationPaused], () => {
   if (currentPage.value >= totalPages.value) {
     currentPage.value = 0;
   }
@@ -208,14 +217,32 @@ defineExpose({
 
 <template>
   <div class="d-flex flex-column gap-3">
-    <div class="d-flex justify-content-between align-items-baseline flex-wrap gap-2">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
       <h3 class="h6 text-secondary fw-semibold mb-0">{{ title }}</h3>
-      <span class="small text-secondary font-monospace">
-        {{ playerCountLabel }}
-        <template v-if="isPaginating">
-          &middot; Page {{ safeCurrentPage + 1 }} / {{ totalPages }}
-        </template>
-      </span>
+      <div class="d-flex align-items-center gap-2">
+        <span class="small text-secondary font-monospace">
+          {{ playerCountLabel }}
+          <template v-if="isPaginating">
+            &middot; Page {{ safeCurrentPage + 1 }} / {{ totalPages }}
+          </template>
+        </span>
+        <button
+          v-if="isPaginating"
+          type="button"
+          class="btn btn-sm ms-btn-ghost py-0 px-2 d-inline-flex align-items-center gap-1"
+          :aria-pressed="paginationPaused"
+          :aria-label="
+            paginationPaused
+              ? 'Resume leaderboard auto-pagination'
+              : 'Pause leaderboard auto-pagination'
+          "
+          data-testid="leaderboard-pagination-toggle"
+          @click="togglePaginationPaused"
+        >
+          <i class="bi" :class="paginationPaused ? 'bi-play-fill' : 'bi-pause-fill'" aria-hidden="true"></i>
+          <span>{{ paginationPaused ? 'Play' : 'Pause' }}</span>
+        </button>
+      </div>
     </div>
 
     <div
@@ -362,7 +389,12 @@ defineExpose({
   border-radius: 0.85rem;
   border: 1px dashed rgba(255, 255, 255, 0.16);
   background: rgba(255, 255, 255, 0.03);
-  transition: transform 0.28s ease, border-color 0.28s ease, box-shadow 0.28s ease, background 0.28s ease;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .podium-slot {
+    transition: transform 0.28s ease, border-color 0.28s ease, box-shadow 0.28s ease, background 0.28s ease;
+  }
 }
 
 .podium-slot--1 {

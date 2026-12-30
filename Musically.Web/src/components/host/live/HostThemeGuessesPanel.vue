@@ -27,7 +27,7 @@ const dismissedIds = ref<Set<string>>(new Set());
 const showDismissed = ref(false);
 
 const orderedGuesses = computed(() =>
-  [...props.guesses].sort(
+  props.guesses.toSorted(
     (a, b) => new Date(a.submittedAtUtc).getTime() - new Date(b.submittedAtUtc).getTime(),
   ),
 );

@@ -93,7 +93,7 @@ describe('Mobile-First Player UX (#40)', () => {
   });
 
   describe('PlayerChatDrawer controlled mobile bottom sheet', () => {
-    it('renders bottom-sheet class, hides mobile floating trigger, and uses standard form-control input', async () => {
+    it('renders native dialog bottom-sheet class, hides mobile floating trigger, and uses standard form-control input', async () => {
       const app = createSSRApp(PlayerChatDrawer, {
         publicMessages: [],
         directMessages: [],
@@ -102,7 +102,8 @@ describe('Mobile-First Player UX (#40)', () => {
       });
 
       const html = await renderToString(app);
-      expect(html).toContain('ms-chat-sheet');
+      expect(html).toContain('<dialog');
+      expect(html).toContain('ms-chat-dialog');
       expect(html).toContain('form-control bg-dark');
       expect(html).not.toContain('form-control-sm');
       expect(html).toContain('d-none d-md-flex');

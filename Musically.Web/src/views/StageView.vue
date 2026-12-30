@@ -231,17 +231,13 @@ defineExpose({
           </span>
         </div>
 
-        <div class="progress bg-dark mb-4" style="height: 0.75rem">
-          <div
-            class="progress-bar"
-            :class="stage.status.value === RoomStatus.Paused ? 'bg-warning' : 'bg-info'"
-            role="progressbar"
-            :style="{ width: `${stage.progressPercent.value}%` }"
-            :aria-valuenow="stage.progressPercent.value"
-            aria-valuemin="0"
-            aria-valuemax="100"
-          ></div>
-        </div>
+        <progress
+          class="ms-song-progress ms-song-progress--stage mb-4"
+          :class="{ 'ms-song-progress--paused': stage.status.value === RoomStatus.Paused }"
+          :value="stage.progressPercent.value"
+          max="100"
+          aria-label="Song progress"
+        ></progress>
 
         <div v-if="stage.status.value === RoomStatus.Buffering" class="text-center py-5 text-secondary">
           <div class="spinner-border text-warning mb-3" role="status"></div>
@@ -320,10 +316,10 @@ defineExpose({
                 <i class="bi bi-music-note-beamed fs-2 text-warning"></i>
               </div>
               <div class="min-w-0">
-                <h2 class="h3 fw-bold mb-1 text-truncate">
+                <h2 class="h3 fw-bold mb-1">
                   {{ stage.roundSummary.value?.title || 'Track Complete' }}
                 </h2>
-                <div class="fs-5 text-secondary text-truncate">
+                <div class="fs-5 text-secondary">
                   {{ stage.roundSummary.value?.artist || '' }}
                 </div>
               </div>
@@ -421,7 +417,7 @@ defineExpose({
 <style scoped>
 .ms-stage-shell {
   max-width: 90rem;
-  min-height: calc(100vh - 2rem);
+  min-height: calc(100dvh - 2rem);
 }
 
 .ms-stage-header {

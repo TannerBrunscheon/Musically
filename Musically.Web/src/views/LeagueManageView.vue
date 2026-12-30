@@ -109,7 +109,7 @@ onMounted(load);
 </script>
 
 <template>
-  <main class="container py-4 text-light">
+  <div class="container py-4 text-light">
     <div class="d-flex align-items-center justify-content-between mb-4">
       <div>
         <h1 class="h3 mb-1">Manage League</h1>
@@ -206,5 +206,5 @@ onMounted(load);
         @update:seasons-enabled="(enabled) => { if (draftSettings) draftSettings = { ...draftSettings, seasonsEnabled: enabled }; }"
       />
     </div>
-  </main>
+  </div>
 </template>

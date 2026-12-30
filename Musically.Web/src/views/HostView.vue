@@ -16,6 +16,7 @@ import { useHostGame } from '@/composables/host/useHostGame';
 import { gameHubClient } from '@/services/gameHubClient';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { CompetitionFormat, type RoomQueueDto, RoomStatus, ScoringMode } from '@/types/game';
+import { handleTablistKeydown } from '@/utils/tablistKeys';
 
 const route = useRoute();
 const router = useRouter();
@@ -24,7 +25,14 @@ const authStore = useAuthStore();
 const host = useHostGame(route, router, authStore);
 provideHostSession(host.sessionContext);
 
+const HOST_CONSOLE_TABS = ['console', 'queue', 'players', 'settings', 'rules'] as const;
 const activeConsoleTab = shallowRef<'console' | 'rules' | 'queue' | 'players' | 'settings'>('console');
+
+function handleConsoleTabKeydown(event: KeyboardEvent): void {
+  handleTablistKeydown(event, HOST_CONSOLE_TABS, activeConsoleTab.value, (next) => {
+    activeConsoleTab.value = next;
+  });
+}
 const activeRightFeedTab = shallowRef<'solve' | 'public' | 'direct'>('solve');
 const upcomingSongCount = shallowRef(0);
 const confirmingEndGame = shallowRef(false);
@@ -359,13 +367,19 @@ defineExpose({
 
       <!-- Console / Song Queue View Switcher -->
       <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
-        <div class="ms-tab-bar" role="tablist" aria-label="Host Console Sections">
+        <div
+          class="ms-tab-bar"
+          role="tablist"
+          aria-label="Host Console Sections"
+          @keydown="handleConsoleTabKeydown"
+        >
           <button
             type="button"
             role="tab"
             class="ms-tab-btn"
             :class="{ 'ms-tab-btn--active': activeConsoleTab === 'console' }"
             :aria-selected="activeConsoleTab === 'console'"
+            :tabindex="activeConsoleTab === 'console' ? 0 : -1"
             @click="activeConsoleTab = 'console'"
           >
             {{ host.status.value === RoomStatus.Lobby ? 'Lobby' : 'Live Console' }}
@@ -376,6 +390,7 @@ defineExpose({
             class="ms-tab-btn"
             :class="{ 'ms-tab-btn--active': activeConsoleTab === 'queue' }"
             :aria-selected="activeConsoleTab === 'queue'"
+            :tabindex="activeConsoleTab === 'queue' ? 0 : -1"
             @click="activeConsoleTab = 'queue'"
           >
             Song Queue
@@ -389,6 +404,7 @@ defineExpose({
             class="ms-tab-btn"
             :class="{ 'ms-tab-btn--active': activeConsoleTab === 'players' }"
             :aria-selected="activeConsoleTab === 'players'"
+            :tabindex="activeConsoleTab === 'players' ? 0 : -1"
             @click="activeConsoleTab = 'players'"
           >
             Players
@@ -402,6 +418,7 @@ defineExpose({
             class="ms-tab-btn"
             :class="{ 'ms-tab-btn--active': activeConsoleTab === 'settings' }"
             :aria-selected="activeConsoleTab === 'settings'"
+            :tabindex="activeConsoleTab === 'settings' ? 0 : -1"
             @click="activeConsoleTab = 'settings'"
           >
             <i class="bi bi-sliders me-1"></i>Settings
@@ -412,6 +429,7 @@ defineExpose({
             class="ms-tab-btn"
             :class="{ 'ms-tab-btn--active': activeConsoleTab === 'rules' }"
             :aria-selected="activeConsoleTab === 'rules'"
+            :tabindex="activeConsoleTab === 'rules' ? 0 : -1"
             @click="activeConsoleTab = 'rules'"
           >
             <i class="bi bi-sliders2-vertical me-1"></i>Game Rules
