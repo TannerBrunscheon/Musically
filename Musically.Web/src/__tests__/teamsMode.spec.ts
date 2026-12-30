@@ -38,32 +38,47 @@ const SOLO_ROW: PlayerSummaryDto = {
 };
 
 describe('Teams Mode UI (#56)', () => {
-  it('renders Match / Event Settings at the bottom of HostSettingsPanel and locks after Round 1', async () => {
-    const app = createSSRApp({
-      render: () =>
-        h(HostSettingsPanel, {
-          status: RoomStatus.Playing,
-          matchSettings: {
-            ...DEFAULT_MATCH_EVENT_SETTINGS,
-            competitionFormat: CompetitionFormat.Teams,
-            eventTitle: 'Taproom Tuesday',
-          },
-        }),
-    });
-
-    const html = await renderToString(app);
-    expect(html).toContain('settings-match-event-slot');
-    expect(html).toContain('Match / Event Settings');
-    expect(html).toContain('match-settings-locked-badge');
-    expect(html.indexOf('Stage Leaderboard Reveal Speed')).toBeLessThan(
-      html.indexOf('Match / Event Settings'),
+  it('moves Show Team Members on Stage to Show Controls (Teams Mode only) and removes MatchEventSettingsSection', async () => {
+    const teamsHtml = await renderToString(
+      createSSRApp({
+        render: () =>
+          h(HostSettingsPanel, {
+            status: RoomStatus.Playing,
+            matchSettings: {
+              ...DEFAULT_MATCH_EVENT_SETTINGS,
+              competitionFormat: CompetitionFormat.Teams,
+              eventTitle: 'Taproom Tuesday',
+              showTeamMembersOnStage: true,
+            },
+          }),
+      }),
     );
-    expect(html).toMatch(/id="settingsMatchShowMembersOnStage"[^>]*>/);
-    const showMembersTag = html.match(/<input[^>]*id="settingsMatchShowMembersOnStage"[^>]*>/)?.[0] ?? '';
+
+    expect(teamsHtml).toContain('Show Controls');
+    expect(teamsHtml).not.toContain('settings-match-event-slot');
+    expect(teamsHtml).not.toContain('Match / Event Settings');
+    expect(teamsHtml).toContain('show-controls-team-members');
+    expect(teamsHtml).toMatch(/id="showControlsTeamMembers"[^>]*>/);
+    const showMembersTag = teamsHtml.match(/<input[^>]*id="showControlsTeamMembers"[^>]*>/)?.[0] ?? '';
     expect(showMembersTag).not.toContain('disabled');
+
+    const soloHtml = await renderToString(
+      createSSRApp({
+        render: () =>
+          h(HostSettingsPanel, {
+            status: RoomStatus.Playing,
+            matchSettings: {
+              ...DEFAULT_MATCH_EVENT_SETTINGS,
+              competitionFormat: CompetitionFormat.Solo,
+            },
+          }),
+      }),
+    );
+    expect(soloHtml).not.toContain('show-controls-team-members');
+    expect(soloHtml).not.toContain('id="showControlsTeamMembers"');
   });
 
-  it('shows team-specific controls in MatchEventSettingsSection when Teams format is selected', async () => {
+  it('shows team-specific setup controls in MatchEventSettingsSection without live Show Team Members toggle', async () => {
     const app = createSSRApp({
       render: () =>
         h(MatchEventSettingsSection, {
@@ -79,6 +94,7 @@ describe('Teams Mode UI (#56)', () => {
     expect(html).toContain('Max Team Size');
     expect(html).toContain('Allow Team Creation in Lobby');
     expect(html).toContain('Require Registered Account');
+    expect(html).not.toContain('Show Team Members on Stage');
     expect(html).not.toContain('Require Team Code to Join');
   });
 

@@ -19,9 +19,9 @@ import {
   type MatchEventSettingsDto,
   type MusicProviderType,
   type PerRoundSourceConfig,
+  RequiredTargets,
   type RoomOptionsDto,
   type RoundConfigInputDto,
-  ScoringMode,
 } from '@/types/game';
 import {
   createDefaultRoomOptions,
@@ -36,16 +36,11 @@ import {
   DEFAULT_SONGS_PER_ROUND,
   DEFAULT_SUMMARY_DURATION_MS,
   MAX_SONGS_PER_ROUND,
-  MAX_SUMMARY_DURATION_MS,
   MAX_GAME_ROUNDS,
   MIN_GAME_ROUNDS,
   MIN_SONGS_PER_ROUND,
-  MIN_SUMMARY_DURATION_MS,
 } from '@/utils/maskUtils';
-import {
-  DEFAULT_REVEAL_INTERVAL_MS,
-  REVEAL_SPEED_PRESETS,
-} from '@/utils/scoreboardReveal';
+import { DEFAULT_REVEAL_INTERVAL_MS } from '@/utils/scoreboardReveal';
 import { handleTablistKeydown } from '@/utils/tablistKeys';
 
 const SETUP_TABS = ['setup', 'rules'] as const;
@@ -100,6 +95,30 @@ const activePresetLabel = computed(() => {
   return getGameRulesPresetLabel(detectGameRulesPreset(gameRulesOptions.value));
 });
 
+function getRequiredTargetsLabel(targets: RequiredTargets): string {
+  switch (targets) {
+    case RequiredTargets.TitleOnly:
+      return 'Title Only';
+    case RequiredTargets.ArtistOnly:
+      return 'Artist Only';
+    case RequiredTargets.TitleOrArtist:
+      return 'Title or Artist';
+    default:
+      return 'Title & Artist';
+  }
+}
+
+const ruleSummaryText = computed(() => {
+  const opts = gameRulesOptions.value;
+  const rafflesLabel = opts.raffles?.enabled !== false ? 'Raffles On' : 'Raffles Off';
+  return [
+    activePresetLabel.value,
+    `${opts.pacing.songDurationSeconds}s`,
+    getRequiredTargetsLabel(opts.matching.requiredTargets),
+    rafflesLabel,
+  ].join(' · ');
+});
+
 async function loadBoundLeague(): Promise<void> {
   const slug = typeof route.query.league === 'string' ? route.query.league.trim() : '';
   if (!slug || typeof window === 'undefined') return;
@@ -143,15 +162,6 @@ async function saveAsLeagueDefault(): Promise<void> {
 
 onMounted(() => {
   void loadBoundLeague();
-});
-const scoringModeInput = computed<ScoringMode>({
-  get: () => gameRulesOptions.value.scoring.scoringMode,
-  set: (value) => {
-    gameRulesOptions.value = {
-      ...gameRulesOptions.value,
-      scoring: { ...gameRulesOptions.value.scoring, scoringMode: value },
-    };
-  },
 });
 const providerTypeInput = ref<MusicProviderType>('local');
 const perRoundOverrides = ref<Record<number, PerRoundSourceConfig>>({});
@@ -278,7 +288,7 @@ function handleCreateRoom(): void {
     hostName,
     totalRounds: clampedRounds,
     songsPerRound: clampedSongs,
-    scoringMode: scoringModeInput.value,
+    scoringMode: gameRulesOptions.value.scoring.scoringMode,
     providerType: providerTypeInput.value,
     externalPlaylistId,
     roundConfigs,
@@ -315,40 +325,43 @@ defineExpose({
 
 <template>
   <div class="flex flex-col gap-4">
-    <section class="ms-card p-3.5 px-4 w-full">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 class="text-sm font-bold mb-0">Rejoin Existing Room</h2>
-          <p class="text-ink-muted text-xs mb-0">
-            Lost your tab or refreshed? Enter your room code to recover host control.
-          </p>
-        </div>
-
-        <form
-          class="flex items-center gap-2 flex-1 sm:flex-initial min-w-[18rem]"
-          @submit.prevent="emit('rejoin-room', rejoinCodeInput)"
-        >
-          <input
-            v-model="rejoinCodeInput"
-            type="text"
-            maxlength="12"
-            placeholder="Room Code (e.g. ABCD)"
-            class="ms-input ms-input-sm ms-room-code uppercase"
-          />
-          <button
-            type="submit"
-            class="ms-btn ms-btn-sm ms-btn-ghost shrink-0"
-            :disabled="busyAction || !rejoinCodeInput.trim()"
-          >
-            Rejoin / Recover
-          </button>
-        </form>
-      </div>
-    </section>
-
     <section class="ms-card p-4 w-full">
-      <div class="flex justify-between items-baseline mb-3">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
         <h1 class="text-xl font-bold mb-0">Create a Game Room</h1>
+
+        <details class="relative" data-testid="rejoin-room-collapsible">
+          <summary
+            class="list-none [&::-webkit-details-marker]:hidden ms-btn ms-btn-sm ms-btn-ghost text-xs text-ink-muted hover:text-ink cursor-pointer select-none"
+          >
+            Rejoin Existing Room
+          </summary>
+          <div
+            class="mt-2 sm:absolute sm:right-0 sm:top-full w-full sm:w-80 z-30 ms-card border-white/15 p-3 shadow-xl flex flex-col gap-2"
+          >
+            <p class="text-ink-muted text-xs mb-0">
+              Lost your tab or refreshed? Enter your room code to recover host control.
+            </p>
+            <form
+              class="flex items-center gap-2"
+              @submit.prevent="emit('rejoin-room', rejoinCodeInput)"
+            >
+              <input
+                v-model="rejoinCodeInput"
+                type="text"
+                maxlength="12"
+                placeholder="Room Code (e.g. ABCD)"
+                class="ms-input ms-input-sm ms-room-code uppercase flex-1 min-w-0"
+              />
+              <button
+                type="submit"
+                class="ms-btn ms-btn-sm ms-btn-ghost shrink-0"
+                :disabled="busyAction || !rejoinCodeInput.trim()"
+              >
+                Rejoin / Recover
+              </button>
+            </form>
+          </div>
+        </details>
       </div>
 
       <div
@@ -435,7 +448,7 @@ defineExpose({
           :tabindex="activeSetupTab === 'setup' ? 0 : -1"
           @click="activeSetupTab = 'setup'"
         >
-          Room Setup
+          Tonight's Show
         </button>
         <button
           type="button"
@@ -551,103 +564,42 @@ defineExpose({
           id-prefix="setupMatch"
         />
 
-        <div>
-          <div id="scoring-rollup-label" class="text-xs text-ink font-semibold mb-1.5">
-            Scoring Rollup Mode
+        <div
+          class="ms-subcard p-3 flex flex-wrap items-center justify-between gap-2"
+          data-testid="setup-preset-summary-card"
+        >
+          <div class="min-w-0">
+            <div class="text-xs font-semibold text-ink-muted mb-0.5">Rule Preset</div>
+            <div class="text-sm font-semibold text-ink">{{ ruleSummaryText }}</div>
           </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2" role="group" aria-labelledby="scoring-rollup-label">
-            <button
-              type="button"
-              class="ms-choice-card"
-              :class="{ 'ms-choice-card--active': scoringModeInput === ScoringMode.Absolute }"
-              :aria-pressed="scoringModeInput === ScoringMode.Absolute"
-              @click="scoringModeInput = ScoringMode.Absolute"
-            >
-              <div class="font-semibold text-xs">Absolute Score</div>
-              <div class="text-ink-muted mt-1 text-[0.78rem]">
-                Sum all Round points directly into Game total
-              </div>
-            </button>
-            <button
-              type="button"
-              class="ms-choice-card"
-              :class="{ 'ms-choice-card--active-info': scoringModeInput === ScoringMode.Relative }"
-              :aria-pressed="scoringModeInput === ScoringMode.Relative"
-              @click="scoringModeInput = ScoringMode.Relative"
-            >
-              <div class="font-semibold text-xs">Relative (1,000 pts / Round)</div>
-              <div class="text-ink-muted mt-1 text-[0.78rem]">
-                Round winners earn 1,000 Game pts; others scale
-              </div>
-            </button>
-          </div>
+          <button
+            type="button"
+            class="ms-btn ms-btn-sm ms-btn-ghost shrink-0"
+            data-testid="setup-customize-rules-btn"
+            @click="activeSetupTab = 'rules'"
+          >
+            Customize &rarr;
+          </button>
         </div>
+      </form>
 
-        <div class="ms-subcard p-3">
-          <label class="inline-flex items-center gap-2 font-semibold text-sm cursor-pointer" for="setupAutoAdvance">
-            <input
-              id="setupAutoAdvance"
-              v-model="autoAdvanceEnabled"
-              class="ms-switch"
-              type="checkbox"
-              switch
-              role="switch"
-            />
-            <span>Auto-advance after Summary</span>
-          </label>
-          <div class="text-xs text-ink-muted mt-1">
-            When disabled (default), you advance songs/rounds manually.
-          </div>
-
-          <div v-if="autoAdvanceEnabled" class="mt-3">
-            <div class="flex justify-between text-xs text-ink-muted mb-1">
-              <span>Summary Delay</span>
-              <span class="text-ink font-semibold">{{ summaryDelaySeconds }}s</span>
-            </div>
-            <input
-              v-model.number="summaryDelaySeconds"
-              type="range"
-              :min="MIN_SUMMARY_DURATION_MS / 1000"
-              :max="MAX_SUMMARY_DURATION_MS / 1000"
-              step="1"
-              class="w-full accent-accent"
-            />
-          </div>
-
-          <div class="border-t border-white/10 mt-3 pt-3 flex flex-col gap-3">
-            <div>
-              <label
-                for="setupRevealSpeedSelect"
-                class="block text-xs text-ink-muted font-semibold mb-1"
-              >
-                Stage Leaderboard Reveal Speed
-              </label>
-              <select
-                id="setupRevealSpeedSelect"
-                v-model.number="scoreboardRevealIntervalMs"
-                class="ms-select ms-select-sm"
-              >
-                <option
-                  v-for="preset in REVEAL_SPEED_PRESETS"
-                  :key="preset.intervalMs"
-                  :value="preset.intervalMs"
-                >
-                  {{ preset.label }} &mdash; {{ preset.description }}
-                </option>
-              </select>
-            </div>
-          </div>
+      <div
+        class="sticky bottom-0 z-20 mt-4 -mx-4 -mb-4 px-4 py-3 bg-surface/95 backdrop-blur border-t border-white/10 rounded-b-xl flex flex-wrap items-center justify-between gap-3"
+        data-testid="setup-sticky-create-bar"
+      >
+        <div class="text-xs text-ink-muted">
+          Rules: <span class="font-semibold text-accent">{{ activePresetLabel }}</span>
         </div>
-
         <button
-          type="submit"
-          class="ms-btn ms-btn-lg ms-btn-accent"
+          type="button"
+          class="ms-btn ms-btn-lg ms-btn-accent px-6"
           :disabled="busyAction || spotifySelectionMissing"
+          @click="handleCreateRoom"
         >
           <span v-if="busyAction" class="ms-spinner w-4 h-4"></span>
           <span>Create Room</span>
         </button>
-      </form>
+      </div>
     </section>
   </div>
 </template>

@@ -11,6 +11,7 @@ import type { PlayerSummaryDto } from '@/types/game';
 const props = defineProps<{
   roomCode?: string;
   joinUrl?: string;
+  eventTitle?: string | null;
   busyAction?: boolean;
   players?: PlayerSummaryDto[];
   activePlayerCount?: number;
@@ -71,6 +72,7 @@ const resolvedDisplayConnectionCount = computed(() =>
 );
 const isStageConnected = computed(() => resolvedDisplayConnectionCount.value > 0);
 
+const resolvedEventTitle = computed(() => props.eventTitle?.trim() || null);
 const qrCodeDataUrl = ref<string | null>(null);
 
 watch(
@@ -122,7 +124,17 @@ function handlePageUpdate(nextPage: number): void {
 </script>
 
 <template>
-  <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+  <div class="flex flex-col gap-3">
+    <div
+      v-if="resolvedEventTitle"
+      class="ms-card px-4 py-2.5 flex items-center justify-between gap-2"
+      data-testid="lobby-event-title"
+    >
+      <span class="text-xs font-semibold uppercase tracking-wide text-accent">Event</span>
+      <span class="font-bold text-ink text-sm sm:text-base truncate">{{ resolvedEventTitle }}</span>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
     <div class="lg:col-span-5">
       <section class="ms-card p-4 text-center h-full flex flex-col justify-between gap-3">
         <div>
@@ -142,8 +154,9 @@ function handlePageUpdate(nextPage: number): void {
         </div>
 
         <p class="text-xs text-ink-muted mb-0">
-          Scoring rules, reveal speed, speaker output &amp; auto-advance live in
-          <strong class="text-ink">Settings</strong>.
+          Gameplay rules live in <strong class="text-ink">Game Rules</strong>; live speaker,
+          auto-advance, reveal speed &amp; chat controls live in
+          <strong class="text-ink">Show Controls</strong>.
         </p>
 
         <div v-if="!isStageConnected" class="ms-alert ms-alert-warning py-2 px-3 text-xs mb-0 flex items-center justify-center gap-1.5" data-testid="stage-required-alert">
@@ -177,6 +190,7 @@ function handlePageUpdate(nextPage: number): void {
           @update:page="handlePageUpdate"
         />
       </section>
+    </div>
     </div>
   </div>
 </template>

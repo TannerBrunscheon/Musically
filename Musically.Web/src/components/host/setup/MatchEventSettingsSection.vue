@@ -105,14 +105,10 @@ function updateField<K extends keyof MatchEventSettingsDto>(
 
       <!-- Optional Event Title -->
       <div>
-        <div class="inline-flex items-center mb-1">
+        <div class="mb-1">
           <label :for="`${idPrefix}EventTitle`" class="text-xs text-ink-muted">
             Event Title (optional)
           </label>
-          <InfoTooltip
-            label="Event Title"
-            text="Shown in the Lobby and on the Stage Display for themed nights or venue events."
-          />
         </div>
         <input
           :id="`${idPrefix}EventTitle`"
@@ -171,28 +167,6 @@ function updateField<K extends keyof MatchEventSettingsDto>(
           <InfoTooltip
             label="Allow Team Creation"
             text="Lets players create new teams and generate shareable 4-character codes while in the Lobby."
-          />
-        </div>
-
-        <div class="md:col-span-2 inline-flex items-center gap-1">
-          <label class="inline-flex items-center gap-2 text-xs text-ink cursor-pointer" :for="`${idPrefix}ShowMembersOnStage`">
-            <input
-              :id="`${idPrefix}ShowMembersOnStage`"
-              type="checkbox"
-              switch
-              role="switch"
-              class="ms-switch"
-              :checked="model.showTeamMembersOnStage"
-              :disabled="disabled"
-              @change="
-                updateField('showTeamMembersOnStage', ($event.target as HTMLInputElement).checked)
-              "
-            />
-            <span>Show Team Members on Stage</span>
-          </label>
-          <InfoTooltip
-            label="Show Team Members on Stage"
-            text="Live toggle (can be changed anytime). When off, the Stage Display shows only team names and scores without listing individual teammates underneath."
           />
         </div>
       </template>

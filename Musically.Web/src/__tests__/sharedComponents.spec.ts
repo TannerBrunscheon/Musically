@@ -133,15 +133,20 @@ describe('LeaderboardPanel.vue & shared lobby/setup components', () => {
     setupApp.use(r);
     const setupHtml = await renderToString(setupApp);
     expect(setupHtml).toContain('ms-choice-card');
+    expect(setupHtml).toContain('Tonight&#39;s Show');
     expect(setupHtml).toContain('Game Rules');
     expect(setupHtml).toContain('Classic');
-    expect(setupHtml).toContain('Stage Leaderboard Reveal Speed');
-    expect(setupHtml).toContain('Instant');
-    expect(setupHtml).toContain('Fast (1s)');
-    expect(setupHtml).toContain('Normal (1.5s)');
-    expect(setupHtml).toContain('Dramatic (2s)');
+    expect(setupHtml).toContain('setup-preset-summary-card');
+    expect(setupHtml).toContain('setup-customize-rules-btn');
+    expect(setupHtml).toContain('setup-sticky-create-bar');
+    expect(setupHtml).toContain('rejoin-room-collapsible');
+    expect(setupHtml).not.toContain('Scoring Rollup Mode');
+    expect(setupHtml).not.toContain('Stage Leaderboard Reveal Speed');
     expect(setupHtml).not.toContain('btn-outline-warning');
     expect(setupHtml).not.toContain('btn-outline-light');
+    expect(setupHtml.indexOf('Create a Game Room')).toBeLessThan(
+      setupHtml.indexOf('Rejoin Existing Room'),
+    );
 
     const perRoundUnlinkedApp = createSSRApp({
       render: () =>
