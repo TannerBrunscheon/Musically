@@ -1,14 +1,13 @@
 <script setup lang="ts">
-import type { PerRoundSourceConfig, SpotifyPlaylistSummary } from '@/types/game';
+import type { MusicProviderType, PerRoundSourceConfig, SpotifyPlaylistSummary } from '@/types/game';
 import { clampSongsPerRound, MAX_SONGS_PER_ROUND, MIN_SONGS_PER_ROUND } from '@/utils/maskUtils';
 import {
   DEFAULT_SONG_DURATION_SECONDS,
   SONG_DURATION_PRESET_SECONDS,
 } from '@/utils/gameRulePresets';
 
-const LOCAL_SOURCE_VALUE = 'local:';
-
 const props = defineProps<{
+  providerType: MusicProviderType;
   totalRoundsCount: number;
   songsPerRoundCount: number;
   defaultSongDurationSeconds?: number;
@@ -22,49 +21,35 @@ const perRoundOverrides = defineModel<Record<number, PerRoundSourceConfig>>('per
 });
 
 function getPerRoundConfig(roundIdx: number): PerRoundSourceConfig {
-  return (
-    perRoundOverrides.value[roundIdx] ?? {
-      providerType: 'local',
-      externalPlaylistId: '',
-      songsPerRound: props.songsPerRoundCount,
-    }
-  );
+  const existing = perRoundOverrides.value[roundIdx];
+  return {
+    providerType: props.providerType,
+    externalPlaylistId:
+      props.providerType === 'spotify' && existing?.providerType === 'spotify'
+        ? existing.externalPlaylistId
+        : '',
+    songsPerRound: existing?.songsPerRound ?? props.songsPerRoundCount,
+    songDurationSecondsOverride: existing?.songDurationSecondsOverride ?? null,
+  };
 }
 
-function getSourceSelectValue(roundIdx: number): string {
-  const cfg = getPerRoundConfig(roundIdx);
-  if (cfg.providerType === 'spotify' && cfg.externalPlaylistId) {
-    return `spotify:${cfg.externalPlaylistId}`;
-  }
-  return LOCAL_SOURCE_VALUE;
+function getSelectedPlaylistId(roundIdx: number): string {
+  return getPerRoundConfig(roundIdx).externalPlaylistId;
 }
 
-function handleSourceChange(roundIdx: number, event: Event): void {
+function handlePlaylistChange(roundIdx: number, event: Event): void {
   const target = event.target;
   if (!(target instanceof HTMLSelectElement)) {
     return;
   }
 
   const existing = getPerRoundConfig(roundIdx);
-  const raw = target.value;
-  if (raw.startsWith('spotify:')) {
-    perRoundOverrides.value = {
-      ...perRoundOverrides.value,
-      [roundIdx]: {
-        providerType: 'spotify',
-        externalPlaylistId: raw.slice('spotify:'.length),
-        songsPerRound: existing.songsPerRound,
-      },
-    };
-    return;
-  }
-
   perRoundOverrides.value = {
     ...perRoundOverrides.value,
     [roundIdx]: {
-      providerType: 'local',
-      externalPlaylistId: '',
-      songsPerRound: existing.songsPerRound,
+      ...existing,
+      providerType: 'spotify',
+      externalPlaylistId: target.value,
     },
   };
 }
@@ -85,6 +70,7 @@ function handleSongsChange(roundIdx: number, event: Event): void {
     ...perRoundOverrides.value,
     [roundIdx]: {
       ...existing,
+      providerType: props.providerType,
       songsPerRound: clampSongsPerRound(parsed),
     },
   };
@@ -101,13 +87,14 @@ function handleDurationChange(roundIdx: number, event: Event): void {
     ...perRoundOverrides.value,
     [roundIdx]: {
       ...existing,
+      providerType: props.providerType,
       songDurationSecondsOverride: target.value === '' ? null : Number(target.value),
     },
   };
 }
 
 function getPlaylistTrackCount(config: PerRoundSourceConfig): number | null {
-  if (config.providerType !== 'spotify' || !config.externalPlaylistId) {
+  if (props.providerType !== 'spotify' || !config.externalPlaylistId) {
     return null;
   }
   return props.spotifyPlaylists.find((p) => p.id === config.externalPlaylistId)?.trackCount ?? null;
@@ -120,24 +107,19 @@ function getRoundSongsCount(roundIdx: number): number {
 
 <template>
   <div class="ms-subcard p-3">
-    <div class="font-semibold text-sm text-ink">Round Playlists</div>
+    <div class="font-semibold text-sm text-ink">
+      {{ providerType === 'spotify' ? 'Round Playlists' : 'Round Settings' }}
+    </div>
     <div class="text-xs text-ink-muted mt-1">
-      Assign a playlist, song count, and optional clip duration for each round. Rounds default to
-      the Built-in Demo Pack.
+      <template v-if="providerType === 'spotify'">
+        Choose a Spotify playlist, song count, and optional clip duration for each round.
+      </template>
+      <template v-else>
+        Customize song count and optional clip duration for each round (Built-in Demo Pack).
+      </template>
     </div>
 
     <div class="flex flex-col gap-2 mt-3">
-      <div v-if="!spotifyConnected" class="text-xs text-ink-muted">
-        <template v-if="spotifyConfigured === false">
-          Only Built-in Demo Pack is available on this server. You can still customize songs per
-          round below.
-        </template>
-        <template v-else>
-          Connect Spotify Premium above to assign different Spotify playlists per round. You can
-          still customize songs per round below.
-        </template>
-      </div>
-
       <div
         v-for="rIdx in totalRoundsCount"
         :key="rIdx"
@@ -149,24 +131,20 @@ function getRoundSongsCount(roundIdx: number): number {
           </span>
 
           <select
+            v-if="providerType === 'spotify'"
             :aria-label="`Round ${rIdx} playlist`"
-            :value="getSourceSelectValue(rIdx)"
+            :value="getSelectedPlaylistId(rIdx)"
             :disabled="!spotifyConnected || spotifyPlaylists.length === 0"
             class="ms-select ms-select-sm flex-1 min-w-[11rem]"
-            @change="handleSourceChange(rIdx, $event)"
+            @change="handlePlaylistChange(rIdx, $event)"
           >
-            <option :value="LOCAL_SOURCE_VALUE">Built-in Demo Pack</option>
-            <optgroup
-              v-if="spotifyConnected && spotifyPlaylists.length > 0"
-              label="Spotify Playlists"
-            >
-              <option v-for="pl in spotifyPlaylists" :key="pl.id" :value="`spotify:${pl.id}`">
-                {{ pl.name }} ({{ pl.trackCount }} tracks)
-              </option>
-            </optgroup>
+            <option value="" disabled>Select a playlist...</option>
+            <option v-for="pl in spotifyPlaylists" :key="pl.id" :value="pl.id">
+              {{ pl.name }} ({{ pl.trackCount }} tracks)
+            </option>
           </select>
 
-          <div class="flex items-center gap-1">
+          <div class="flex items-center gap-1" :class="{ 'ml-auto': providerType !== 'spotify' }">
             <label :for="`roundSongs-${rIdx}`" class="text-xs text-ink-muted mb-0">Songs</label>
             <input
               :id="`roundSongs-${rIdx}`"

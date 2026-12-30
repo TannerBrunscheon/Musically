@@ -146,6 +146,7 @@ describe('LeaderboardPanel.vue & shared lobby/setup components', () => {
     const perRoundUnlinkedApp = createSSRApp({
       render: () =>
         h(HostPerRoundPlaylists, {
+          providerType: 'local',
           perRoundOverrides: {},
           totalRoundsCount: 2,
           songsPerRoundCount: 5,
@@ -155,16 +156,18 @@ describe('LeaderboardPanel.vue & shared lobby/setup components', () => {
         }),
     });
     const unlinkedHtml = await renderToString(perRoundUnlinkedApp);
-    expect(unlinkedHtml).toContain('Round Playlists');
+    expect(unlinkedHtml).toContain('Round Settings');
     expect(unlinkedHtml).not.toContain('setupCustomizePerRound');
-    expect(unlinkedHtml).toContain('Only Built-in Demo Pack is available on this server');
+    expect(unlinkedHtml).toContain('Built-in Demo Pack');
     expect(unlinkedHtml).toContain('Round 1');
     expect(unlinkedHtml).toContain('roundSongs-1');
+    expect(unlinkedHtml).not.toContain('Round 1 playlist');
     expect(unlinkedHtml).not.toContain('btn-warning');
 
     const perRoundLinkedApp = createSSRApp({
       render: () =>
         h(HostPerRoundPlaylists, {
+          providerType: 'spotify',
           perRoundOverrides: {
             2: { providerType: 'spotify', externalPlaylistId: 'pl-2', songsPerRound: 4 },
           },
@@ -179,6 +182,7 @@ describe('LeaderboardPanel.vue & shared lobby/setup components', () => {
         }),
     });
     const linkedHtml = await renderToString(perRoundLinkedApp);
+    expect(linkedHtml).toContain('Select a playlist...');
     expect(linkedHtml).toContain('90s Hits (25 tracks)');
     expect(linkedHtml).toContain('Indie Mix (3 tracks)');
     expect(linkedHtml).toContain('Playlist has 3 songs; Round 2 will cap cleanly to 3 songs.');

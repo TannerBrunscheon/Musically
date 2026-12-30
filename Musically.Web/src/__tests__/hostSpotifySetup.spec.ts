@@ -47,6 +47,7 @@ describe('HostView Spotify OAuth & playlist picker', () => {
     expect(html).toContain('Connect Spotify Premium');
     expect(html).toContain('Round Playlists');
     expect(html).not.toContain('setupCustomizePerRound');
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>(?:(?!<\/button>)[\s\S])*Create Room/);
     expect(exposed.spotifyConfigured.value).toBe(true);
     expect(exposed.spotifyConnected.value).toBe(false);
 
@@ -54,7 +55,7 @@ describe('HostView Spotify OAuth & playlist picker', () => {
     expect(assignMock).toHaveBeenCalledWith('/api/music/spotify/connect?returnUrl=%2Fhost');
   });
 
-  it('fetches /api/music/spotify/playlists when linked and submits per-round Spotify selections to gameHubClient.host.createGameRoom', async () => {
+  it('fetches /api/music/spotify/playlists when linked and requires a Spotify playlist per round before calling createGameRoom', async () => {
     const providers: MusicProviderInfo[] = [
       { providerType: 'local', displayName: 'Built-in Demo Pack', configured: true, connected: true },
       { providerType: 'spotify', displayName: 'Spotify Premium', configured: true, connected: true },
@@ -96,13 +97,16 @@ describe('HostView Spotify OAuth & playlist picker', () => {
     expect(html).toContain('Spotify Premium connected!');
     expect(html).toContain('Spotify Connected');
     expect(html).toContain('Round Playlists');
+    expect(html).toContain('Select a playlist...');
     expect(html).not.toContain('id="spotifyPlaylistSelect"');
     expect(html).toContain('90s Road Trip (42 tracks)');
     expect(html).toContain('Classic Rock Anthems (65 tracks)');
-    expect(exposed.selectedSpotifyPlaylistId.value).toBe('pl-90s');
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>(?:(?!<\/button>)[\s\S])*Create Room/);
 
     exposed.perRoundOverrides.value = {
       1: { providerType: 'spotify', externalPlaylistId: 'pl-rock', songsPerRound: 5 },
+      2: { providerType: 'spotify', externalPlaylistId: 'pl-90s', songsPerRound: 5 },
+      3: { providerType: 'spotify', externalPlaylistId: 'pl-rock', songsPerRound: 5 },
     };
     await exposed.handleCreateRoom();
 
@@ -113,7 +117,7 @@ describe('HostView Spotify OAuth & playlist picker', () => {
       5,
       'spotify',
       'pl-rock',
-      expect.arrayContaining([
+      [
         expect.objectContaining({
           roundNumber: 1,
           providerType: 'spotify',
@@ -123,12 +127,19 @@ describe('HostView Spotify OAuth & playlist picker', () => {
         }),
         expect.objectContaining({
           roundNumber: 2,
-          providerType: 'local',
-          externalPlaylistId: null,
-          playlistName: 'Built-in Demo Pack',
+          providerType: 'spotify',
+          externalPlaylistId: 'pl-90s',
+          playlistName: '90s Road Trip',
           songsPerRound: 5,
         }),
-      ]),
+        expect.objectContaining({
+          roundNumber: 3,
+          providerType: 'spotify',
+          externalPlaylistId: 'pl-rock',
+          playlistName: 'Classic Rock Anthems',
+          songsPerRound: 5,
+        }),
+      ],
       ScoringMode.Absolute,
       false,
       expect.objectContaining({

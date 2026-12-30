@@ -166,6 +166,23 @@ const spotify = useSpotifySetup(route, authStore, providerTypeInput, () => {
   emit('clear-error');
 });
 
+const spotifySelectionMissing = computed(() => {
+  if (providerTypeInput.value !== 'spotify') {
+    return false;
+  }
+  if (!spotify.spotifyConnected.value || spotify.spotifyPlaylists.value.length === 0) {
+    return true;
+  }
+  const validIds = new Set(spotify.spotifyPlaylists.value.map((pl) => pl.id));
+  for (let rIdx = 1; rIdx <= totalRoundsInput.value; rIdx += 1) {
+    const pid = perRoundOverrides.value[rIdx]?.externalPlaylistId;
+    if (!pid || !validIds.has(pid)) {
+      return true;
+    }
+  }
+  return false;
+});
+
 const displayedError = computed(() => validationError.value ?? props.errorMessage);
 
 watch(
@@ -196,19 +213,18 @@ function buildRoundConfigs(
   clampedRounds: number,
   clampedSongs: number,
 ): RoundConfigInputDto[] {
+  const provider = providerTypeInput.value;
   return Array.from({ length: clampedRounds }, (_, idx) => {
     const roundIdx = idx + 1;
     const override = perRoundOverrides.value[roundIdx];
-    const pType: MusicProviderType =
-      override?.providerType === 'spotify' && override.externalPlaylistId ? 'spotify' : 'local';
-    const pId = pType === 'spotify' ? override!.externalPlaylistId || null : null;
+    const pId = provider === 'spotify' ? override?.externalPlaylistId || null : null;
     const pName =
-      pType === 'spotify'
+      provider === 'spotify'
         ? (spotify.spotifyPlaylists.value.find((pl) => pl.id === pId)?.name ?? null)
         : 'Built-in Demo Pack';
     return {
       roundNumber: roundIdx,
-      providerType: pType,
+      providerType: provider,
       externalPlaylistId: pId,
       playlistName: pName,
       songsPerRound: clampSongsPerRound(override?.songsPerRound ?? clampedSongs),
@@ -229,28 +245,32 @@ function handleCreateRoom(): void {
   songsPerRoundInput.value = clampedSongs;
 
   const roundConfigs = buildRoundConfigs(clampedRounds, clampedSongs);
-  const firstSpotifyRound = roundConfigs.find(
-    (rc) => rc.providerType === 'spotify' && rc.externalPlaylistId,
-  );
-  if (firstSpotifyRound && !spotify.spotifyConnected.value) {
-    validationError.value =
-      'Connect your Spotify Premium account before creating a Spotify room.';
-    return;
+  if (providerTypeInput.value === 'spotify') {
+    if (!spotify.spotifyConnected.value) {
+      validationError.value =
+        'Connect your Spotify Premium account before creating a Spotify room.';
+      return;
+    }
+    if (roundConfigs.some((rc) => !rc.externalPlaylistId)) {
+      validationError.value =
+        'Select a Spotify playlist for every round before creating a room.';
+      return;
+    }
   }
 
   validationError.value = null;
   emit('clear-error');
 
   const hostName = hostDisplayName.value.trim() || authStore.displayName || 'Host';
-  const effectiveProviderType: MusicProviderType = firstSpotifyRound ? 'spotify' : 'local';
-  const externalPlaylistId = firstSpotifyRound?.externalPlaylistId ?? null;
+  const externalPlaylistId =
+    providerTypeInput.value === 'spotify' ? (roundConfigs[0]?.externalPlaylistId ?? null) : null;
 
   emit('create-room', {
     hostName,
     totalRounds: clampedRounds,
     songsPerRound: clampedSongs,
     scoringMode: scoringModeInput.value,
-    providerType: effectiveProviderType,
+    providerType: providerTypeInput.value,
     externalPlaylistId,
     roundConfigs,
     autoAdvance: autoAdvanceEnabled.value,
@@ -485,6 +505,7 @@ defineExpose({
         </div>
 
         <HostSpotifySection
+          v-model:provider-type-input="providerTypeInput"
           :spotify-configured="spotify.spotifyConfigured.value"
           :spotify-connected="spotify.spotifyConnected.value"
           :spotify-drm-available="spotify.spotifyDrmAvailable.value"
@@ -499,6 +520,7 @@ defineExpose({
 
         <HostPerRoundPlaylists
           v-model:per-round-overrides="perRoundOverrides"
+          :provider-type="providerTypeInput"
           :total-rounds-count="totalRoundsInput"
           :songs-per-round-count="songsPerRoundInput"
           :default-song-duration-seconds="gameRulesOptions.pacing.songDurationSeconds"
@@ -603,7 +625,7 @@ defineExpose({
         <button
           type="submit"
           class="ms-btn ms-btn-lg ms-btn-accent"
-          :disabled="busyAction"
+          :disabled="busyAction || spotifySelectionMissing"
         >
           <span v-if="busyAction" class="ms-spinner w-4 h-4"></span>
           <span>Create Room</span>
