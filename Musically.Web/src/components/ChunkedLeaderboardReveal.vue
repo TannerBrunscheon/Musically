@@ -402,14 +402,17 @@ defineExpose({
 }
 
 .podium-slot--1 {
+  grid-column: 2;
   min-height: 9.5rem;
 }
 
 .podium-slot--2 {
+  grid-column: 1;
   min-height: 7.75rem;
 }
 
 .podium-slot--3 {
+  grid-column: 3;
   min-height: 6.75rem;
 }
 

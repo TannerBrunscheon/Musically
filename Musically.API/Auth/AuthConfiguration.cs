@@ -92,7 +92,10 @@ public static class AuthConfigurationExtensions
                 options.MapInboundClaims = false;
                 options.SaveTokens = true;
                 options.CallbackPath = AuthConstants.CallbackPath;
-                options.SignedOutCallbackPath = AuthConstants.SignedOutCallbackPath;
+                // Intentionally do not bind options.SignedOutCallbackPath to AuthConstants.SignedOutCallbackPath:
+                // AuthController.LogoutAsync constructs the Logto end_session URL manually without issuing an
+                // OIDC sign-out correlation cookie, so letting OpenIdConnectHandler intercept the callback
+                // returns an empty 200 OK instead of letting AuthController.SignoutCallback redirect to "/".
                 options.SignedOutRedirectUri = "/";
                 options.RequireHttpsMetadata = !environment.IsDevelopment() ||
                     options.Authority.StartsWith("https://", StringComparison.OrdinalIgnoreCase);

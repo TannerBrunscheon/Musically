@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { MusicProviderType, PerRoundSourceConfig, SpotifyPlaylistSummary } from '@/types/game';
+import type { PerRoundSourceConfig, SpotifyPlaylistSummary } from '@/types/game';
 import { clampSongsPerRound, MAX_SONGS_PER_ROUND, MIN_SONGS_PER_ROUND } from '@/utils/maskUtils';
 import {
   DEFAULT_SONG_DURATION_SECONDS,
@@ -11,15 +11,12 @@ const LOCAL_SOURCE_VALUE = 'local:';
 const props = defineProps<{
   totalRoundsCount: number;
   songsPerRoundCount: number;
-  defaultProvider: MusicProviderType;
-  defaultPlaylistId: string;
   defaultSongDurationSeconds?: number;
   spotifyConfigured?: boolean | null;
   spotifyConnected: boolean | null;
   spotifyPlaylists: SpotifyPlaylistSummary[];
 }>();
 
-const customizePerRound = defineModel<boolean>('customizePerRound', { required: true });
 const perRoundOverrides = defineModel<Record<number, PerRoundSourceConfig>>('perRoundOverrides', {
   required: true,
 });
@@ -27,8 +24,8 @@ const perRoundOverrides = defineModel<Record<number, PerRoundSourceConfig>>('per
 function getPerRoundConfig(roundIdx: number): PerRoundSourceConfig {
   return (
     perRoundOverrides.value[roundIdx] ?? {
-      providerType: props.defaultProvider,
-      externalPlaylistId: props.defaultPlaylistId,
+      providerType: 'local',
+      externalPlaylistId: '',
       songsPerRound: props.songsPerRoundCount,
     }
   );
@@ -123,21 +120,13 @@ function getRoundSongsCount(roundIdx: number): number {
 
 <template>
   <div class="ms-subcard p-3">
-    <label class="inline-flex items-center gap-2 font-semibold text-sm cursor-pointer" for="setupCustomizePerRound">
-      <input
-        id="setupCustomizePerRound"
-        v-model="customizePerRound"
-        class="ms-checkbox"
-        type="checkbox"
-        role="switch"
-      />
-      <span>Customize per Round</span>
-    </label>
+    <div class="font-semibold text-sm text-ink">Round Playlists</div>
     <div class="text-xs text-ink-muted mt-1">
-      Override song counts and playlists individually for each round.
+      Assign a playlist, song count, and optional clip duration for each round. Rounds default to
+      the Built-in Demo Pack.
     </div>
 
-    <div v-if="customizePerRound" class="flex flex-col gap-2 mt-3">
+    <div class="flex flex-col gap-2 mt-3">
       <div v-if="!spotifyConnected" class="text-xs text-ink-muted">
         <template v-if="spotifyConfigured === false">
           Only Built-in Demo Pack is available on this server. You can still customize songs per

@@ -145,7 +145,6 @@ const scoringModeInput = computed<ScoringMode>({
   },
 });
 const providerTypeInput = ref<MusicProviderType>('local');
-const customizePerRound = ref(false);
 const perRoundOverrides = ref<Record<number, PerRoundSourceConfig>>({});
 const autoAdvanceEnabled = ref(false);
 const summaryDelaySeconds = ref(DEFAULT_SUMMARY_DURATION_MS / 1000);
@@ -166,12 +165,6 @@ const spotify = useSpotifySetup(route, authStore, providerTypeInput, () => {
   validationError.value = null;
   emit('clear-error');
 });
-
-const spotifySelectionMissing = computed(
-  () =>
-    providerTypeInput.value === 'spotify' &&
-    (!spotify.spotifyConnected.value || !spotify.selectedSpotifyPlaylistId.value),
-);
 
 const displayedError = computed(() => validationError.value ?? props.errorMessage);
 
@@ -202,19 +195,13 @@ onMounted(() => {
 function buildRoundConfigs(
   clampedRounds: number,
   clampedSongs: number,
-): RoundConfigInputDto[] | null {
-  if (!customizePerRound.value) {
-    return null;
-  }
-
+): RoundConfigInputDto[] {
   return Array.from({ length: clampedRounds }, (_, idx) => {
     const roundIdx = idx + 1;
     const override = perRoundOverrides.value[roundIdx];
-    const pType = override?.providerType ?? providerTypeInput.value;
-    const pId =
-      pType === 'spotify'
-        ? override?.externalPlaylistId || spotify.selectedSpotifyPlaylistId.value || null
-        : null;
+    const pType: MusicProviderType =
+      override?.providerType === 'spotify' && override.externalPlaylistId ? 'spotify' : 'local';
+    const pId = pType === 'spotify' ? override!.externalPlaylistId || null : null;
     const pName =
       pType === 'spotify'
         ? (spotify.spotifyPlaylists.value.find((pl) => pl.id === pId)?.name ?? null)
@@ -236,38 +223,36 @@ function handleCreateRoom(): void {
     return;
   }
 
-  if (providerTypeInput.value === 'spotify') {
-    if (!spotify.spotifyConnected.value) {
-      validationError.value =
-        'Connect your Spotify Premium account before creating a Spotify room.';
-      return;
-    }
-    if (!spotify.selectedSpotifyPlaylistId.value) {
-      validationError.value = 'Select a Spotify playlist before creating a room.';
-      return;
-    }
-  }
-
-  validationError.value = null;
-  emit('clear-error');
-
   const clampedRounds = clampGameRounds(totalRoundsInput.value);
   const clampedSongs = clampSongsPerRound(songsPerRoundInput.value);
   totalRoundsInput.value = clampedRounds;
   songsPerRoundInput.value = clampedSongs;
 
+  const roundConfigs = buildRoundConfigs(clampedRounds, clampedSongs);
+  const firstSpotifyRound = roundConfigs.find(
+    (rc) => rc.providerType === 'spotify' && rc.externalPlaylistId,
+  );
+  if (firstSpotifyRound && !spotify.spotifyConnected.value) {
+    validationError.value =
+      'Connect your Spotify Premium account before creating a Spotify room.';
+    return;
+  }
+
+  validationError.value = null;
+  emit('clear-error');
+
   const hostName = hostDisplayName.value.trim() || authStore.displayName || 'Host';
-  const externalPlaylistId =
-    providerTypeInput.value === 'spotify' ? spotify.selectedSpotifyPlaylistId.value : null;
+  const effectiveProviderType: MusicProviderType = firstSpotifyRound ? 'spotify' : 'local';
+  const externalPlaylistId = firstSpotifyRound?.externalPlaylistId ?? null;
 
   emit('create-room', {
     hostName,
     totalRounds: clampedRounds,
     songsPerRound: clampedSongs,
     scoringMode: scoringModeInput.value,
-    providerType: providerTypeInput.value,
+    providerType: effectiveProviderType,
     externalPlaylistId,
-    roundConfigs: buildRoundConfigs(clampedRounds, clampedSongs),
+    roundConfigs,
     autoAdvance: autoAdvanceEnabled.value,
     summaryDurationMs: clampSummaryDurationMs(summaryDelaySeconds.value * 1000),
     endSongEarlyEnabled: endSongEarlyEnabled.value,
@@ -286,6 +271,7 @@ function handleCreateRoom(): void {
 
 defineExpose({
   providerTypeInput,
+  perRoundOverrides,
   spotifyConfigured: spotify.spotifyConfigured,
   spotifyConnected: spotify.spotifyConnected,
   spotifyPlaylists: spotify.spotifyPlaylists,
@@ -498,6 +484,29 @@ defineExpose({
           </div>
         </div>
 
+        <HostSpotifySection
+          :spotify-configured="spotify.spotifyConfigured.value"
+          :spotify-connected="spotify.spotifyConnected.value"
+          :spotify-drm-available="spotify.spotifyDrmAvailable.value"
+          :spotify-playlists="spotify.spotifyPlaylists.value"
+          :loading-spotify-playlists="spotify.loadingSpotifyPlaylists.value"
+          :disconnecting-spotify="spotify.disconnectingSpotify.value"
+          :busy-action="busyAction"
+          @connect-spotify="spotify.handleConnectSpotify"
+          @disconnect-spotify="spotify.handleDisconnectSpotify"
+          @refresh-spotify-playlists="spotify.fetchSpotifyPlaylists"
+        />
+
+        <HostPerRoundPlaylists
+          v-model:per-round-overrides="perRoundOverrides"
+          :total-rounds-count="totalRoundsInput"
+          :songs-per-round-count="songsPerRoundInput"
+          :default-song-duration-seconds="gameRulesOptions.pacing.songDurationSeconds"
+          :spotify-configured="spotify.spotifyConfigured.value"
+          :spotify-connected="spotify.spotifyConnected.value"
+          :spotify-playlists="spotify.spotifyPlaylists.value"
+        />
+
         <MatchEventSettingsSection
           v-model="matchSettingsModel"
           :disabled="busyAction"
@@ -535,34 +544,6 @@ defineExpose({
             </button>
           </div>
         </div>
-
-        <HostSpotifySection
-          v-model:provider-type-input="providerTypeInput"
-          v-model:selected-spotify-playlist-id="spotify.selectedSpotifyPlaylistId.value"
-          :spotify-configured="spotify.spotifyConfigured.value"
-          :spotify-connected="spotify.spotifyConnected.value"
-          :spotify-drm-available="spotify.spotifyDrmAvailable.value"
-          :spotify-playlists="spotify.spotifyPlaylists.value"
-          :loading-spotify-playlists="spotify.loadingSpotifyPlaylists.value"
-          :disconnecting-spotify="spotify.disconnectingSpotify.value"
-          :busy-action="busyAction"
-          @connect-spotify="spotify.handleConnectSpotify"
-          @disconnect-spotify="spotify.handleDisconnectSpotify"
-          @refresh-spotify-playlists="spotify.fetchSpotifyPlaylists"
-        />
-
-        <HostPerRoundPlaylists
-          v-model:customize-per-round="customizePerRound"
-          v-model:per-round-overrides="perRoundOverrides"
-          :total-rounds-count="totalRoundsInput"
-          :songs-per-round-count="songsPerRoundInput"
-          :default-provider="providerTypeInput"
-          :default-playlist-id="spotify.selectedSpotifyPlaylistId.value"
-          :default-song-duration-seconds="gameRulesOptions.pacing.songDurationSeconds"
-          :spotify-configured="spotify.spotifyConfigured.value"
-          :spotify-connected="spotify.spotifyConnected.value"
-          :spotify-playlists="spotify.spotifyPlaylists.value"
-        />
 
         <div class="ms-subcard p-3">
           <label class="inline-flex items-center gap-2 font-semibold text-sm cursor-pointer" for="setupAutoAdvance">
@@ -622,7 +603,7 @@ defineExpose({
         <button
           type="submit"
           class="ms-btn ms-btn-lg ms-btn-accent"
-          :disabled="busyAction || spotifySelectionMissing"
+          :disabled="busyAction"
         >
           <span v-if="busyAction" class="ms-spinner w-4 h-4"></span>
           <span>Create Room</span>
