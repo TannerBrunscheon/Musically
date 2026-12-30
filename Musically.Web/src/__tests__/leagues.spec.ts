@@ -21,7 +21,9 @@ describe('Weekly Leagues Slice 1 components (#67)', () => {
     expect(html).toContain('League Settings');
     expect(html).toContain('League Auto-Enroll');
     expect(html).toContain('Regular Badge Rules');
-    expect(html).toContain('bi-info-circle');
+    expect(html).toContain('ms-info-tip');
+    expect(html).toContain('lucide-info');
+    expect(html).not.toContain('bi-info-circle');
     expect(html).toContain('Show Badge on Stage');
   });
 

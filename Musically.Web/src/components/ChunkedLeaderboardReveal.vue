@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Pause, Play, Users } from '@lucide/vue';
 import { computed, onMounted, onScopeDispose, shallowRef, watch } from 'vue';
 import type { PlayerSummaryDto } from '@/types/game';
 import {
@@ -204,9 +205,9 @@ function isHighlighted(player: PlayerSummaryDto): boolean {
 }
 
 function podiumIconColor(rank: number): string {
-  if (rank === 1) return 'text-warning';
-  if (rank === 2) return 'text-light';
-  return 'text-warning-emphasis';
+  if (rank === 1) return 'text-accent';
+  if (rank === 2) return 'text-ink';
+  return 'text-amber-500';
 }
 
 defineExpose({
@@ -216,11 +217,11 @@ defineExpose({
 </script>
 
 <template>
-  <div class="d-flex flex-column gap-3">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-      <h3 class="h6 text-secondary fw-semibold mb-0">{{ title }}</h3>
-      <div class="d-flex align-items-center gap-2">
-        <span class="small text-secondary font-monospace">
+  <div class="flex flex-col gap-3">
+    <div class="flex justify-between items-center flex-wrap gap-2">
+      <h3 class="text-sm text-ink-muted font-semibold mb-0">{{ title }}</h3>
+      <div class="flex items-center gap-2">
+        <span class="text-xs text-ink-muted font-mono">
           {{ playerCountLabel }}
           <template v-if="isPaginating">
             &middot; Page {{ safeCurrentPage + 1 }} / {{ totalPages }}
@@ -229,7 +230,7 @@ defineExpose({
         <button
           v-if="isPaginating"
           type="button"
-          class="btn btn-sm ms-btn-ghost py-0 px-2 d-inline-flex align-items-center gap-1"
+          class="ms-btn ms-btn-sm ms-btn-ghost py-0.5 px-2"
           :aria-pressed="paginationPaused"
           :aria-label="
             paginationPaused
@@ -239,7 +240,8 @@ defineExpose({
           data-testid="leaderboard-pagination-toggle"
           @click="togglePaginationPaused"
         >
-          <i class="bi" :class="paginationPaused ? 'bi-play-fill' : 'bi-pause-fill'" aria-hidden="true"></i>
+          <Play v-if="paginationPaused" :size="13" aria-hidden="true" />
+          <Pause v-else :size="13" aria-hidden="true" />
           <span>{{ paginationPaused ? 'Play' : 'Pause' }}</span>
         </button>
       </div>
@@ -265,105 +267,107 @@ defineExpose({
         :data-testid="`podium-slot-${slot.rank}`"
       >
         <template v-if="slot.revealed">
-          <div class="podium-rank small text-uppercase fw-bold" :class="podiumIconColor(slot.rank)">
+          <div class="podium-rank text-xs uppercase font-bold" :class="podiumIconColor(slot.rank)">
             {{ slot.label }}
           </div>
-          <div class="podium-name fw-bold text-truncate">
-            <i
+          <div class="podium-name font-bold truncate inline-flex items-center justify-center gap-1 max-w-full">
+            <Users
               v-if="slot.player.isTeam"
-              class="bi bi-people-fill text-warning me-1 small"
-              title="Team"
-            ></i>
-            {{ slot.player.displayName }}
+              :size="14"
+              class="text-accent shrink-0"
+              aria-label="Team"
+            />
+            <span class="truncate">{{ slot.player.displayName }}</span>
           </div>
-          <div class="podium-score font-monospace fw-bold text-warning">
+          <div class="podium-score font-mono font-bold text-accent">
             {{ slot.player.totalScore.toLocaleString() }}
-            <span class="podium-pts fw-normal">pts</span>
+            <span class="podium-pts font-normal">pts</span>
           </div>
           <div
             v-if="showDeltaPoints && slot.player.lastSongPoints && slot.player.lastSongPoints > 0"
-            class="podium-delta small fw-semibold text-success font-monospace"
+            class="podium-delta text-xs font-semibold text-success font-mono"
           >
             +{{ slot.player.lastSongPoints }}
           </div>
           <ul
             v-if="showTeamMembers && slot.player.isTeam && slot.player.teamMembers?.length"
-            class="list-unstyled mb-0 mt-2 w-100 small text-secondary text-start"
+            class="list-none p-0 mb-0 mt-2 w-full text-xs text-ink-muted text-left space-y-0.5"
             data-testid="podium-team-members"
           >
             <li
               v-for="member in slot.player.teamMembers"
               :key="member.playerId"
-              class="d-flex justify-content-between gap-2"
+              class="flex justify-between gap-2"
             >
-              <span class="text-truncate">{{ member.displayName }}</span>
-              <span class="font-monospace flex-shrink-0">{{ member.totalScore.toLocaleString() }}</span>
+              <span class="truncate">{{ member.displayName }}</span>
+              <span class="font-mono shrink-0">{{ member.totalScore.toLocaleString() }}</span>
             </li>
           </ul>
         </template>
         <template v-else>
-          <div class="podium-rank small text-uppercase fw-semibold text-secondary">
+          <div class="podium-rank text-xs uppercase font-semibold text-ink-muted">
             #{{ slot.rank }}
           </div>
-          <div class="podium-hidden text-secondary font-monospace">—</div>
+          <div class="podium-hidden text-ink-muted font-mono">—</div>
         </template>
       </div>
     </div>
 
-    <div v-if="players.length === 0" class="ms-subcard p-3 text-center text-secondary small">
+    <div v-if="players.length === 0" class="ms-subcard p-3 text-center text-ink-muted text-sm">
       {{ emptyText }}
     </div>
 
-    <div v-else-if="visibleEntries.length > 0" class="d-flex flex-column gap-2" data-testid="chunked-reveal-list">
+    <div v-else-if="visibleEntries.length > 0" class="flex flex-col gap-2" data-testid="chunked-reveal-list">
       <div
         v-for="entry in visibleEntries"
         :key="entry.player.playerId"
-        class="ms-leaderboard-row px-3 py-2 d-flex flex-column gap-1"
+        class="ms-leaderboard-row px-3 py-2 flex flex-col gap-1"
         :class="{
           'ms-leaderboard-row--highlight': isHighlighted(entry.player),
-          'border border-warning': isFreshEntry(entry.rank),
+          'border border-accent': isFreshEntry(entry.rank),
         }"
       >
-        <div class="d-flex align-items-center justify-content-between gap-2">
-          <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0 flex-1">
             <span
-              class="small font-monospace fw-bold flex-shrink-0 rank-badge"
-              :class="entry.rank === 1 ? 'text-warning' : 'text-secondary'"
+              class="text-xs font-mono font-bold shrink-0 rank-badge"
+              :class="entry.rank === 1 ? 'text-accent' : 'text-ink-muted'"
             >
               #{{ entry.rank }}
             </span>
-            <i
+            <Users
               v-if="entry.player.isTeam"
-              class="bi bi-people-fill text-warning small flex-shrink-0"
-              title="Team"
-            ></i>
-            <span class="fw-semibold text-truncate">{{ entry.player.displayName }}</span>
+              :size="14"
+              class="text-accent shrink-0"
+              aria-label="Team"
+            />
+            <span class="font-semibold truncate">{{ entry.player.displayName }}</span>
           </div>
 
-          <div class="d-flex align-items-center gap-2 flex-shrink-0">
+          <div class="flex items-center gap-2 shrink-0">
             <span
               v-if="showDeltaPoints && entry.player.lastSongPoints && entry.player.lastSongPoints > 0"
-              class="small fw-semibold text-success font-monospace"
+              class="text-xs font-semibold text-success font-mono"
             >
               +{{ entry.player.lastSongPoints }}
             </span>
-            <span class="fw-bold text-light font-monospace">
+            <span class="font-bold text-ink font-mono">
               {{ entry.player.totalScore.toLocaleString() }} pts
             </span>
           </div>
         </div>
         <ul
           v-if="showTeamMembers && entry.player.isTeam && entry.player.teamMembers?.length"
-          class="list-unstyled mb-0 ps-4 small text-secondary"
+          class="list-none p-0 mb-0 pl-6 text-xs text-ink-muted space-y-0.5"
           data-testid="leaderboard-team-members"
         >
           <li
             v-for="member in entry.player.teamMembers"
             :key="member.playerId"
-            class="d-flex justify-content-between gap-2"
+            class="flex justify-between gap-2"
           >
-            <span class="text-truncate">{{ member.displayName }}</span>
-            <span class="font-monospace flex-shrink-0">{{ member.totalScore.toLocaleString() }} pts</span>
+            <span class="truncate">{{ member.displayName }}</span>
+            <span class="font-mono shrink-0">{{ member.totalScore.toLocaleString() }} pts</span>
           </li>
         </ul>
       </div>

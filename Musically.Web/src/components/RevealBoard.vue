@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Disc3 } from '@lucide/vue';
 import { computed } from 'vue';
 import { splitMaskWords } from '@/utils/maskUtils';
 
@@ -59,8 +60,9 @@ function tileClass(char: string): string {
         </span>
       </div>
     </template>
-    <div v-else class="text-secondary small py-2">
-      <i class="bi bi-vinyl me-2"></i>Preparing song board...
+    <div v-else class="text-ink-muted text-sm py-2 inline-flex items-center gap-2">
+      <Disc3 :size="16" aria-hidden="true" />
+      <span>Preparing song board...</span>
     </div>
   </div>
 </template>

@@ -197,7 +197,9 @@ describe('Card 018 guest usernames and claim flow', () => {
 
     const html = await renderToString(app);
     expect(html).toContain('Your Username');
-    expect(html).toContain('bi-shuffle');
+    expect(html).toContain('Roll a random music username');
+    expect(html).toContain('<svg');
+    expect(html).not.toContain('bi-shuffle');
   });
 
   it('updates authStore user displayName when claimGuest adopts a guest username', async () => {

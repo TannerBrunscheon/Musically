@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Hourglass, LogOut, MessageCircle } from '@lucide/vue';
 import { computed, onBeforeUnmount, onMounted, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import LeaderboardPanel from '@/components/LeaderboardPanel.vue';
@@ -168,21 +169,20 @@ defineExpose({
 
 <template>
   <div
-    class="mx-auto ms-player-root"
+    class="mx-auto ms-player-root w-full max-w-[44rem]"
     :class="{ 'ms-keyboard-open': viewport.isKeyboardOpen.value }"
-    style="max-width: 44rem; width: 100%"
   >
     <section
       v-if="player.kickedMessage.value && !player.joinedRoomCode.value"
-      class="ms-card p-4 p-md-5 text-center my-4"
+      class="ms-card p-6 md:p-8 text-center my-6"
     >
-      <h1 class="h4 fw-bold text-warning mb-2">{{ player.kickedMessage.value }}</h1>
-      <p class="text-secondary small mb-3">
+      <h1 class="text-xl font-bold text-accent mb-2">{{ player.kickedMessage.value }}</h1>
+      <p class="text-ink-muted text-xs mb-3">
         The host removed you from this room. You can join a different room below.
       </p>
       <button
         type="button"
-        class="btn btn-sm ms-btn-ghost"
+        class="ms-btn ms-btn-sm ms-btn-ghost"
         @click="player.kickedMessage.value = null; player.joinError.value = null"
       >
         Join Another Room
@@ -196,20 +196,20 @@ defineExpose({
       @join-room="player.joinRoom($event.roomCode, $event.displayName)"
     />
 
-    <div v-else class="d-flex flex-column gap-2 gap-md-3">
+    <div v-else class="flex flex-col gap-2 md:gap-3">
       <section
-        class="ms-card ms-player-sticky-header px-3 py-2 py-md-3 d-flex justify-content-between align-items-center gap-2"
+        class="ms-card ms-player-sticky-header px-3 py-2 md:py-3 flex justify-between items-center gap-2"
         data-testid="player-room-header"
       >
-        <div class="d-flex align-items-center gap-3 min-w-0">
-          <div class="d-flex flex-column min-w-0">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="flex flex-col min-w-0">
             <span class="ms-header-eyebrow">
               <template v-if="player.status.value === RoomStatus.Lobby">Format</template>
               <template v-else>
                 Round {{ player.gameRoundNumber.value || 1 }}/{{ player.totalRounds.value }}
               </template>
             </span>
-            <span class="ms-header-value text-light text-nowrap">
+            <span class="ms-header-value text-ink whitespace-nowrap">
               <template v-if="player.status.value === RoomStatus.Lobby">
                 {{ player.totalRounds.value }}&times;{{ player.songsPerRound.value }} Lobby
               </template>
@@ -221,63 +221,62 @@ defineExpose({
 
           <span class="ms-header-divider" aria-hidden="true"></span>
 
-          <div class="d-flex flex-column">
+          <div class="flex flex-col">
             <span class="ms-header-eyebrow">Score</span>
-            <span class="ms-header-value text-warning text-nowrap">
+            <span class="ms-header-value text-accent whitespace-nowrap">
               {{ player.callerTotalScore.value.toLocaleString() }}
             </span>
           </div>
 
-          <span class="badge text-bg-dark border border-secondary-subtle d-none d-md-inline text-truncate ms-1">
+          <span class="ms-badge ms-badge-muted hidden md:inline-flex truncate ml-1">
             {{ player.joinedDisplayName.value }}
           </span>
         </div>
 
-        <div class="d-flex align-items-center gap-1 gap-md-2 flex-shrink-0">
+        <div class="flex items-center gap-1 md:gap-2 shrink-0">
           <span
             v-if="player.reconnecting.value"
-            class="badge text-bg-danger d-none d-md-inline"
+            class="ms-badge ms-badge-danger hidden md:inline-flex"
             aria-label="Reconnecting to room"
           >
             Reconnecting
           </span>
           <button
             type="button"
-            class="btn ms-header-icon-btn ms-touch-target d-md-none position-relative p-0"
+            class="ms-header-icon-btn ms-touch-target md:hidden relative p-0 cursor-pointer"
             :aria-expanded="chatOpen"
             aria-label="Toggle room chat"
             data-testid="player-header-chat-btn"
             @click="toggleHeaderChat"
           >
-            <i class="bi bi-chat-dots-fill fs-5"></i>
+            <MessageCircle :size="20" aria-hidden="true" />
             <span
               v-if="totalChatUnread > 0 && !chatOpen"
-              class="position-absolute top-0 end-0 translate-middle-y badge rounded-pill text-bg-danger"
-              style="font-size: 0.62rem; margin-top: 0.55rem"
+              class="absolute -top-0.5 -right-0.5 ms-badge ms-badge-danger rounded-full text-[0.62rem] px-1.5 py-0.5"
             >
               {{ totalChatUnread }}
             </span>
           </button>
           <button
             type="button"
-            class="btn ms-header-icon-btn ms-touch-target p-0 px-md-3"
+            class="ms-header-icon-btn ms-touch-target p-0 md:px-3 cursor-pointer"
             title="Leave room"
             aria-label="Leave room"
             data-testid="player-leave-btn"
             @click="player.handleLeaveRoom"
           >
-            <span class="d-none d-md-inline small fw-semibold">Leave</span>
-            <i class="bi bi-box-arrow-right d-md-none fs-5" aria-hidden="true"></i>
+            <span class="hidden md:inline text-xs font-semibold">Leave</span>
+            <LogOut :size="20" class="md:hidden" aria-hidden="true" />
           </button>
         </div>
       </section>
 
       <div
         v-if="player.reconnecting.value"
-        class="alert alert-danger py-1 px-3 small mb-0 d-md-none d-flex align-items-center gap-2"
+        class="ms-alert ms-alert-danger py-1 px-3 text-xs mb-0 md:hidden flex items-center gap-2"
         role="status"
       >
-        <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+        <span class="ms-spinner w-3.5 h-3.5" aria-hidden="true"></span>
         <span>Reconnecting to room...</span>
       </div>
 
@@ -299,15 +298,17 @@ defineExpose({
 
       <section
         v-if="player.status.value === RoomStatus.Lobby"
-        class="ms-card p-4 text-center d-flex flex-column gap-3"
+        class="ms-card p-4 text-center flex flex-col gap-3"
       >
         <div>
-          <i class="bi bi-hourglass-split display-5 text-info"></i>
-          <h2 class="h4 fw-bold mt-2 mb-1">You're in the Lobby!</h2>
-          <p v-if="player.matchSettings.value.eventTitle" class="text-warning small fw-semibold mb-1">
+          <div class="flex justify-center text-info mb-2">
+            <Hourglass :size="38" aria-hidden="true" />
+          </div>
+          <h2 class="text-xl font-bold mb-1">You're in the Lobby!</h2>
+          <p v-if="player.matchSettings.value.eventTitle" class="text-accent text-xs font-semibold mb-1">
             {{ player.matchSettings.value.eventTitle }}
           </p>
-          <p class="text-secondary small mb-0">
+          <p class="text-ink-muted text-xs mb-0">
             Waiting for the host to enable audio and start Round 1...
           </p>
         </div>
@@ -334,9 +335,9 @@ defineExpose({
         v-else-if="player.status.value === RoomStatus.Buffering"
         class="ms-card p-4 text-center"
       >
-        <div class="spinner-border text-warning mb-2" role="status"></div>
-        <h2 class="h5 fw-bold mb-1">Loading Track...</h2>
-        <p class="text-secondary small mb-0">
+        <div class="ms-spinner text-accent mb-2 w-6 h-6" role="status"></div>
+        <h2 class="text-lg font-bold mb-1">Loading Track...</h2>
+        <p class="text-ink-muted text-xs mb-0">
           Host speakers are buffering the audio. Get ready!
         </p>
       </section>

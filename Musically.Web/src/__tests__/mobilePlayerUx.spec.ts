@@ -104,9 +104,9 @@ describe('Mobile-First Player UX (#40)', () => {
       const html = await renderToString(app);
       expect(html).toContain('<dialog');
       expect(html).toContain('ms-chat-dialog');
-      expect(html).toContain('form-control bg-dark');
+      expect(html).toContain('ms-input');
       expect(html).not.toContain('form-control-sm');
-      expect(html).toContain('d-none d-md-flex');
+      expect(html).toContain('hidden md:flex');
       expect(html).toContain('enterkeyhint="send"');
     });
   });

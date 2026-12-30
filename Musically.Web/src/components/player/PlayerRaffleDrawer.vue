@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Ticket, X } from '@lucide/vue';
 import { computed } from 'vue';
 import {
   RaffleDrawStatus,
@@ -60,20 +61,25 @@ function statusLabel(status: RaffleTicketStatus): string {
 </script>
 
 <template>
-  <div v-if="tickets.length > 0 || myPendingWinningTicket || toastMessage" class="d-flex flex-column gap-2">
+  <div v-if="tickets.length > 0 || myPendingWinningTicket || toastMessage" class="flex flex-col gap-2">
     <!-- Award Toast -->
     <div
       v-if="toastMessage"
-      class="alert alert-warning py-2 px-3 small fw-semibold d-flex justify-content-between align-items-center mb-0"
+      class="ms-alert ms-alert-warning py-2 px-3 text-xs font-semibold flex justify-between items-center mb-0 gap-2"
       data-testid="player-raffle-toast"
     >
-      <span><i class="bi bi-ticket-perforated-fill me-2" aria-hidden="true"></i>{{ toastMessage }}</span>
+      <span class="inline-flex items-center gap-1.5">
+        <Ticket :size="15" aria-hidden="true" />
+        <span>{{ toastMessage }}</span>
+      </span>
       <button
         type="button"
-        class="btn-close btn-sm"
+        class="bg-transparent border-0 p-0 text-ink cursor-pointer"
         aria-label="Dismiss notification"
         @click="emit('dismiss-toast')"
-      ></button>
+      >
+        <X :size="14" aria-hidden="true" />
+      </button>
     </div>
 
     <!-- Winner Claim Banner / Bartender Pass -->
@@ -82,24 +88,24 @@ function statusLabel(status: RaffleTicketStatus): string {
       class="ms-card p-3 text-center"
       :class="
         activeDraw?.status === RaffleDrawStatus.Claimed
-          ? 'border-success bg-success-subtle text-success-emphasis'
-          : 'border-warning'
+          ? 'border-success bg-success/15 text-emerald-100'
+          : 'border-accent'
       "
       data-testid="player-raffle-claim-banner"
     >
       <template v-if="activeDraw?.status === RaffleDrawStatus.Claimed">
-        <div class="small text-uppercase fw-bold mb-1">Claimed &mdash; Show Host / Bartender</div>
-        <div class="display-6 fw-bold font-monospace">
+        <div class="text-xs uppercase font-bold mb-1">Claimed &mdash; Show Host / Bartender</div>
+        <div class="text-4xl font-bold font-mono">
           {{ formatTicket(myPendingWinningTicket.ticketNumber) }}
         </div>
       </template>
       <template v-else>
-        <div class="small text-uppercase text-warning fw-bold mb-2">
+        <div class="text-xs uppercase text-accent font-bold mb-2">
           You Won a Drink Raffle!
         </div>
         <button
           type="button"
-          class="btn btn-warning fw-bold text-dark w-100"
+          class="ms-btn ms-btn-accent w-full"
           :disabled="claiming"
           data-testid="player-claim-drink-btn"
           @click="emit('claim-ticket', myPendingWinningTicket.ticketNumber)"
@@ -112,30 +118,30 @@ function statusLabel(status: RaffleTicketStatus): string {
     <!-- Persistent Ticket Pill & Native Collapsible Drawer -->
     <details class="ms-raffle-details">
       <summary
-        class="btn btn-sm ms-btn-ghost font-monospace ms-raffle-summary"
+        class="ms-btn ms-btn-sm ms-btn-ghost font-mono ms-raffle-summary"
         data-testid="player-raffle-pill"
       >
-        <i class="bi bi-ticket-perforated text-warning me-1" aria-hidden="true"></i>
-        {{ activeTicketCount }} Ticket{{ activeTicketCount === 1 ? '' : 's' }}
+        <Ticket :size="14" class="text-accent" aria-hidden="true" />
+        <span>{{ activeTicketCount }} Ticket{{ activeTicketCount === 1 ? '' : 's' }}</span>
       </summary>
 
       <div
-        class="ms-subcard p-3 d-flex flex-column gap-2 mt-2"
+        class="ms-subcard p-3 flex flex-col gap-2 mt-2"
         data-testid="player-raffle-drawer"
       >
-        <div class="small text-uppercase text-secondary fw-semibold">Your Raffle Tickets</div>
+        <div class="text-xs uppercase text-ink-muted font-semibold">Your Raffle Tickets</div>
         <div
           v-for="ticket in tickets"
           :key="ticket.ticketNumber"
-          class="d-flex justify-content-between align-items-center small py-1 border-top border-secondary-subtle"
+          class="flex justify-between items-center text-xs py-1.5 border-t border-white/10"
         >
           <div>
-            <span class="font-monospace text-warning fw-bold me-2">
+            <span class="font-mono text-accent font-bold mr-2">
               {{ formatTicket(ticket.ticketNumber) }}
             </span>
-            <span class="text-light">{{ ticket.reasonLabel }}</span>
+            <span class="text-ink">{{ ticket.reasonLabel }}</span>
           </div>
-          <span class="text-secondary">{{ statusLabel(ticket.status) }}</span>
+          <span class="text-ink-muted">{{ statusLabel(ticket.status) }}</span>
         </div>
       </div>
     </details>

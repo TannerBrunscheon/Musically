@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Ticket } from '@lucide/vue';
 import { computed, onBeforeUnmount, onScopeDispose, shallowRef, useTemplateRef, watch } from 'vue';
 import { RaffleDrawStatus, type RaffleDrawPublicDto } from '@/types/game';
 
@@ -80,30 +81,31 @@ const formattedNumber = computed(() => {
     @cancel.prevent
   >
     <div class="ms-raffle-center">
-      <div class="ms-card border-warning p-5 text-center shadow-lg" style="max-width: 34rem; width: 100%">
-        <div class="small text-uppercase text-warning fw-semibold mb-2">
-          <i class="bi bi-ticket-perforated me-2" aria-hidden="true"></i>Drink Raffle Draw
+      <div class="ms-card border-accent p-8 text-center shadow-2xl max-w-lg w-full">
+        <div class="text-xs uppercase text-accent font-semibold mb-2 inline-flex items-center justify-center gap-1.5">
+          <Ticket :size="15" aria-hidden="true" />
+          <span>Drink Raffle Draw</span>
         </div>
 
         <div
-          class="display-1 fw-bold font-monospace mb-3"
-          :class="draw.status === RaffleDrawStatus.Spinning ? 'text-info' : 'text-warning'"
+          class="text-6xl sm:text-7xl font-bold font-mono mb-3"
+          :class="draw.status === RaffleDrawStatus.Spinning ? 'text-info' : 'text-accent'"
         >
           {{ formattedNumber }}
         </div>
 
         <template v-if="draw.status === RaffleDrawStatus.Spinning">
-          <div class="fs-4 text-light mb-1">Drawing Winner&hellip;</div>
-          <div class="small text-secondary">
+          <div class="text-2xl text-ink mb-1">Drawing Winner&hellip;</div>
+          <div class="text-xs text-ink-muted">
             {{ draw.eligibleTicketCount }} eligible tickets across {{ draw.eligiblePlayerCount }} players
           </div>
         </template>
         <template v-else>
-          <div class="display-6 fw-bold text-light mb-1">{{ draw.winnerDisplayName }}</div>
-          <div class="text-secondary mb-3">{{ draw.winnerReasonLabel }}</div>
+          <div class="text-3xl sm:text-4xl font-bold text-ink mb-1">{{ draw.winnerDisplayName }}</div>
+          <div class="text-ink-muted mb-3">{{ draw.winnerReasonLabel }}</div>
           <div
-            class="fs-5 fw-bold text-uppercase"
-            :class="draw.status === RaffleDrawStatus.Claimed ? 'text-success' : 'text-warning'"
+            class="text-lg font-bold uppercase"
+            :class="draw.status === RaffleDrawStatus.Claimed ? 'text-success' : 'text-accent'"
           >
             {{
               draw.status === RaffleDrawStatus.Claimed

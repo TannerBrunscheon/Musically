@@ -287,12 +287,12 @@ defineExpose({
             </div>
 
             <div class="col-6">
-              <div class="d-flex justify-content-between align-items-center mb-1 gap-2">
-                <label class="form-label small text-secondary mb-0">
+              <div class="d-flex justify-content-between align-items-center flex-wrap mb-1 gap-1">
+                <label class="form-label small text-secondary mb-0 d-inline-flex align-items-center text-nowrap">
                   Max Guesses / Song
                   <InfoTooltip label="Max Guesses / Song" text="Limits total wrong/submitted attempts per song. Turn off Unlimited to cap guesses; locked-out players count as finished for early end." />
                 </label>
-                <div class="form-check form-check-inline mb-0 me-0">
+                <div class="form-check form-check-inline mb-0 me-0 flex-shrink-0">
                   <input
                     id="ruleMaxGuessesUnlimited"
                     class="form-check-input"
