@@ -19,8 +19,8 @@ function makeRouter() {
   });
 }
 
-describe('Tailwind v4 + Lucide foundation (#170 Slice 1)', () => {
-  it('renders App shell with Lucide SVG icons, semantic classes, and zero bi- classes', async () => {
+describe('Tailwind v4 + Club Pop foundation (#170 / #169 Slice 1)', () => {
+  it('renders App shell with Club Pop wordmark, Lucide brand icon, semantic classes, and zero bi- classes', async () => {
     const router = makeRouter();
     await router.push('/');
     await router.isReady();
@@ -33,12 +33,13 @@ describe('Tailwind v4 + Lucide foundation (#170 Slice 1)', () => {
     expect(html).toContain('<header');
     expect(html).toContain('<main');
     expect(html).toContain('<svg');
+    expect(html).toContain('cp-poster');
     expect(html).toContain('ms-nav-link');
     expect(html).toContain('ms-btn-accent');
     expect(html).not.toContain('bi-');
   });
 
-  it('renders HomeView with Tailwind layout, semantic primitives, Lucide SVGs, and zero bi- classes', async () => {
+  it('renders de-SaaS HomeView with Poster Caps headline, 6-slot room code input, tactile CTA, and no API badge', async () => {
     const router = makeRouter();
     await router.push('/');
     await router.isReady();
@@ -48,11 +49,13 @@ describe('Tailwind v4 + Lucide foundation (#170 Slice 1)', () => {
     app.use(router);
 
     const html = await renderToString(app);
-    expect(html).toContain('Guess the Track Before the Board Fills');
-    expect(html).toContain('ms-input');
-    expect(html).toContain('ms-btn-primary');
-    expect(html).toContain('ms-btn-outline-accent');
-    expect(html).toContain('<svg');
+    expect(html).toContain('Solve the Track Before');
+    expect(html).toContain('the Board Fills.');
+    expect(html).toContain('cp-poster');
+    expect(html).toContain('cp-btn-accent');
+    expect(html).toContain('id="quickJoinRoomCode"');
+    expect(html.match(/cp-code-slot/g)?.length).toBeGreaterThanOrEqual(6);
+    expect(html).not.toContain('API:');
     expect(html).not.toContain('bi-');
     expect(html).not.toContain('btn-warning');
     expect(html).not.toContain('form-control');

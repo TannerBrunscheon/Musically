@@ -1,60 +1,33 @@
 <script setup lang="ts">
-import { ArrowRight, IdCard, PlayCircle, Radio, Trophy } from '@lucide/vue';
-import { computed, onMounted, ref, shallowRef } from 'vue';
+import { computed, shallowRef } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 import { normalizeRoomCode } from '@/utils/sessionStorage';
 
-interface HealthResponse {
-  status: string;
-  service: string;
-  database: string;
-  timestampUtc: string;
-}
+const SLOT_COUNT = 6;
+const slotIndices = [0, 1, 2, 3, 4, 5] as const;
 
 const router = useRouter();
 const roomCodeInput = shallowRef('');
 const joinError = shallowRef<string | null>(null);
+const inputFocused = shallowRef(false);
 
-const healthLoading = shallowRef(true);
-const health = ref<HealthResponse | null>(null);
-const healthError = shallowRef<string | null>(null);
+const codeChars = computed(() =>
+  roomCodeInput.value
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, SLOT_COUNT)
+    .split(''),
+);
 
-const healthTextClass = computed(() => {
-  if (healthLoading.value) {
-    return 'text-ink-muted';
-  }
-  if (healthError.value || !health.value) {
-    return 'text-danger';
-  }
-  return health.value.status.toLowerCase() === 'ok' ? 'text-success' : 'text-accent';
-});
-
-const healthLabel = computed(() => {
-  if (healthLoading.value) {
-    return 'API: checking...';
-  }
-  if (healthError.value || !health.value) {
-    return 'API: offline';
-  }
-  return `API: ${health.value.status} (${health.value.database})`;
-});
-
-async function checkHealth(): Promise<void> {
-  healthLoading.value = true;
-  healthError.value = null;
-
-  try {
-    const response = await fetch('/api/health');
-    const payload = (await response.json()) as HealthResponse;
-    health.value = payload;
-    if (!response.ok) {
-      healthError.value = `HTTP ${response.status}`;
-    }
-  } catch (err) {
-    healthError.value = err instanceof Error ? err.message : 'Unavailable';
-  } finally {
-    healthLoading.value = false;
-  }
+function handleCodeInput(event: Event): void {
+  const target = event.target as HTMLInputElement;
+  const cleaned = target.value
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, SLOT_COUNT);
+  roomCodeInput.value = cleaned;
+  target.value = cleaned;
+  joinError.value = null;
 }
 
 function handleQuickJoin(): void {
@@ -66,124 +39,92 @@ function handleQuickJoin(): void {
   joinError.value = null;
   void router.push({ name: 'play', params: { roomCode: normalized } });
 }
-
-onMounted(() => {
-  void checkHealth();
-});
 </script>
 
 <template>
-  <div class="my-auto mx-auto w-full max-w-4xl">
-    <div class="text-center mb-4">
-      <div class="text-xs uppercase tracking-wider text-accent font-semibold mb-2">
-        Live Host-Led Musical Trivia
-      </div>
-      <h1 class="text-3xl sm:text-4xl font-bold text-ink tracking-tight mb-2">
-        Guess the Track Before the Board Fills
-      </h1>
-      <p class="text-ink-muted mx-auto mb-0 max-w-xl text-sm sm:text-base">
-        One host plays the music out loud while everyone joins on their phone, races the letter
-        reveal board, and climbs the live leaderboard.
-      </p>
-    </div>
+  <div class="my-auto mx-auto w-full max-w-3xl py-6 sm:py-10">
+    <h1 class="cp-poster text-5xl sm:text-7xl text-white mb-4">
+      Solve the Track Before<br class="hidden sm:inline" />
+      the Board Fills.
+    </h1>
 
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
-      <div class="lg:col-span-7">
-        <section class="ms-card p-4 h-full flex flex-col justify-between">
-          <div>
-            <h2 class="text-xl font-bold text-ink mb-1">Quick Join a Room</h2>
-            <p class="text-ink-muted text-sm mb-4">
-              Jump straight in as a guest with no sign-up required, or sign in anytime to save
-              lifetime stats.
-            </p>
+    <p class="text-ink-muted text-base sm:text-lg max-w-xl mb-8 leading-relaxed">
+      One host plays the music out loud. Everyone joins on their phone and races the live letter
+      board.
+    </p>
 
-            <form class="flex flex-col gap-3" @submit.prevent="handleQuickJoin">
-              <div>
-                <label
-                  for="quickJoinRoomCode"
-                  class="block text-xs uppercase tracking-wider text-ink-muted font-semibold mb-1.5"
-                >
-                  Room Code
-                </label>
-                <div class="flex items-stretch">
-                  <input
-                    id="quickJoinRoomCode"
-                    v-model="roomCodeInput"
-                    type="text"
-                    maxlength="12"
-                    autocomplete="off"
-                    autocapitalize="characters"
-                    placeholder="e.g. ABCD"
-                    class="ms-input ms-input-lg ms-room-code uppercase rounded-r-none border-r-0 flex-1 min-w-0"
-                    @input="joinError = null"
-                  />
-                  <button
-                    type="submit"
-                    class="ms-btn ms-btn-lg ms-btn-accent rounded-l-none px-4 shrink-0"
-                  >
-                    <span>Join</span>
-                    <ArrowRight :size="18" aria-hidden="true" />
-                  </button>
-                </div>
-                <div v-if="joinError" class="text-danger text-sm mt-2">{{ joinError }}</div>
-              </div>
-            </form>
-          </div>
+    <form class="flex flex-col items-start" @submit.prevent="handleQuickJoin">
+      <label
+        for="quickJoinRoomCode"
+        class="block text-xs uppercase tracking-[0.14em] text-ink-muted font-bold mb-3"
+      >
+        Enter Room Code
+      </label>
 
-          <div
-            class="mt-4 pt-3 border-t border-white/10 flex justify-between items-center flex-wrap gap-2"
+      <div class="flex flex-col sm:flex-row sm:items-stretch gap-3 w-full sm:w-auto">
+        <div class="relative inline-flex items-center gap-1.5 sm:gap-2 self-start">
+          <input
+            id="quickJoinRoomCode"
+            :value="roomCodeInput"
+            type="text"
+            maxlength="6"
+            autocomplete="off"
+            autocapitalize="characters"
+            spellcheck="false"
+            inputmode="text"
+            aria-label="Enter Room Code"
+            class="absolute inset-0 w-full h-full opacity-0 cursor-text z-10"
+            @focus="inputFocused = true"
+            @blur="inputFocused = false"
+            @input="handleCodeInput"
+          />
+
+          <span
+            v-for="idx in slotIndices"
+            :key="idx"
+            aria-hidden="true"
+            class="cp-code-slot w-11 h-14 sm:w-13 sm:h-16 text-2xl sm:text-3xl"
+            :class="{
+              'cp-code-slot--filled': Boolean(codeChars[idx]),
+              'cp-code-slot--active': inputFocused && idx === Math.min(codeChars.length, SLOT_COUNT - 1),
+            }"
           >
-            <RouterLink to="/play" class="ms-btn ms-btn-sm ms-btn-ghost">
-              Open Full Player Lobby
-            </RouterLink>
-            <button
-              type="button"
-              class="bg-transparent border-0 p-0 text-xs font-medium cursor-pointer hover:underline"
-              :class="healthTextClass"
-              title="Click to re-check /api/health"
-              @click="checkHealth"
-            >
-              {{ healthLabel }}
-            </button>
-          </div>
-        </section>
+            {{ codeChars[idx] ?? '' }}
+          </span>
+        </div>
+
+        <button
+          type="submit"
+          class="cp-btn-accent cp-poster text-xl sm:text-2xl tracking-wider px-7 py-3.5 sm:py-0 self-start sm:self-stretch"
+        >
+          Join Room
+        </button>
       </div>
 
-      <div class="lg:col-span-5 flex flex-col gap-3">
-        <section class="ms-card p-4 flex-1 flex flex-col justify-between">
-          <div>
-            <h2 class="text-lg font-bold text-ink mb-1 flex items-center gap-2">
-              <Radio :size="18" class="text-info shrink-0" aria-hidden="true" />
-              <span>Host a Room</span>
-            </h2>
-            <p class="text-ink-muted text-sm mb-4">
-              Plug into speakers, control round pacing, view live solve telemetry, and generate a
-              scannable QR join code.
-            </p>
-          </div>
-          <RouterLink to="/host" class="ms-btn ms-btn-primary w-full">
-            <PlayCircle :size="17" aria-hidden="true" />
-            <span>Go to Host Console</span>
-          </RouterLink>
-        </section>
-
-        <section class="ms-card p-4 flex-1 flex flex-col justify-between">
-          <div>
-            <h2 class="text-lg font-bold text-ink mb-1 flex items-center gap-2">
-              <Trophy :size="18" class="text-accent shrink-0" aria-hidden="true" />
-              <span>Player Profile &amp; Stats</span>
-            </h2>
-            <p class="text-ink-muted text-sm mb-4">
-              View lifetime rounds solved, average speed, edit your display name, or claim recent
-              guest games.
-            </p>
-          </div>
-          <RouterLink to="/profile" class="ms-btn ms-btn-outline-accent w-full">
-            <IdCard :size="17" aria-hidden="true" />
-            <span>Open Profile</span>
-          </RouterLink>
-        </section>
+      <div v-if="joinError" class="text-accent font-semibold text-sm mt-3" role="alert">
+        {{ joinError }}
       </div>
+    </form>
+
+    <div
+      class="mt-10 pt-5 border-t border-white/15 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-ink-muted"
+    >
+      <span>Hosting tonight?</span>
+      <RouterLink to="/host" class="text-white font-semibold no-underline hover:text-accent">
+        Open Host Console
+      </RouterLink>
+      <span aria-hidden="true">&middot;</span>
+      <RouterLink to="/leagues" class="text-ink-muted no-underline hover:text-white">
+        Weekly Leagues
+      </RouterLink>
+      <span aria-hidden="true">&middot;</span>
+      <RouterLink to="/profile" class="text-ink-muted no-underline hover:text-white">
+        Profile
+      </RouterLink>
+      <span aria-hidden="true">&middot;</span>
+      <RouterLink to="/play" class="text-ink-muted no-underline hover:text-white">
+        Full Player Lobby
+      </RouterLink>
     </div>
   </div>
 </template>

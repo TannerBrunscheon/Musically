@@ -63,7 +63,7 @@ describe('Views SSR rendering & auth gates', () => {
     expect(userHtml).toContain('Sign Out');
   });
 
-  it('renders HomeView with quick join form and CTAs', async () => {
+  it('renders HomeView with quick join form and quiet utility links', async () => {
     const pinia = createPinia();
     const r = createTestRouter('/');
     await r.isReady();
@@ -73,9 +73,12 @@ describe('Views SSR rendering & auth gates', () => {
     app.use(r);
 
     const html = await renderToString(app);
-    expect(html).toContain('Quick Join a Room');
-    expect(html).toContain('Host a Room');
-    expect(html).toContain('Player Profile &amp; Stats');
+    expect(html).toContain('Solve the Track Before');
+    expect(html).toContain('Enter Room Code');
+    expect(html).toContain('Open Host Console');
+    expect(html).toContain('Weekly Leagues');
+    expect(html).toContain('Profile');
+    expect(html).not.toContain('API:');
   });
 
   it('gates HostView behind Logto sign-in when unauthenticated and shows Create Room when signed in', async () => {
