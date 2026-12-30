@@ -86,8 +86,8 @@ const { replayHref, openReplay } = useReplayNavigation(
         <i class="bi bi-music-note-beamed fs-2 text-warning"></i>
       </div>
       <div class="min-w-0">
-        <h2 class="h4 fw-bold mb-1 text-truncate">{{ roundSummary?.title || 'Round Complete' }}</h2>
-        <div class="text-secondary text-truncate">{{ roundSummary?.artist || '' }}</div>
+        <h2 class="h4 fw-bold mb-1">{{ roundSummary?.title || 'Round Complete' }}</h2>
+        <div class="text-secondary">{{ roundSummary?.artist || '' }}</div>
       </div>
     </div>
 

@@ -7,6 +7,7 @@ import { leaguesApi } from '@/services/leaguesApi';
 import { seasonsApi } from '@/services/seasonsApi';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { CompetitionFormat } from '@/types/game';
+import { handleTablistKeydown } from '@/utils/tablistKeys';
 import {
   type LeagueDetailDto,
   LeagueMemberRole,
@@ -33,8 +34,18 @@ const error = ref('');
 const registeringSeason = ref(false);
 const seasonRegisterMessage = ref('');
 const activeTab = ref<'standings' | 'roster' | 'matches' | 'history'>('standings');
-
 const seasonsEnabled = computed(() => Boolean(league.value?.settings.seasonsEnabled));
+const availableTabs = computed<readonly ('standings' | 'roster' | 'matches' | 'history')[]>(() =>
+  seasonsEnabled.value
+    ? ['standings', 'roster', 'matches', 'history']
+    : ['standings', 'roster', 'matches'],
+);
+
+function handleLeagueTabKeydown(event: KeyboardEvent): void {
+  handleTablistKeydown(event, availableTabs.value, activeTab.value, (next) => {
+    activeTab.value = next;
+  });
+}
 const openSeason = computed(() => (seasonsEnabled.value ? seasonOverview.value?.openSeason ?? null : null));
 const defendingChampions = computed(() =>
   seasonsEnabled.value ? seasonOverview.value?.defendingChampions ?? [] : [],
@@ -129,7 +140,7 @@ onMounted(load);
 </script>
 
 <template>
-  <main class="container py-4 text-light">
+  <div class="container py-4 text-light">
     <div v-if="loading" class="text-secondary">Loading league…</div>
     <div v-else-if="error || !league" class="alert alert-danger">{{ error || 'League not found.' }}</div>
     <template v-else>
@@ -170,42 +181,59 @@ onMounted(load);
         </div>
       </div>
 
-      <ul class="nav nav-tabs border-secondary mb-3">
-        <li class="nav-item">
+      <ul
+        class="nav nav-tabs border-secondary mb-3 ms-tabs-scroll"
+        role="tablist"
+        aria-label="League sections"
+        @keydown="handleLeagueTabKeydown"
+      >
+        <li class="nav-item" role="presentation">
           <button
             type="button"
+            role="tab"
             class="nav-link"
             :class="activeTab === 'standings' ? 'active bg-dark text-warning border-secondary' : 'text-light'"
+            :aria-selected="activeTab === 'standings'"
+            :tabindex="activeTab === 'standings' ? 0 : -1"
             @click="activeTab = 'standings'"
           >
             Standings
           </button>
         </li>
-        <li class="nav-item">
+        <li class="nav-item" role="presentation">
           <button
             type="button"
+            role="tab"
             class="nav-link"
             :class="activeTab === 'roster' ? 'active bg-dark text-warning border-secondary' : 'text-light'"
+            :aria-selected="activeTab === 'roster'"
+            :tabindex="activeTab === 'roster' ? 0 : -1"
             @click="activeTab = 'roster'"
           >
             Roster
           </button>
         </li>
-        <li class="nav-item">
+        <li class="nav-item" role="presentation">
           <button
             type="button"
+            role="tab"
             class="nav-link"
             :class="activeTab === 'matches' ? 'active bg-dark text-warning border-secondary' : 'text-light'"
+            :aria-selected="activeTab === 'matches'"
+            :tabindex="activeTab === 'matches' ? 0 : -1"
             @click="activeTab = 'matches'"
           >
             Recent Matches
           </button>
         </li>
-        <li v-if="seasonsEnabled" class="nav-item">
+        <li v-if="seasonsEnabled" class="nav-item" role="presentation">
           <button
             type="button"
+            role="tab"
             class="nav-link"
             :class="activeTab === 'history' ? 'active bg-dark text-warning border-secondary' : 'text-light'"
+            :aria-selected="activeTab === 'history'"
+            :tabindex="activeTab === 'history' ? 0 : -1"
             @click="activeTab = 'history'"
           >
             Season History
@@ -252,16 +280,17 @@ onMounted(load);
         <div v-if="recentMatches.length === 0" class="text-body-secondary text-center py-3">
           No completed League matches yet.
         </div>
-        <div v-else class="table-responsive">
+        <div v-else class="table-responsive" tabindex="0" role="region" aria-label="Recent league matches">
           <table class="table table-dark table-sm align-middle mb-0">
+            <caption class="visually-hidden">Recent completed league matches</caption>
             <thead>
               <tr>
-                <th>Room</th>
-                <th>Winner</th>
-                <th class="text-end">Points</th>
-                <th class="text-end">Entries</th>
-                <th>Type</th>
-                <th class="text-end">Played</th>
+                <th scope="col">Room</th>
+                <th scope="col">Winner</th>
+                <th scope="col" class="text-end">Points</th>
+                <th scope="col" class="text-end">Entries</th>
+                <th scope="col">Type</th>
+                <th scope="col" class="text-end">Played</th>
               </tr>
             </thead>
             <tbody>
@@ -306,16 +335,17 @@ onMounted(load);
         <div v-if="openSeason.standings.entries.length === 0" class="text-light opacity-75 text-center py-3">
           No season standings yet. Completed counted matches in {{ openSeason.season.name }} will appear here automatically.
         </div>
-        <div v-else class="table-responsive">
+        <div v-else class="table-responsive" tabindex="0" role="region" aria-label="Active season standings">
           <table class="table table-dark table-sm align-middle mb-0">
+            <caption class="visually-hidden">Active season standings leaderboard</caption>
             <thead>
               <tr>
-                <th style="width: 3.5rem">#</th>
-                <th>{{ league.settings.competitionFormat === CompetitionFormat.Teams ? 'Team' : 'Player' }}</th>
-                <th class="text-end">Games</th>
-                <th class="text-end">Wins</th>
-                <th class="text-end">Avg Pts</th>
-                <th class="text-end">Season Pts</th>
+                <th scope="col" style="width: 3.5rem">#</th>
+                <th scope="col">{{ league.settings.competitionFormat === CompetitionFormat.Teams ? 'Team' : 'Player' }}</th>
+                <th scope="col" class="text-end">Games</th>
+                <th scope="col" class="text-end">Wins</th>
+                <th scope="col" class="text-end">Avg Pts</th>
+                <th scope="col" class="text-end">Season Pts</th>
               </tr>
             </thead>
             <tbody>
@@ -364,16 +394,17 @@ onMounted(load);
               {{ standings.regularDisplayLabel }} window: last {{ standings.completedRegularWindowGames }} eligible game{{ standings.completedRegularWindowGames === 1 ? '' : 's' }}
             </span>
           </div>
-          <div class="table-responsive">
+          <div class="table-responsive" tabindex="0" role="region" aria-label="League standings">
             <table class="table table-dark table-sm align-middle mb-0">
+              <caption class="visually-hidden">All-time league standings leaderboard</caption>
               <thead>
                 <tr>
-                  <th style="width: 3.5rem">#</th>
-                  <th>{{ league.settings.competitionFormat === CompetitionFormat.Teams ? 'Team' : 'Player' }}</th>
-                  <th class="text-end">Games</th>
-                  <th class="text-end">Wins</th>
-                  <th class="text-end">Avg Pts</th>
-                  <th class="text-end">Total Pts</th>
+                  <th scope="col" style="width: 3.5rem">#</th>
+                  <th scope="col">{{ league.settings.competitionFormat === CompetitionFormat.Teams ? 'Team' : 'Player' }}</th>
+                  <th scope="col" class="text-end">Games</th>
+                  <th scope="col" class="text-end">Wins</th>
+                  <th scope="col" class="text-end">Avg Pts</th>
+                  <th scope="col" class="text-end">Total Pts</th>
                 </tr>
               </thead>
               <tbody>
@@ -414,5 +445,5 @@ onMounted(load);
         </div>
       </div>
     </template>
-  </main>
+  </div>
 </template>

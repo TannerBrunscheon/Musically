@@ -328,8 +328,8 @@ function dispatchAction(
               {{ resolvedTotalRounds }} &middot; Song {{ resolvedSongNumber || 1 }} of
               {{ resolvedEffectiveSongsInRound }}
             </div>
-            <h2 class="h4 fw-bold mb-1 text-truncate">{{ displayTitle }}</h2>
-            <div class="text-secondary text-truncate" data-testid="host-active-artist">
+            <h2 class="h4 fw-bold mb-1">{{ displayTitle }}</h2>
+            <div class="text-secondary" data-testid="host-active-artist">
               {{ displayArtistWithYear }}
             </div>
           </div>

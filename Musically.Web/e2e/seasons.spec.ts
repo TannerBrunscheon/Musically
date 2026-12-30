@@ -12,7 +12,7 @@ test.describe('Optional Season Management (#122)', () => {
 
     // Seasons disabled by default -> no Season History tab on League detail page
     await admin.page.goto(`/leagues/${slug}`, { waitUntil: 'networkidle' });
-    await expect(admin.page.getByRole('button', { name: 'Season History' })).toHaveCount(0);
+    await expect(admin.page.getByRole('tab', { name: 'Season History' })).toHaveCount(0);
     await assertDarkModeContrast(admin.page, `seasons-disabled-detail:${slug}`);
 
     await admin.page.getByRole('link', { name: 'Manage' }).click();
@@ -39,8 +39,8 @@ test.describe('Optional Season Management (#122)', () => {
 
     // Verify Season History tab appears on League Detail
     await admin.page.goto(`/leagues/${slug}`, { waitUntil: 'networkidle' });
-    await expect(admin.page.getByRole('button', { name: 'Season History' })).toBeVisible();
-    await admin.page.getByRole('button', { name: 'Season History' }).click();
+    await expect(admin.page.getByRole('tab', { name: 'Season History' })).toBeVisible();
+    await admin.page.getByRole('tab', { name: 'Season History' }).click();
     await expect(admin.page.getByText('Season 1 — E2E Fall 2026')).toBeVisible();
     await assertDarkModeContrast(admin.page, `seasons-history-tab:${slug}`);
   });

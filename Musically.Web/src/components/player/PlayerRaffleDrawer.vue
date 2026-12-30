@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import {
   RaffleDrawStatus,
   type RaffleDrawPublicDto,
@@ -23,8 +23,6 @@ const emit = defineEmits<{
   'claim-ticket': [ticketNumber: number];
   'dismiss-toast': [];
 }>();
-
-const drawerOpen = ref(false);
 
 const activeTicketCount = computed(
   () => tickets.filter((t) => t.status === RaffleTicketStatus.Active).length,
@@ -69,7 +67,7 @@ function statusLabel(status: RaffleTicketStatus): string {
       class="alert alert-warning py-2 px-3 small fw-semibold d-flex justify-content-between align-items-center mb-0"
       data-testid="player-raffle-toast"
     >
-      <span><i class="bi bi-ticket-perforated-fill me-2"></i>{{ toastMessage }}</span>
+      <span><i class="bi bi-ticket-perforated-fill me-2" aria-hidden="true"></i>{{ toastMessage }}</span>
       <button
         type="button"
         class="btn-close btn-sm"
@@ -111,38 +109,51 @@ function statusLabel(status: RaffleTicketStatus): string {
       </template>
     </div>
 
-    <!-- Persistent Ticket Pill & Collapsible Drawer -->
-    <div class="d-flex justify-content-end">
-      <button
-        type="button"
-        class="btn btn-sm ms-btn-ghost font-monospace"
+    <!-- Persistent Ticket Pill & Native Collapsible Drawer -->
+    <details class="ms-raffle-details">
+      <summary
+        class="btn btn-sm ms-btn-ghost font-monospace ms-raffle-summary"
         data-testid="player-raffle-pill"
-        @click="drawerOpen = !drawerOpen"
       >
-        <i class="bi bi-ticket-perforated text-warning me-1"></i>
+        <i class="bi bi-ticket-perforated text-warning me-1" aria-hidden="true"></i>
         {{ activeTicketCount }} Ticket{{ activeTicketCount === 1 ? '' : 's' }}
-      </button>
-    </div>
+      </summary>
 
-    <div
-      v-if="drawerOpen"
-      class="ms-subcard p-3 d-flex flex-column gap-2"
-      data-testid="player-raffle-drawer"
-    >
-      <div class="small text-uppercase text-secondary fw-semibold">Your Raffle Tickets</div>
       <div
-        v-for="ticket in tickets"
-        :key="ticket.ticketNumber"
-        class="d-flex justify-content-between align-items-center small py-1 border-top border-secondary-subtle"
+        class="ms-subcard p-3 d-flex flex-column gap-2 mt-2"
+        data-testid="player-raffle-drawer"
       >
-        <div>
-          <span class="font-monospace text-warning fw-bold me-2">
-            {{ formatTicket(ticket.ticketNumber) }}
-          </span>
-          <span class="text-light">{{ ticket.reasonLabel }}</span>
+        <div class="small text-uppercase text-secondary fw-semibold">Your Raffle Tickets</div>
+        <div
+          v-for="ticket in tickets"
+          :key="ticket.ticketNumber"
+          class="d-flex justify-content-between align-items-center small py-1 border-top border-secondary-subtle"
+        >
+          <div>
+            <span class="font-monospace text-warning fw-bold me-2">
+              {{ formatTicket(ticket.ticketNumber) }}
+            </span>
+            <span class="text-light">{{ ticket.reasonLabel }}</span>
+          </div>
+          <span class="text-secondary">{{ statusLabel(ticket.status) }}</span>
         </div>
-        <span class="text-secondary">{{ statusLabel(ticket.status) }}</span>
       </div>
-    </div>
+    </details>
   </div>
 </template>
+
+<style scoped>
+.ms-raffle-details {
+  display: flex;
+  flex-direction: column;
+}
+
+.ms-raffle-summary {
+  align-self: flex-end;
+  list-style: none;
+}
+
+.ms-raffle-summary::-webkit-details-marker {
+  display: none;
+}
+</style>

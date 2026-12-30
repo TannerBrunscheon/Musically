@@ -85,17 +85,13 @@ const rejectedMessage = computed(() => {
       </span>
     </div>
 
-    <div class="progress bg-dark" style="height: 0.45rem">
-      <div
-        class="progress-bar"
-        :class="status === RoomStatus.Paused ? 'bg-warning' : 'bg-info'"
-        role="progressbar"
-        :style="{ width: `${progressPercent}%` }"
-        :aria-valuenow="progressPercent"
-        aria-valuemin="0"
-        aria-valuemax="100"
-      ></div>
-    </div>
+    <progress
+      class="ms-song-progress"
+      :class="{ 'ms-song-progress--paused': status === RoomStatus.Paused }"
+      :value="progressPercent"
+      max="100"
+      aria-label="Song progress"
+    ></progress>
 
     <div class="d-flex flex-column gap-2 gap-md-3">
       <div v-if="currentTitleMask.trim().length > 0">
@@ -211,9 +207,17 @@ const rejectedMessage = computed(() => {
         <div
           class="ms-cooldown-track"
           role="progressbar"
+          aria-label="Guess cooldown"
           :aria-valuenow="guess.cooldownPercent.value"
+          aria-valuemin="0"
+          aria-valuemax="100"
         >
-          <div class="ms-cooldown-fill" :style="{ width: `${guess.cooldownPercent.value}%` }"></div>
+          <div
+            class="ms-cooldown-fill"
+            :style="{
+              transform: `scaleX(${Math.max(0, Math.min(1, guess.cooldownPercent.value / 100))})`,
+            }"
+          ></div>
         </div>
         <div class="small text-warning">
           Cooldown: {{ (guess.cooldownRemainingMs.value / 1000).toFixed(1) }}s

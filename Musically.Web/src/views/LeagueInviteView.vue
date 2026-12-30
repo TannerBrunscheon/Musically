@@ -27,7 +27,7 @@ const loginUrl = computed(() => `/api/auth/login?returnUrl=${encodeURIComponent(
 </script>
 
 <template>
-  <main class="container py-5 text-light" style="max-width: 34rem;">
+  <div class="container py-5 text-light" style="max-width: 34rem;">
     <div class="ms-card p-4 text-center text-light">
       <h1 class="h4 mb-2">League Host Invite</h1>
       <p class="text-light opacity-75 small mb-4">
@@ -44,5 +44,5 @@ const loginUrl = computed(() => `/api/auth/login?returnUrl=${encodeURIComponent(
         <a :href="loginUrl" class="btn btn-outline-light btn-sm">Sign In / Sign Up First</a>
       </div>
     </div>
-  </main>
+  </div>
 </template>

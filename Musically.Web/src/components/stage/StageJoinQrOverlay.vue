@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import QRCode from 'qrcode';
-import { shallowRef, watch } from 'vue';
+import { onBeforeUnmount, onMounted, shallowRef, useTemplateRef, watch } from 'vue';
 
 const { roomCode, joinUrl } = defineProps<{
   roomCode: string;
@@ -8,6 +8,21 @@ const { roomCode, joinUrl } = defineProps<{
 }>();
 
 const qrCodeDataUrl = shallowRef<string | null>(null);
+const dialogRef = useTemplateRef<HTMLDialogElement>('dialogRef');
+
+onMounted(() => {
+  const el = dialogRef.value;
+  if (el && !el.open && typeof el.showModal === 'function') {
+    el.showModal();
+  }
+});
+
+onBeforeUnmount(() => {
+  const el = dialogRef.value;
+  if (el?.open && typeof el.close === 'function') {
+    el.close();
+  }
+});
 
 watch(
   () => joinUrl,
@@ -42,42 +57,56 @@ watch(
 </script>
 
 <template>
-  <div
+  <dialog
+    ref="dialogRef"
     class="stage-qr-overlay"
-    role="dialog"
-    aria-modal="true"
     aria-label="Join Room QR Overlay"
     data-testid="stage-join-qr-overlay"
+    @cancel.prevent
   >
-    <div class="stage-qr-card">
-      <div class="stage-qr-eyebrow">Join the Game</div>
-      <div class="stage-qr-code">{{ roomCode }}</div>
-      <div v-if="qrCodeDataUrl" class="ms-qr-frame stage-qr-frame">
-        <img
-          :src="qrCodeDataUrl"
-          :alt="`QR code to join room ${roomCode}`"
-          width="280"
-          height="280"
-        />
+    <div class="stage-qr-center">
+      <div class="stage-qr-card">
+        <div class="stage-qr-eyebrow">Join the Game</div>
+        <div class="stage-qr-code">{{ roomCode }}</div>
+        <div v-if="qrCodeDataUrl" class="ms-qr-frame stage-qr-frame">
+          <img
+            :src="qrCodeDataUrl"
+            :alt="`QR code to join room ${roomCode}`"
+            width="280"
+            height="280"
+          />
+        </div>
+        <p class="stage-qr-hint">
+          Scan to play or visit <strong>/play/{{ roomCode }}</strong>
+        </p>
       </div>
-      <p class="stage-qr-hint">
-        Scan to play or visit <strong>/play/{{ roomCode }}</strong>
-      </p>
     </div>
-  </div>
+  </dialog>
 </template>
 
 <style scoped>
 .stage-qr-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 1050;
+  margin: 0;
+  padding: 1.5rem;
+  border: 0;
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  background: transparent;
+}
+
+.stage-qr-overlay::backdrop {
+  background: rgba(9, 11, 20, 0.88);
+  backdrop-filter: blur(8px);
+}
+
+.stage-qr-center {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1.5rem;
-  background: rgba(9, 11, 20, 0.88);
-  backdrop-filter: blur(8px);
+  width: 100%;
+  height: 100%;
 }
 
 .stage-qr-card {
