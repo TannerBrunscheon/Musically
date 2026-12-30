@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Lock, Settings, X } from '@lucide/vue';
 import { computed, shallowRef, useId, useTemplateRef } from 'vue';
 import InfoTooltip from '@/components/shared/InfoTooltip.vue';
 import {
@@ -87,11 +88,11 @@ function handleRewardChange(event: Event): void {
 </script>
 
 <template>
-  <div class="position-relative" :data-testid="`round-theme-gear-${gameRoundNumber}`">
+  <div class="relative" :data-testid="`round-theme-gear-${gameRoundNumber}`">
     <button
       type="button"
-      class="btn btn-sm ms-btn-ghost px-2 py-1"
-      :class="isThemeRound ? 'text-warning' : 'text-secondary'"
+      class="ms-btn ms-btn-sm ms-btn-ghost px-2 py-1"
+      :class="isThemeRound ? 'text-accent' : 'text-ink-muted'"
       :title="isThemeRound ? 'Theme Round Settings (Active)' : 'Round Theme Settings'"
       :popovertarget="menuId"
       :aria-expanded="open"
@@ -99,8 +100,8 @@ function handleRewardChange(event: Event): void {
       :style="{ anchorName }"
       :disabled="disabled"
     >
-      <i class="bi bi-gear-fill" aria-hidden="true"></i>
-      <span v-if="isThemeRound" class="ms-1 small fw-semibold">{{
+      <Settings :size="14" aria-hidden="true" />
+      <span v-if="isThemeRound" class="text-xs font-semibold">{{
         secretThemeAnswer || playlistName ? `Theme: ${secretThemeAnswer || playlistName}` : 'Theme'
       }}</span>
     </button>
@@ -109,60 +110,63 @@ function handleRewardChange(event: Event): void {
       :id="menuId"
       ref="menuRef"
       popover="auto"
-      class="ms-card ms-round-settings-popover border-secondary shadow-lg p-3"
+      class="ms-card ms-round-settings-popover border-white/20 shadow-lg p-3"
       :style="{ positionAnchor: anchorName }"
       :data-testid="`round-theme-menu-${gameRoundNumber}`"
       @toggle="handleToggle"
     >
-      <div class="d-flex flex-column gap-2">
-        <div class="d-flex justify-content-between align-items-center">
-          <span class="small fw-bold text-light">Round {{ gameRoundNumber }} Settings</span>
+      <div class="flex flex-col gap-2">
+        <div class="flex justify-between items-center">
+          <span class="text-xs font-bold text-ink">Round {{ gameRoundNumber }} Settings</span>
           <button
             type="button"
-            class="btn-close btn-close-white btn-sm"
+            class="ms-btn ms-btn-sm ms-btn-ghost p-1"
             aria-label="Close"
             @click="closeMenu"
-          ></button>
+          >
+            <X :size="14" aria-hidden="true" />
+          </button>
         </div>
 
         <slot name="round-controls" :close="closeMenu"></slot>
 
-        <hr class="border-secondary-subtle my-1" />
+        <hr class="border-white/10 my-1" />
 
-        <div class="d-flex justify-content-between align-items-center gap-2">
-          <div class="form-check form-switch mb-0">
+        <div class="flex justify-between items-center gap-2">
+          <label class="inline-flex items-center gap-2 text-xs text-ink cursor-pointer" :for="`roundThemeToggle-${gameRoundNumber}`">
             <input
               :id="`roundThemeToggle-${gameRoundNumber}`"
               type="checkbox"
               role="switch"
-              class="form-check-input"
+              class="ms-checkbox"
               :checked="isThemeRound"
               :disabled="disabled || themeLocked"
               @change="emitPatch({ isThemeRound: ($event.target as HTMLInputElement).checked })"
             />
-            <label class="form-check-label small text-light" :for="`roundThemeToggle-${gameRoundNumber}`">
+            <span class="inline-flex items-center">
               Theme Round
               <InfoTooltip
                 label="Theme Round"
                 text="Lets players submit 1 theme guess per song for Host-approved Bonus Points or Raffle Tickets. Locked once the round starts."
               />
-            </label>
-          </div>
-          <span v-if="themeLocked" class="badge bg-dark border border-secondary text-secondary small">
-            <i class="bi bi-lock-fill me-1" aria-hidden="true"></i>Locked
+            </span>
+          </label>
+          <span v-if="themeLocked" class="ms-badge ms-badge-muted">
+            <Lock :size="10" aria-hidden="true" />
+            <span>Locked</span>
           </span>
         </div>
 
         <template v-if="isThemeRound">
           <div>
-            <label :for="`roundThemeAnswer-${gameRoundNumber}`" class="small text-secondary d-block mb-1">
+            <label :for="`roundThemeAnswer-${gameRoundNumber}`" class="text-xs text-ink-muted block mb-1">
               Secret Theme Answer
             </label>
             <input
               :id="`roundThemeAnswer-${gameRoundNumber}`"
               type="text"
               maxlength="80"
-              class="form-control form-control-sm bg-dark text-light border-secondary"
+              class="ms-input ms-input-sm"
               :placeholder="playlistName || 'Defaults to playlist name'"
               :value="secretThemeAnswer ?? ''"
               :disabled="disabled || themeLocked"
@@ -175,12 +179,12 @@ function handleRewardChange(event: Event): void {
           </div>
 
           <div>
-            <label :for="`roundThemeTiming-${gameRoundNumber}`" class="small text-secondary d-block mb-1">
+            <label :for="`roundThemeTiming-${gameRoundNumber}`" class="text-xs text-ink-muted block mb-1">
               Stage Reveal Timing
             </label>
             <select
               :id="`roundThemeTiming-${gameRoundNumber}`"
-              class="form-select form-select-sm bg-dark text-light border-secondary"
+              class="ms-select ms-select-sm"
               :value="revealTimingOverride ?? ''"
               :disabled="disabled || themeLocked"
               @change="handleTimingChange"
@@ -193,12 +197,12 @@ function handleRewardChange(event: Event): void {
           </div>
 
           <div>
-            <label :for="`roundThemeReward-${gameRoundNumber}`" class="small text-secondary d-block mb-1">
+            <label :for="`roundThemeReward-${gameRoundNumber}`" class="text-xs text-ink-muted block mb-1">
               Winner Reward
             </label>
             <select
               :id="`roundThemeReward-${gameRoundNumber}`"
-              class="form-select form-select-sm bg-dark text-light border-secondary"
+              class="ms-select ms-select-sm"
               :value="rewardTypeOverride ?? ''"
               :disabled="disabled || themeLocked"
               @change="handleRewardChange"

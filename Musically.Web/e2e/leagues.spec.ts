@@ -45,7 +45,7 @@ test.describe('Weekly Leagues (#67), teams, standings, solo league & profile', (
     await mate.page.getByRole('tab', { name: /^Roster$/i }).click();
     await mate.page.getByLabel(/Join Team by Code/i).fill(joinCode);
     await mate.page.getByRole('button', { name: /Join Team/i }).click();
-    await expect(mate.page.locator('.alert-success')).toContainText(`Joined ${teamName}`, {
+    await expect(mate.page.locator('.ms-alert-success')).toContainText(`Joined ${teamName}`, {
       timeout: 15_000,
     });
 
@@ -53,11 +53,11 @@ test.describe('Weekly Leagues (#67), teams, standings, solo league & profile', (
     await captain.page.reload({ waitUntil: 'networkidle' });
     await captain.page.getByRole('tab', { name: /^Roster$/i }).click();
     await captain.page.getByRole('button', { name: /Make Captain/i }).first().click();
-    await expect(captain.page.locator('.alert-success')).toContainText(/is now Captain/i, {
+    await expect(captain.page.locator('.ms-alert-success')).toContainText(/is now Captain/i, {
       timeout: 15_000,
     });
     await captain.page.getByRole('button', { name: /Leave Team/i }).click();
-    await expect(captain.page.locator('.alert-success')).toContainText(`Left ${teamName}`, {
+    await expect(captain.page.locator('.ms-alert-success')).toContainText(`Left ${teamName}`, {
       timeout: 15_000,
     });
 
@@ -65,9 +65,9 @@ test.describe('Weekly Leagues (#67), teams, standings, solo league & profile', (
     await mate.page.reload({ waitUntil: 'networkidle' });
     await mate.page.getByRole('tab', { name: /^Roster$/i }).click();
     await mate.page.getByRole('button', { name: /Leave Team/i }).click();
-    await expect(mate.page.locator('.alert-warning')).toContainText(/Archive/i, { timeout: 15_000 });
+    await expect(mate.page.locator('.ms-alert-warning')).toContainText(/Archive/i, { timeout: 15_000 });
     await mate.page.getByRole('button', { name: /Leave & Archive Team/i }).click();
-    await expect(mate.page.locator('.alert-success')).toContainText(/archived/i, { timeout: 15_000 });
+    await expect(mate.page.locator('.ms-alert-success')).toContainText(/archived/i, { timeout: 15_000 });
 
     // Create League Match binding check (/host?league=<slug> shows League Default)
     await admin.page.goto(`/host?league=${slug}`, { waitUntil: 'networkidle' });

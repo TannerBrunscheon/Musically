@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Trophy } from '@lucide/vue';
 import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import LeagueRosterTab from '@/components/leagues/LeagueRosterTab.vue';
@@ -140,106 +141,102 @@ onMounted(load);
 </script>
 
 <template>
-  <div class="container py-4 text-light">
-    <div v-if="loading" class="text-secondary">Loading league…</div>
-    <div v-else-if="error || !league" class="alert alert-danger">{{ error || 'League not found.' }}</div>
+  <div class="w-full max-w-6xl mx-auto py-2 text-ink">
+    <div v-if="loading" class="text-ink-muted">Loading league…</div>
+    <div v-else-if="error || !league" class="ms-alert ms-alert-danger">{{ error || 'League not found.' }}</div>
     <template v-else>
-      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
         <div>
-          <h1 class="h3 mb-1">{{ league.name }}</h1>
-          <div class="d-flex flex-wrap gap-2 align-items-center small text-light opacity-75">
-            <span class="badge bg-secondary">
+          <h1 class="text-2xl font-bold mb-1">{{ league.name }}</h1>
+          <div class="flex flex-wrap gap-2 items-center text-xs text-ink-muted">
+            <span class="ms-badge ms-badge-muted">
               {{ league.settings.competitionFormat === CompetitionFormat.Teams ? 'Team League' : 'Solo League' }}
             </span>
-            <span v-if="openSeason" class="badge bg-info text-dark">
+            <span v-if="openSeason" class="ms-badge ms-badge-info">
               Season {{ openSeason.season.seasonNumber }}: {{ openSeason.season.name }}
             </span>
-            <span v-if="defendingChampions.length > 0" class="badge bg-warning text-dark">
-              <i class="bi bi-trophy-fill me-1"></i>Defending Champ{{ defendingChampions.length > 1 ? 's' : '' }}:
-              {{ defendingChampions.map((c) => c.entityName).join(', ') }}
+            <span v-if="defendingChampions.length > 0" class="ms-badge ms-badge-accent">
+              <Trophy :size="12" aria-hidden="true" />
+              <span>
+                Defending Champ{{ defendingChampions.length > 1 ? 's' : '' }}:
+                {{ defendingChampions.map((c) => c.entityName).join(', ') }}
+              </span>
             </span>
             <span v-if="league.settings.regularsEnabled">
               {{ league.settings.regularDisplayLabel }}: {{ league.settings.regularPercent }}% of last {{ league.settings.regularWindowSize }} games
             </span>
           </div>
         </div>
-        <div class="d-flex gap-2">
+        <div class="flex gap-2">
           <RouterLink
             v-if="canHost"
             :to="{ path: '/host', query: { league: league.slug } }"
-            class="btn btn-warning fw-semibold"
+            class="ms-btn ms-btn-accent"
           >
             Create League Match
           </RouterLink>
           <RouterLink
             v-if="isAdmin"
             :to="`/leagues/${league.slug}/manage`"
-            class="btn btn-outline-light"
+            class="ms-btn ms-btn-outline-light"
           >
             Manage
           </RouterLink>
         </div>
       </div>
 
-      <ul
-        class="nav nav-tabs border-secondary mb-3 ms-tabs-scroll"
+      <div
+        class="ms-tab-bar ms-tabs-scroll mb-3"
         role="tablist"
         aria-label="League sections"
         @keydown="handleLeagueTabKeydown"
       >
-        <li class="nav-item" role="presentation">
-          <button
-            type="button"
-            role="tab"
-            class="nav-link"
-            :class="activeTab === 'standings' ? 'active bg-dark text-warning border-secondary' : 'text-light'"
-            :aria-selected="activeTab === 'standings'"
-            :tabindex="activeTab === 'standings' ? 0 : -1"
-            @click="activeTab = 'standings'"
-          >
-            Standings
-          </button>
-        </li>
-        <li class="nav-item" role="presentation">
-          <button
-            type="button"
-            role="tab"
-            class="nav-link"
-            :class="activeTab === 'roster' ? 'active bg-dark text-warning border-secondary' : 'text-light'"
-            :aria-selected="activeTab === 'roster'"
-            :tabindex="activeTab === 'roster' ? 0 : -1"
-            @click="activeTab = 'roster'"
-          >
-            Roster
-          </button>
-        </li>
-        <li class="nav-item" role="presentation">
-          <button
-            type="button"
-            role="tab"
-            class="nav-link"
-            :class="activeTab === 'matches' ? 'active bg-dark text-warning border-secondary' : 'text-light'"
-            :aria-selected="activeTab === 'matches'"
-            :tabindex="activeTab === 'matches' ? 0 : -1"
-            @click="activeTab = 'matches'"
-          >
-            Recent Matches
-          </button>
-        </li>
-        <li v-if="seasonsEnabled" class="nav-item" role="presentation">
-          <button
-            type="button"
-            role="tab"
-            class="nav-link"
-            :class="activeTab === 'history' ? 'active bg-dark text-warning border-secondary' : 'text-light'"
-            :aria-selected="activeTab === 'history'"
-            :tabindex="activeTab === 'history' ? 0 : -1"
-            @click="activeTab = 'history'"
-          >
-            Season History
-          </button>
-        </li>
-      </ul>
+        <button
+          type="button"
+          role="tab"
+          class="ms-tab-btn shrink-0"
+          :class="{ 'ms-tab-btn--active': activeTab === 'standings' }"
+          :aria-selected="activeTab === 'standings'"
+          :tabindex="activeTab === 'standings' ? 0 : -1"
+          @click="activeTab = 'standings'"
+        >
+          Standings
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="ms-tab-btn shrink-0"
+          :class="{ 'ms-tab-btn--active': activeTab === 'roster' }"
+          :aria-selected="activeTab === 'roster'"
+          :tabindex="activeTab === 'roster' ? 0 : -1"
+          @click="activeTab = 'roster'"
+        >
+          Roster
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="ms-tab-btn shrink-0"
+          :class="{ 'ms-tab-btn--active': activeTab === 'matches' }"
+          :aria-selected="activeTab === 'matches'"
+          :tabindex="activeTab === 'matches' ? 0 : -1"
+          @click="activeTab = 'matches'"
+        >
+          Recent Matches
+        </button>
+        <button
+          v-if="seasonsEnabled"
+          type="button"
+          role="tab"
+          class="ms-tab-btn shrink-0"
+          :class="{ 'ms-tab-btn--active': activeTab === 'history' }"
+          :aria-selected="activeTab === 'history'"
+          :tabindex="activeTab === 'history' ? 0 : -1"
+          @click="activeTab = 'history'"
+        >
+          Season History
+        </button>
+      </div>
 
       <LeagueSeasonHistoryTab
         v-if="activeTab === 'history' && seasonsEnabled"
@@ -247,24 +244,24 @@ onMounted(load);
         :seasons="seasonOverview?.seasons ?? []"
       />
 
-      <div v-else-if="activeTab === 'roster'" class="d-flex flex-column gap-3">
+      <div v-else-if="activeTab === 'roster'" class="flex flex-col gap-3">
         <div
           v-if="openSeason && canRegisterForOpenSeason"
-          class="ms-card p-3 d-flex flex-wrap align-items-center justify-content-between gap-2"
+          class="ms-card p-3 flex flex-wrap items-center justify-between gap-2"
         >
-          <div class="small text-light">
+          <div class="text-xs text-ink">
             <strong>{{ openSeason.season.name }}</strong> uses Fresh Registration — opt in to join this season's roster.
           </div>
           <button
             type="button"
-            class="btn btn-warning btn-sm fw-semibold text-dark"
+            class="ms-btn ms-btn-sm ms-btn-accent"
             :disabled="registeringSeason"
             @click="registerForSeason"
           >
             Register for Season
           </button>
         </div>
-        <div v-if="seasonRegisterMessage" class="alert alert-info py-2 small mb-0">
+        <div v-if="seasonRegisterMessage" class="ms-alert ms-alert-info py-2 text-xs mb-0">
           {{ seasonRegisterMessage }}
         </div>
         <LeagueRosterTab
@@ -276,39 +273,39 @@ onMounted(load);
         />
       </div>
 
-      <div v-else-if="activeTab === 'matches'" class="ms-card p-3 p-md-4 text-light">
-        <div v-if="recentMatches.length === 0" class="text-body-secondary text-center py-3">
+      <div v-else-if="activeTab === 'matches'" class="ms-card p-3.5 md:p-4 text-ink">
+        <div v-if="recentMatches.length === 0" class="text-ink-muted text-center py-4">
           No completed League matches yet.
         </div>
-        <div v-else class="table-responsive" tabindex="0" role="region" aria-label="Recent league matches">
-          <table class="table table-dark table-sm align-middle mb-0">
-            <caption class="visually-hidden">Recent completed league matches</caption>
+        <div v-else class="overflow-x-auto" tabindex="0" role="region" aria-label="Recent league matches">
+          <table class="ms-table">
+            <caption class="sr-only">Recent completed league matches</caption>
             <thead>
               <tr>
-                <th scope="col">Room</th>
-                <th scope="col">Winner</th>
-                <th scope="col" class="text-end">Points</th>
-                <th scope="col" class="text-end">Entries</th>
-                <th scope="col">Type</th>
-                <th scope="col" class="text-end">Played</th>
+                <th scope="col" class="text-left">Room</th>
+                <th scope="col" class="text-left">Winner</th>
+                <th scope="col" class="text-right">Points</th>
+                <th scope="col" class="text-right">Entries</th>
+                <th scope="col" class="text-left">Type</th>
+                <th scope="col" class="text-right">Played</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="match in recentMatches" :key="match.roomCode">
                 <td>
-                  <RouterLink :to="`/replay/${match.roomCode}`" class="text-warning text-decoration-none fw-semibold">
+                  <RouterLink :to="`/replay/${match.roomCode}`" class="text-accent no-underline font-semibold hover:underline">
                     {{ match.roomCode }}
                   </RouterLink>
                 </td>
                 <td>{{ match.winnerName || '—' }}</td>
-                <td class="text-end">{{ match.winnerPoints.toLocaleString() }}</td>
-                <td class="text-end">{{ match.entryCount }}</td>
+                <td class="text-right tabular-nums">{{ match.winnerPoints.toLocaleString() }}</td>
+                <td class="text-right tabular-nums">{{ match.entryCount }}</td>
                 <td>
-                  <span class="badge" :class="match.countsTowardStandings ? 'bg-success' : 'bg-secondary'">
+                  <span class="ms-badge" :class="match.countsTowardStandings ? 'ms-badge-success' : 'ms-badge-muted'">
                     {{ match.countsTowardStandings ? 'Standings' : 'Exhibition' }}
                   </span>
                 </td>
-                <td class="text-end small text-body-secondary">
+                <td class="text-right text-xs text-ink-muted">
                   {{ new Date(match.playedAtUtc).toLocaleDateString() }}
                 </td>
               </tr>
@@ -317,8 +314,8 @@ onMounted(load);
         </div>
       </div>
 
-      <div v-else-if="seasonsEnabled && openSeason" class="ms-card p-3 p-md-4 text-light">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 small text-light opacity-75">
+      <div v-else-if="seasonsEnabled && openSeason" class="ms-card p-3.5 md:p-4 text-ink">
+        <div class="flex flex-wrap justify-between items-center gap-2 mb-3 text-xs text-ink-muted">
           <span>
             Active Season Leaderboard · {{ openSeason.standings.completedCountedMatches }} counted match{{ openSeason.standings.completedCountedMatches === 1 ? '' : 'es' }}
             <template v-if="openSeason.season.rules.scoringMode === SeasonScoringMode.NightlyPlacementPoints">
@@ -332,61 +329,61 @@ onMounted(load);
             {{ openSeason.standings.regularDisplayLabel }} window: last {{ openSeason.standings.completedRegularWindowGames }} eligible game{{ openSeason.standings.completedRegularWindowGames === 1 ? '' : 's' }}
           </span>
         </div>
-        <div v-if="openSeason.standings.entries.length === 0" class="text-light opacity-75 text-center py-3">
+        <div v-if="openSeason.standings.entries.length === 0" class="text-ink-muted text-center py-4">
           No season standings yet. Completed counted matches in {{ openSeason.season.name }} will appear here automatically.
         </div>
-        <div v-else class="table-responsive" tabindex="0" role="region" aria-label="Active season standings">
-          <table class="table table-dark table-sm align-middle mb-0">
-            <caption class="visually-hidden">Active season standings leaderboard</caption>
+        <div v-else class="overflow-x-auto" tabindex="0" role="region" aria-label="Active season standings">
+          <table class="ms-table">
+            <caption class="sr-only">Active season standings leaderboard</caption>
             <thead>
               <tr>
-                <th scope="col" style="width: 3.5rem">#</th>
-                <th scope="col">{{ league.settings.competitionFormat === CompetitionFormat.Teams ? 'Team' : 'Player' }}</th>
-                <th scope="col" class="text-end">Games</th>
-                <th scope="col" class="text-end">Wins</th>
-                <th scope="col" class="text-end">Avg Pts</th>
-                <th scope="col" class="text-end">Season Pts</th>
+                <th scope="col" class="text-left w-14">#</th>
+                <th scope="col" class="text-left">{{ league.settings.competitionFormat === CompetitionFormat.Teams ? 'Team' : 'Player' }}</th>
+                <th scope="col" class="text-right">Games</th>
+                <th scope="col" class="text-right">Wins</th>
+                <th scope="col" class="text-right">Avg Pts</th>
+                <th scope="col" class="text-right">Season Pts</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="entry in openSeason.standings.entries" :key="entry.entityId">
-                <td class="fw-bold text-warning">{{ entry.rank }}</td>
+                <td class="font-bold text-accent tabular-nums">{{ entry.rank }}</td>
                 <td>
-                  <div class="d-flex flex-wrap align-items-center gap-2">
-                    <span class="fw-semibold">{{ entry.entityName }}</span>
-                    <span v-if="entry.isSoloEntity" class="badge bg-secondary">Solo</span>
-                    <span v-if="entry.isRegular && entry.regularLabel" class="badge text-bg-info">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="font-semibold">{{ entry.entityName }}</span>
+                    <span v-if="entry.isSoloEntity" class="ms-badge ms-badge-muted">Solo</span>
+                    <span v-if="entry.isRegular && entry.regularLabel" class="ms-badge ms-badge-info">
                       {{ entry.regularLabel }}
                     </span>
                   </div>
                   <div
                     v-if="entry.activeMembers.length > 0"
-                    class="small text-light opacity-75 d-flex flex-wrap gap-2 mt-1"
+                    class="text-xs text-ink-muted flex flex-wrap gap-2 mt-1"
                   >
                     <span v-for="member in entry.activeMembers" :key="member.userId">
                       {{ member.displayName }}
                     </span>
                   </div>
                 </td>
-                <td class="text-end">{{ entry.gamesPlayed }}</td>
-                <td class="text-end">{{ entry.wins }}</td>
-                <td class="text-end">{{ entry.averagePoints.toLocaleString() }}</td>
-                <td class="text-end fw-semibold text-warning">{{ entry.seasonPoints.toLocaleString() }}</td>
+                <td class="text-right tabular-nums">{{ entry.gamesPlayed }}</td>
+                <td class="text-right tabular-nums">{{ entry.wins }}</td>
+                <td class="text-right tabular-nums">{{ entry.averagePoints.toLocaleString() }}</td>
+                <td class="text-right font-semibold text-accent tabular-nums">{{ entry.seasonPoints.toLocaleString() }}</td>
               </tr>
             </tbody>
           </table>
         </div>
       </div>
 
-      <div v-else class="ms-card p-3 p-md-4 text-light">
+      <div v-else class="ms-card p-3.5 md:p-4 text-ink">
         <div
           v-if="!standings || standings.entries.length === 0"
-          class="text-body-secondary text-center py-3"
+          class="text-ink-muted text-center py-4"
         >
           No standings yet. Completed League matches that count toward standings will appear here automatically.
         </div>
         <div v-else>
-          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 small text-body-secondary">
+          <div class="flex flex-wrap justify-between items-center gap-2 mb-3 text-xs text-ink-muted">
             <span>
               {{ standings.completedStandingsGames }} standings match{{ standings.completedStandingsGames === 1 ? '' : 'es' }} completed
             </span>
@@ -394,50 +391,50 @@ onMounted(load);
               {{ standings.regularDisplayLabel }} window: last {{ standings.completedRegularWindowGames }} eligible game{{ standings.completedRegularWindowGames === 1 ? '' : 's' }}
             </span>
           </div>
-          <div class="table-responsive" tabindex="0" role="region" aria-label="League standings">
-            <table class="table table-dark table-sm align-middle mb-0">
-              <caption class="visually-hidden">All-time league standings leaderboard</caption>
+          <div class="overflow-x-auto" tabindex="0" role="region" aria-label="League standings">
+            <table class="ms-table">
+              <caption class="sr-only">All-time league standings leaderboard</caption>
               <thead>
                 <tr>
-                  <th scope="col" style="width: 3.5rem">#</th>
-                  <th scope="col">{{ league.settings.competitionFormat === CompetitionFormat.Teams ? 'Team' : 'Player' }}</th>
-                  <th scope="col" class="text-end">Games</th>
-                  <th scope="col" class="text-end">Wins</th>
-                  <th scope="col" class="text-end">Avg Pts</th>
-                  <th scope="col" class="text-end">Total Pts</th>
+                  <th scope="col" class="text-left w-14">#</th>
+                  <th scope="col" class="text-left">{{ league.settings.competitionFormat === CompetitionFormat.Teams ? 'Team' : 'Player' }}</th>
+                  <th scope="col" class="text-right">Games</th>
+                  <th scope="col" class="text-right">Wins</th>
+                  <th scope="col" class="text-right">Avg Pts</th>
+                  <th scope="col" class="text-right">Total Pts</th>
                 </tr>
               </thead>
               <tbody>
                 <tr v-for="entry in standings.entries" :key="entry.entityId">
-                  <td class="fw-bold text-warning">{{ entry.rank }}</td>
+                  <td class="font-bold text-accent tabular-nums">{{ entry.rank }}</td>
                   <td>
-                    <div class="d-flex flex-wrap align-items-center gap-2">
-                      <span class="fw-semibold">{{ entry.entityName }}</span>
-                      <span v-if="entry.isSoloEntity" class="badge bg-secondary">Solo</span>
-                      <span v-if="entry.isRegular && entry.regularLabel" class="badge text-bg-info">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="font-semibold">{{ entry.entityName }}</span>
+                      <span v-if="entry.isSoloEntity" class="ms-badge ms-badge-muted">Solo</span>
+                      <span v-if="entry.isRegular && entry.regularLabel" class="ms-badge ms-badge-info">
                         {{ entry.regularLabel }}
                       </span>
                     </div>
                     <div
                       v-if="entry.activeMembers.length > 0"
-                      class="small text-body-secondary d-flex flex-wrap gap-2 mt-1"
+                      class="text-xs text-ink-muted flex flex-wrap gap-2 mt-1"
                     >
                       <span
                         v-for="member in entry.activeMembers"
                         :key="member.userId"
-                        class="d-inline-flex align-items-center gap-1"
+                        class="inline-flex items-center gap-1"
                       >
                         <span>{{ member.displayName }}</span>
-                        <span v-if="member.isRegular && member.regularLabel" class="badge bg-info text-dark">
+                        <span v-if="member.isRegular && member.regularLabel" class="ms-badge ms-badge-info">
                           {{ member.regularLabel }}
                         </span>
                       </span>
                     </div>
                   </td>
-                  <td class="text-end">{{ entry.gamesPlayed }}</td>
-                  <td class="text-end">{{ entry.wins }}</td>
-                  <td class="text-end">{{ entry.averagePoints.toLocaleString() }}</td>
-                  <td class="text-end fw-semibold text-warning">{{ entry.totalPoints.toLocaleString() }}</td>
+                  <td class="text-right tabular-nums">{{ entry.gamesPlayed }}</td>
+                  <td class="text-right tabular-nums">{{ entry.wins }}</td>
+                  <td class="text-right tabular-nums">{{ entry.averagePoints.toLocaleString() }}</td>
+                  <td class="text-right font-semibold text-accent tabular-nums">{{ entry.totalPoints.toLocaleString() }}</td>
                 </tr>
               </tbody>
             </table>

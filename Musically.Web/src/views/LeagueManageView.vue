@@ -109,67 +109,67 @@ onMounted(load);
 </script>
 
 <template>
-  <div class="container py-4 text-light">
-    <div class="d-flex align-items-center justify-content-between mb-4">
+  <div class="w-full max-w-6xl mx-auto py-2 text-ink">
+    <div class="flex items-center justify-between mb-4">
       <div>
-        <h1 class="h3 mb-1">Manage League</h1>
-        <RouterLink :to="`/leagues/${slug}`" class="small text-warning text-decoration-none">
+        <h1 class="text-2xl font-bold mb-1">Manage League</h1>
+        <RouterLink :to="`/leagues/${slug}`" class="text-xs text-accent no-underline hover:underline">
           &larr; Back to League
         </RouterLink>
       </div>
     </div>
 
-    <div v-if="loading" class="text-secondary">Loading…</div>
-    <div v-else-if="error && !league" class="alert alert-danger">{{ error }}</div>
-    <div v-else-if="league && league.currentUserRole !== LeagueMemberRole.Admin" class="alert alert-warning">
+    <div v-if="loading" class="text-ink-muted">Loading…</div>
+    <div v-else-if="error && !league" class="ms-alert ms-alert-danger">{{ error }}</div>
+    <div v-else-if="league && league.currentUserRole !== LeagueMemberRole.Admin" class="ms-alert ms-alert-warning">
       League Admin access is required to manage this League.
     </div>
-    <div v-else-if="league && draftSettings && draftRules" class="d-flex flex-column gap-4">
-      <div v-if="error" class="alert alert-danger py-2 small mb-0">{{ error }}</div>
-      <div v-if="statusMessage" class="alert alert-success py-2 small mb-0">{{ statusMessage }}</div>
+    <div v-else-if="league && draftSettings && draftRules" class="flex flex-col gap-4">
+      <div v-if="error" class="ms-alert ms-alert-danger py-2 text-xs mb-0">{{ error }}</div>
+      <div v-if="statusMessage" class="ms-alert ms-alert-success py-2 text-xs mb-0">{{ statusMessage }}</div>
 
-      <ul class="nav nav-tabs border-secondary" role="tablist">
-        <li class="nav-item" role="presentation">
-          <button
-            type="button"
-            class="nav-link"
-            :class="manageTab === 'settings' ? 'active bg-dark text-warning border-secondary' : 'text-light'"
-            @click="manageTab = 'settings'"
-          >
-            Settings
-          </button>
-        </li>
-        <li class="nav-item" role="presentation">
-          <button
-            type="button"
-            class="nav-link"
-            :class="manageTab === 'rules' ? 'active bg-dark text-warning border-secondary' : 'text-light'"
-            @click="manageTab = 'rules'"
-          >
-            Default Rules
-          </button>
-        </li>
-        <li class="nav-item" role="presentation">
-          <button
-            type="button"
-            class="nav-link"
-            :class="manageTab === 'hosts' ? 'active bg-dark text-warning border-secondary' : 'text-light'"
-            @click="manageTab = 'hosts'"
-          >
-            Hosts
-          </button>
-        </li>
-        <li class="nav-item" role="presentation">
-          <button
-            type="button"
-            class="nav-link"
-            :class="manageTab === 'seasons' ? 'active bg-dark text-warning border-secondary' : 'text-light'"
-            @click="manageTab = 'seasons'"
-          >
-            Seasons
-          </button>
-        </li>
-      </ul>
+      <div class="ms-tab-bar ms-tabs-scroll" role="tablist" aria-label="Manage league sections">
+        <button
+          type="button"
+          role="tab"
+          class="ms-tab-btn shrink-0"
+          :class="{ 'ms-tab-btn--active': manageTab === 'settings' }"
+          :aria-selected="manageTab === 'settings'"
+          @click="manageTab = 'settings'"
+        >
+          Settings
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="ms-tab-btn shrink-0"
+          :class="{ 'ms-tab-btn--active': manageTab === 'rules' }"
+          :aria-selected="manageTab === 'rules'"
+          @click="manageTab = 'rules'"
+        >
+          Default Rules
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="ms-tab-btn shrink-0"
+          :class="{ 'ms-tab-btn--active': manageTab === 'hosts' }"
+          :aria-selected="manageTab === 'hosts'"
+          @click="manageTab = 'hosts'"
+        >
+          Hosts
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="ms-tab-btn shrink-0"
+          :class="{ 'ms-tab-btn--active': manageTab === 'seasons' }"
+          :aria-selected="manageTab === 'seasons'"
+          @click="manageTab = 'seasons'"
+        >
+          Seasons
+        </button>
+      </div>
 
       <LeagueSettingsForm
         v-if="manageTab === 'settings'"
@@ -179,8 +179,8 @@ onMounted(load);
         @save="saveSettings"
       />
 
-      <div v-else-if="manageTab === 'rules'" class="ms-card p-3 p-md-4 text-light">
-        <h2 class="h5 mb-3">League Default Game Rules</h2>
+      <div v-else-if="manageTab === 'rules'" class="ms-card p-3.5 md:p-4 text-ink">
+        <h2 class="text-lg font-bold mb-3">League Default Game Rules</h2>
         <HostGameRulesPanel
           v-model="draftRules"
           :busy="busy"

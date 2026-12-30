@@ -53,12 +53,12 @@ function handleRegenerateStageLink(): void {
 
 <template>
   <section class="ms-card p-3">
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-      <div class="d-flex flex-wrap align-items-center gap-2">
-        <span class="small text-secondary fw-semibold me-1">Stage Display</span>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-xs text-ink-muted font-semibold mr-1">Stage Display</span>
         <button
           type="button"
-          class="btn btn-sm btn-warning fw-semibold text-dark"
+          class="ms-btn ms-btn-sm ms-btn-accent"
           :disabled="resolvedBusyAction"
           @click="handleOpenStage"
         >
@@ -66,7 +66,7 @@ function handleRegenerateStageLink(): void {
         </button>
         <button
           type="button"
-          class="btn btn-sm ms-btn-ghost"
+          class="ms-btn ms-btn-sm ms-btn-ghost"
           :disabled="resolvedBusyAction || !resolvedStageUrl"
           @click="handleCopyStageLink"
         >
@@ -74,7 +74,7 @@ function handleRegenerateStageLink(): void {
         </button>
         <button
           type="button"
-          class="btn btn-sm ms-btn-ghost"
+          class="ms-btn ms-btn-sm ms-btn-ghost"
           :disabled="resolvedBusyAction"
           title="Rotate display token and immediately disconnect prior Stage screens"
           @click="handleRegenerateStageLink"
@@ -82,7 +82,7 @@ function handleRegenerateStageLink(): void {
           Regenerate Display Link
         </button>
       </div>
-      <div class="small text-secondary">
+      <div class="text-xs text-ink-muted">
         Silent read-only TV screen &middot; audio plays strictly from this Host Console.
       </div>
     </div>

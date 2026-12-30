@@ -19,7 +19,7 @@ test.describe('Optional Season Management (#122)', () => {
     await admin.page.waitForURL(/\/manage/);
 
     // Open dedicated Seasons tab
-    await admin.page.getByRole('button', { name: 'Seasons' }).click();
+    await admin.page.getByRole('tab', { name: 'Seasons' }).click();
     await expect(admin.page.getByRole('heading', { name: 'Seasons' })).toBeVisible();
     await assertDarkModeContrast(admin.page, `seasons-manage-disabled:${slug}`);
 

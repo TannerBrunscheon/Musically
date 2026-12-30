@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Users } from '@lucide/vue';
 import { computed, onMounted, onScopeDispose, shallowRef } from 'vue';
 import { useOptionalHostSession } from '@/composables/host/hostSessionContext';
 import { useHostModeration } from '@/composables/host/useHostModeration';
@@ -226,11 +227,11 @@ onScopeDispose(() => {
 </script>
 
 <template>
-  <section class="ms-card p-4 d-flex flex-column gap-3">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+  <section class="ms-card p-4 flex flex-col gap-3">
+    <div class="flex justify-between items-center flex-wrap gap-2">
       <div>
-        <h2 class="h5 fw-bold mb-1">Players &amp; Live Moderation</h2>
-        <div class="small text-secondary">
+        <h2 class="text-lg font-bold mb-1">Players &amp; Live Moderation</h2>
+        <div class="text-xs text-ink-muted">
           Search players, adjust round scores (
           {{
             resolvedRoster?.scoringMode === ScoringMode.Relative
@@ -242,7 +243,7 @@ onScopeDispose(() => {
       </div>
       <button
         type="button"
-        class="btn btn-sm ms-btn-ghost"
+        class="ms-btn ms-btn-sm ms-btn-ghost"
         :disabled="resolvedLoading || resolvedBusy"
         @click="handleRefresh"
       >
@@ -250,31 +251,28 @@ onScopeDispose(() => {
       </button>
     </div>
 
-    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+    <div class="flex items-center justify-between flex-wrap gap-2">
       <input
         v-model="resolvedSearchValue"
         type="search"
-        class="form-control form-control-sm bg-dark text-light border-secondary"
-        style="max-width: 22rem"
+        class="ms-input ms-input-sm max-w-[22rem]"
         placeholder="Search players by display name..."
         aria-label="Search players by display name"
         @input="handleSearchInput"
       />
-      <div class="d-flex align-items-center gap-3 flex-wrap">
-        <div class="form-check form-switch mb-0">
+      <div class="flex items-center gap-3 flex-wrap">
+        <label class="inline-flex items-center gap-2 text-xs text-ink cursor-pointer" for="moderationHideOffline">
           <input
             id="moderationHideOffline"
             v-model="hideOffline"
             type="checkbox"
             role="switch"
-            class="form-check-input"
+            class="ms-checkbox"
             data-testid="moderation-hide-offline-toggle"
           />
-          <label class="form-check-label small text-light" for="moderationHideOffline">
-            Hide offline
-          </label>
-        </div>
-        <span v-if="resolvedRoster" class="small text-secondary font-monospace">
+          <span>Hide offline</span>
+        </label>
+        <span v-if="resolvedRoster" class="text-xs text-ink-muted font-mono">
           {{ visiblePlayers.length }} shown
           <template v-if="hiddenOfflineCount > 0">
             &middot; {{ hiddenOfflineCount }} offline hidden
@@ -283,15 +281,15 @@ onScopeDispose(() => {
       </div>
     </div>
 
-    <div v-if="resolvedErrorMessage" class="alert alert-danger py-2 small mb-0">
+    <div v-if="resolvedErrorMessage" class="ms-alert ms-alert-danger py-2 text-xs mb-0">
       {{ resolvedErrorMessage }}
     </div>
 
-    <div v-if="resolvedLoading && !resolvedRoster" class="text-secondary small py-4 text-center">
+    <div v-if="resolvedLoading && !resolvedRoster" class="text-ink-muted text-xs py-4 text-center">
       Loading player roster...
     </div>
 
-    <div v-else-if="!resolvedRoster || visiblePlayers.length === 0" class="text-secondary small py-3">
+    <div v-else-if="!resolvedRoster || visiblePlayers.length === 0" class="text-ink-muted text-xs py-3">
       {{
         resolvedSearchValue.trim()
           ? 'No players match your search.'
@@ -301,40 +299,41 @@ onScopeDispose(() => {
       }}
     </div>
 
-    <div v-else class="d-flex flex-column gap-2">
+    <div v-else class="flex flex-col gap-2">
       <div
         v-for="player in visiblePlayers"
         :key="player.playerId"
-        class="ms-subcard p-3 d-flex flex-column gap-2"
+        class="ms-subcard p-3 flex flex-col gap-2"
       >
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-          <div class="d-flex align-items-center gap-2 min-w-0">
+        <div class="flex justify-between items-center flex-wrap gap-2">
+          <div class="flex items-center gap-2 min-w-0">
             <span
               class="ms-status-dot"
-              :class="player.isConnected ? 'bg-success' : 'bg-secondary'"
+              :class="player.isConnected ? 'bg-success' : 'bg-white/30'"
               :title="player.isConnected ? 'Connected' : 'Disconnected'"
             ></span>
             <div class="min-w-0">
-              <div class="fw-semibold text-light text-truncate">
-                {{ player.displayName }}
-                <span class="small fw-normal text-secondary ms-1">
+              <div class="font-semibold text-ink truncate flex items-center flex-wrap gap-1.5">
+                <span>{{ player.displayName }}</span>
+                <span class="text-xs font-normal text-ink-muted">
                   &middot; {{ player.isRegistered ? 'Account' : 'Guest' }}
                 </span>
                 <span
                   v-if="props.teamsMode && teamByPlayerId.get(player.playerId)"
-                  class="badge bg-dark border border-warning text-warning font-monospace ms-2"
+                  class="ms-badge bg-canvas border border-accent text-accent font-mono"
                   data-testid="moderation-player-team-badge"
                 >
-                  <i class="bi bi-people-fill me-1"></i>{{ teamByPlayerId.get(player.playerId)!.name }} ({{ teamByPlayerId.get(player.playerId)!.teamCode }})
+                  <Users :size="11" aria-hidden="true" />
+                  <span>{{ teamByPlayerId.get(player.playerId)!.name }} ({{ teamByPlayerId.get(player.playerId)!.teamCode }})</span>
                 </span>
                 <span
                   v-else-if="props.teamsMode"
-                  class="badge bg-dark border border-secondary text-secondary ms-2"
+                  class="ms-badge ms-badge-muted"
                 >
                   Solo
                 </span>
               </div>
-              <div class="small text-secondary d-flex flex-wrap gap-2">
+              <div class="text-xs text-ink-muted flex flex-wrap gap-2">
                 <span>{{ player.isConnected ? 'Online' : 'Offline' }}</span>
                 <template v-if="isActivePlay">
                   <span>&middot;</span>
@@ -344,7 +343,7 @@ onScopeDispose(() => {
                         ? 'text-success'
                         : player.hasSolvedTitle || player.hasSolvedArtist
                           ? 'text-info'
-                          : 'text-secondary'
+                          : 'text-ink-muted'
                     "
                   >
                     {{ solveSummaryLabel(player) }}
@@ -355,24 +354,24 @@ onScopeDispose(() => {
           </div>
 
           <!-- Scores & Moderation Actions -->
-          <div class="d-flex align-items-center flex-wrap gap-3">
-            <div class="d-flex align-items-center gap-3 small font-monospace">
-              <span class="text-secondary">
-                Song <strong class="text-light">{{ player.currentSongScore }}</strong>
+          <div class="flex items-center flex-wrap gap-3">
+            <div class="flex items-center gap-3 text-xs font-mono">
+              <span class="text-ink-muted">
+                Song <strong class="text-ink">{{ player.currentSongScore }}</strong>
               </span>
-              <span class="text-secondary">
-                Round <strong class="text-light">{{ player.currentRoundScore }}</strong>
+              <span class="text-ink-muted">
+                Round <strong class="text-ink">{{ player.currentRoundScore }}</strong>
               </span>
-              <span class="text-secondary">
-                Game <strong class="text-warning">{{ player.totalScore.toLocaleString() }}</strong>
+              <span class="text-ink-muted">
+                Game <strong class="text-accent">{{ player.totalScore.toLocaleString() }}</strong>
               </span>
             </div>
 
-            <div class="d-flex align-items-center gap-1">
+            <div class="flex items-center gap-1">
               <button
                 type="button"
-                class="btn btn-sm ms-btn-ghost py-0 px-2"
-                :class="mutedChatSet.has(player.playerId) ? 'text-success' : 'text-warning'"
+                class="ms-btn ms-btn-sm ms-btn-ghost py-0.5 px-2 text-xs"
+                :class="mutedChatSet.has(player.playerId) ? 'text-success' : 'text-accent'"
                 :disabled="resolvedBusy"
                 :aria-label="mutedChatSet.has(player.playerId) ? `Unmute chat for ${player.displayName}` : `Mute chat for ${player.displayName}`"
                 data-testid="moderation-chat-mute-btn"
@@ -383,7 +382,7 @@ onScopeDispose(() => {
 
               <button
                 type="button"
-                class="btn btn-sm ms-btn-ghost py-0 px-2"
+                class="ms-btn ms-btn-sm ms-btn-ghost py-0.5 px-2 text-xs"
                 :disabled="resolvedBusy || availableRounds.length === 0"
                 :title="
                   availableRounds.length === 0
@@ -398,7 +397,7 @@ onScopeDispose(() => {
               <template v-if="confirmingKickPlayerId === player.playerId">
                 <button
                   type="button"
-                  class="btn btn-sm btn-danger py-0 px-2 fw-semibold"
+                  class="ms-btn ms-btn-sm ms-btn-danger py-0.5 px-2 text-xs"
                   :disabled="resolvedBusy"
                   @click="confirmKick(player.playerId)"
                 >
@@ -406,7 +405,7 @@ onScopeDispose(() => {
                 </button>
                 <button
                   type="button"
-                  class="btn btn-sm ms-btn-ghost py-0 px-2"
+                  class="ms-btn ms-btn-sm ms-btn-ghost py-0.5 px-2 text-xs"
                   :disabled="resolvedBusy"
                   @click="confirmingKickPlayerId = null"
                 >
@@ -416,7 +415,7 @@ onScopeDispose(() => {
               <button
                 v-else
                 type="button"
-                class="btn btn-sm ms-btn-ghost text-danger py-0 px-2"
+                class="ms-btn ms-btn-sm ms-btn-ghost text-danger py-0.5 px-2 text-xs"
                 :disabled="resolvedBusy"
                 :aria-label="`Kick ${player.displayName}`"
                 @click="startKickConfirm(player.playerId)"
@@ -430,13 +429,12 @@ onScopeDispose(() => {
         <!-- Inline Score Adjustment Form (Round selector + Amount box + Minus / Plus buttons) -->
         <div
           v-if="editingPlayerId === player.playerId && availableRounds.length > 0"
-          class="pt-2 border-top border-secondary-subtle d-flex align-items-center flex-wrap gap-2"
+          class="pt-2 border-t border-white/10 flex items-center flex-wrap gap-2"
         >
           <select
             :id="`adj-round-${player.playerId}`"
             v-model.number="editRoundNumber"
-            class="form-select form-select-sm bg-dark text-light border-secondary"
-            style="width: auto"
+            class="ms-select ms-select-sm w-auto"
             :aria-label="`Round for ${player.displayName} score adjustment`"
             :disabled="resolvedBusy"
           >
@@ -450,15 +448,14 @@ onScopeDispose(() => {
             type="number"
             min="1"
             step="1"
-            class="form-control form-control-sm bg-dark text-light border-secondary font-monospace"
-            style="width: 6.5rem"
+            class="ms-input ms-input-sm font-mono w-[6.5rem]"
             aria-label="Points amount"
             :disabled="resolvedBusy"
           />
 
           <button
             type="button"
-            class="btn btn-sm ms-btn-ghost fw-bold px-3"
+            class="ms-btn ms-btn-sm ms-btn-ghost font-bold px-3"
             :disabled="resolvedBusy || !editAmount || editAmount <= 0"
             :aria-label="`Subtract points from ${player.displayName}`"
             @click="submitScoreAdjustment(player.playerId, -1)"
@@ -468,7 +465,7 @@ onScopeDispose(() => {
 
           <button
             type="button"
-            class="btn btn-sm ms-btn-ghost fw-bold px-3"
+            class="ms-btn ms-btn-sm ms-btn-ghost font-bold px-3"
             :disabled="resolvedBusy || !editAmount || editAmount <= 0"
             :aria-label="`Add points to ${player.displayName}`"
             @click="submitScoreAdjustment(player.playerId, 1)"
@@ -478,10 +475,11 @@ onScopeDispose(() => {
 
           <span
             v-if="props.teamsMode"
-            class="small text-warning ms-1"
+            class="text-xs text-accent ml-1 inline-flex items-center gap-1"
             data-testid="teams-adjustment-hint"
           >
-            <i class="bi bi-people-fill me-1"></i>Applies to the player's team total
+            <Users :size="12" aria-hidden="true" />
+            <span>Applies to the player's team total</span>
           </span>
         </div>
       </div>
@@ -489,15 +487,15 @@ onScopeDispose(() => {
       <!-- Pagination -->
       <div
         v-if="resolvedRoster.totalPages > 1"
-        class="d-flex justify-content-between align-items-center pt-2"
+        class="flex justify-between items-center pt-2"
       >
-        <span class="small text-secondary font-monospace">
+        <span class="text-xs text-ink-muted font-mono">
           Page {{ resolvedRoster.page }} of {{ resolvedRoster.totalPages }}
         </span>
-        <div class="d-flex gap-2">
+        <div class="flex gap-2">
           <button
             type="button"
-            class="btn btn-sm ms-btn-ghost"
+            class="ms-btn ms-btn-sm ms-btn-ghost"
             :disabled="resolvedLoading || resolvedBusy || resolvedRoster.page <= 1"
             @click="handlePageChange(resolvedRoster.page - 1)"
           >
@@ -505,7 +503,7 @@ onScopeDispose(() => {
           </button>
           <button
             type="button"
-            class="btn btn-sm ms-btn-ghost"
+            class="ms-btn ms-btn-sm ms-btn-ghost"
             :disabled="resolvedLoading || resolvedBusy || resolvedRoster.page >= resolvedRoster.totalPages"
             @click="handlePageChange(resolvedRoster.page + 1)"
           >

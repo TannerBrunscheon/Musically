@@ -123,24 +123,22 @@ function getRoundSongsCount(roundIdx: number): number {
 
 <template>
   <div class="ms-subcard p-3">
-    <div class="form-check form-switch">
+    <label class="inline-flex items-center gap-2 font-semibold text-sm cursor-pointer" for="setupCustomizePerRound">
       <input
         id="setupCustomizePerRound"
         v-model="customizePerRound"
-        class="form-check-input"
+        class="ms-checkbox"
         type="checkbox"
         role="switch"
       />
-      <label class="form-check-label fw-semibold" for="setupCustomizePerRound">
-        Customize per Round
-      </label>
-    </div>
-    <div class="small text-secondary mt-1">
+      <span>Customize per Round</span>
+    </label>
+    <div class="text-xs text-ink-muted mt-1">
       Override song counts and playlists individually for each round.
     </div>
 
-    <div v-if="customizePerRound" class="d-flex flex-column gap-2 mt-3">
-      <div v-if="!spotifyConnected" class="small text-secondary">
+    <div v-if="customizePerRound" class="flex flex-col gap-2 mt-3">
+      <div v-if="!spotifyConnected" class="text-xs text-ink-muted">
         <template v-if="spotifyConfigured === false">
           Only Built-in Demo Pack is available on this server. You can still customize songs per
           round below.
@@ -154,10 +152,10 @@ function getRoundSongsCount(roundIdx: number): number {
       <div
         v-for="rIdx in totalRoundsCount"
         :key="rIdx"
-        class="p-2 rounded border border-secondary-subtle bg-dark bg-opacity-50 d-flex flex-column gap-2"
+        class="p-2 rounded border border-white/10 bg-canvas/60 flex flex-col gap-2"
       >
-        <div class="d-flex align-items-center gap-2 flex-wrap">
-          <span class="fw-semibold small text-light" style="min-width: 4.5rem">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="font-semibold text-xs text-ink min-w-[4.5rem]">
             Round {{ rIdx }}
           </span>
 
@@ -165,8 +163,7 @@ function getRoundSongsCount(roundIdx: number): number {
             :aria-label="`Round ${rIdx} playlist`"
             :value="getSourceSelectValue(rIdx)"
             :disabled="!spotifyConnected || spotifyPlaylists.length === 0"
-            class="form-select form-select-sm bg-dark text-light border-secondary flex-grow-1"
-            style="min-width: 11rem"
+            class="ms-select ms-select-sm flex-1 min-w-[11rem]"
             @change="handleSourceChange(rIdx, $event)"
           >
             <option :value="LOCAL_SOURCE_VALUE">Built-in Demo Pack</option>
@@ -180,28 +177,26 @@ function getRoundSongsCount(roundIdx: number): number {
             </optgroup>
           </select>
 
-          <div class="d-flex align-items-center gap-1">
-            <label :for="`roundSongs-${rIdx}`" class="small text-secondary mb-0">Songs</label>
+          <div class="flex items-center gap-1">
+            <label :for="`roundSongs-${rIdx}`" class="text-xs text-ink-muted mb-0">Songs</label>
             <input
               :id="`roundSongs-${rIdx}`"
               type="number"
               :min="MIN_SONGS_PER_ROUND"
               :max="MAX_SONGS_PER_ROUND"
               :value="getRoundSongsCount(rIdx)"
-              class="form-control form-control-sm bg-dark text-light border-secondary text-center font-monospace"
-              style="width: 4.25rem"
+              class="ms-input ms-input-sm text-center font-mono w-[4.25rem]"
               @change="handleSongsChange(rIdx, $event)"
             />
           </div>
 
-          <div class="d-flex align-items-center gap-1">
-            <label :for="`roundDuration-${rIdx}`" class="small text-secondary mb-0">Time</label>
+          <div class="flex items-center gap-1">
+            <label :for="`roundDuration-${rIdx}`" class="text-xs text-ink-muted mb-0">Time</label>
             <select
               :id="`roundDuration-${rIdx}`"
               :aria-label="`Round ${rIdx} song duration`"
               :value="getPerRoundConfig(rIdx).songDurationSecondsOverride ?? ''"
-              class="form-select form-select-sm bg-dark text-light border-secondary font-monospace"
-              style="width: 8.25rem"
+              class="ms-select ms-select-sm font-mono w-[8.25rem]"
               @change="handleDurationChange(rIdx, $event)"
             >
               <option value="">
@@ -220,7 +215,7 @@ function getRoundSongsCount(roundIdx: number): number {
             getPlaylistTrackCount(getPerRoundConfig(rIdx)) !== null &&
             getPlaylistTrackCount(getPerRoundConfig(rIdx))! < getRoundSongsCount(rIdx)
           "
-          class="small text-warning"
+          class="text-xs text-accent"
         >
           Playlist has {{ getPlaylistTrackCount(getPerRoundConfig(rIdx)) }} songs; Round
           {{ rIdx }} will cap cleanly to {{ getPlaylistTrackCount(getPerRoundConfig(rIdx)) }}

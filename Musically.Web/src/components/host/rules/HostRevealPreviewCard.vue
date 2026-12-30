@@ -27,27 +27,27 @@ const rows = computed(() => [
 
 <template>
   <div class="ms-subcard p-3 mb-3">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-      <span class="small text-secondary fw-semibold">Visible on Stage &amp; Player Screens</span>
-      <span class="small text-secondary d-inline-flex align-items-center gap-3">
-        <span class="d-inline-flex align-items-center gap-1">
+    <div class="flex justify-between items-center flex-wrap gap-2 mb-3">
+      <span class="text-xs text-ink-muted font-semibold">Visible on Stage &amp; Player Screens</span>
+      <span class="text-xs text-ink-muted inline-flex items-center gap-3">
+        <span class="inline-flex items-center gap-1">
           <span class="ms-host-hint-swatch ms-host-hint-swatch--revealed"></span>
           <span>Shown</span>
         </span>
-        <span class="d-inline-flex align-items-center gap-1">
+        <span class="inline-flex items-center gap-1">
           <span class="ms-host-hint-swatch ms-host-hint-swatch--hidden"></span>
           <span>Hidden</span>
         </span>
       </span>
     </div>
 
-    <div class="d-flex flex-column gap-3">
+    <div class="flex flex-col gap-3">
       <div v-for="row in rows" :key="row.key">
-        <div class="d-flex justify-content-between align-items-center mb-1">
-          <span class="small text-secondary">{{ row.label }}</span>
+        <div class="flex justify-between items-center mb-1">
+          <span class="text-xs text-ink-muted">{{ row.label }}</span>
           <span
             v-if="row.data.totalLetters > 0"
-            class="small text-secondary font-monospace"
+            class="text-xs text-ink-muted font-mono"
           >
             {{ row.data.revealedLetters }}/{{ row.data.totalLetters }}
           </span>
@@ -73,7 +73,7 @@ const rows = computed(() => [
             </span>
           </div>
         </div>
-        <div v-else class="small text-secondary">Preparing reveal board...</div>
+        <div v-else class="text-xs text-ink-muted">Preparing reveal board...</div>
       </div>
     </div>
   </div>

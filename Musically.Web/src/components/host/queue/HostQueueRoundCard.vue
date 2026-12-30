@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { GripVertical, Lock, Shuffle, Trash2 } from '@lucide/vue';
 import HostQueueTrackPickerModal from '@/components/host/queue/HostQueueTrackPickerModal.vue';
 import RoundThemeGearDropdown from '@/components/host/queue/RoundThemeGearDropdown.vue';
 import type {
@@ -179,30 +180,30 @@ function slotStatusLabel(slot: QueuedSongSlotDto): string {
 </script>
 
 <template>
-  <div class="ms-subcard p-3 d-flex flex-column gap-2">
+  <div class="ms-subcard p-3 flex flex-col gap-2">
     <!-- Round Header -->
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-2 border-bottom border-secondary-subtle">
-      <div class="d-flex align-items-center flex-wrap gap-2">
-        <span class="fw-bold text-light">Round {{ round.gameRoundNumber }}</span>
-        <span class="text-secondary small">&middot;</span>
-        <span class="small text-light">
+    <div class="flex justify-between items-center flex-wrap gap-2 pb-2 border-b border-white/10">
+      <div class="flex items-center flex-wrap gap-2">
+        <span class="font-bold text-ink">Round {{ round.gameRoundNumber }}</span>
+        <span class="text-ink-muted text-xs">&middot;</span>
+        <span class="text-xs text-ink">
           {{
             round.playlistName ||
             (round.providerType === 'local' ? 'Built-in Demo Pack' : 'Spotify Playlist')
           }}
         </span>
-        <span class="text-secondary small">&middot;</span>
-        <span class="small text-secondary font-monospace">
+        <span class="text-ink-muted text-xs">&middot;</span>
+        <span class="text-xs text-ink-muted font-mono">
           {{ round.effectiveSongsCount }} song{{ round.effectiveSongsCount === 1 ? '' : 's' }}
         </span>
-        <span class="text-secondary small">&middot;</span>
+        <span class="text-ink-muted text-xs">&middot;</span>
         <span
-          class="small"
+          class="text-xs"
           :class="
             round.isCompleted
-              ? 'text-secondary'
+              ? 'text-ink-muted'
               : round.isStarted
-                ? 'text-warning'
+                ? 'text-accent'
                 : 'text-info'
           "
         >
@@ -211,7 +212,7 @@ function slotStatusLabel(slot: QueuedSongSlotDto): string {
       </div>
 
       <!-- Round Header Controls: Gear Dropdown (full tab) or compact inline controls (#57) -->
-      <div v-if="!round.isCompleted" class="d-flex align-items-center flex-wrap gap-2">
+      <div v-if="!round.isCompleted" class="flex items-center flex-wrap gap-2">
         <RoundThemeGearDropdown
           v-if="!inlineMode"
           :game-round-number="round.gameRoundNumber"
@@ -226,17 +227,17 @@ function slotStatusLabel(slot: QueuedSongSlotDto): string {
           @update-theme-config="(r, cfg) => emit('update-theme-config', r, cfg)"
         >
           <template #round-controls="{ close }">
-            <div class="d-flex flex-column gap-2">
+            <div class="flex flex-col gap-2">
               <div v-if="!round.isStarted">
                 <label
                   :for="`queue-playlist-r${round.gameRoundNumber}`"
-                  class="small text-secondary d-block mb-1"
+                  class="text-xs text-ink-muted block mb-1"
                 >
                   Playlist
                 </label>
                 <select
                   :id="`queue-playlist-r${round.gameRoundNumber}`"
-                  class="form-select form-select-sm bg-dark text-light border-secondary"
+                  class="ms-select ms-select-sm"
                   :value="playlistSelectValue(round)"
                   :disabled="busy"
                   @change="handlePlaylistChange(round, $event)"
@@ -253,14 +254,14 @@ function slotStatusLabel(slot: QueuedSongSlotDto): string {
                 </select>
               </div>
 
-              <div class="d-flex align-items-end gap-2">
-                <div class="flex-grow-1">
-                  <label :for="`queue-count-r${round.gameRoundNumber}`" class="small text-secondary d-block mb-1">
+              <div class="flex items-end gap-2">
+                <div class="flex-1">
+                  <label :for="`queue-count-r${round.gameRoundNumber}`" class="text-xs text-ink-muted block mb-1">
                     Songs
                   </label>
                   <select
                     :id="`queue-count-r${round.gameRoundNumber}`"
-                    class="form-select form-select-sm bg-dark text-light border-secondary font-monospace"
+                    class="ms-select ms-select-sm font-mono"
                     :value="round.effectiveSongsCount"
                     :disabled="busy || getSongCountOptions(round).length <= 1"
                     :aria-label="`Song count for Round ${round.gameRoundNumber}`"
@@ -274,7 +275,7 @@ function slotStatusLabel(slot: QueuedSongSlotDto): string {
 
                 <button
                   type="button"
-                  class="btn btn-sm ms-btn-ghost py-1 px-2 d-inline-flex align-items-center gap-1"
+                  class="ms-btn ms-btn-sm ms-btn-ghost py-1 px-2"
                   :disabled="busy || !canShuffleRound(round)"
                   :title="`Shuffle new songs from Round ${round.gameRoundNumber}'s playlist`"
                   :aria-label="`Shuffle songs in Round ${round.gameRoundNumber}`"
@@ -283,7 +284,7 @@ function slotStatusLabel(slot: QueuedSongSlotDto): string {
                     close();
                   "
                 >
-                  <i class="bi bi-shuffle"></i>
+                  <Shuffle :size="13" aria-hidden="true" />
                   <span>Shuffle</span>
                 </button>
               </div>
@@ -291,13 +292,13 @@ function slotStatusLabel(slot: QueuedSongSlotDto): string {
               <div>
                 <label
                   :for="`queue-duration-r${round.gameRoundNumber}`"
-                  class="small text-secondary d-block mb-1"
+                  class="text-xs text-ink-muted block mb-1"
                 >
                   Song Duration
                 </label>
                 <select
                   :id="`queue-duration-r${round.gameRoundNumber}`"
-                  class="form-select form-select-sm bg-dark text-light border-secondary font-monospace"
+                  class="ms-select ms-select-sm font-mono"
                   :value="round.songDurationSecondsOverride ?? ''"
                   :disabled="busy || round.isStarted || round.isCompleted"
                   :aria-label="`Song duration for Round ${round.gameRoundNumber}`"
@@ -325,10 +326,10 @@ function slotStatusLabel(slot: QueuedSongSlotDto): string {
           </template>
 
           <template v-if="!round.isStarted && canRemoveRound" #footer-actions="{ close }">
-            <hr class="border-secondary-subtle my-1" />
+            <hr class="border-white/10 my-1" />
             <button
               type="button"
-              class="btn btn-sm btn-outline-danger w-100 py-1 px-2 d-inline-flex align-items-center justify-content-center gap-1"
+              class="ms-btn ms-btn-sm ms-btn-outline-danger w-full py-1 px-2"
               :disabled="busy"
               :aria-label="`Remove Round ${round.gameRoundNumber}`"
               :data-testid="`remove-round-${round.gameRoundNumber}`"
@@ -337,21 +338,20 @@ function slotStatusLabel(slot: QueuedSongSlotDto): string {
                 close();
               "
             >
-              <i class="bi bi-trash3"></i>
+              <Trash2 :size="13" aria-hidden="true" />
               <span>Remove Round</span>
             </button>
           </template>
         </RoundThemeGearDropdown>
 
         <template v-else>
-          <div class="d-flex align-items-center gap-1">
-            <label :for="`queue-count-r${round.gameRoundNumber}`" class="small text-secondary mb-0">
+          <div class="flex items-center gap-1">
+            <label :for="`queue-count-r${round.gameRoundNumber}`" class="text-xs text-ink-muted mb-0">
               Songs
             </label>
             <select
               :id="`queue-count-r${round.gameRoundNumber}`"
-              class="form-select form-select-sm bg-dark text-light border-secondary font-monospace"
-              style="width: auto"
+              class="ms-select ms-select-sm font-mono w-auto"
               :value="round.effectiveSongsCount"
               :disabled="busy || getSongCountOptions(round).length <= 1"
               :aria-label="`Song count for Round ${round.gameRoundNumber}`"
@@ -365,24 +365,24 @@ function slotStatusLabel(slot: QueuedSongSlotDto): string {
 
           <button
             type="button"
-            class="btn btn-sm ms-btn-ghost py-1 px-2"
+            class="ms-btn ms-btn-sm ms-btn-ghost py-1 px-2"
             :disabled="busy || !canShuffleRound(round)"
             :title="`Shuffle new songs from Round ${round.gameRoundNumber}'s playlist`"
             :aria-label="`Shuffle songs in Round ${round.gameRoundNumber}`"
             @click="handleShuffleRound(round)"
           >
-            <i class="bi bi-shuffle"></i>
+            <Shuffle :size="13" aria-hidden="true" />
           </button>
         </template>
       </div>
     </div>
 
     <!-- Song Rows -->
-    <div v-if="round.songs.length === 0" class="small text-secondary py-2">
+    <div v-if="round.songs.length === 0" class="text-xs text-ink-muted py-2">
       No songs queued for this round.
     </div>
 
-    <div v-else class="d-flex flex-column gap-1">
+    <div v-else class="flex flex-col gap-1">
       <div
         v-for="slot in round.songs"
         :key="`${round.gameRoundNumber}-${slot.songNumber}-${slot.trackId}`"
@@ -399,38 +399,37 @@ function slotStatusLabel(slot: QueuedSongSlotDto): string {
         @drop="emit('drop', $event, round.gameRoundNumber, slot)"
         @dragend="emit('drag-end')"
       >
-        <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap">
-          <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div class="flex items-center gap-2 min-w-0 flex-1">
             <span
-              class="text-secondary flex-shrink-0"
-              style="width: 1.25rem; text-align: center"
+              class="text-ink-muted shrink-0 w-5 inline-flex justify-center"
               :title="isSlotLocked(slot) ? 'Locked' : 'Drag to reorder within round'"
             >
-              <i v-if="isSlotLocked(slot)" class="bi bi-lock-fill small"></i>
-              <i v-else class="bi bi-grip-vertical"></i>
+              <Lock v-if="isSlotLocked(slot)" :size="12" aria-hidden="true" />
+              <GripVertical v-else :size="14" aria-hidden="true" />
             </span>
-            <span class="small font-monospace text-secondary flex-shrink-0" style="width: 1.75rem">
+            <span class="text-xs font-mono text-ink-muted shrink-0 w-7">
               #{{ slot.songNumber }}
             </span>
             <img
               v-if="slot.albumArtUrl"
               :src="slot.albumArtUrl"
               :alt="slot.cleanTitle"
-              class="ms-queue-thumb flex-shrink-0"
+              class="ms-queue-thumb shrink-0"
             />
             <div class="min-w-0">
-              <div class="fw-semibold text-light text-truncate small">{{ slot.cleanTitle }}</div>
-              <div class="text-secondary text-truncate" style="font-size: 0.78rem">
+              <div class="font-semibold text-ink truncate text-xs">{{ slot.cleanTitle }}</div>
+              <div class="text-ink-muted truncate text-[0.78rem]">
                 {{ slot.artistName }}
               </div>
             </div>
           </div>
 
-          <div class="d-flex align-items-center gap-1 flex-shrink-0">
+          <div class="flex items-center gap-1 shrink-0">
             <span
               v-if="isSlotLocked(slot)"
-              class="small me-1"
-              :class="slot.status === 'playing' ? 'text-warning fw-semibold' : 'text-secondary'"
+              class="text-xs mr-1"
+              :class="slot.status === 'playing' ? 'text-accent font-semibold' : 'text-ink-muted'"
             >
               {{ slotStatusLabel(slot) }}
             </span>
@@ -438,7 +437,7 @@ function slotStatusLabel(slot: QueuedSongSlotDto): string {
             <template v-else>
               <button
                 type="button"
-                class="btn btn-sm ms-btn-ghost py-0 px-2"
+                class="ms-btn ms-btn-sm ms-btn-ghost py-0.5 px-2 text-xs"
                 :disabled="busy || getAdjacentUpcomingSongNumber(round, slot.songNumber, -1) === null"
                 :aria-label="`Move song ${slot.songNumber} up in Round ${round.gameRoundNumber}`"
                 title="Move up"
@@ -448,7 +447,7 @@ function slotStatusLabel(slot: QueuedSongSlotDto): string {
               </button>
               <button
                 type="button"
-                class="btn btn-sm ms-btn-ghost py-0 px-2"
+                class="ms-btn ms-btn-sm ms-btn-ghost py-0.5 px-2 text-xs"
                 :disabled="busy || getAdjacentUpcomingSongNumber(round, slot.songNumber, 1) === null"
                 :aria-label="`Move song ${slot.songNumber} down in Round ${round.gameRoundNumber}`"
                 title="Move down"
@@ -458,7 +457,7 @@ function slotStatusLabel(slot: QueuedSongSlotDto): string {
               </button>
               <button
                 type="button"
-                class="btn btn-sm ms-btn-ghost py-0 px-2"
+                class="ms-btn ms-btn-sm ms-btn-ghost py-0.5 px-2 text-xs"
                 :disabled="busy || round.remainingPoolTracksCount <= 0"
                 :title="
                   round.remainingPoolTracksCount <= 0
@@ -477,7 +476,7 @@ function slotStatusLabel(slot: QueuedSongSlotDto): string {
               </button>
               <button
                 type="button"
-                class="btn btn-sm ms-btn-ghost text-danger py-0 px-2"
+                class="ms-btn ms-btn-sm ms-btn-ghost text-danger py-0.5 px-2"
                 :disabled="busy || round.songs.length <= 1"
                 :title="
                   round.songs.length <= 1
@@ -487,7 +486,7 @@ function slotStatusLabel(slot: QueuedSongSlotDto): string {
                 :aria-label="`Remove song ${slot.songNumber} from Round ${round.gameRoundNumber}`"
                 @click="emit('remove-song', round.gameRoundNumber, slot.songNumber)"
               >
-                <i class="bi bi-trash3" aria-hidden="true"></i>
+                <Trash2 :size="13" aria-hidden="true" />
               </button>
             </template>
           </div>
@@ -500,7 +499,7 @@ function slotStatusLabel(slot: QueuedSongSlotDto): string {
             activePicker.gameRoundNumber === round.gameRoundNumber &&
             activePicker.songNumber === slot.songNumber
           "
-          class="mt-2 pt-2 border-top border-secondary-subtle"
+          class="mt-2 pt-2 border-t border-white/10"
         >
           <HostQueueTrackPickerModal
             :query="pickerQuery"
@@ -520,12 +519,12 @@ function slotStatusLabel(slot: QueuedSongSlotDto): string {
     <!-- Round Footer: Add Song from Round's Playlist -->
     <div
       v-if="!round.isCompleted"
-      class="pt-2 border-top border-secondary-subtle d-flex flex-column gap-2"
+      class="pt-2 border-t border-white/10 flex flex-col gap-2"
     >
-      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div class="flex justify-between items-center flex-wrap gap-2">
         <button
           type="button"
-          class="btn btn-sm ms-btn-ghost"
+          class="ms-btn ms-btn-sm ms-btn-ghost"
           :disabled="
             busy ||
             round.effectiveSongsCount >= MAX_SONGS_PER_ROUND ||
@@ -539,12 +538,12 @@ function slotStatusLabel(slot: QueuedSongSlotDto): string {
               : `+ Add Song to Round ${round.gameRoundNumber}`
           }}
         </button>
-        <span v-if="round.remainingPoolTracksCount <= 0" class="small text-secondary">
+        <span v-if="round.remainingPoolTracksCount <= 0" class="text-xs text-ink-muted">
           All songs from this playlist are already in this round.
         </span>
         <span
           v-else-if="round.effectiveSongsCount >= MAX_SONGS_PER_ROUND"
-          class="small text-secondary"
+          class="text-xs text-ink-muted"
         >
           Maximum {{ MAX_SONGS_PER_ROUND }} songs per round reached.
         </span>

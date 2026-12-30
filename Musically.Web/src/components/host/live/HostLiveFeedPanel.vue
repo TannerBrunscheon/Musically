@@ -23,34 +23,34 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <section class="ms-card p-3 p-md-4">
-    <div class="d-flex justify-content-between align-items-center mb-3 gap-2 flex-wrap">
-      <div class="btn-group btn-group-sm" role="tablist" aria-label="Live Console Feed Tabs">
+  <section class="ms-card p-3.5 md:p-4">
+    <div class="flex justify-between items-center mb-3 gap-2 flex-wrap">
+      <div class="inline-flex rounded-md overflow-hidden" role="tablist" aria-label="Live Console Feed Tabs">
         <button
           type="button"
           role="tab"
-          class="btn"
-          :class="activeTab === 'solve' ? 'btn-warning text-dark fw-semibold' : 'ms-btn-ghost'"
+          class="ms-btn ms-btn-sm rounded-r-none"
+          :class="activeTab === 'solve' ? 'ms-btn-accent' : 'ms-btn-ghost'"
           :aria-selected="activeTab === 'solve'"
           data-testid="host-feed-tab-solve"
           @click="emit('select-tab', 'solve')"
         >
-          Solve Feed
-          <span class="ms-1 font-monospace small">({{ liveSolveFeed.length }})</span>
+          <span>Solve Feed</span>
+          <span class="font-mono text-xs">({{ liveSolveFeed.length }})</span>
         </button>
         <button
           type="button"
           role="tab"
-          class="btn"
-          :class="activeTab === 'public' ? 'btn-warning text-dark fw-semibold' : 'ms-btn-ghost'"
+          class="ms-btn ms-btn-sm rounded-none -ml-px"
+          :class="activeTab === 'public' ? 'ms-btn-accent' : 'ms-btn-ghost'"
           :aria-selected="activeTab === 'public'"
           data-testid="host-feed-tab-public-chat"
           @click="emit('select-tab', 'public')"
         >
-          Room Chat
+          <span>Room Chat</span>
           <span
             v-if="unreadPublicChatCount > 0"
-            class="badge text-bg-danger ms-1"
+            class="ms-badge ms-badge-danger ml-1"
             data-testid="host-unread-public-chat"
           >
             {{ unreadPublicChatCount }}
@@ -59,16 +59,16 @@ const emit = defineEmits<{
         <button
           type="button"
           role="tab"
-          class="btn"
-          :class="activeTab === 'direct' ? 'btn-info text-dark fw-semibold' : 'ms-btn-ghost'"
+          class="ms-btn ms-btn-sm rounded-l-none -ml-px"
+          :class="activeTab === 'direct' ? 'ms-btn-info' : 'ms-btn-ghost'"
           :aria-selected="activeTab === 'direct'"
           data-testid="host-feed-tab-direct-inbox"
           @click="emit('select-tab', 'direct')"
         >
-          Inbox
+          <span>Inbox</span>
           <span
             v-if="unreadDirectChatCount > 0"
-            class="badge text-bg-danger ms-1"
+            class="ms-badge ms-badge-danger ml-1"
             data-testid="host-unread-direct-inbox"
           >
             {{ unreadDirectChatCount }}
@@ -78,27 +78,27 @@ const emit = defineEmits<{
     </div>
 
     <template v-if="activeTab === 'solve'">
-      <p v-if="liveSolveFeed.length === 0" class="text-secondary small mb-0">
+      <p v-if="liveSolveFeed.length === 0" class="text-ink-muted text-xs mb-0">
         Correct Title &amp; Artist solves appear here in real time.
       </p>
 
-      <ul v-else class="list-group list-group-flush ms-solve-feed">
+      <ul v-else class="list-none m-0 p-0 divide-y divide-white/10 ms-solve-feed">
         <li
           v-for="entry in liveSolveFeed"
           :key="entry.id"
-          class="list-group-item bg-transparent text-light border-secondary-subtle px-0 py-2 d-flex justify-content-between align-items-center gap-2"
+          class="py-2 flex justify-between items-center gap-2 text-ink"
         >
           <div class="min-w-0">
-            <div class="fw-semibold text-truncate">{{ entry.displayName }}</div>
-            <div class="small text-secondary">
-              <span class="text-capitalize">{{ entry.target }}</span>
+            <div class="font-semibold text-sm truncate">{{ entry.displayName }}</div>
+            <div class="text-xs text-ink-muted">
+              <span class="capitalize">{{ entry.target }}</span>
               <span v-if="entry.fullySolved" class="text-success"> &middot; Both solved</span>
               <span> &middot; {{ (entry.solveTimeMs / 1000).toFixed(1) }}s</span>
             </div>
           </div>
-          <div class="text-end flex-shrink-0">
-            <div class="fw-bold text-warning">+{{ entry.pointsAwarded }}</div>
-            <div class="small text-secondary">{{ entry.totalScore }} pts</div>
+          <div class="text-right shrink-0">
+            <div class="font-bold text-accent text-sm tabular-nums">+{{ entry.pointsAwarded }}</div>
+            <div class="text-xs text-ink-muted tabular-nums">{{ entry.totalScore }} pts</div>
           </div>
         </li>
       </ul>

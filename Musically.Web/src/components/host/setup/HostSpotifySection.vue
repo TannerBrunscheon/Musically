@@ -36,99 +36,96 @@ const spotifyCardSubtitle = computed(() => {
 
 <template>
   <div>
-    <label class="form-label small text-secondary fw-semibold">Music Source</label>
-    <div class="row g-2">
-      <div class="col-12 col-sm-6">
-        <button
-          type="button"
-          class="ms-choice-card"
-          :class="{ 'ms-choice-card--active': providerTypeInput === 'local' }"
-          :aria-pressed="providerTypeInput === 'local'"
-          @click="providerTypeInput = 'local'"
-        >
-          <div class="fw-semibold small">Built-in Demo Pack</div>
-          <div class="text-secondary mt-1" style="font-size: 0.78rem">
-            Instant MP3 tracks via /media
-          </div>
-        </button>
-      </div>
-      <div class="col-12 col-sm-6">
-        <button
-          type="button"
-          class="ms-choice-card"
-          :class="{
-            'ms-choice-card--active-success': providerTypeInput === 'spotify',
-            'ms-choice-card--muted': spotifyConfigured === false,
-          }"
-          :aria-pressed="providerTypeInput === 'spotify'"
-          @click="providerTypeInput = 'spotify'"
-        >
-          <div class="fw-semibold small">Spotify Premium</div>
-          <div class="text-secondary mt-1" style="font-size: 0.78rem">
-            {{ spotifyCardSubtitle }}
-          </div>
-        </button>
-      </div>
+    <label class="block text-xs text-ink-muted font-semibold mb-1.5">Music Source</label>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+      <button
+        type="button"
+        class="ms-choice-card"
+        :class="{ 'ms-choice-card--active': providerTypeInput === 'local' }"
+        :aria-pressed="providerTypeInput === 'local'"
+        @click="providerTypeInput = 'local'"
+      >
+        <div class="font-semibold text-xs">Built-in Demo Pack</div>
+        <div class="text-ink-muted mt-1 text-[0.78rem]">
+          Instant MP3 tracks via /media
+        </div>
+      </button>
+      <button
+        type="button"
+        class="ms-choice-card"
+        :class="{
+          'ms-choice-card--active-success': providerTypeInput === 'spotify',
+          'ms-choice-card--muted': spotifyConfigured === false,
+        }"
+        :aria-pressed="providerTypeInput === 'spotify'"
+        @click="providerTypeInput = 'spotify'"
+      >
+        <div class="font-semibold text-xs">Spotify Premium</div>
+        <div class="text-ink-muted mt-1 text-[0.78rem]">
+          {{ spotifyCardSubtitle }}
+        </div>
+      </button>
     </div>
 
     <div v-if="providerTypeInput === 'spotify'" class="ms-subcard p-3 mt-2">
-      <div v-if="spotifyConnected" class="d-flex flex-column gap-3">
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-          <span class="small fw-semibold text-success d-inline-flex align-items-center gap-2">
+      <div v-if="spotifyConnected" class="flex flex-col gap-3">
+        <div class="flex justify-between items-center flex-wrap gap-2">
+          <span class="text-xs font-semibold text-success inline-flex items-center gap-2">
             <span class="ms-status-dot bg-success"></span>Spotify Connected
           </span>
           <button
             type="button"
-            class="btn btn-sm btn-outline-danger"
+            class="ms-btn ms-btn-sm ms-btn-outline-danger"
             :disabled="disconnectingSpotify || busyAction"
             @click="emit('disconnect-spotify')"
           >
-            <span v-if="disconnectingSpotify" class="spinner-border spinner-border-sm me-1"></span>
-            Disconnect
+            <span v-if="disconnectingSpotify" class="ms-spinner w-3.5 h-3.5"></span>
+            <span>Disconnect</span>
           </button>
         </div>
 
         <div
           v-if="spotifyDrmAvailable === false"
-          class="alert alert-warning py-2 px-3 mb-0 small"
+          class="ms-alert ms-alert-warning py-2 px-3 mb-0 text-xs"
         >
           Widevine DRM (EME) was not detected in this browser. Spotify Web Playback requires a
           supported desktop browser with DRM enabled.
         </div>
 
         <div>
-          <div class="d-flex justify-content-between align-items-center mb-1">
+          <div class="flex justify-between items-center mb-1">
             <label
               for="spotifyPlaylistSelect"
-              class="form-label small text-secondary fw-semibold mb-0"
+              class="text-xs text-ink-muted font-semibold mb-0"
             >
               Playlist
             </label>
             <button
               type="button"
-              class="btn btn-sm ms-btn-ghost py-0 px-2"
+              class="ms-btn ms-btn-sm ms-btn-ghost py-0.5 px-2 text-xs"
               :disabled="loadingSpotifyPlaylists || busyAction"
               @click="emit('refresh-spotify-playlists')"
             >
               <span
                 v-if="loadingSpotifyPlaylists"
-                class="spinner-border spinner-border-sm me-1"
+                class="ms-spinner w-3.5 h-3.5"
               ></span>
-              Refresh
+              <span>Refresh</span>
             </button>
           </div>
 
-          <div v-if="loadingSpotifyPlaylists" class="small text-secondary py-2">
-            <span class="spinner-border spinner-border-sm me-2"></span>Loading playlists...
+          <div v-if="loadingSpotifyPlaylists" class="text-xs text-ink-muted py-2 flex items-center gap-2">
+            <span class="ms-spinner w-3.5 h-3.5"></span>
+            <span>Loading playlists...</span>
           </div>
-          <div v-else-if="spotifyPlaylists.length === 0" class="small text-secondary py-2">
+          <div v-else-if="spotifyPlaylists.length === 0" class="text-xs text-ink-muted py-2">
             No playlists found on this Spotify account yet.
           </div>
           <select
             v-else
             id="spotifyPlaylistSelect"
             v-model="selectedSpotifyPlaylistId"
-            class="form-select bg-dark text-light border-secondary"
+            class="ms-select"
           >
             <option v-for="pl in spotifyPlaylists" :key="pl.id" :value="pl.id">
               {{ pl.name }} ({{ pl.trackCount }} tracks)
@@ -137,11 +134,11 @@ const spotifyCardSubtitle = computed(() => {
         </div>
       </div>
 
-      <div v-else class="d-flex flex-column gap-2">
-        <div class="small text-secondary">
+      <div v-else class="flex flex-col gap-2">
+        <div class="text-xs text-ink-muted">
           <template v-if="spotifyConfigured === false">
-            Spotify OAuth is not configured on this server (set <code>SPOTIFY_CLIENT_ID</code> /
-            <code>SPOTIFY_CLIENT_SECRET</code> and open via <code>http://127.0.0.1:8080</code> for
+            Spotify OAuth is not configured on this server (set <code class="font-mono text-accent">SPOTIFY_CLIENT_ID</code> /
+            <code class="font-mono text-accent">SPOTIFY_CLIENT_SECRET</code> and open via <code class="font-mono text-accent">http://127.0.0.1:8080</code> for
             local Spotify callbacks).
           </template>
           <template v-else>
@@ -152,7 +149,7 @@ const spotifyCardSubtitle = computed(() => {
         <div>
           <button
             type="button"
-            class="btn btn-success btn-sm fw-semibold"
+            class="ms-btn ms-btn-sm ms-btn-success"
             :disabled="busyAction || spotifyConfigured === false"
             @click="emit('connect-spotify')"
           >

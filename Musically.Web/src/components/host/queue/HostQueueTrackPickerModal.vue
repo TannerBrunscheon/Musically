@@ -20,24 +20,24 @@ const emit = defineEmits<{
 
 <template>
   <div @keydown.esc="emit('close')">
-    <div class="d-flex gap-2 mb-2">
+    <div class="flex gap-2 mb-2">
       <input
         :value="query"
         type="search"
         :aria-label="placeholder"
-        class="form-control form-control-sm bg-dark text-light border-secondary"
+        class="ms-input ms-input-sm flex-1 min-w-0"
         :placeholder="placeholder"
         @input="emit('update:query', ($event.target as HTMLInputElement).value)"
       />
-      <button type="button" class="btn btn-sm ms-btn-ghost" @click="emit('close')">
+      <button type="button" class="ms-btn ms-btn-sm ms-btn-ghost shrink-0" @click="emit('close')">
         Cancel
       </button>
     </div>
-    <div v-if="loading" class="small text-secondary py-1">Searching playlist...</div>
-    <div v-else-if="results.length === 0" class="small text-secondary py-1">
+    <div v-if="loading" class="text-xs text-ink-muted py-1">Searching playlist...</div>
+    <div v-else-if="results.length === 0" class="text-xs text-ink-muted py-1">
       No unused tracks remaining in this round's playlist.
     </div>
-    <div v-else class="ms-picker-results d-flex flex-column gap-1">
+    <div v-else class="ms-picker-results flex flex-col gap-1">
       <button
         v-for="option in results"
         :key="option.trackId"
@@ -46,13 +46,13 @@ const emit = defineEmits<{
         :disabled="busy"
         @click="emit('select', option)"
       >
-        <span class="min-w-0 text-truncate">
-          <span class="fw-semibold text-light">{{ option.cleanTitle }}</span>
-          <span class="text-secondary"> &mdash; {{ option.artistName }}</span>
+        <span class="min-w-0 truncate">
+          <span class="font-semibold text-ink">{{ option.cleanTitle }}</span>
+          <span class="text-ink-muted"> &mdash; {{ option.artistName }}</span>
         </span>
         <span
-          class="small flex-shrink-0"
-          :class="actionAccent ? 'text-warning' : 'text-secondary'"
+          class="text-xs shrink-0"
+          :class="actionAccent ? 'text-accent' : 'text-ink-muted'"
         >
           {{ actionLabel }}
         </span>
