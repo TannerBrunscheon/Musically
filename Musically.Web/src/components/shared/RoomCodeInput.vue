@@ -78,7 +78,7 @@ function handleBlur(event: FocusEvent): void {
       inputmode="text"
       :enterkeyhint="enterKeyHint"
       :aria-label="ariaLabel"
-      class="absolute inset-0 w-full h-full opacity-0 cursor-text z-10 disabled:cursor-not-allowed"
+      class="absolute inset-0 w-full h-full opacity-0 cursor-text z-10 text-base disabled:cursor-not-allowed"
       @focus="handleFocus"
       @blur="handleBlur"
       @input="handleInput"
