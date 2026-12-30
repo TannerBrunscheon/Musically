@@ -143,7 +143,8 @@ public static class GameRulesPresets
             {
                 AllowPlayerPass = true,
                 EndSongEarlyMode = EndSongEarlyMode.FirstNSolvers,
-                EndSongEarlyThreshold = 3
+                EndSongEarlyThreshold = 3,
+                SongDurationSeconds = 30
             },
             AutoAdvanceEnabled = true,
             SummaryDurationMs = 5000

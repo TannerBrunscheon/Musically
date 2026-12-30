@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import type { MusicProviderType, PerRoundSourceConfig, SpotifyPlaylistSummary } from '@/types/game';
 import { clampSongsPerRound, MAX_SONGS_PER_ROUND, MIN_SONGS_PER_ROUND } from '@/utils/maskUtils';
+import {
+  DEFAULT_SONG_DURATION_SECONDS,
+  SONG_DURATION_PRESET_SECONDS,
+} from '@/utils/gameRulePresets';
 
 const LOCAL_SOURCE_VALUE = 'local:';
 
@@ -9,6 +13,7 @@ const props = defineProps<{
   songsPerRoundCount: number;
   defaultProvider: MusicProviderType;
   defaultPlaylistId: string;
+  defaultSongDurationSeconds?: number;
   spotifyConfigured?: boolean | null;
   spotifyConnected: boolean | null;
   spotifyPlaylists: SpotifyPlaylistSummary[];
@@ -84,6 +89,22 @@ function handleSongsChange(roundIdx: number, event: Event): void {
     [roundIdx]: {
       ...existing,
       songsPerRound: clampSongsPerRound(parsed),
+    },
+  };
+}
+
+function handleDurationChange(roundIdx: number, event: Event): void {
+  const target = event.target;
+  if (!(target instanceof HTMLSelectElement)) {
+    return;
+  }
+
+  const existing = getPerRoundConfig(roundIdx);
+  perRoundOverrides.value = {
+    ...perRoundOverrides.value,
+    [roundIdx]: {
+      ...existing,
+      songDurationSecondsOverride: target.value === '' ? null : Number(target.value),
     },
   };
 }
@@ -171,6 +192,26 @@ function getRoundSongsCount(roundIdx: number): number {
               style="width: 4.25rem"
               @change="handleSongsChange(rIdx, $event)"
             />
+          </div>
+
+          <div class="d-flex align-items-center gap-1">
+            <label :for="`roundDuration-${rIdx}`" class="small text-secondary mb-0">Time</label>
+            <select
+              :id="`roundDuration-${rIdx}`"
+              :aria-label="`Round ${rIdx} song duration`"
+              :value="getPerRoundConfig(rIdx).songDurationSecondsOverride ?? ''"
+              class="form-select form-select-sm bg-dark text-light border-secondary font-monospace"
+              style="width: 8.25rem"
+              @change="handleDurationChange(rIdx, $event)"
+            >
+              <option value="">
+                Default ({{ defaultSongDurationSeconds ?? DEFAULT_SONG_DURATION_SECONDS }}s)
+              </option>
+              <option v-for="sec in SONG_DURATION_PRESET_SECONDS" :key="sec" :value="sec">
+                {{ sec }}s
+              </option>
+              <option :value="90">90s</option>
+            </select>
           </div>
         </div>
 

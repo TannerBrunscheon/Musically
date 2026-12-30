@@ -195,6 +195,7 @@ describe('GameHubClient', () => {
         lockRoomAfterStart: false,
         hideLiveScoresUntilSummary: false,
         showStageSolvers: true,
+        songDurationSeconds: 60,
       },
       autoAdvanceEnabled: true,
       summaryDurationMs: 6000,

@@ -190,6 +190,7 @@ export interface RoundConfigInputDto {
   secretThemeAnswer?: string | null;
   themeRevealTimingOverride?: ThemeRevealTiming | null;
   themeRewardTypeOverride?: ThemeRewardType | null;
+  songDurationSecondsOverride?: number | null;
 }
 
 export interface RoomRoundPlanDto {
@@ -206,6 +207,7 @@ export interface RoomRoundPlanDto {
   secretThemeAnswer?: string | null;
   themeRevealTimingOverride?: ThemeRevealTiming | null;
   themeRewardTypeOverride?: ThemeRewardType | null;
+  songDurationSecondsOverride?: number | null;
 }
 
 export interface SongContextDto {
@@ -366,4 +368,5 @@ export interface PerRoundSourceConfig {
   providerType: MusicProviderType;
   externalPlaylistId: string;
   songsPerRound?: number;
+  songDurationSecondsOverride?: number | null;
 }

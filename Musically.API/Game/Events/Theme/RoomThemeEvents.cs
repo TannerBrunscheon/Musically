@@ -12,6 +12,11 @@ public sealed record RoundThemeConfigUpdatedEvent(
     ThemeRewardType? RewardTypeOverride);
 
 [EngineLayer(EngineTier.Kernel)]
+public sealed record RoundSongDurationUpdatedEvent(
+    int GameRoundNumber,
+    int? SongDurationSecondsOverride);
+
+[EngineLayer(EngineTier.Kernel)]
 public sealed record ThemeGuessSubmittedEvent(
     Guid GuessId,
     int GameRoundNumber,

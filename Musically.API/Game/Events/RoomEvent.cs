@@ -52,6 +52,7 @@ public union RoomEvent(
     PlayerLeftTeamEvent,
     TeamRenamedEvent,
     RoundThemeConfigUpdatedEvent,
+    RoundSongDurationUpdatedEvent,
     ThemeGuessSubmittedEvent,
     ThemeWinnerSelectedEvent,
     ThemeWinnerUnselectedEvent);

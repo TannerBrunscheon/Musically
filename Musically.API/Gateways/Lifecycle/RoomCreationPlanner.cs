@@ -156,7 +156,10 @@ internal static class RoomCreationPlanner
                 roundCfg?.IsThemeRound ?? false,
                 string.IsNullOrWhiteSpace(roundCfg?.SecretThemeAnswer) ? null : roundCfg.SecretThemeAnswer.Trim(),
                 roundCfg?.ThemeRevealTimingOverride,
-                roundCfg?.ThemeRewardTypeOverride);
+                roundCfg?.ThemeRewardTypeOverride,
+                roundCfg?.SongDurationSecondsOverride is int overrideSec
+                    ? RoomOptionsNormalizer.ClampSongDurationSeconds(overrideSec)
+                    : null);
             roundPlanSpecs.Add(spec);
             roundPlanStates.Add(RoomRoundPlanState.FromSpec(spec));
         }

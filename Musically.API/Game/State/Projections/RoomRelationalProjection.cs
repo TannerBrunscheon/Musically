@@ -64,6 +64,8 @@ public sealed record RoomRelationalProjection(
 
             RoundThemeConfigUpdatedEvent rt => CapturePlan(state, rt.GameRoundNumber),
 
+            RoundSongDurationUpdatedEvent sd => CapturePlan(state, sd.GameRoundNumber),
+
             GameFinishedEvent => CaptureLeagueMatchResults(state),
 
             RoundPlanAddedEvent => CaptureRoundPlansSync(state),

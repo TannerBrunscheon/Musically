@@ -34,6 +34,25 @@ internal sealed class RoomGrainThemeHandler(
         return updated;
     }
 
+    public async Task<int?> UpdateRoundSongDurationAsync(
+        RoomRuntimeState state,
+        Guid hostUserId,
+        string hostToken,
+        int gameRoundNumber,
+        int? songDurationSecondsOverride)
+    {
+        int? updated = ThemeDecisions.DecideUpdateRoundSongDuration(
+            state,
+            hostUserId,
+            hostToken,
+            gameRoundNumber,
+            songDurationSecondsOverride,
+            timeProvider.GetUtcNow());
+
+        await broadcaster.Host(state.RoomCode).RoomQueueUpdated(state.BuildRoomQueue());
+        return updated;
+    }
+
     public async Task<ThemeGuessDto> SubmitThemeGuessAsync(
         RoomRuntimeState state,
         string normalizedPlayerSessionId,

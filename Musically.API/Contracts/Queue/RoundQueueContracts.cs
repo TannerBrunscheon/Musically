@@ -25,7 +25,8 @@ public sealed record RoundQueueGroupDto(
     [property: Id(11)] bool IsThemeRound = false,
     [property: Id(12)] string? SecretThemeAnswer = null,
     [property: Id(13)] ThemeRevealTiming? ThemeRevealTimingOverride = null,
-    [property: Id(14)] ThemeRewardType? ThemeRewardTypeOverride = null);
+    [property: Id(14)] ThemeRewardType? ThemeRewardTypeOverride = null,
+    [property: Id(15)] int? SongDurationSecondsOverride = null);
 
 [GenerateSerializer]
 public sealed record RoomQueueDto(
@@ -55,7 +56,8 @@ public sealed record RoundConfigInputDto(
     [property: Id(5)] bool IsThemeRound = false,
     [property: Id(6)] string? SecretThemeAnswer = null,
     [property: Id(7)] ThemeRevealTiming? ThemeRevealTimingOverride = null,
-    [property: Id(8)] ThemeRewardType? ThemeRewardTypeOverride = null);
+    [property: Id(8)] ThemeRewardType? ThemeRewardTypeOverride = null,
+    [property: Id(9)] int? SongDurationSecondsOverride = null);
 
 /// <summary>
 /// Server-resolved round configuration including playlist short-cap status and progress.
@@ -74,4 +76,5 @@ public sealed record RoomRoundPlanDto(
     [property: Id(9)] bool IsThemeRound = false,
     [property: Id(10)] string? SecretThemeAnswer = null,
     [property: Id(11)] ThemeRevealTiming? ThemeRevealTimingOverride = null,
-    [property: Id(12)] ThemeRewardType? ThemeRewardTypeOverride = null);
+    [property: Id(12)] ThemeRewardType? ThemeRewardTypeOverride = null,
+    [property: Id(13)] int? SongDurationSecondsOverride = null);

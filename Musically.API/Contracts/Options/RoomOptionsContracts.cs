@@ -137,7 +137,8 @@ public sealed record PacingRulesDto(
     [property: Id(2)] int EndSongEarlyThreshold = 100,
     [property: Id(3)] bool LockRoomAfterStart = false,
     [property: Id(4)] bool HideLiveScoresUntilSummary = false,
-    [property: Id(5)] bool ShowStageSolvers = true);
+    [property: Id(5)] bool ShowStageSolvers = true,
+    [property: Id(6)] int SongDurationSeconds = 60);
 
 /// <summary>
 /// Extensible room rules &amp; live pacing settings synchronized across Host, Stage, and DB recovery.

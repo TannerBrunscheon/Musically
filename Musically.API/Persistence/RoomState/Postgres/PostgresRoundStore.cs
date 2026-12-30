@@ -112,12 +112,12 @@ public sealed class PostgresRoundStore(NpgsqlDataSource dataSource) : IRoundStor
                 room_code, game_round_number, provider_type, external_playlist_id,
                 playlist_name, configured_songs_count, effective_songs_count,
                 is_capped_to_playlist, playlist_track_ids, queued_track_ids,
-                is_theme_round, secret_theme_answer, theme_reveal_timing, theme_reward_type
+                is_theme_round, secret_theme_answer, theme_reveal_timing, theme_reward_type, song_duration_seconds_override
             ) VALUES (
                 @RoomCode, @GameRoundNumber, @ProviderType, @ExternalPlaylistId,
                 @PlaylistName, @ConfiguredSongsCount, @EffectiveSongsCount,
                 @IsCappedToPlaylist, @PlaylistTrackIds, @QueuedTrackIds,
-                @IsThemeRound, @SecretThemeAnswer, @ThemeRevealTiming, @ThemeRewardType
+                @IsThemeRound, @SecretThemeAnswer, @ThemeRevealTiming, @ThemeRewardType, @SongDurationSecondsOverride
             )
             ON CONFLICT (room_code, game_round_number) DO UPDATE
             SET provider_type = EXCLUDED.provider_type,
@@ -131,7 +131,8 @@ public sealed class PostgresRoundStore(NpgsqlDataSource dataSource) : IRoundStor
                 is_theme_round = EXCLUDED.is_theme_round,
                 secret_theme_answer = EXCLUDED.secret_theme_answer,
                 theme_reveal_timing = EXCLUDED.theme_reveal_timing,
-                theme_reward_type = EXCLUDED.theme_reward_type;
+                theme_reward_type = EXCLUDED.theme_reward_type,
+                song_duration_seconds_override = EXCLUDED.song_duration_seconds_override;
             """;
 
         await PostgresPersistenceHelpers.ExecuteInTransactionAsync(
@@ -168,7 +169,8 @@ public sealed class PostgresRoundStore(NpgsqlDataSource dataSource) : IRoundStor
                     : (int?)null,
                 ThemeRewardType = updatedPlan.ThemeRewardTypeOverride.HasValue
                     ? (int)updatedPlan.ThemeRewardTypeOverride.Value
-                    : (int?)null
+                    : (int?)null,
+                updatedPlan.SongDurationSecondsOverride
             },
             cancellationToken);
     }
@@ -204,12 +206,12 @@ public sealed class PostgresRoundStore(NpgsqlDataSource dataSource) : IRoundStor
                 room_code, game_round_number, provider_type, external_playlist_id,
                 playlist_name, configured_songs_count, effective_songs_count,
                 is_capped_to_playlist, playlist_track_ids, queued_track_ids,
-                is_theme_round, secret_theme_answer, theme_reveal_timing, theme_reward_type
+                is_theme_round, secret_theme_answer, theme_reveal_timing, theme_reward_type, song_duration_seconds_override
             ) VALUES (
                 @RoomCode, @GameRoundNumber, @ProviderType, @ExternalPlaylistId,
                 @PlaylistName, @ConfiguredSongsCount, @EffectiveSongsCount,
                 @IsCappedToPlaylist, @PlaylistTrackIds, @QueuedTrackIds,
-                @IsThemeRound, @SecretThemeAnswer, @ThemeRevealTiming, @ThemeRewardType
+                @IsThemeRound, @SecretThemeAnswer, @ThemeRevealTiming, @ThemeRewardType, @SongDurationSecondsOverride
             );
             """;
 
@@ -249,7 +251,8 @@ public sealed class PostgresRoundStore(NpgsqlDataSource dataSource) : IRoundStor
                             : (int?)null,
                         ThemeRewardType = plan.ThemeRewardTypeOverride.HasValue
                             ? (int)plan.ThemeRewardTypeOverride.Value
-                            : (int?)null
+                            : (int?)null,
+                        plan.SongDurationSecondsOverride
                     },
                     transaction: transaction,
                     cancellationToken: cancellationToken));

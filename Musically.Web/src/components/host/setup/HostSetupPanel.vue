@@ -224,6 +224,7 @@ function buildRoundConfigs(
       externalPlaylistId: pId,
       playlistName: pName,
       songsPerRound: clampSongsPerRound(override?.songsPerRound ?? clampedSongs),
+      songDurationSecondsOverride: override?.songDurationSecondsOverride ?? null,
     };
   });
 }
@@ -549,6 +550,7 @@ defineExpose({
             :songs-per-round-count="songsPerRoundInput"
             :default-provider="providerTypeInput"
             :default-playlist-id="spotify.selectedSpotifyPlaylistId.value"
+            :default-song-duration-seconds="gameRulesOptions.pacing.songDurationSeconds"
             :spotify-configured="spotify.spotifyConfigured.value"
             :spotify-connected="spotify.spotifyConnected.value"
             :spotify-playlists="spotify.spotifyPlaylists.value"

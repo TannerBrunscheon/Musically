@@ -77,6 +77,46 @@ public static class ThemeDecisions
         return new RoundThemeConfigDto(rawConfig.IsThemeRound, secretAnswer, timingOverride, rewardOverride);
     }
 
+    public static int? DecideUpdateRoundSongDuration(
+        RoomRuntimeState state,
+        Guid hostUserId,
+        string hostToken,
+        int gameRoundNumber,
+        int? songDurationSecondsOverride,
+        DateTimeOffset nowUtc)
+    {
+        HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
+
+        RoomRoundPlanState? plan = state.GetRoundPlan(gameRoundNumber);
+        if (plan is null)
+        {
+            throw new InvalidOperationException($"Game round {gameRoundNumber} not found.");
+        }
+
+        if (state.Status == RoomStatus.Finished)
+        {
+            throw new InvalidOperationException("Cannot edit Song Duration after the game has finished.");
+        }
+
+        if (plan.PlayedSongsCount > 0 ||
+            plan.IsCompleted ||
+            (state.CurrentGameRoundNumber == gameRoundNumber && !state.IsLobby) ||
+            state.CurrentGameRoundNumber > gameRoundNumber)
+        {
+            throw new InvalidOperationException($"Cannot change Song Duration once Round {gameRoundNumber} has started.");
+        }
+
+        int? normalized = songDurationSecondsOverride.HasValue
+            ? RoomOptionsNormalizer.ClampSongDurationSeconds(songDurationSecondsOverride.Value)
+            : null;
+
+        state.RecordAndApplyEvent(
+            new RoundSongDurationUpdatedEvent(gameRoundNumber, normalized),
+            nowUtc);
+
+        return normalized;
+    }
+
     public static ThemeGuessDto DecideSubmitThemeGuess(
         RoomRuntimeState state,
         string playerSessionId,

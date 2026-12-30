@@ -25,6 +25,7 @@ const props = defineProps<{
   spotifyPlaylists?: SpotifyPlaylistSummary[];
   onlyGameRoundNumber?: number;
   rafflesEnabled?: boolean;
+  defaultSongDurationSeconds?: number;
   searchRoundTracks?: (
     gameRoundNumber: number,
     query: string,
@@ -54,6 +55,7 @@ const emit = defineEmits<{
   ];
   'remove-round': [gameRoundNumber: number];
   'update-theme-config': [gameRoundNumber: number, config: RoundThemeConfigDto];
+  'update-song-duration': [gameRoundNumber: number, songDurationSecondsOverride: number | null];
 }>();
 
 const session = useOptionalHostSession();
@@ -497,6 +499,7 @@ onScopeDispose(() => {
         :can-remove-round="onlyGameRoundNumber === undefined && canRemoveRounds"
         :inline-mode="onlyGameRoundNumber !== undefined"
         :raffles-enabled="rafflesEnabled !== false"
+        :default-song-duration-seconds="defaultSongDurationSeconds ?? 60"
         :is-slot-locked="dragDrop.isSlotLocked"
         :is-drop-target="dragDrop.isDropTarget"
         @move-song="dispatchMoveSong"
@@ -506,6 +509,7 @@ onScopeDispose(() => {
         @change-playlist="handleChangePlaylist"
         @remove-round="handleRemoveRound"
         @update-theme-config="(r, cfg) => emit('update-theme-config', r, cfg)"
+        @update-song-duration="(r, sec) => emit('update-song-duration', r, sec)"
         @open-swap-picker="openSwapPicker"
         @open-add-picker="openAddPicker"
         @close-picker="closePicker"

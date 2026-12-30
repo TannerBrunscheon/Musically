@@ -21,4 +21,5 @@ public sealed record RoomRoundPlanSpec(
     [property: Id(9)] bool IsThemeRound = false,
     [property: Id(10)] string? SecretThemeAnswer = null,
     [property: Id(11)] ThemeRevealTiming? ThemeRevealTimingOverride = null,
-    [property: Id(12)] ThemeRewardType? ThemeRewardTypeOverride = null);
+    [property: Id(12)] ThemeRewardType? ThemeRewardTypeOverride = null,
+    [property: Id(13)] int? SongDurationSecondsOverride = null);

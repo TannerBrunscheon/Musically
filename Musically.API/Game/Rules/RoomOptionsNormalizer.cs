@@ -14,8 +14,27 @@ public static class RoomOptionsNormalizer
     public const int MinSummaryDurationMs = 3000;
     public const int MaxSummaryDurationMs = 30000;
 
+    public const int DefaultSongDurationSeconds = 60;
+    public const int MinSongDurationSeconds = 15;
+    public const int MaxSongDurationSeconds = 90;
+
     public static int ClampSummaryDurationMs(int summaryDurationMs) =>
         Math.Clamp(summaryDurationMs, MinSummaryDurationMs, MaxSummaryDurationMs);
+
+    public static int ClampSongDurationSeconds(int songDurationSeconds) =>
+        Math.Clamp(songDurationSeconds, MinSongDurationSeconds, MaxSongDurationSeconds);
+
+    /// <summary>
+    /// Computes the effective song guess window in milliseconds, capping to the track's own
+    /// duration when positive so audio playback never runs past EOF.
+    /// </summary>
+    public static int ResolveEffectiveSongDurationMs(int trackDurationMs, int configuredSongDurationSeconds)
+    {
+        int configuredMs = ClampSongDurationSeconds(configuredSongDurationSeconds) * 1000;
+        return trackDurationMs > 0
+            ? Math.Min(configuredMs, trackDurationMs)
+            : configuredMs;
+    }
 
     public static RoomOptionsDto NormalizeOptions(RoomOptionsDto options)
     {
@@ -91,7 +110,8 @@ public static class RoomOptionsNormalizer
         };
         return pacing with
         {
-            EndSongEarlyThreshold = threshold
+            EndSongEarlyThreshold = threshold,
+            SongDurationSeconds = ClampSongDurationSeconds(pacing.SongDurationSeconds)
         };
     }
 }

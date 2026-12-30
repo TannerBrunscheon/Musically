@@ -28,7 +28,17 @@ internal static class GameFlowDecisions
             throw new InvalidOperationException("Round start attempt was superseded or the game has already finished.");
         }
 
-        RoomRoundConfig roundConfig = BuildRoundConfig(started, resolvedTrack, prep);
+        int effectiveGameRound = started.GameRoundNumber > 0 ? started.GameRoundNumber : prep.NextGameRoundNumber;
+        RoomRoundPlanState? roundPlan = state.GetRoundPlan(effectiveGameRound);
+        int configuredDurationSeconds = roundPlan?.SongDurationSecondsOverride ?? state.Options.Pacing.SongDurationSeconds;
+        int effectiveDurationMs = RoomOptionsNormalizer.ResolveEffectiveSongDurationMs(
+            resolvedTrack.DurationMs,
+            configuredDurationSeconds);
+        SelectedTrack effectiveTrack = resolvedTrack.DurationMs == effectiveDurationMs
+            ? resolvedTrack
+            : resolvedTrack with { DurationMs = effectiveDurationMs };
+
+        RoomRoundConfig roundConfig = BuildRoundConfig(started, effectiveTrack, prep);
 
         if (state.HostUserId == Guid.Empty)
         {
@@ -45,7 +55,7 @@ internal static class GameFlowDecisions
                 roundConfig.RoundNumber,
                 roundConfig.GameRoundNumber,
                 roundConfig.SongNumber,
-                resolvedTrack,
+                effectiveTrack,
                 roundConfig.RevealSeed),
             nowUtc);
 
