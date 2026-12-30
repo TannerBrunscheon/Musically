@@ -124,3 +124,45 @@ function handleQuickJoin(): void {
     </div>
   </div>
 </template>
+
+<style scoped>
+.cp-code-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--color-elevated);
+  border: 2px solid rgb(255 255 255 / 0.22);
+  border-radius: 10px;
+  font-family: var(--font-mono);
+  font-weight: 800;
+  color: var(--color-ink);
+  text-transform: uppercase;
+  user-select: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cp-code-slot {
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease,
+      box-shadow 120ms ease,
+      transform 120ms ease;
+  }
+}
+
+.cp-code-slot--active {
+  border-color: var(--color-accent);
+}
+
+.cp-code-slot--filled {
+  background-color: #ffffff;
+  border-color: #ffffff;
+  color: var(--color-canvas);
+  box-shadow: 0 4px 0 var(--color-accent);
+}
+
+.cp-code-slot--filled.cp-code-slot--active {
+  outline: 2px solid var(--color-accent-text);
+  outline-offset: 2px;
+}
+</style>

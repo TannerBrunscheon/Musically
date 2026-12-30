@@ -513,7 +513,7 @@ defineExpose({
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem 1rem;
-  background-color: var(--cp-elevated);
+  background-color: var(--color-elevated);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: max(10px, 1.1cqi);
 }
@@ -531,7 +531,7 @@ defineExpose({
 }
 
 .ms-stage-header-code {
-  color: var(--cp-accent);
+  color: var(--color-accent);
   font-size: clamp(1.35rem, 2.3cqi, 2rem);
   font-weight: 800;
   letter-spacing: 0.22em;
@@ -539,7 +539,7 @@ defineExpose({
 }
 
 .ms-stage-room-code {
-  color: var(--cp-accent);
+  color: var(--color-accent);
   font-size: clamp(2.5rem, 6vw, 4.5rem);
   font-weight: 800;
   letter-spacing: 0.25rem;
@@ -578,18 +578,18 @@ defineExpose({
 }
 
 .ms-stage-beat-block--lit {
-  background-color: var(--cp-gold);
+  background-color: var(--color-gold);
 }
 
 .ms-stage-beat-block--urgent {
-  background-color: var(--cp-accent);
+  background-color: var(--color-accent);
 }
 
 .ms-stage-timer-pill {
   position: absolute;
   z-index: 10;
-  background-color: var(--cp-bg);
-  border: max(1.5px, 0.2cqi) solid var(--cp-gold);
+  background-color: var(--color-canvas);
+  border: max(1.5px, 0.2cqi) solid var(--color-gold);
   color: #ffffff;
   font-size: clamp(1.1rem, min(2.6cqi, 4.2cqh), 2.4rem);
   font-weight: 800;
@@ -599,7 +599,7 @@ defineExpose({
 }
 
 .ms-stage-timer-pill--urgent {
-  border-color: var(--cp-accent);
-  color: var(--cp-accent);
+  border-color: var(--color-accent);
+  color: var(--color-accent);
 }
 </style>

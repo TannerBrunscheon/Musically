@@ -285,3 +285,49 @@ const rejectedMessage = computed(() => {
     </form>
   </section>
 </template>
+
+<style scoped>
+@keyframes cpWrongShake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-7px);
+  }
+  45% {
+    transform: translateX(6px);
+  }
+  70% {
+    transform: translateX(-4px);
+  }
+  85% {
+    transform: translateX(2px);
+  }
+}
+
+.ms-cooldown-track {
+  height: 0.38rem;
+  border-radius: 999px;
+  background-color: rgb(255 255 255 / 0.1);
+  overflow: hidden;
+}
+
+.ms-cooldown-fill {
+  width: 100%;
+  height: 100%;
+  background-color: var(--color-danger);
+  transform-origin: left center;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ms-cooldown-fill {
+    transition: transform 80ms linear;
+  }
+
+  .cp-shake-error {
+    animation: cpWrongShake 280ms ease-out;
+  }
+}
+</style>

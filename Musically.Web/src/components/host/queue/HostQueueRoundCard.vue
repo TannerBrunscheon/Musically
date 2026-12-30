@@ -573,3 +573,53 @@ function slotStatusLabel(slot: QueuedSongSlotDto): string {
     </div>
   </div>
 </template>
+
+<style scoped>
+.ms-queue-row {
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.45rem;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  background-color: rgb(255 255 255 / 0.025);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ms-queue-row {
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease;
+  }
+}
+
+.ms-queue-row:not(.ms-queue-row--locked) {
+  cursor: grab;
+}
+
+.ms-queue-row:not(.ms-queue-row--locked):hover {
+  background-color: rgb(255 255 255 / 0.05);
+  border-color: var(--color-border-strong);
+}
+
+.ms-queue-row--locked {
+  opacity: 0.78;
+  background-color: rgb(255 255 255 / 0.015);
+}
+
+.ms-queue-row--playing {
+  opacity: 1;
+  border-color: var(--color-accent);
+  background-color: rgb(222 15 87 / 0.14);
+}
+
+.ms-queue-row--drop-target {
+  border-color: var(--color-gold);
+  background-color: rgb(255 184 0 / 0.14);
+}
+
+.ms-queue-thumb {
+  width: 32px;
+  height: 32px;
+  border-radius: 0.3rem;
+  object-fit: cover;
+  border: 1px solid var(--color-border);
+}
+</style>

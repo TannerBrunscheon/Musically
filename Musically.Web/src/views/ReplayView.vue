@@ -341,7 +341,7 @@ defineExpose({ player });
 
 <style scoped>
 .ms-replay-muted {
-  color: var(--ms-silver);
+  color: var(--color-silver);
 }
 
 .ms-replay-scrubber-wrap {
@@ -357,7 +357,7 @@ defineExpose({ player });
   height: 1.5rem;
   border-radius: 0.35rem;
   background-color: rgba(255, 255, 255, 0.05);
-  border: 1px solid var(--ms-border);
+  border: 1px solid var(--color-border);
   overflow: visible;
 }
 
@@ -395,7 +395,7 @@ defineExpose({ player });
 
 .ms-replay-seg--gap {
   background-color: rgba(148, 163, 184, 0.16);
-  color: var(--ms-silver);
+  color: var(--color-silver);
 }
 
 .ms-replay-seg--song-0 {
@@ -439,6 +439,6 @@ defineExpose({ player });
 
 .ms-replay-marker--round-end {
   width: 0.36rem;
-  background-color: var(--ms-gold);
+  background-color: var(--color-gold);
 }
 </style>

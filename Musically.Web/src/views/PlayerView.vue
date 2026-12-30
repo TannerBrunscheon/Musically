@@ -414,3 +414,64 @@ defineExpose({
     </div>
   </div>
 </template>
+
+<style scoped>
+.ms-player-sticky-header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background-color: rgb(14 13 18 / 0.96);
+}
+
+@media (min-width: 768px) {
+  .ms-player-sticky-header {
+    top: 3.5rem;
+  }
+}
+
+.ms-header-eyebrow {
+  font-size: 0.65rem;
+  letter-spacing: 0.08em;
+  line-height: 1.1;
+  text-transform: uppercase;
+  color: var(--color-ink-muted);
+  font-weight: 700;
+}
+
+.ms-header-value {
+  font-size: 1rem;
+  line-height: 1.2;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.ms-header-divider {
+  width: 1px;
+  height: 1.8rem;
+  background-color: var(--color-border);
+  flex-shrink: 0;
+}
+
+.ms-header-icon-btn {
+  color: var(--color-ink-muted);
+  background-color: transparent;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ms-header-icon-btn {
+    transition:
+      background-color 140ms ease,
+      color 140ms ease,
+      border-color 140ms ease;
+  }
+}
+
+.ms-header-icon-btn:hover,
+.ms-header-icon-btn:focus-visible {
+  color: #ffffff;
+  background-color: rgb(255 255 255 / 0.08);
+  border-color: var(--color-border);
+}
+</style>
