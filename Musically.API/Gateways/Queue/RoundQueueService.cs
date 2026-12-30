@@ -146,7 +146,7 @@ public sealed class RoundQueueService(
             ? (string.Equals(normalizedProvider, "local", StringComparison.OrdinalIgnoreCase) ? "Built-in Demo Pack" : null)
             : playlistName.Trim();
 
-        await grain.EnsureHostAndUnstartedRoundAsync(hostUserId, hostToken, gameRoundNumber);
+        long expectedQueueRevision = await grain.EnsureHostAndUnstartedRoundAsync(hostUserId, hostToken, gameRoundNumber);
 
         (IReadOnlyList<ResolvedMusicTrack> resolvedList, Guid[] distinctIds) = await _trackResolver.ResolvePlaylistAsync(
             hostUserId,
@@ -165,7 +165,8 @@ public sealed class RoundQueueService(
             normalizedPlaylistId,
             normalizedPlaylistName,
             selectedTracks,
-            distinctIds));
+            distinctIds,
+            expectedQueueRevision));
     }
 
     public async Task<RoomQueueDto> AddGameRoundAsync(
@@ -190,7 +191,7 @@ public sealed class RoundQueueService(
             ? (string.Equals(normalizedProvider, "local", StringComparison.OrdinalIgnoreCase) ? "Built-in Demo Pack" : null)
             : playlistName.Trim();
 
-        await grain.EnsureHostCanAddRoundAsync(hostUserId, hostToken);
+        long expectedQueueRevision = await grain.EnsureHostCanAddRoundAsync(hostUserId, hostToken);
 
         (IReadOnlyList<ResolvedMusicTrack> resolvedList, Guid[] distinctIds) = await _trackResolver.ResolvePlaylistAsync(
             hostUserId,
@@ -209,7 +210,8 @@ public sealed class RoundQueueService(
             normalizedPlaylistName,
             songCount,
             selectedTracks,
-            distinctIds));
+            distinctIds,
+            expectedQueueRevision));
     }
 
     public Task<RoomQueueDto> RemoveGameRoundAsync(

@@ -239,7 +239,7 @@ internal sealed class RoomGrainRoundHandler(
             logger?.LogError(ex, "Auto-advance failed for room {RoomCode}; backing off before retry.", roomCode);
             try
             {
-                await grain.CancelStartingRoundAsync();
+                await grain.CancelStartingRoundAsync(prep.StartGeneration);
                 await grain.ResetAutoAdvanceAfterFailureAsync();
             }
             catch (Exception resetEx)

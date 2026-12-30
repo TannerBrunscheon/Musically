@@ -154,6 +154,9 @@ internal static class RoomLifecycleEventApplier
             state.FinalizeRoundScores(state.CurrentGameRoundNumber, markCompleted: true);
         }
 
+        state.IsStartingRound = false;
+        state.ActiveStartGeneration++;
+        state.QueueRevision++;
         state.FinishGame();
         RoomRoundConfig? summarySong = state.SongsPlayed > 0 ? state.CurrentRound : null;
         (SummaryDetailsDto summaryDetails, _) = state.BuildDualScoreboards(SummaryKind.Game, RoomStatus.Finished, summarySong);

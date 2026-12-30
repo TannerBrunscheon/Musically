@@ -45,6 +45,7 @@ internal static class RoomGameplayEventApplier
             evt.Track.ReleaseYear);
 
         state.IsStartingRound = false;
+        state.QueueRevision++;
         state.TrackMetadataById[evt.Track.TrackId] = evt.Track;
 
         RoomRoundPlanState? startedPlan = state.GetRoundPlan(evt.GameRoundNumber);

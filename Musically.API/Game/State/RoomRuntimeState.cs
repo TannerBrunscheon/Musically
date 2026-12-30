@@ -141,6 +141,10 @@ public sealed class RoomRuntimeState
     public DateTimeOffset LastHeartbeatPersistedUtc { get; internal set; }
     public bool RoundEndDispatched { get; internal set; }
     public bool IsStartingRound { get; internal set; }
+    /// <summary>Scoped monotonic revision incremented on structural queue/plan/round-start/finish events.</summary>
+    public long QueueRevision { get; internal set; }
+    /// <summary>Ephemeral monotonic fencing token invalidating stale round-start commits/cancellations.</summary>
+    public long ActiveStartGeneration { get; internal set; }
     public bool AutoAdvanceEnabled => Options.AutoAdvanceEnabled;
     public int SummaryDurationMs => Options.SummaryDurationMs;
     public bool EndSongEarlyEnabled => Options.Pacing.EndSongEarlyMode != EndSongEarlyMode.Off;

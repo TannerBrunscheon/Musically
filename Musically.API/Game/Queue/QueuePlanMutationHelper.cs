@@ -401,9 +401,16 @@ internal static class QueuePlanMutationHelper
         string? normalizedPlaylistName,
         IReadOnlyList<SelectedTrack> resolvedTracks,
         Guid[] distinctIds,
-        DateTimeOffset? nowUtc = null)
+        DateTimeOffset? nowUtc = null,
+        long? expectedQueueRevision = null)
     {
         HostAuthorization.VerifyHostCredentials(state, hostUserId, hostToken);
+        if (expectedQueueRevision.HasValue && expectedQueueRevision.Value != state.QueueRevision)
+        {
+            throw new InvalidOperationException(
+                "The game queue was modified by another action. Please review the latest queue and try again.");
+        }
+
         RoomRoundPlanState plan = QueueValidationHelpers.EnsureRoundUnstartedUnderLock(state, gameRoundNumber);
 
         HashSet<Guid> usedInOtherRounds = QueueValidationHelpers.CollectUsedTrackIdsInOtherRounds(state, gameRoundNumber);

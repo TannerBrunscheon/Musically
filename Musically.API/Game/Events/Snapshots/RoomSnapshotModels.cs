@@ -113,7 +113,8 @@ public sealed record RoomRuntimeSnapshot(
     RoomThemeSnapshot? Theme = null,
     Guid? LeagueId = null,
     string? LeagueName = null,
-    bool CountsTowardStandings = true)
+    bool CountsTowardStandings = true,
+    long QueueRevision = 0)
 {
     public const int CurrentSchemaVersion = 2;
 }

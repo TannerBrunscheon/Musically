@@ -13,4 +13,5 @@ public sealed record StartRoundPreparation(
     [property: Id(2)] int NextSongNumber,
     [property: Id(3)] string ProviderType,
     [property: Id(4)] IReadOnlyCollection<Guid>? AllowedTrackIds,
-    [property: Id(5)] Guid? PreferredTrackId);
+    [property: Id(5)] Guid? PreferredTrackId,
+    [property: Id(6)] long StartGeneration = 0);

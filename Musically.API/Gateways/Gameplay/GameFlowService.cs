@@ -161,7 +161,7 @@ public sealed class GameFlowService(
         {
             try
             {
-                await grain.CancelStartingRoundAsync();
+                await grain.CancelStartingRoundAsync(prep.StartGeneration);
             }
             catch
             {

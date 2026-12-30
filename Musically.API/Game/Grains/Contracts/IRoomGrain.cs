@@ -38,7 +38,7 @@ public interface IRoomGrain : IGrainWithStringKey
 
     Task<StartRoundPreparation> PrepareStartNextRoundAsync(Guid hostUserId, string? hostToken, bool allowAutoAdvance);
 
-    Task CancelStartingRoundAsync();
+    Task CancelStartingRoundAsync(long startGeneration);
 
     Task CommitStartedRoundAsync(
         Guid hostUserId,
@@ -222,9 +222,9 @@ public interface IRoomGrain : IGrainWithStringKey
         int gameRoundNumber,
         IReadOnlyList<SelectedTrack>? prefetchedTracks = null);
 
-    Task EnsureHostAndUnstartedRoundAsync(Guid hostUserId, string hostToken, int gameRoundNumber);
+    Task<long> EnsureHostAndUnstartedRoundAsync(Guid hostUserId, string hostToken, int gameRoundNumber);
 
-    Task EnsureHostCanAddRoundAsync(Guid hostUserId, string hostToken);
+    Task<long> EnsureHostCanAddRoundAsync(Guid hostUserId, string hostToken);
 
     Task<RoomQueueDto> AddGameRoundAsync(AddGameRoundRequest request);
 
@@ -257,4 +257,5 @@ public sealed record AddGameRoundRequest(
     [property: Id(4)] string? PlaylistName,
     [property: Id(5)] int SongCount,
     [property: Id(6)] IReadOnlyList<SelectedTrack> ResolvedTracks,
-    [property: Id(7)] Guid[] DistinctIds);
+    [property: Id(7)] Guid[] DistinctIds,
+    [property: Id(8)] long ExpectedQueueRevision = 0);

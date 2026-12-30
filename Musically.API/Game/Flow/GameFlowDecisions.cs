@@ -21,6 +21,13 @@ internal static class GameFlowDecisions
         StartRoundPreparation prep,
         DateTimeOffset nowUtc)
     {
+        if (state.Status == RoomStatus.Finished ||
+            !state.IsStartingRound ||
+            prep.StartGeneration != state.ActiveStartGeneration)
+        {
+            throw new InvalidOperationException("Round start attempt was superseded or the game has already finished.");
+        }
+
         RoomRoundConfig roundConfig = BuildRoundConfig(started, resolvedTrack, prep);
 
         if (state.HostUserId == Guid.Empty)
@@ -184,6 +191,7 @@ internal static class GameFlowDecisions
         }
 
         state.IsStartingRound = true;
+        state.ActiveStartGeneration++;
         state.RoundSummaryEnteredAtUtc = null;
 
         return new StartRoundPreparation(
@@ -192,7 +200,8 @@ internal static class GameFlowDecisions
             nextSongNumber,
             roomProviderType,
             allowedTrackIds,
-            preferredTrackId);
+            preferredTrackId,
+            state.ActiveStartGeneration);
     }
 
     public static EndRoundTickAction TransitionToRoundSummary(

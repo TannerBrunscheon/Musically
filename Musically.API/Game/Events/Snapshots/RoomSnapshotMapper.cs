@@ -117,7 +117,8 @@ public static class RoomSnapshotMapper
             ThemeSnapshotMapper.Capture(state),
             state.LeagueId,
             state.LeagueName,
-            state.CountsTowardStandings);
+            state.CountsTowardStandings,
+            state.QueueRevision);
     }
 
     public static string Serialize(RoomRuntimeSnapshot snapshot) =>
@@ -400,6 +401,7 @@ public static class RoomSnapshotMapper
         state.LeagueId = snapshot.LeagueId;
         state.LeagueName = snapshot.LeagueName;
         state.CountsTowardStandings = snapshot.CountsTowardStandings;
+        state.QueueRevision = snapshot.QueueRevision;
         TeamSnapshotMapper.Restore(state, snapshot.Teams);
         ThemeSnapshotMapper.Restore(state, snapshot.Theme);
         RaffleSnapshotMapper.Restore(state, snapshot.Raffles);
