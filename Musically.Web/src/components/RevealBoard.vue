@@ -68,14 +68,18 @@ watch(
     }
 
     if (added.size > 0) {
-      poppingIndices.value = added;
+      const merged = new Set(poppingIndices.value);
+      for (const idx of added) {
+        merged.add(idx);
+      }
+      poppingIndices.value = merged;
       if (popTimerId !== null) {
         clearTimeout(popTimerId);
       }
       popTimerId = setTimeout(() => {
         poppingIndices.value = new Set();
         popTimerId = null;
-      }, 260);
+      }, 400);
     }
   },
 );

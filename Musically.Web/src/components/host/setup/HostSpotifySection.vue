@@ -19,9 +19,6 @@ const emit = defineEmits<{
 }>();
 
 const providerTypeInput = defineModel<MusicProviderType>('providerTypeInput', { required: true });
-const selectedSpotifyPlaylistId = defineModel<string>('selectedSpotifyPlaylistId', {
-  required: true,
-});
 
 const spotifyCardSubtitle = computed(() => {
   if (props.spotifyConfigured === false) {
@@ -68,20 +65,32 @@ const spotifyCardSubtitle = computed(() => {
     </div>
 
     <div v-if="providerTypeInput === 'spotify'" class="ms-subcard p-3 mt-2">
-      <div v-if="spotifyConnected" class="flex flex-col gap-3">
+      <div v-if="spotifyConnected" class="flex flex-col gap-2">
         <div class="flex justify-between items-center flex-wrap gap-2">
           <span class="text-xs font-semibold text-success inline-flex items-center gap-2">
-            <span class="ms-status-dot bg-success"></span>Spotify Connected
+            <span class="ms-status-dot bg-success"></span>
+            <span>Spotify Connected &middot; Desktop Web Playback</span>
           </span>
-          <button
-            type="button"
-            class="ms-btn ms-btn-sm ms-btn-outline-danger"
-            :disabled="disconnectingSpotify || busyAction"
-            @click="emit('disconnect-spotify')"
-          >
-            <span v-if="disconnectingSpotify" class="ms-spinner w-3.5 h-3.5"></span>
-            <span>Disconnect</span>
-          </button>
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              class="ms-btn ms-btn-sm ms-btn-ghost py-0.5 px-2 text-xs"
+              :disabled="loadingSpotifyPlaylists || busyAction"
+              @click="emit('refresh-spotify-playlists')"
+            >
+              <span v-if="loadingSpotifyPlaylists" class="ms-spinner w-3.5 h-3.5"></span>
+              <span>Refresh</span>
+            </button>
+            <button
+              type="button"
+              class="ms-btn ms-btn-sm ms-btn-outline-danger"
+              :disabled="disconnectingSpotify || busyAction"
+              @click="emit('disconnect-spotify')"
+            >
+              <span v-if="disconnectingSpotify" class="ms-spinner w-3.5 h-3.5"></span>
+              <span>Disconnect</span>
+            </button>
+          </div>
         </div>
 
         <div
@@ -92,70 +101,37 @@ const spotifyCardSubtitle = computed(() => {
           supported desktop browser with DRM enabled.
         </div>
 
-        <div>
-          <div class="flex justify-between items-center mb-1">
-            <label
-              for="spotifyPlaylistSelect"
-              class="text-xs text-ink-muted font-semibold mb-0"
-            >
-              Playlist
-            </label>
-            <button
-              type="button"
-              class="ms-btn ms-btn-sm ms-btn-ghost py-0.5 px-2 text-xs"
-              :disabled="loadingSpotifyPlaylists || busyAction"
-              @click="emit('refresh-spotify-playlists')"
-            >
-              <span
-                v-if="loadingSpotifyPlaylists"
-                class="ms-spinner w-3.5 h-3.5"
-              ></span>
-              <span>Refresh</span>
-            </button>
-          </div>
-
-          <div v-if="loadingSpotifyPlaylists" class="text-xs text-ink-muted py-2 flex items-center gap-2">
-            <span class="ms-spinner w-3.5 h-3.5"></span>
-            <span>Loading playlists...</span>
-          </div>
-          <div v-else-if="spotifyPlaylists.length === 0" class="text-xs text-ink-muted py-2">
-            No playlists found on this Spotify account yet.
-          </div>
-          <select
-            v-else
-            id="spotifyPlaylistSelect"
-            v-model="selectedSpotifyPlaylistId"
-            class="ms-select"
-          >
-            <option v-for="pl in spotifyPlaylists" :key="pl.id" :value="pl.id">
-              {{ pl.name }} ({{ pl.trackCount }} tracks)
-            </option>
-          </select>
+        <div v-if="loadingSpotifyPlaylists" class="text-xs text-ink-muted py-1 flex items-center gap-2">
+          <span class="ms-spinner w-3.5 h-3.5"></span>
+          <span>Loading playlists...</span>
+        </div>
+        <div v-else-if="spotifyPlaylists.length === 0" class="text-xs text-ink-muted py-1">
+          No playlists found on this Spotify account yet.
         </div>
       </div>
 
-      <div v-else class="flex flex-col gap-2">
-        <div class="text-xs text-ink-muted">
+      <div v-else class="flex justify-between items-center flex-wrap gap-3">
+        <div class="text-xs text-ink-muted flex-1 min-w-[14rem]">
           <template v-if="spotifyConfigured === false">
-            Spotify OAuth is not configured on this server (set <code class="font-mono text-accent">SPOTIFY_CLIENT_ID</code> /
-            <code class="font-mono text-accent">SPOTIFY_CLIENT_SECRET</code> and open via <code class="font-mono text-accent">http://127.0.0.1:8080</code> for
-            local Spotify callbacks).
+            Spotify OAuth is not configured on this server (set
+            <code class="font-mono text-accent">SPOTIFY_CLIENT_ID</code> /
+            <code class="font-mono text-accent">SPOTIFY_CLIENT_SECRET</code> and open via
+            <code class="font-mono text-accent">http://127.0.0.1:8080</code> for local Spotify
+            callbacks).
           </template>
           <template v-else>
-            Connect your Spotify Premium account to host rooms using your playlists.
+            Connect your Spotify Premium account to choose a playlist for each round below.
           </template>
         </div>
 
-        <div>
-          <button
-            type="button"
-            class="ms-btn ms-btn-sm ms-btn-success"
-            :disabled="busyAction || spotifyConfigured === false"
-            @click="emit('connect-spotify')"
-          >
-            Connect Spotify Premium
-          </button>
-        </div>
+        <button
+          type="button"
+          class="ms-btn ms-btn-sm ms-btn-success shrink-0"
+          :disabled="busyAction || spotifyConfigured === false"
+          @click="emit('connect-spotify')"
+        >
+          Connect Spotify Premium
+        </button>
       </div>
     </div>
   </div>

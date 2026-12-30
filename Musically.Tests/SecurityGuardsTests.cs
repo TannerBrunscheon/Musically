@@ -1,4 +1,8 @@
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
+using Musically.API.Auth;
+using Musically.API.Controllers;
 using Musically.API.Security;
 
 namespace Musically.Tests;
@@ -201,5 +205,16 @@ public sealed class SecurityGuardsTests
             duplicateOrigin.Request.Scheme,
             duplicateOrigin.Request.Host,
             ["https://musically.example.com"]));
+    }
+
+    [Fact]
+    public void SignoutCallback_RedirectsToRoot()
+    {
+        AuthController controller = new(Options.Create(new LogtoOptions()));
+
+        IActionResult result = controller.SignoutCallback();
+
+        RedirectResult redirect = Assert.IsType<RedirectResult>(result);
+        Assert.Equal("/", redirect.Url);
     }
 }

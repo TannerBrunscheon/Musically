@@ -8,6 +8,7 @@ import { createTestRouter } from '@/__tests__/helpers/testRouter';
 import { useAuthStore } from '@/stores/useAuthStore';
 import HomeView from '@/views/HomeView.vue';
 import HostView from '@/views/HostView.vue';
+import LeaguesView from '@/views/LeaguesView.vue';
 import PlayerView from '@/views/PlayerView.vue';
 import ProfileView from '@/views/ProfileView.vue';
 
@@ -78,7 +79,29 @@ describe('Views SSR rendering & auth gates', () => {
     expect(html).toContain('Open Host Console');
     expect(html).toContain('Weekly Leagues');
     expect(html).toContain('Profile');
+    expect(html).not.toContain('Full Player Lobby');
     expect(html).not.toContain('API:');
+  });
+
+  it('gates LeaguesView behind Logto sign-in pitch when unauthenticated', async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    const authStore = useAuthStore();
+    authStore.initialized = true;
+    authStore.user = null;
+
+    const r = createTestRouter('/leagues');
+    await r.isReady();
+
+    const app = createSSRApp({ render: () => h(LeaguesView) });
+    app.use(pinia);
+    app.use(r);
+
+    const html = await renderToString(app);
+    expect(html).toContain('Weekly Leagues');
+    expect(html).toContain('persistent season standings');
+    expect(html).toContain('Sign In with Logto');
+    expect(html).not.toContain('Authentication is required.');
   });
 
   it('gates HostView behind Logto sign-in when unauthenticated and shows Create Room when signed in', async () => {

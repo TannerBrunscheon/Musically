@@ -121,10 +121,6 @@ function handleQuickJoin(): void {
       <RouterLink to="/profile" class="text-ink-muted no-underline hover:text-white">
         Profile
       </RouterLink>
-      <span aria-hidden="true">&middot;</span>
-      <RouterLink to="/play" class="text-ink-muted no-underline hover:text-white">
-        Full Player Lobby
-      </RouterLink>
     </div>
   </div>
 </template>

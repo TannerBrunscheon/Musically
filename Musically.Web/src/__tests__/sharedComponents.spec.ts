@@ -146,34 +146,33 @@ describe('LeaderboardPanel.vue & shared lobby/setup components', () => {
     const perRoundUnlinkedApp = createSSRApp({
       render: () =>
         h(HostPerRoundPlaylists, {
-          customizePerRound: true,
+          providerType: 'local',
           perRoundOverrides: {},
           totalRoundsCount: 2,
           songsPerRoundCount: 5,
-          defaultProvider: 'local',
-          defaultPlaylistId: '',
           spotifyConfigured: false,
           spotifyConnected: false,
           spotifyPlaylists: [],
         }),
     });
     const unlinkedHtml = await renderToString(perRoundUnlinkedApp);
-    expect(unlinkedHtml).toContain('Only Built-in Demo Pack is available on this server');
+    expect(unlinkedHtml).toContain('Round Settings');
+    expect(unlinkedHtml).not.toContain('setupCustomizePerRound');
+    expect(unlinkedHtml).toContain('Built-in Demo Pack');
     expect(unlinkedHtml).toContain('Round 1');
     expect(unlinkedHtml).toContain('roundSongs-1');
+    expect(unlinkedHtml).not.toContain('Round 1 playlist');
     expect(unlinkedHtml).not.toContain('btn-warning');
 
     const perRoundLinkedApp = createSSRApp({
       render: () =>
         h(HostPerRoundPlaylists, {
-          customizePerRound: true,
+          providerType: 'spotify',
           perRoundOverrides: {
             2: { providerType: 'spotify', externalPlaylistId: 'pl-2', songsPerRound: 4 },
           },
           totalRoundsCount: 2,
           songsPerRoundCount: 5,
-          defaultProvider: 'spotify',
-          defaultPlaylistId: 'pl-1',
           spotifyConfigured: true,
           spotifyConnected: true,
           spotifyPlaylists: [
@@ -183,9 +182,66 @@ describe('LeaderboardPanel.vue & shared lobby/setup components', () => {
         }),
     });
     const linkedHtml = await renderToString(perRoundLinkedApp);
+    expect(linkedHtml).toContain('Select a playlist...');
     expect(linkedHtml).toContain('90s Hits (25 tracks)');
     expect(linkedHtml).toContain('Indie Mix (3 tracks)');
     expect(linkedHtml).toContain('Playlist has 3 songs; Round 2 will cap cleanly to 3 songs.');
+  });
+
+  it('renders podium slots with explicit 2-1-3 rank classes for 1, 2, and 3 players', async () => {
+    const makePlayers = (count: number): PlayerSummaryDto[] =>
+      Array.from({ length: count }, (_, idx) => ({
+        playerId: `p-${idx + 1}`,
+        displayName: `Player_${idx + 1}`,
+        totalScore: (count - idx) * 100,
+        lastRoundPoints: 100,
+        correctGuesses: 1,
+        averageSolveTimeMs: 5000,
+        isConnected: true,
+        isHost: false,
+      }));
+
+    const oneHtml = await renderToString(
+      createSSRApp({
+        render: () =>
+          h(ChunkedLeaderboardReveal, {
+            players: makePlayers(1),
+            immediate: true,
+            showPodium: true,
+          }),
+      }),
+    );
+    expect(oneHtml).toContain('podium-slot--1');
+    expect(oneHtml).not.toContain('podium-slot--2');
+    expect(oneHtml).not.toContain('podium-slot--3');
+
+    const twoHtml = await renderToString(
+      createSSRApp({
+        render: () =>
+          h(ChunkedLeaderboardReveal, {
+            players: makePlayers(2),
+            immediate: true,
+            showPodium: true,
+          }),
+      }),
+    );
+    expect(twoHtml).toContain('podium-slot--2');
+    expect(twoHtml).toContain('podium-slot--1');
+    expect(twoHtml).not.toContain('podium-slot--3');
+
+    const threeHtml = await renderToString(
+      createSSRApp({
+        render: () =>
+          h(ChunkedLeaderboardReveal, {
+            players: makePlayers(3),
+            immediate: true,
+            showPodium: true,
+          }),
+      }),
+    );
+    expect(threeHtml).toContain('podium-slot--2');
+    expect(threeHtml).toContain('podium-slot--1');
+    expect(threeHtml).toContain('podium-slot--3');
   });
 
   it('renders ChunkedLeaderboardReveal immediate vs animated initial state cleanly', async () => {

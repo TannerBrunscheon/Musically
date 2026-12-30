@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { LogIn, Trophy } from '@lucide/vue';
+import { onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { leaguesApi } from '@/services/leaguesApi';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { CompetitionFormat } from '@/types/game';
 import {
   DEFAULT_LEAGUE_SETTINGS,
@@ -10,8 +12,9 @@ import {
 } from '@/types/leagues';
 
 const router = useRouter();
+const authStore = useAuthStore();
 const leagues = ref<LeagueSummaryDto[]>([]);
-const loading = ref(true);
+const loading = ref(false);
 const error = ref('');
 const showCreate = ref(false);
 const newName = ref('');
@@ -19,12 +22,15 @@ const newFormat = ref<CompetitionFormat>(CompetitionFormat.Solo);
 const creating = ref(false);
 
 async function load() {
+  if (!authStore.isAuthenticated) {
+    return;
+  }
   loading.value = true;
   error.value = '';
   try {
     leagues.value = await leaguesApi.listMine();
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Sign in to view and manage your Leagues.';
+    error.value = err instanceof Error ? err.message : 'Unable to load your leagues.';
   } finally {
     loading.value = false;
   }
@@ -50,22 +56,70 @@ async function createLeague() {
   }
 }
 
-onMounted(load);
+watch(
+  () => authStore.isAuthenticated,
+  (isAuth) => {
+    if (isAuth) {
+      void load();
+    }
+  },
+);
+
+onMounted(async () => {
+  if (!authStore.initialized) {
+    await authStore.fetchMe();
+  }
+  if (authStore.isAuthenticated) {
+    await load();
+  }
+});
 </script>
 
 <template>
   <div class="w-full max-w-6xl mx-auto py-2 text-ink">
-    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-      <div>
-        <h1 class="text-2xl font-bold mb-1">Weekly Leagues</h1>
-        <p class="text-ink-muted text-sm mb-0">Recurring trivia series with persistent standings, rosters, and co-hosts.</p>
-      </div>
-      <button type="button" class="ms-btn ms-btn-accent" @click="showCreate = !showCreate">
-        {{ showCreate ? 'Cancel' : 'Create League' }}
-      </button>
-    </div>
+    <section
+      v-if="!authStore.initialized"
+      class="ms-card p-6 text-center mx-auto my-4 max-w-lg"
+    >
+      <div class="ms-spinner text-accent mb-3 w-7 h-7" role="status"></div>
+      <p class="text-ink-muted mb-0">Loading session...</p>
+    </section>
 
-    <div v-if="error" class="ms-alert ms-alert-danger text-sm mb-4">{{ error }}</div>
+    <section
+      v-else-if="!authStore.isAuthenticated"
+      class="ms-card p-4 md:p-6 text-center mx-auto my-4 max-w-xl"
+    >
+      <div class="mb-3 flex justify-center text-accent">
+        <Trophy :size="48" aria-hidden="true" />
+      </div>
+      <h1 class="text-2xl font-bold mb-2">Weekly Leagues</h1>
+      <p class="text-ink-muted mb-4">
+        Run recurring trivia nights with persistent season standings, team or solo rosters,
+        regular-player badges, and co-host management. Sign in with Logto to create or manage your
+        leagues.
+      </p>
+      <button
+        type="button"
+        class="ms-btn ms-btn-lg ms-btn-accent px-4"
+        @click="authStore.login('/leagues')"
+      >
+        <LogIn :size="18" aria-hidden="true" />
+        <span>Sign In with Logto</span>
+      </button>
+    </section>
+
+    <template v-else>
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div>
+          <h1 class="text-2xl font-bold mb-1">Weekly Leagues</h1>
+          <p class="text-ink-muted text-sm mb-0">Recurring trivia series with persistent standings, rosters, and co-hosts.</p>
+        </div>
+        <button type="button" class="ms-btn ms-btn-accent" @click="showCreate = !showCreate">
+          {{ showCreate ? 'Cancel' : 'Create League' }}
+        </button>
+      </div>
+
+      <div v-if="error" class="ms-alert ms-alert-danger text-sm mb-4">{{ error }}</div>
 
     <form v-if="showCreate" class="ms-card border-accent p-4 mb-4 text-ink" @submit.prevent="createLeague">
       <h2 class="text-base font-semibold text-ink mb-3">New Weekly League</h2>
@@ -128,5 +182,6 @@ onMounted(load);
         </div>
       </div>
     </div>
+    </template>
   </div>
 </template>

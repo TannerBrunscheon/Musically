@@ -3,12 +3,13 @@ import { type Component, type ComponentInternalInstance, createSSRApp, h } from 
 import { renderToString } from 'vue/server-renderer';
 import HostSetupPanel from '@/components/host/setup/HostSetupPanel.vue';
 import { useAuthStore } from '@/stores/useAuthStore';
-import type { SpotifyPlaylistSummary } from '@/types/game';
+import type { PerRoundSourceConfig, SpotifyPlaylistSummary } from '@/types/game';
 import HostView from '@/views/HostView.vue';
 import { createTestRouter } from './testRouter';
 
 export interface HostSetupViewExposed {
   providerTypeInput: { value: string };
+  perRoundOverrides: { value: Record<number, PerRoundSourceConfig> };
   selectedSpotifyPlaylistId: { value: string };
   spotifyPlaylists: { value: SpotifyPlaylistSummary[] };
   spotifyConnected: { value: boolean | null };
