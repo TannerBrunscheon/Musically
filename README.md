@@ -16,7 +16,7 @@ Monorepo for **Musically** — a real-time, multiplayer, host-led musical Wheel-
 
 - `Musically.API/` — `.NET 11` Web API & SignalR Hub (`Controllers/`, `GameHub`, and room engine)
 - `Musically.Tests/` — `xUnit` test project for pure domain logic & Postgres integration
-- `Musically.Web/` — `Vue 3 + TypeScript + Vite + Pinia + Bootstrap 5` SPA (served via `Caddy 2`)
+- `Musically.Web/` — `Vue 3 + TypeScript + Vite + Pinia + Tailwind CSS v4 + @lucide/vue` SPA (served via `Caddy 2`)
 - `Musically.Database/` — `PostgreSQL 17` Flyway migrations (`migrations/`) and local-only seeds (`seeds/`)
 - `build/` — Dockerfiles (`API`, `Web` + `Caddyfile`, `Flyway`) and `docker-compose.yaml` (Railway infra in [`.railway/railway.ts`](.railway/railway.ts))
 - `.docs/` & `.plans/` — LFE [Documentation Library](.docs/README.md), [Domain Knowledge](.docs/domain/domain-knowledge.md), [SignalR Hub](.docs/domain/signalr-hub.md), [Architecture & ADRs](.docs/architecture/README.md), [Ops Runbooks](.docs/ops/README.md), and [Agent Guide](LLM_AGENT_GUIDE.md)

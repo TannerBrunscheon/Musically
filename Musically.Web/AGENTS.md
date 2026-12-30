@@ -2,7 +2,7 @@
 
 Full solution context lives in [../AGENTS.md](../AGENTS.md), [../LLM_AGENT_GUIDE.md](../LLM_AGENT_GUIDE.md), and [../.docs/README.md](../.docs/README.md).
 
-* **Stack:** Vue 3 (`<script setup lang="ts">`), TypeScript, Vite, Pinia, Bootstrap 5 + Bootstrap Icons, `@microsoft/signalr` (added in `#24`).
+* **Stack:** Vue 3 (`<script setup lang="ts">`), TypeScript, Vite, Pinia, Tailwind CSS v4 + `@lucide/vue`, `@microsoft/signalr` (added in `#24`).
 * **Strict Quality Gate:** Every frontend change must pass both `npm run lint:oxlint` (0 warnings, 0 errors) and `npm run build` (`vue-tsc --build` + `vite build`).
 * **Playwright E2E Standard:** Browser E2E specs live in `e2e/` and run via `npm run test:e2e` against the local Docker Compose stack started with `ENABLE_DEV_LOGIN=true` (and in `.github/workflows/e2e.yml`).
   * Authenticate multi-user contexts via `e2e/fixtures/auth.ts` (`POST /api/dev/auth/login`) — never bypass API auth or hardcode credentials.

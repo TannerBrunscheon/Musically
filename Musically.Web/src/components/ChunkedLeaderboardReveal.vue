@@ -437,7 +437,7 @@ defineExpose({
 }
 
 .podium-slot--highlight {
-  outline: 2px solid var(--bs-info, #0dcaf0);
+  outline: 2px solid var(--color-info, #0dcaf0);
 }
 
 .podium-rank {

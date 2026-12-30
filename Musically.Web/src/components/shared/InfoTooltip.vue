@@ -108,7 +108,7 @@ function handlePointerLeave(event: PointerEvent): void {
 
 .ms-info-tip:hover,
 .ms-info-tip:focus-visible {
-  color: var(--bs-warning, #ffc107);
+  color: var(--color-accent, #f59e0b);
 }
 
 .ms-info-tip__bubble {
