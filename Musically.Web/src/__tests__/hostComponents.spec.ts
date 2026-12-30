@@ -310,7 +310,7 @@ describe('Host panel components SSR rendering', () => {
     });
 
     const lobbyHtml = await renderToString(lobbySettingsApp);
-    expect(lobbyHtml).toContain('Live Audio &amp; Pacing');
+    expect(lobbyHtml).toContain('Show Controls');
     expect(lobbyHtml).toContain('System Default Speaker');
     expect(lobbyHtml).toContain('Auto-Advance Summary');
     expect(lobbyHtml).toContain('Stage Leaderboard Reveal Speed');
@@ -381,6 +381,7 @@ describe('Host panel components SSR rendering', () => {
           h(HostLobbyPanel, {
             roomCode: 'SET1',
             joinUrl: 'http://localhost:5173/play/SET1',
+            eventTitle: 'Taproom Tuesday',
             busyAction: false,
             players: [],
             activePlayerCount: 0,
@@ -391,6 +392,9 @@ describe('Host panel components SSR rendering', () => {
       }),
     );
     expect(lobbyPanelHtml).not.toContain('id="lobbyAutoAdvance"');
-    expect(lobbyPanelHtml).toContain('Settings');
+    expect(lobbyPanelHtml).toContain('lobby-event-title');
+    expect(lobbyPanelHtml).toContain('Taproom Tuesday');
+    expect(lobbyPanelHtml).toContain('Game Rules');
+    expect(lobbyPanelHtml).toContain('Show Controls');
   });
 });

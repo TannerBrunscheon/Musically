@@ -460,7 +460,7 @@ defineExpose({
             @click="activeConsoleTab = 'settings'"
           >
             <Sliders :size="14" aria-hidden="true" />
-            <span>Settings</span>
+            <span>Show Controls</span>
           </button>
           <button
             type="button"
@@ -514,7 +514,10 @@ defineExpose({
         @update-match-settings="host.handleUpdateMatchSettings"
       />
 
-      <HostLobbyPanel v-else-if="host.status.value === RoomStatus.Lobby" />
+      <HostLobbyPanel
+        v-else-if="host.status.value === RoomStatus.Lobby"
+        :event-title="host.matchSettings.value.eventTitle"
+      />
 
       <template v-else>
         <HostAdminMonitorPanel

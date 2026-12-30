@@ -193,19 +193,21 @@ onMounted(load);
         v-if="manageTab === 'settings'"
         v-model:league-name="draftName"
         v-model="draftSettings"
+        :saved-name="league.name"
+        :saved-settings="league.settings"
         :busy="busy"
         @save="saveSettings"
       />
 
-      <div v-else-if="manageTab === 'rules'" class="ms-card p-3.5 md:p-4 text-ink">
-        <h2 class="text-lg font-bold mb-3">League Default Game Rules</h2>
-        <HostGameRulesPanel
-          v-model="draftRules"
-          :busy="busy"
-          :show-save-button="true"
-          @save="saveRules"
-        />
-      </div>
+      <HostGameRulesPanel
+        v-else-if="manageTab === 'rules'"
+        v-model="draftRules"
+        heading="League Default Game Rules"
+        subtitle="Default rules pre-filled when starting a new match in this league."
+        :busy="busy"
+        :show-save-button="true"
+        @save="saveRules"
+      />
 
       <LeagueHostsSection
         v-else-if="manageTab === 'hosts'"

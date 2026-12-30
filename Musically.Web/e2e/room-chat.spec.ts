@@ -72,8 +72,8 @@ test.describe('Room Chat & Direct-to-Host (#68)', () => {
       await expect(playerAPage.getByTestId('player-chat-messages')).toContainText('Turning it up now!');
       await expect(playerBPage.getByTestId('player-chat-messages')).not.toContainText('Turning it up now!');
 
-      // Host toggles Global Public Chat Mute in Settings
-      await hostPage.getByRole('tab', { name: /Settings/i }).click();
+      // Host toggles Global Public Chat Mute in Show Controls
+      await hostPage.getByRole('tab', { name: /Show Controls/i }).click();
       await hostPage.getByTestId('settings-chat-global-mute').click();
       await hostPage.getByRole('button', { name: /Save Changes/i }).click();
 

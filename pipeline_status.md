@@ -5,11 +5,11 @@
 | Category | Status / Value |
 | :--- | :--- |
 | **Integrity Score** | 🟢 [Integrity: 100%] |
-| **Mission State** | [IDLE] |
-| **Active Persona** | None |
-| **Active Mission** | (none) |
-| **Pipeline Phase** | Idle |
-| **Coordination Files** | (none) |
+| **Mission State** | [IN-FLIGHT: architect] |
+| **Active Persona** | Architect |
+| **Active Mission** | #191 — Improve Host Setup, Game Rules, Show Controls & League Settings UX (Slice 2/2) |
+| **Pipeline Phase** | Phase 1 — Architect (Slice 1 PR open; awaiting Brain approval of Slice 2 plan) |
+| **Coordination Files** | 01_grill_summary.md, 02_prd.md, 03_slices.md, branch_prep.md, 191-s2/active_plan.md |
 | **Session Count** | 41 |
 | **Last Architecture Sweep** | 37 (2026-12-21) |
 | **Authorized Scope** | `(none)` |

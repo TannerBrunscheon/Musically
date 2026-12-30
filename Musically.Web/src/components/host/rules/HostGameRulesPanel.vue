@@ -39,11 +39,15 @@ const props = withDefaults(
     locked?: boolean;
     busy?: boolean;
     showSaveButton?: boolean;
+    heading?: string;
+    subtitle?: string;
   }>(),
   {
     locked: false,
     busy: false,
     showSaveButton: false,
+    heading: 'Game Rules',
+    subtitle: 'Configure once game-wide. Pick a preset or customize any rule below.',
   },
 );
 
@@ -166,10 +170,10 @@ defineExpose({
         <div>
           <h2 id="game-rules-presets-heading" class="text-lg font-bold mb-1 inline-flex items-center gap-2">
             <SlidersVertical :size="18" class="text-accent shrink-0" aria-hidden="true" />
-            <span>Game Rules</span>
+            <span>{{ heading }}</span>
           </h2>
           <p class="text-xs text-ink-muted mb-0">
-            Configure once game-wide. Pick a preset or customize any rule below.
+            {{ subtitle }}
           </p>
         </div>
         <div class="flex items-center gap-2 flex-wrap">

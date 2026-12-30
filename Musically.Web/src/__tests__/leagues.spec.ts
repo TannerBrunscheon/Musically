@@ -8,12 +8,12 @@ import { CompetitionFormat, DEFAULT_THEME_RULES, EndSongEarlyMode, RequiredTarge
 import { DEFAULT_LEAGUE_SETTINGS, LeagueMemberRole, LeagueTeamRole } from '@/types/leagues';
 
 describe('Weekly Leagues Slice 1 components (#67)', () => {
-  it('renders LeagueSettingsForm with InfoTooltips and League Auto-Enroll toggle', async () => {
+  it('renders LeagueSettingsForm with ms-switch, SegmentedControl, plain-English tooltips, and hidden Regular sub-fields when disabled', async () => {
     const app = createSSRApp({
       render: () =>
         h(LeagueSettingsForm, {
           leagueName: 'Taproom Tuesday Trivia',
-          modelValue: { ...DEFAULT_LEAGUE_SETTINGS },
+          modelValue: { ...DEFAULT_LEAGUE_SETTINGS, competitionFormat: CompetitionFormat.Teams },
         }),
     });
 
@@ -21,10 +21,35 @@ describe('Weekly Leagues Slice 1 components (#67)', () => {
     expect(html).toContain('League Settings');
     expect(html).toContain('League Auto-Enroll');
     expect(html).toContain('Regular Badge Rules');
+    expect(html).toContain('ms-switch');
+    expect(html).not.toContain('ms-checkbox');
+    expect(html).toContain('role="group"');
+    expect(html).toContain('aria-label="Competition Format"');
+    expect(html).toContain('aria-label="Team Roster Policy"');
+    expect(html).toContain('aria-label="Roster Transfer Policy"');
     expect(html).toContain('ms-info-tip');
     expect(html).toContain('lucide-info');
     expect(html).not.toContain('bi-info-circle');
+    expect(html).not.toContain('aria-label="About League Name"');
+    expect(html).not.toContain('min(completed');
     expect(html).toContain('Show Badge on Stage');
+    expect(html).not.toContain('Save Settings');
+
+    const regularOffHtml = await renderToString(
+      createSSRApp({
+        render: () =>
+          h(LeagueSettingsForm, {
+            leagueName: 'Taproom Tuesday Trivia',
+            modelValue: { ...DEFAULT_LEAGUE_SETTINGS, regularsEnabled: false },
+          }),
+      }),
+    );
+    expect(regularOffHtml).toContain('Enable Regular Badges');
+    expect(regularOffHtml).not.toContain('Badge Label');
+    expect(regularOffHtml).not.toContain('Threshold %');
+    expect(regularOffHtml).not.toContain('Window Games');
+    expect(regularOffHtml).not.toContain('Count Exhibition Games');
+    expect(regularOffHtml).not.toContain('Show Badge on Stage');
   });
 
   it('renders LeagueHostsSection with invite link generator, exact lookup, and role badges', async () => {

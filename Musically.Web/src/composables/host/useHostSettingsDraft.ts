@@ -17,11 +17,14 @@ export interface HostSettingsDraftSource {
   canSelectSpeaker: () => boolean;
   selectedOutputDeviceId: () => string;
   chatOptions?: () => ChatOptionsDto;
+  isTeamsMode?: () => boolean;
+  showTeamMembersOnStage?: () => boolean;
 }
 
 export interface HostSettingsSavePayload {
   options: UpdateRoomOptionsInputDto | null;
   speakerDeviceId: string | null;
+  showTeamMembersOnStage?: boolean;
 }
 
 /**
@@ -45,6 +48,7 @@ export function useHostSettingsDraft(
   const draftChatEnabled = shallowRef(resolvedChatSource().enabled);
   const draftAllowPublicChatDuringActivePlay = shallowRef(resolvedChatSource().allowPublicChatDuringActivePlay);
   const draftGlobalChatMute = shallowRef(resolvedChatSource().globalMute);
+  const draftShowTeamMembersOnStage = shallowRef(source.showTeamMembersOnStage?.() ?? true);
 
   function bindCleanPropSync<T>(getter: () => T, draft: { value: T }): void {
     watch(getter, (next, prev) => {
@@ -61,6 +65,7 @@ export function useHostSettingsDraft(
   bindCleanPropSync(() => resolvedChatSource().enabled, draftChatEnabled);
   bindCleanPropSync(() => resolvedChatSource().allowPublicChatDuringActivePlay, draftAllowPublicChatDuringActivePlay);
   bindCleanPropSync(() => resolvedChatSource().globalMute, draftGlobalChatMute);
+  bindCleanPropSync(() => source.showTeamMembersOnStage?.() ?? true, draftShowTeamMembersOnStage);
 
   const speakerDirty = computed(
     () => source.canSelectSpeaker() && draftSpeakerDeviceId.value !== normalizedSelectedSpeakerId.value,
@@ -84,6 +89,11 @@ export function useHostSettingsDraft(
       draftGlobalChatMute.value !== current.globalMute
     );
   });
+  const showTeamMembersDirty = computed(
+    () =>
+      (source.isTeamsMode?.() ?? false) &&
+      draftShowTeamMembersOnStage.value !== (source.showTeamMembersOnStage?.() ?? true),
+  );
 
   const dirtyChangeCount = computed(() => {
     const flags = [
@@ -92,6 +102,7 @@ export function useHostSettingsDraft(
       summaryDelayDirty.value,
       revealIntervalDirty.value,
       chatDirty.value,
+      showTeamMembersDirty.value,
     ];
     return flags.filter(Boolean).length;
   });
@@ -119,6 +130,7 @@ export function useHostSettingsDraft(
     draftChatEnabled.value = currentChat.enabled;
     draftAllowPublicChatDuringActivePlay.value = currentChat.allowPublicChatDuringActivePlay;
     draftGlobalChatMute.value = currentChat.globalMute;
+    draftShowTeamMembersOnStage.value = source.showTeamMembersOnStage?.() ?? true;
   }
 
   function saveSettings(): void {
@@ -157,6 +169,7 @@ export function useHostSettingsDraft(
     onSave({
       options: hasOptionPatch ? options : null,
       speakerDeviceId: speakerDirty.value ? draftSpeakerDeviceId.value : null,
+      showTeamMembersOnStage: showTeamMembersDirty.value ? draftShowTeamMembersOnStage.value : undefined,
     });
   }
 
@@ -169,11 +182,13 @@ export function useHostSettingsDraft(
     draftChatEnabled,
     draftAllowPublicChatDuringActivePlay,
     draftGlobalChatMute,
+    draftShowTeamMembersOnStage,
     speakerDirty,
     autoAdvanceDirty,
     summaryDelayDirty,
     revealIntervalDirty,
     chatDirty,
+    showTeamMembersDirty,
     dirtyChangeCount,
     hasUnsavedChanges,
     selectSummaryDelay,

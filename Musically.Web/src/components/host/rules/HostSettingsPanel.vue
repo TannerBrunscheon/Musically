@@ -7,11 +7,12 @@ import {
   RefreshCw,
   SlidersHorizontal,
   Speaker,
+  Users,
   Volume2,
 } from '@lucide/vue';
 import { computed, onMounted, shallowRef } from 'vue';
-import MatchEventSettingsSection from '@/components/host/setup/MatchEventSettingsSection.vue';
 import InfoTooltip from '@/components/shared/InfoTooltip.vue';
+import UnsavedChangesBar from '@/components/shared/UnsavedChangesBar.vue';
 import { useOptionalHostSession } from '@/composables/host/hostSessionContext';
 import {
   type HostSettingsSavePayload,
@@ -20,6 +21,7 @@ import {
 import {
   type AudioOutputDeviceOption,
   type ChatOptionsDto,
+  CompetitionFormat,
   DEFAULT_CHAT_OPTIONS,
   DEFAULT_MATCH_EVENT_SETTINGS,
   type HostAudioStatus,
@@ -103,20 +105,32 @@ const resolvedChatOptions = computed<ChatOptionsDto>(() =>
 );
 
 const isFinished = computed(() => resolvedStatus.value === RoomStatus.Finished);
-const isMatchSettingsLocked = computed(() => resolvedStatus.value !== RoomStatus.Lobby);
-const resolvedMatchSettings = computed<MatchEventSettingsDto>({
-  get: () => props.matchSettings ?? DEFAULT_MATCH_EVENT_SETTINGS,
-  set: (next: MatchEventSettingsDto) => {
-    emit('update-match-settings', next);
-  },
-});
+const resolvedMatchSettings = computed<MatchEventSettingsDto>(
+  () => props.matchSettings ?? DEFAULT_MATCH_EVENT_SETTINGS,
+);
+const isTeamsMode = computed(
+  () => resolvedMatchSettings.value.competitionFormat === CompetitionFormat.Teams,
+);
 const hasDefaultSpeakerOption = computed(() =>
   resolvedOutputDevices.value.some((device) => device.deviceId === 'default'),
 );
 
 async function dispatchSavePayload(payload: HostSettingsSavePayload): Promise<void> {
+  if (payload.showTeamMembersOnStage !== undefined) {
+    emit('update-match-settings', {
+      ...resolvedMatchSettings.value,
+      showTeamMembersOnStage: payload.showTeamMembersOnStage,
+    });
+  }
+
   if (!session) {
-    emit('save-settings', payload);
+    if (payload.options || payload.speakerDeviceId) {
+      emit('save-settings', payload);
+    }
+    return;
+  }
+
+  if (!payload.options && !payload.speakerDeviceId) {
     return;
   }
 
@@ -143,6 +157,8 @@ const draft = useHostSettingsDraft(
     canSelectSpeaker: () => resolvedCanSelectSpeaker.value,
     selectedOutputDeviceId: () => resolvedSelectedOutputDeviceId.value,
     chatOptions: () => resolvedChatOptions.value,
+    isTeamsMode: () => isTeamsMode.value,
+    showTeamMembersOnStage: () => resolvedMatchSettings.value.showTeamMembersOnStage,
   },
   (payload) => {
     void dispatchSavePayload(payload);
@@ -157,6 +173,7 @@ const {
   draftChatEnabled,
   draftAllowPublicChatDuringActivePlay,
   draftGlobalChatMute,
+  draftShowTeamMembersOnStage,
   dirtyChangeCount,
   hasUnsavedChanges,
   handleCustomSummaryInput: handleSummaryDelayInput,
@@ -191,6 +208,7 @@ defineExpose({
   draftChatEnabled,
   draftAllowPublicChatDuringActivePlay,
   draftGlobalChatMute,
+  draftShowTeamMembersOnStage,
   hasUnsavedChanges,
   dirtyChangeCount,
   discardChanges,
@@ -206,11 +224,12 @@ defineExpose({
         <div>
           <h2 id="settings-live-heading" class="text-lg font-bold mb-1 inline-flex items-center gap-2">
             <SlidersHorizontal :size="18" class="text-accent shrink-0" aria-hidden="true" />
-            <span>Live Audio &amp; Pacing</span>
+            <span>Show Controls</span>
           </h2>
           <p class="text-xs text-ink-muted mb-0">
-            Safe to adjust in Lobby or during live gameplay; save changes below when ready.
-            Lobby-locked gameplay rules live in the <strong class="text-ink">Game Rules</strong> tab.
+            Live controls that never lock &mdash; adjust anytime during Lobby or gameplay and save
+            changes below. Locked rules live in the <strong class="text-ink">Game Rules</strong>
+            tab.
           </p>
         </div>
         <span class="ms-badge bg-canvas border border-white/15 text-ink px-2 py-1">
@@ -411,49 +430,47 @@ defineExpose({
           </div>
         </div>
 
-        <!-- Match / Event Settings (bottom of Settings panel — editable in Lobby, read-only after Round 1) -->
-        <div class="lg:col-span-2" data-testid="settings-match-event-slot">
-          <MatchEventSettingsSection
-            v-model="resolvedMatchSettings"
-            :locked="isMatchSettingsLocked"
-            :disabled="resolvedBusyAction"
-            id-prefix="settingsMatch"
-          />
+        <!-- Show Team Members on Stage (live toggle, Teams Mode only) -->
+        <div
+          v-if="isTeamsMode"
+          class="lg:col-span-2 ms-subcard p-3"
+          data-testid="show-controls-team-members"
+        >
+          <div class="font-semibold text-xs text-ink mb-2 inline-flex items-center gap-1">
+            <Users :size="14" class="text-accent shrink-0" aria-hidden="true" />
+            <span>Teams Display</span>
+          </div>
+          <div class="inline-flex items-center gap-1">
+            <label
+              class="inline-flex items-center gap-2 text-xs font-semibold text-ink cursor-pointer"
+              for="showControlsTeamMembers"
+            >
+              <input
+                id="showControlsTeamMembers"
+                v-model="draftShowTeamMembersOnStage"
+                class="ms-switch"
+                type="checkbox"
+                switch
+                role="switch"
+                :disabled="resolvedBusyAction || isFinished"
+              />
+              <span>Show Team Members on Stage</span>
+            </label>
+            <InfoTooltip
+              label="Show Team Members on Stage"
+              text="When off, the Stage Display shows only team names and scores without listing individual teammates underneath."
+            />
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- Floating Bottom-Right Save Bar (visible only when changes are pending) -->
-    <div
-      v-if="hasUnsavedChanges"
-      class="fixed bottom-0 right-0 m-3 md:m-4 z-30 ms-card border-accent p-3 shadow-lg flex items-center gap-3 flex-wrap"
-      role="region"
-      aria-label="Unsaved settings changes"
-    >
-      <div class="text-xs">
-        <span class="font-bold text-accent">
-          {{ dirtyChangeCount }} unsaved change{{ dirtyChangeCount === 1 ? '' : 's' }}
-        </span>
-      </div>
-      <div class="flex items-center gap-2">
-        <button
-          type="button"
-          class="ms-btn ms-btn-sm ms-btn-ghost"
-          :disabled="resolvedBusyAction"
-          @click="discardChanges"
-        >
-          Discard
-        </button>
-        <button
-          type="button"
-          class="ms-btn ms-btn-sm ms-btn-accent px-3"
-          :disabled="resolvedBusyAction"
-          @click="saveSettings"
-        >
-          <span v-if="resolvedBusyAction" class="ms-spinner w-3.5 h-3.5"></span>
-          <span>Save Changes</span>
-        </button>
-      </div>
-    </div>
+    <UnsavedChangesBar
+      :change-count="hasUnsavedChanges ? dirtyChangeCount : 0"
+      :busy="resolvedBusyAction"
+      aria-label="Unsaved show controls changes"
+      @discard="discardChanges"
+      @save="saveSettings"
+    />
   </div>
 </template>
