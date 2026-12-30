@@ -2,13 +2,20 @@
 import { Trophy } from '@lucide/vue';
 import { computed } from 'vue';
 import InfoTooltip from '@/components/shared/InfoTooltip.vue';
-import { type ScoringRulesDto, ScoringMode } from '@/types/game';
+import type { ScoringRulesDto } from '@/types/game';
 import { DECAY_CURVE_OPTIONS, getDecayCurveDescription } from '@/utils/gameRulePresets';
+import { buildDecaySparkline } from '@/utils/ruleVisualizers';
 
-const props = defineProps<{
-  scoring: ScoringRulesDto;
-  disabled: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    scoring: ScoringRulesDto;
+    songDurationSeconds?: number;
+    disabled: boolean;
+  }>(),
+  {
+    songDurationSeconds: 60,
+  },
+);
 
 const emit = defineEmits<{
   update: [patch: Partial<ScoringRulesDto>];
@@ -16,6 +23,10 @@ const emit = defineEmits<{
 
 const activeDecayDescription = computed(() =>
   getDecayCurveDescription(props.scoring.decayCurve),
+);
+
+const sparkline = computed(() =>
+  buildDecaySparkline(props.scoring, props.songDurationSeconds),
 );
 </script>
 
@@ -26,24 +37,39 @@ const activeDecayDescription = computed(() =>
       <span>Scoring</span>
     </h3>
 
-    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-      <div class="sm:col-span-2">
-        <div class="inline-flex items-center mb-1">
-          <label for="ruleRollupMode" class="text-xs text-ink-muted font-semibold">Rollup Mode</label>
-          <InfoTooltip label="Rollup Mode" text="Absolute adds up all round points directly. Relative awards the round winner a fixed target score and scales everyone else proportionally." />
-        </div>
-        <select
-          id="ruleRollupMode"
-          class="ms-select ms-select-sm"
-          :value="scoring.scoringMode"
-          :disabled="disabled"
-          @change="emit('update', { scoringMode: Number(($event.target as HTMLSelectElement).value) as ScoringMode })"
-        >
-          <option :value="ScoringMode.Absolute">Absolute (sum round points)</option>
-          <option :value="ScoringMode.Relative">Relative (round winners earn target pts)</option>
-        </select>
+    <div class="ms-subcard p-2.5 flex flex-col gap-1.5" data-testid="scoring-decay-sparkline">
+      <div class="flex justify-between items-center text-[0.7rem] text-ink-muted">
+        <span class="font-semibold text-ink">Point Decay Preview</span>
+        <span class="cp-mono">
+          {{ sparkline.startPoints }} &rarr; {{ sparkline.endPoints }} pts
+        </span>
       </div>
+      <svg
+        viewBox="0 0 260 64"
+        class="w-full h-16 overflow-visible"
+        role="img"
+        :aria-label="`Point decay curve from ${sparkline.startPoints} points at 0 seconds to ${sparkline.endPoints} points at ${songDurationSeconds} seconds`"
+      >
+        <line x1="6" y1="58" x2="254" y2="58" stroke="rgb(255 255 255 / 0.12)" stroke-width="1" />
+        <line x1="6" y1="6" x2="254" y2="6" stroke="rgb(255 255 255 / 0.08)" stroke-dasharray="3 3" stroke-width="1" />
+        <path :d="sparkline.areaPath" fill="color-mix(in srgb, var(--color-accent) 18%, transparent)" />
+        <polyline
+          :points="sparkline.polyline"
+          fill="none"
+          stroke="var(--color-accent)"
+          stroke-width="2.25"
+          stroke-linejoin="round"
+          stroke-linecap="round"
+        />
+      </svg>
+      <div class="flex justify-between text-[0.68rem] text-ink-muted cp-mono">
+        <span>0s</span>
+        <span>{{ Math.round(songDurationSeconds / 2) }}s ({{ sparkline.midPoints }} pts)</span>
+        <span>{{ songDurationSeconds }}s</span>
+      </div>
+    </div>
 
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
       <div class="sm:col-span-2">
         <div class="inline-flex items-center mb-1">
           <label for="ruleDecayCurve" class="text-xs text-ink-muted font-semibold">Point Drop Curve</label>
@@ -132,24 +158,6 @@ const activeDecayDescription = computed(() =>
           :value="scoring.wrongGuessPenalty"
           :disabled="disabled"
           @input="emit('update', { wrongGuessPenalty: Number(($event.target as HTMLInputElement).value) })"
-        />
-      </div>
-
-      <div v-if="scoring.scoringMode === ScoringMode.Relative" class="sm:col-span-2">
-        <div class="inline-flex items-center mb-1">
-          <label for="ruleRelativeRoundTarget" class="text-xs text-ink-muted">Round Winner Points</label>
-          <InfoTooltip label="Round Winner Points" text="In Relative mode, whoever wins a round earns this many Game points (default 1,000). Everyone else earns a proportional share." />
-        </div>
-        <input
-          id="ruleRelativeRoundTarget"
-          type="number"
-          class="ms-input ms-input-sm"
-          min="100"
-          max="10000"
-          step="100"
-          :value="scoring.relativeRoundTargetPoints"
-          :disabled="disabled"
-          @input="emit('update', { relativeRoundTargetPoints: Number(($event.target as HTMLInputElement).value) })"
         />
       </div>
     </div>
