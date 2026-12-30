@@ -157,27 +157,27 @@ async function copyJoinCode(team: LeagueTeamDto) {
 </script>
 
 <template>
-  <div class="d-flex flex-column gap-3">
-    <div v-if="!isTeamLeague" class="ms-card p-4 text-light">
-      <h2 class="h5 mb-1">Solo League Roster</h2>
-      <p class="text-body-secondary small mb-0">
+  <div class="flex flex-col gap-3">
+    <div v-if="!isTeamLeague" class="ms-card p-4 text-ink">
+      <h2 class="text-lg font-bold mb-1">Solo League Roster</h2>
+      <p class="text-ink-muted text-xs mb-0">
         Players compete individually in Solo Leagues. Signed-in players enroll automatically via League Auto-Enroll and appear in League Standings.
       </p>
     </div>
 
     <template v-else>
-      <div v-if="error" class="alert alert-danger py-2 small mb-0">{{ error }}</div>
-      <div v-if="success" class="alert alert-success py-2 small mb-0">{{ success }}</div>
+      <div v-if="error" class="ms-alert ms-alert-danger py-2 text-xs mb-0">{{ error }}</div>
+      <div v-if="success" class="ms-alert ms-alert-success py-2 text-xs mb-0">{{ success }}</div>
 
-      <div v-if="pendingArchiveTeam" class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2 mb-0">
-        <div class="small">
+      <div v-if="pendingArchiveTeam" class="ms-alert ms-alert-warning flex flex-wrap items-center justify-between gap-2 mb-0">
+        <div class="text-xs">
           <strong>Archive {{ pendingArchiveTeam.name }}?</strong>
           {{ archiveWarningMessage }}
         </div>
-        <div class="d-flex gap-2">
+        <div class="flex gap-2">
           <button
             type="button"
-            class="btn btn-danger btn-sm fw-semibold"
+            class="ms-btn ms-btn-sm ms-btn-danger"
             :disabled="busy"
             @click="leaveTeam(pendingArchiveTeam, true)"
           >
@@ -185,7 +185,7 @@ async function copyJoinCode(team: LeagueTeamDto) {
           </button>
           <button
             type="button"
-            class="btn btn-outline-light btn-sm"
+            class="ms-btn ms-btn-sm ms-btn-outline-light"
             :disabled="busy"
             @click="pendingArchiveTeam = null; archiveWarningMessage = ''"
           >
@@ -194,51 +194,51 @@ async function copyJoinCode(team: LeagueTeamDto) {
         </div>
       </div>
 
-      <div v-if="!currentUserId" class="ms-card p-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
-        <div class="small text-light">
+      <div v-if="!currentUserId" class="ms-card p-3 flex flex-wrap items-center justify-between gap-2">
+        <div class="text-xs text-ink">
           Sign in to create a team, become a Captain, or join a team with a code.
         </div>
         <a
           :href="`/api/auth/login?returnUrl=${encodeURIComponent(`/leagues/${league.slug}`)}`"
-          class="btn btn-warning btn-sm fw-semibold text-dark"
+          class="ms-btn ms-btn-sm ms-btn-accent"
         >
           Sign in to create or join a team
         </a>
       </div>
 
       <div v-else class="ms-card p-3">
-        <div class="row g-3">
-          <div v-if="canCreateTeam" class="col-md-6">
-            <label class="form-label small fw-semibold" for="create-league-team-name">Create a League Team</label>
-            <form class="input-group input-group-sm" @submit.prevent="createTeam">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div v-if="canCreateTeam">
+            <label class="block text-xs font-semibold mb-1" for="create-league-team-name">Create a League Team</label>
+            <form class="flex items-stretch" @submit.prevent="createTeam">
               <input
                 id="create-league-team-name"
                 v-model="newTeamName"
                 type="text"
                 maxlength="48"
-                class="form-control bg-black text-light border-secondary"
+                class="ms-input ms-input-sm rounded-r-none border-r-0 flex-1 min-w-0"
                 placeholder="Trivia Wizards"
                 :disabled="busy"
               />
-              <button type="submit" class="btn btn-warning fw-semibold" :disabled="busy || !newTeamName.trim()">
+              <button type="submit" class="ms-btn ms-btn-sm ms-btn-accent rounded-l-none shrink-0" :disabled="busy || !newTeamName.trim()">
                 Create Team
               </button>
             </form>
           </div>
 
-          <div class="col-md-6">
-            <label class="form-label small fw-semibold" for="join-league-team-code">Join Team by Code</label>
-            <form class="input-group input-group-sm" @submit.prevent="joinTeam">
+          <div>
+            <label class="block text-xs font-semibold mb-1" for="join-league-team-code">Join Team by Code</label>
+            <form class="flex items-stretch" @submit.prevent="joinTeam">
               <input
                 id="join-league-team-code"
                 v-model="joinCodeInput"
                 type="text"
                 maxlength="8"
-                class="form-control bg-black text-light border-secondary text-uppercase"
+                class="ms-input ms-input-sm rounded-r-none border-r-0 flex-1 min-w-0 uppercase"
                 placeholder="Team join code"
                 :disabled="busy"
               />
-              <button type="submit" class="btn btn-outline-warning fw-semibold" :disabled="busy || joinCodeInput.trim().length < 4">
+              <button type="submit" class="ms-btn ms-btn-sm ms-btn-outline-accent rounded-l-none shrink-0" :disabled="busy || joinCodeInput.trim().length < 4">
                 Join Team
               </button>
             </form>
@@ -246,104 +246,107 @@ async function copyJoinCode(team: LeagueTeamDto) {
         </div>
       </div>
 
-      <div v-if="teams.length === 0" class="ms-card p-4 text-center text-body-secondary">
+      <div v-if="teams.length === 0" class="ms-card p-4 text-center text-ink-muted">
         No persistent teams yet. Create a team above to start building the League roster.
       </div>
 
-      <div v-else class="row g-3">
-        <div v-for="team in teams" :key="team.teamId" class="col-md-6">
-          <div class="ms-card p-3 h-100 d-flex flex-column gap-2" :class="{ 'border-warning': myTeamId === team.teamId }">
-            <div class="d-flex justify-content-between align-items-start gap-2">
-              <div>
-                <h3 class="h6 mb-0">
-                  {{ team.name }}
-                  <span v-if="team.isSoloEntity" class="badge bg-secondary ms-1">Solo</span>
-                </h3>
-                <div class="small text-body-secondary">
-                  {{ team.members.length }} / {{ league.settings.maxTeamSize }} members
-                </div>
-              </div>
-              <div v-if="team.joinCode" class="d-flex align-items-center gap-1">
-                <code class="small px-2 py-1 rounded bg-black border border-secondary text-warning">{{ team.joinCode }}</code>
-                <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" @click="copyJoinCode(team)">
-                  {{ copiedTeamId === team.teamId ? 'Copied' : 'Copy' }}
-                </button>
+      <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <div
+          v-for="team in teams"
+          :key="team.teamId"
+          class="ms-card p-3 h-full flex flex-col gap-2"
+          :class="{ 'border-accent': myTeamId === team.teamId }"
+        >
+          <div class="flex justify-between items-start gap-2">
+            <div>
+              <h3 class="text-sm font-bold mb-0 flex items-center gap-1.5">
+                <span>{{ team.name }}</span>
+                <span v-if="team.isSoloEntity" class="ms-badge ms-badge-muted">Solo</span>
+              </h3>
+              <div class="text-xs text-ink-muted">
+                {{ team.members.length }} / {{ league.settings.maxTeamSize }} members
               </div>
             </div>
+            <div v-if="team.joinCode" class="flex items-center gap-1">
+              <code class="text-xs font-mono px-2 py-0.5 rounded bg-canvas border border-white/15 text-accent">{{ team.joinCode }}</code>
+              <button type="button" class="ms-btn ms-btn-sm ms-btn-ghost py-0.5 px-2 text-xs" @click="copyJoinCode(team)">
+                {{ copiedTeamId === team.teamId ? 'Copied' : 'Copy' }}
+              </button>
+            </div>
+          </div>
 
-            <ul class="list-group list-group-flush flex-grow-1">
-              <li
-                v-for="m in team.members"
-                :key="m.userId"
-                class="list-group-item bg-transparent border-secondary px-0 py-1 d-flex justify-content-between align-items-center small"
-              >
-                <span class="d-flex align-items-center gap-2">
-                  <span>{{ m.displayName }}</span>
-                  <span
-                    v-if="props.regularUserLabels?.[m.userId]"
-                    class="badge text-bg-info"
-                  >
-                    {{ props.regularUserLabels[m.userId] }}
-                  </span>
+          <ul class="list-none m-0 p-0 divide-y divide-white/10 flex-1">
+            <li
+              v-for="m in team.members"
+              :key="m.userId"
+              class="py-1.5 flex justify-between items-center gap-2 text-xs"
+            >
+              <span class="flex items-center gap-2 min-w-0">
+                <span class="truncate">{{ m.displayName }}</span>
+                <span
+                  v-if="props.regularUserLabels?.[m.userId]"
+                  class="ms-badge ms-badge-info"
+                >
+                  {{ props.regularUserLabels[m.userId] }}
                 </span>
-                <div class="d-flex align-items-center gap-2">
-                  <button
-                    v-if="m.role !== LeagueTeamRole.Captain && (isAdmin || (currentUserId && team.captainUserId === currentUserId))"
-                    type="button"
-                    class="btn btn-outline-warning btn-sm py-0 px-2"
-                    :disabled="busy"
-                    @click="makeCaptain(team, m.userId, m.displayName)"
-                  >
-                    Make Captain
-                  </button>
-                  <span class="badge" :class="m.role === LeagueTeamRole.Captain ? 'bg-warning text-dark' : 'bg-secondary'">
-                    {{ m.role === LeagueTeamRole.Captain ? 'Captain' : 'Member' }}
-                  </span>
-                </div>
-              </li>
-              <li v-if="team.members.length === 0" class="list-group-item bg-transparent border-secondary px-0 py-1 small text-body-secondary">
-                No active members
-              </li>
-            </ul>
+              </span>
+              <div class="flex items-center gap-2 shrink-0">
+                <button
+                  v-if="m.role !== LeagueTeamRole.Captain && (isAdmin || (currentUserId && team.captainUserId === currentUserId))"
+                  type="button"
+                  class="ms-btn ms-btn-sm ms-btn-outline-accent py-0.5 px-2 text-xs"
+                  :disabled="busy"
+                  @click="makeCaptain(team, m.userId, m.displayName)"
+                >
+                  Make Captain
+                </button>
+                <span class="ms-badge" :class="m.role === LeagueTeamRole.Captain ? 'ms-badge-accent' : 'ms-badge-muted'">
+                  {{ m.role === LeagueTeamRole.Captain ? 'Captain' : 'Member' }}
+                </span>
+              </div>
+            </li>
+            <li v-if="team.members.length === 0" class="py-1.5 text-xs text-ink-muted">
+              No active members
+            </li>
+          </ul>
 
-            <div class="d-flex flex-wrap gap-2 pt-1">
-              <button
-                v-if="myTeamId === team.teamId"
-                type="button"
-                class="btn btn-outline-danger btn-sm"
-                :disabled="busy"
-                @click="leaveTeam(team, false)"
-              >
-                Leave Team
-              </button>
-              <button
-                v-if="isAdmin"
-                type="button"
-                class="btn btn-outline-secondary btn-sm"
-                :disabled="busy"
-                @click="archiveTeam(team)"
-              >
-                Archive
-              </button>
-            </div>
+          <div class="flex flex-wrap gap-2 pt-1">
+            <button
+              v-if="myTeamId === team.teamId"
+              type="button"
+              class="ms-btn ms-btn-sm ms-btn-outline-danger"
+              :disabled="busy"
+              @click="leaveTeam(team, false)"
+            >
+              Leave Team
+            </button>
+            <button
+              v-if="isAdmin"
+              type="button"
+              class="ms-btn ms-btn-sm ms-btn-ghost"
+              :disabled="busy"
+              @click="archiveTeam(team)"
+            >
+              Archive
+            </button>
+          </div>
 
-            <div v-if="isAdmin" class="input-group input-group-sm pt-1">
-              <input
-                v-model="addMemberQuery"
-                type="text"
-                class="form-control bg-black text-light border-secondary"
-                placeholder="Exact username/email to add"
-                :disabled="busy"
-              />
-              <button
-                type="button"
-                class="btn btn-outline-light"
-                :disabled="busy || !addMemberQuery.trim()"
-                @click="adminAddMember(team.teamId)"
-              >
-                Add
-              </button>
-            </div>
+          <div v-if="isAdmin" class="flex items-stretch pt-1">
+            <input
+              v-model="addMemberQuery"
+              type="text"
+              class="ms-input ms-input-sm rounded-r-none border-r-0 flex-1 min-w-0"
+              placeholder="Exact username/email to add"
+              :disabled="busy"
+            />
+            <button
+              type="button"
+              class="ms-btn ms-btn-sm ms-btn-outline-light rounded-l-none shrink-0"
+              :disabled="busy || !addMemberQuery.trim()"
+              @click="adminAddMember(team.teamId)"
+            >
+              Add
+            </button>
           </div>
         </div>
       </div>

@@ -70,9 +70,9 @@ function submitReply(): void {
 </script>
 
 <template>
-  <div class="d-flex flex-column gap-2" :data-testid="`host-chat-panel-${mode}`">
-    <div class="d-flex flex-column gap-2 overflow-auto" style="max-height: 18rem">
-      <p v-if="messages.length === 0" class="text-secondary small mb-0">
+  <div class="flex flex-col gap-2" :data-testid="`host-chat-panel-${mode}`">
+    <div class="flex flex-col gap-2 overflow-y-auto max-h-[18rem]">
+      <p v-if="messages.length === 0" class="text-ink-muted text-xs mb-0">
         {{
           mode === 'public'
             ? 'Public room chat messages appear here in real time.'
@@ -83,40 +83,40 @@ function submitReply(): void {
       <article
         v-for="msg in messages"
         :key="msg.messageId"
-        class="ms-subcard p-2 small"
+        class="ms-subcard p-2 text-xs"
         :class="[
-          msg.isHost ? 'border-warning' : '',
+          msg.isHost ? 'border-accent' : '',
           msg.isResolved ? 'opacity-75' : '',
         ]"
       >
-        <div class="d-flex justify-content-between align-items-center gap-2 mb-1 flex-wrap">
-          <div class="d-flex align-items-center gap-1 min-w-0">
-            <span class="fw-semibold text-truncate" :class="msg.isHost ? 'text-warning' : 'text-light'">
+        <div class="flex justify-between items-center gap-2 mb-1 flex-wrap">
+          <div class="flex items-center gap-1 min-w-0">
+            <span class="font-semibold truncate" :class="msg.isHost ? 'text-accent' : 'text-ink'">
               {{ msg.senderDisplayName }}
             </span>
-            <span v-if="msg.isHost" class="badge text-bg-warning text-dark">Host</span>
+            <span v-if="msg.isHost" class="ms-badge ms-badge-accent">Host</span>
             <span
               v-if="msg.senderPlayerId && mutedSet.has(msg.senderPlayerId)"
-              class="badge text-bg-danger"
+              class="ms-badge ms-badge-danger"
             >
               Muted
             </span>
-            <span v-if="mode === 'direct' && msg.isResolved" class="badge text-bg-success">
+            <span v-if="mode === 'direct' && msg.isResolved" class="ms-badge ms-badge-success">
               Resolved
             </span>
           </div>
-          <span class="text-secondary flex-shrink-0" style="font-size: 0.72rem">
+          <span class="text-ink-muted shrink-0 text-[0.72rem]">
             {{ formatTime(msg.sentAtUtc) }}
           </span>
         </div>
 
-        <div class="text-light text-break mb-1">{{ msg.text }}</div>
+        <div class="text-ink break-words mb-1">{{ msg.text }}</div>
 
-        <div v-if="!msg.isHost && msg.senderPlayerId" class="d-flex flex-wrap gap-1 pt-1">
+        <div v-if="!msg.isHost && msg.senderPlayerId" class="flex flex-wrap gap-1 pt-1">
           <button
             v-if="mode === 'direct'"
             type="button"
-            class="btn btn-sm ms-btn-ghost py-0 px-2"
+            class="ms-btn ms-btn-sm ms-btn-ghost py-0.5 px-2 text-xs"
             data-testid="host-chat-reply-btn"
             @click="startReply(msg)"
           >
@@ -125,7 +125,7 @@ function submitReply(): void {
           <button
             v-if="mode === 'direct'"
             type="button"
-            class="btn btn-sm ms-btn-ghost py-0 px-2"
+            class="ms-btn ms-btn-sm ms-btn-ghost py-0.5 px-2 text-xs"
             data-testid="host-chat-resolve-btn"
             @click="emit('resolve', msg.messageId, !msg.isResolved)"
           >
@@ -133,7 +133,7 @@ function submitReply(): void {
           </button>
           <button
             type="button"
-            class="btn btn-sm ms-btn-ghost py-0 px-2"
+            class="ms-btn ms-btn-sm ms-btn-ghost py-0.5 px-2 text-xs"
             :class="mutedSet.has(msg.senderPlayerId) ? 'text-success' : 'text-danger'"
             data-testid="host-chat-mute-btn"
             @click="emit('toggle-mute', msg.senderPlayerId, !mutedSet.has(msg.senderPlayerId))"
@@ -146,14 +146,14 @@ function submitReply(): void {
 
     <form
       v-if="mode === 'public'"
-      class="d-flex gap-2 pt-1 border-top border-secondary-subtle"
+      class="flex gap-2 pt-2 border-t border-white/10"
       @submit.prevent="submitAnnouncement"
     >
       <input
         v-model="announcementText"
         type="text"
         maxlength="240"
-        class="form-control form-control-sm bg-dark text-light border-secondary"
+        class="ms-input ms-input-sm flex-1 min-w-0"
         placeholder="Send announcement to room..."
         aria-label="Host room chat announcement"
         :disabled="sending"
@@ -161,7 +161,7 @@ function submitReply(): void {
       />
       <button
         type="submit"
-        class="btn btn-sm btn-warning fw-semibold text-dark flex-shrink-0"
+        class="ms-btn ms-btn-sm ms-btn-accent shrink-0"
         :disabled="sending || !announcementText.trim()"
         data-testid="host-chat-announcement-send-btn"
       >
@@ -171,25 +171,25 @@ function submitReply(): void {
 
     <form
       v-else-if="replyingToMessage"
-      class="d-flex flex-column gap-2 pt-2 border-top border-secondary-subtle"
+      class="flex flex-col gap-2 pt-2 border-t border-white/10"
       @submit.prevent="submitReply"
     >
-      <div class="d-flex justify-content-between align-items-center small">
+      <div class="flex justify-between items-center text-xs">
         <span class="text-info">Replying privately to {{ replyingToMessage.senderDisplayName }}</span>
         <button
           type="button"
-          class="btn btn-sm ms-btn-ghost py-0 px-2"
+          class="ms-btn ms-btn-sm ms-btn-ghost py-0.5 px-2 text-xs"
           @click="cancelReply"
         >
           Cancel
         </button>
       </div>
-      <div class="d-flex gap-2">
+      <div class="flex gap-2">
         <input
           v-model="replyText"
           type="text"
           maxlength="240"
-          class="form-control form-control-sm bg-dark text-light border-secondary"
+          class="ms-input ms-input-sm flex-1 min-w-0"
           placeholder="Private reply..."
           aria-label="Host private reply"
           :disabled="sending"
@@ -197,7 +197,7 @@ function submitReply(): void {
         />
         <button
           type="submit"
-          class="btn btn-sm btn-info fw-semibold text-dark flex-shrink-0"
+          class="ms-btn ms-btn-sm ms-btn-info shrink-0"
           :disabled="sending || !replyText.trim()"
           data-testid="host-chat-reply-send-btn"
         >

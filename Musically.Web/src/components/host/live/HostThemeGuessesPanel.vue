@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { HelpCircle, RotateCcw, Trophy, X } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import {
   ThemeRevealTiming,
@@ -76,63 +77,64 @@ const rewardLabel = computed(() => {
 <template>
   <section
     v-if="themeState?.isThemeRound"
-    class="ms-card p-3 d-flex flex-column gap-2"
+    class="ms-card p-3 flex flex-col gap-2"
     data-testid="host-theme-guesses-panel"
   >
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div class="flex justify-between items-center flex-wrap gap-2">
       <div>
-        <h3 class="h6 fw-bold mb-0">
-          <i class="bi bi-question-diamond-fill text-warning me-1"></i>Round Theme Guesses
+        <h3 class="text-sm font-bold mb-0 inline-flex items-center gap-1.5">
+          <HelpCircle :size="15" class="text-accent shrink-0" aria-hidden="true" />
+          <span>Round Theme Guesses</span>
         </h3>
-        <div class="small text-secondary">
+        <div class="text-xs text-ink-muted">
           Earliest first (FIFO) · {{ timingLabel }} · {{ rewardLabel }} · click multiple to award ties
         </div>
       </div>
-      <div class="d-flex align-items-center gap-2">
+      <div class="flex items-center gap-2">
         <button
           v-if="dismissedCount > 0"
           type="button"
-          class="btn btn-sm ms-btn-ghost py-0 px-2 small"
+          class="ms-btn ms-btn-sm ms-btn-ghost py-0.5 px-2 text-xs"
           data-testid="toggle-dismissed-theme-guesses"
           @click="showDismissed = !showDismissed"
         >
           {{ showDismissed ? 'Hide' : 'Show' }} dismissed ({{ dismissedCount }})
         </button>
-        <span class="badge bg-dark border border-secondary text-light">
+        <span class="ms-badge ms-badge-muted">
           {{ visibleGuesses.length }} guess{{ visibleGuesses.length === 1 ? '' : 'es' }}
         </span>
       </div>
     </div>
 
-    <div v-if="orderedGuesses.length === 0" class="small text-secondary py-2 text-center">
+    <div v-if="orderedGuesses.length === 0" class="text-xs text-ink-muted py-2 text-center">
       Waiting for players to submit theme guesses...
     </div>
 
-    <div v-else-if="visibleGuesses.length === 0" class="small text-secondary py-2 text-center">
+    <div v-else-if="visibleGuesses.length === 0" class="text-xs text-ink-muted py-2 text-center">
       All submitted guesses have been dismissed.
     </div>
 
-    <div v-else class="d-flex flex-column gap-2">
+    <div v-else class="flex flex-col gap-2">
       <div
         v-for="(guess, index) in visibleGuesses"
         :key="guess.guessId"
-        class="ms-subcard p-2 d-flex align-items-center justify-content-between gap-2 flex-wrap"
+        class="ms-subcard p-2.5 flex items-center justify-between gap-2 flex-wrap"
         :class="[
           guess.isWinner ? 'border-success' : '',
           !guess.isWinner && dismissedIds.has(guess.guessId) ? 'opacity-50' : '',
         ]"
         :data-testid="`theme-guess-row-${index}`"
       >
-        <div class="min-w-0 flex-grow-1">
-          <div class="d-flex align-items-center gap-2 flex-wrap">
-            <span class="badge bg-dark border border-secondary text-secondary font-monospace">
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="ms-badge ms-badge-muted font-mono">
               #{{ index + 1 }} · S{{ guess.songNumber }}
             </span>
-            <span class="fw-semibold small text-light text-truncate">{{ guess.displayName }}</span>
-            <span v-if="guess.teamName" class="badge bg-warning text-dark">
+            <span class="font-semibold text-xs text-ink truncate">{{ guess.displayName }}</span>
+            <span v-if="guess.teamName" class="ms-badge ms-badge-accent">
               {{ guess.teamName }}
             </span>
-            <span v-if="guess.isWinner" class="badge text-bg-success">
+            <span v-if="guess.isWinner" class="ms-badge ms-badge-success">
               Winner
               <template v-if="guess.bonusPointsAwarded > 0">
                 (+{{ guess.bonusPointsAwarded }})
@@ -142,51 +144,53 @@ const rewardLabel = computed(() => {
               </template>
             </span>
           </div>
-          <div class="text-warning fw-semibold mt-1 text-break">
+          <div class="text-accent font-semibold mt-1 break-words">
             “{{ guess.guessText }}”
           </div>
         </div>
 
-        <div class="d-flex align-items-center gap-2 flex-shrink-0">
+        <div class="flex items-center gap-2 shrink-0">
           <template v-if="!guess.isWinner">
             <button
               type="button"
-              class="btn btn-sm btn-warning text-dark fw-semibold"
+              class="ms-btn ms-btn-sm ms-btn-accent"
               :disabled="busy"
               @click="emit('select-winner', guess.guessId)"
             >
-              <i class="bi bi-trophy-fill me-1"></i>Pick Winner
+              <Trophy :size="13" aria-hidden="true" />
+              <span>Pick Winner</span>
             </button>
             <button
               v-if="dismissedIds.has(guess.guessId)"
               type="button"
-              class="btn btn-sm btn-outline-secondary py-1 px-2"
+              class="ms-btn ms-btn-sm ms-btn-ghost py-1 px-2"
               title="Restore guess"
               aria-label="Restore guess"
               @click="restoreGuess(guess.guessId)"
             >
-              <i class="bi bi-arrow-counterclockwise"></i>
+              <RotateCcw :size="14" aria-hidden="true" />
             </button>
             <button
               v-else
               type="button"
-              class="btn btn-sm btn-outline-secondary py-1 px-2"
+              class="ms-btn ms-btn-sm ms-btn-ghost py-1 px-2"
               title="Dismiss wrong guess"
               aria-label="Dismiss wrong guess"
               :data-testid="`dismiss-theme-guess-${index}`"
               @click="dismissGuess(guess.guessId)"
             >
-              <i class="bi bi-x-lg"></i>
+              <X :size="14" aria-hidden="true" />
             </button>
           </template>
           <button
             v-else-if="themeState.canUndoWinners"
             type="button"
-            class="btn btn-sm btn-outline-secondary"
+            class="ms-btn ms-btn-sm ms-btn-ghost"
             :disabled="busy"
             @click="emit('unselect-winner', guess.guessId)"
           >
-            <i class="bi bi-arrow-counterclockwise me-1"></i>Undo
+            <RotateCcw :size="13" aria-hidden="true" />
+            <span>Undo</span>
           </button>
         </div>
       </div>

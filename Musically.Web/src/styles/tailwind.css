@@ -142,6 +142,66 @@
     color: #ffffff;
   }
 
+  .ms-btn-success {
+    background-color: var(--color-success);
+    border-color: var(--color-success);
+    color: var(--color-canvas);
+  }
+
+  .ms-btn-success:hover:not(:disabled) {
+    background-color: #34d399;
+    border-color: #34d399;
+    color: var(--color-canvas);
+  }
+
+  .ms-btn-info {
+    background-color: var(--color-info);
+    border-color: var(--color-info);
+    color: var(--color-canvas);
+  }
+
+  .ms-btn-info:hover:not(:disabled) {
+    background-color: #38bdf8;
+    border-color: #38bdf8;
+    color: var(--color-canvas);
+  }
+
+  .ms-btn-outline-danger {
+    background-color: transparent;
+    border-color: rgb(239 68 68 / 0.65);
+    color: #fca5a5;
+  }
+
+  .ms-btn-outline-danger:hover:not(:disabled) {
+    background-color: rgb(239 68 68 / 0.16);
+    border-color: var(--color-danger);
+    color: #fecaca;
+  }
+
+  .ms-btn-outline-info {
+    background-color: transparent;
+    border-color: rgb(13 202 240 / 0.65);
+    color: #67e8f9;
+  }
+
+  .ms-btn-outline-info:hover:not(:disabled) {
+    background-color: rgb(13 202 240 / 0.14);
+    border-color: var(--color-info);
+    color: #a5f3fc;
+  }
+
+  .ms-btn-outline-success {
+    background-color: transparent;
+    border-color: rgb(16 185 129 / 0.65);
+    color: #6ee7b7;
+  }
+
+  .ms-btn-outline-success:hover:not(:disabled) {
+    background-color: rgb(16 185 129 / 0.14);
+    border-color: var(--color-success);
+    color: #a7f3d0;
+  }
+
   /* Semantic inputs & selects */
   .ms-input,
   .ms-select {
@@ -179,6 +239,20 @@
     font-size: 1.125rem;
   }
 
+  .ms-input-sm,
+  .ms-select-sm {
+    padding: 0.28rem 0.55rem;
+    font-size: 0.8125rem;
+  }
+
+  .ms-checkbox {
+    width: 1rem;
+    height: 1rem;
+    accent-color: var(--color-accent);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
   /* Semantic badges */
   .ms-badge {
     display: inline-flex;
@@ -210,6 +284,11 @@
   .ms-badge-info {
     background-color: var(--color-info);
     color: var(--color-canvas);
+  }
+
+  .ms-badge-primary {
+    background-color: var(--color-primary);
+    color: #ffffff;
   }
 
   .ms-badge-muted {

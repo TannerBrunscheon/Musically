@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { CheckCircle2, Shuffle, Ticket } from '@lucide/vue';
 import { computed, onMounted, onScopeDispose, shallowRef } from 'vue';
 import { useOptionalHostSession } from '@/composables/host/hostSessionContext';
 import {
@@ -136,15 +137,16 @@ onScopeDispose(() => {
 <template>
   <section
     v-if="rafflesEnabled && canDrawNow"
-    class="ms-card p-4 d-flex flex-column gap-3"
+    class="ms-card p-4 flex flex-col gap-3"
     data-testid="host-raffle-panel"
   >
-    <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
+    <div class="flex justify-between items-center gap-2 flex-wrap">
       <div>
-        <div class="small text-uppercase text-warning fw-semibold">
-          <i class="bi bi-ticket-perforated me-1"></i>Drink Raffle
+        <div class="text-xs uppercase text-accent font-semibold inline-flex items-center gap-1">
+          <Ticket :size="14" aria-hidden="true" />
+          <span>Drink Raffle</span>
         </div>
-        <div class="small text-secondary">
+        <div class="text-xs text-ink-muted">
           {{ ledger?.eligibleTicketCount ?? 0 }} eligible ticket{{
             (ledger?.eligibleTicketCount ?? 0) === 1 ? '' : 's'
           }}
@@ -154,16 +156,17 @@ onScopeDispose(() => {
         </div>
       </div>
 
-      <div class="d-flex flex-wrap gap-2">
+      <div class="flex flex-wrap gap-2">
         <button
           v-if="!isDrawActive"
           type="button"
-          class="btn btn-sm btn-warning fw-bold text-dark"
+          class="ms-btn ms-btn-sm ms-btn-accent"
           :disabled="busy || (ledger?.eligibleTicketCount ?? 0) === 0"
           data-testid="draw-raffle-ticket-btn"
           @click="drawTicket"
         >
-          <i class="bi bi-shuffle me-1"></i>Draw Drink Ticket
+          <Shuffle :size="14" aria-hidden="true" />
+          <span>Draw Drink Ticket</span>
         </button>
         <template v-else>
           <button
@@ -172,16 +175,17 @@ onScopeDispose(() => {
               activeDraw?.status === RaffleDrawStatus.Claimed
             "
             type="button"
-            class="btn btn-sm btn-success fw-bold"
+            class="ms-btn ms-btn-sm ms-btn-success"
             :disabled="busy"
             data-testid="mark-raffle-handed-out-btn"
             @click="markHandedOut"
           >
-            <i class="bi bi-check2-circle me-1"></i>Mark Token Handed Out
+            <CheckCircle2 :size="14" aria-hidden="true" />
+            <span>Mark Token Handed Out</span>
           </button>
           <button
             type="button"
-            class="btn btn-sm btn-outline-danger fw-semibold"
+            class="ms-btn ms-btn-sm ms-btn-outline-danger"
             :disabled="busy"
             data-testid="void-raffle-draw-btn"
             @click="voidDraw"
@@ -192,24 +196,24 @@ onScopeDispose(() => {
       </div>
     </div>
 
-    <div v-if="errorMessage" class="alert alert-danger py-2 small mb-0">{{ errorMessage }}</div>
+    <div v-if="errorMessage" class="ms-alert ms-alert-danger py-2 text-xs mb-0">{{ errorMessage }}</div>
 
     <div v-if="activeDraw && isDrawActive" class="ms-subcard p-3">
-      <div v-if="activeDraw.status === RaffleDrawStatus.Spinning" class="small text-info fw-semibold">
+      <div v-if="activeDraw.status === RaffleDrawStatus.Spinning" class="text-xs text-info font-semibold">
         Spinning on Stage Display&hellip; Auto-Advance paused.
       </div>
-      <div v-else class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <div v-else class="flex justify-between items-center flex-wrap gap-2">
         <div>
-          <span class="font-monospace text-warning fw-bold me-2">
+          <span class="font-mono text-accent font-bold mr-2">
             {{ formatTicket(activeDraw.winningTicketNumber) }}
           </span>
-          <strong class="text-light">{{ activeDraw.winnerDisplayName }}</strong>
-          <span class="small text-secondary ms-2">{{ activeDraw.winnerReasonLabel }}</span>
+          <strong class="text-ink">{{ activeDraw.winnerDisplayName }}</strong>
+          <span class="text-xs text-ink-muted ml-2">{{ activeDraw.winnerReasonLabel }}</span>
         </div>
         <span
-          class="small text-uppercase fw-semibold"
+          class="text-xs uppercase font-semibold"
           :class="
-            activeDraw.status === RaffleDrawStatus.Claimed ? 'text-success' : 'text-warning'
+            activeDraw.status === RaffleDrawStatus.Claimed ? 'text-success' : 'text-accent'
           "
         >
           {{ activeDraw.status === RaffleDrawStatus.Claimed ? 'Claimed' : 'Pending Claim' }}
@@ -219,24 +223,23 @@ onScopeDispose(() => {
 
     <div
       v-if="ledger && ledger.tickets.length > 0"
-      class="table-responsive"
-      style="max-height: 11rem; overflow-y: auto"
+      class="overflow-auto max-h-[11rem]"
     >
-      <table class="table table-dark table-sm align-middle mb-0 small">
+      <table class="ms-table text-xs">
         <thead>
-          <tr class="text-secondary">
-            <th>Ticket</th>
-            <th>Player</th>
-            <th>Reason</th>
-            <th class="text-end">Status</th>
+          <tr>
+            <th class="text-left">Ticket</th>
+            <th class="text-left">Player</th>
+            <th class="text-left">Reason</th>
+            <th class="text-right">Status</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="ticket in ledger.tickets.slice(0, 25)" :key="ticket.ticketNumber">
-            <td class="font-monospace text-warning">{{ formatTicket(ticket.ticketNumber) }}</td>
+            <td class="font-mono text-accent">{{ formatTicket(ticket.ticketNumber) }}</td>
             <td>{{ ticket.displayName }}</td>
-            <td class="text-secondary">{{ ticket.reasonLabel }}</td>
-            <td class="text-end text-secondary">{{ ticketStatusLabel(ticket.status) }}</td>
+            <td class="text-ink-muted">{{ ticket.reasonLabel }}</td>
+            <td class="text-right text-ink-muted">{{ ticketStatusLabel(ticket.status) }}</td>
           </tr>
         </tbody>
       </table>

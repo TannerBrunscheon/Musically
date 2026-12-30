@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Plus, X } from '@lucide/vue';
 import { computed, onMounted, onScopeDispose, shallowRef } from 'vue';
 import HostQueueRoundCard, { type ActivePickerState } from '@/components/host/queue/HostQueueRoundCard.vue';
 import InfoTooltip from '@/components/shared/InfoTooltip.vue';
@@ -371,36 +372,37 @@ onScopeDispose(() => {
   <section
     :class="
       onlyGameRoundNumber !== undefined
-        ? 'd-flex flex-column gap-2'
-        : 'ms-card p-4 d-flex flex-column gap-3'
+        ? 'flex flex-col gap-2'
+        : 'ms-card p-4 flex flex-col gap-3'
     "
   >
     <div
       v-if="onlyGameRoundNumber === undefined"
-      class="d-flex justify-content-between align-items-center flex-wrap gap-2"
+      class="flex justify-between items-center flex-wrap gap-2"
     >
       <div>
-        <h2 class="h5 fw-bold mb-1">Upcoming Song Queue</h2>
-        <div class="small text-secondary">
+        <h2 class="text-lg font-bold mb-1">Upcoming Song Queue</h2>
+        <div class="text-xs text-ink-muted">
           Drag or use arrows to reorder upcoming songs within each round. Played and active songs
           are locked.
         </div>
       </div>
-      <div class="d-flex align-items-center gap-2 flex-wrap">
+      <div class="flex items-center gap-2 flex-wrap">
         <button
           v-if="canAddAnotherRound"
           type="button"
-          class="btn btn-sm btn-outline-warning d-inline-flex align-items-center gap-1"
+          class="ms-btn ms-btn-sm ms-btn-outline-accent"
           :disabled="resolvedLoading || resolvedBusy"
           data-testid="toggle-add-round"
           @click="toggleAddRoundForm"
         >
-          <i class="bi" :class="showAddRoundForm ? 'bi-x-lg' : 'bi-plus-lg'"></i>
+          <X v-if="showAddRoundForm" :size="14" aria-hidden="true" />
+          <Plus v-else :size="14" aria-hidden="true" />
           <span>{{ showAddRoundForm ? 'Cancel' : 'Add Round' }}</span>
         </button>
         <button
           type="button"
-          class="btn btn-sm ms-btn-ghost"
+          class="ms-btn ms-btn-sm ms-btn-ghost"
           :disabled="resolvedLoading || resolvedBusy"
           @click="handleRefresh"
         >
@@ -411,12 +413,12 @@ onScopeDispose(() => {
 
     <form
       v-if="showAddRoundForm && onlyGameRoundNumber === undefined"
-      class="ms-subcard p-3 d-flex flex-wrap align-items-end gap-2"
+      class="ms-subcard p-3 flex flex-wrap items-end gap-2"
       data-testid="add-round-form"
       @submit.prevent="submitAddRound"
     >
-      <div class="flex-grow-1" style="min-width: 12rem">
-        <label for="newRoundPlaylist" class="form-label small text-secondary mb-1">
+      <div class="flex-1 min-w-[12rem]">
+        <label for="newRoundPlaylist" class="inline-flex items-center text-xs text-ink-muted mb-1">
           Playlist
           <InfoTooltip
             label="New Round Playlist"
@@ -426,7 +428,7 @@ onScopeDispose(() => {
         <select
           id="newRoundPlaylist"
           v-model="newRoundPlaylistValue"
-          class="form-select form-select-sm bg-dark text-light border-secondary"
+          class="ms-select ms-select-sm"
           :disabled="resolvedBusy"
         >
           <option value="local:">Built-in Demo Pack</option>
@@ -444,8 +446,8 @@ onScopeDispose(() => {
           </optgroup>
         </select>
       </div>
-      <div style="width: 7rem">
-        <label for="newRoundSongCount" class="form-label small text-secondary mb-1">
+      <div class="w-[7rem]">
+        <label for="newRoundSongCount" class="inline-flex items-center text-xs text-ink-muted mb-1">
           Songs
           <InfoTooltip
             label="New Round Songs"
@@ -458,13 +460,13 @@ onScopeDispose(() => {
           type="number"
           min="1"
           max="50"
-          class="form-control form-control-sm bg-dark text-light border-secondary font-monospace"
+          class="ms-input ms-input-sm font-mono"
           :disabled="resolvedBusy"
         />
       </div>
       <button
         type="submit"
-        class="btn btn-sm btn-warning fw-bold text-dark px-3"
+        class="ms-btn ms-btn-sm ms-btn-accent px-3"
         :disabled="resolvedBusy"
         data-testid="submit-add-round"
       >
@@ -472,19 +474,19 @@ onScopeDispose(() => {
       </button>
     </form>
 
-    <div v-if="resolvedErrorMessage" class="alert alert-danger py-2 small mb-0">
+    <div v-if="resolvedErrorMessage" class="ms-alert ms-alert-danger py-2 text-xs mb-0">
       {{ resolvedErrorMessage }}
     </div>
 
-    <div v-if="resolvedLoading && !resolvedQueue" class="text-secondary small py-4 text-center">
+    <div v-if="resolvedLoading && !resolvedQueue" class="text-ink-muted text-xs py-4 text-center">
       Loading room song queue...
     </div>
 
-    <div v-else-if="!resolvedQueue || resolvedQueue.rounds.length === 0" class="text-secondary small py-3">
+    <div v-else-if="!resolvedQueue || resolvedQueue.rounds.length === 0" class="text-ink-muted text-xs py-3">
       No pre-materialized round queues are configured for this room.
     </div>
 
-    <div v-else class="d-flex flex-column gap-3">
+    <div v-else class="flex flex-col gap-3">
       <HostQueueRoundCard
         v-for="round in visibleRounds"
         :key="round.gameRoundNumber"

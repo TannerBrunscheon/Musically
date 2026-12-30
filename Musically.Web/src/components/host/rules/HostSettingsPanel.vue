@@ -1,4 +1,14 @@
 <script setup lang="ts">
+import {
+  CheckCircle2,
+  Circle,
+  MessageSquare,
+  Monitor,
+  RefreshCw,
+  SlidersHorizontal,
+  Speaker,
+  Volume2,
+} from '@lucide/vue';
 import { computed, onMounted, shallowRef } from 'vue';
 import MatchEventSettingsSection from '@/components/host/setup/MatchEventSettingsSection.vue';
 import InfoTooltip from '@/components/shared/InfoTooltip.vue';
@@ -189,233 +199,219 @@ defineExpose({
 </script>
 
 <template>
-  <div class="d-flex flex-column gap-4 pb-5">
+  <div class="flex flex-col gap-4 pb-6">
     <!-- Live Audio & Pacing (mutable Lobby through Live Play) -->
     <section class="ms-card p-4" aria-labelledby="settings-live-heading">
-      <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+      <div class="flex justify-between items-start flex-wrap gap-2 mb-3">
         <div>
-          <h2 id="settings-live-heading" class="h5 fw-bold mb-1">
-            <i class="bi bi-sliders2 me-2 text-warning"></i>Live Audio &amp; Pacing
+          <h2 id="settings-live-heading" class="text-lg font-bold mb-1 inline-flex items-center gap-2">
+            <SlidersHorizontal :size="18" class="text-accent shrink-0" aria-hidden="true" />
+            <span>Live Audio &amp; Pacing</span>
           </h2>
-          <p class="small text-secondary mb-0">
+          <p class="text-xs text-ink-muted mb-0">
             Safe to adjust in Lobby or during live gameplay; save changes below when ready.
-            Lobby-locked gameplay rules live in the <strong>Game Rules</strong> tab.
+            Lobby-locked gameplay rules live in the <strong class="text-ink">Game Rules</strong> tab.
           </p>
         </div>
-        <span class="badge text-bg-dark border border-secondary px-2 py-1 text-light">
+        <span class="ms-badge bg-canvas border border-white/15 text-ink px-2 py-1">
           Audio: {{ resolvedAudioStatus }}
         </span>
       </div>
 
-      <div class="row g-3">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
         <!-- Speaker / Audio Output selector -->
-        <div class="col-12 col-lg-6">
-          <div class="ms-subcard p-3 h-100 d-flex flex-column justify-content-between gap-2">
-            <div>
-              <div class="d-flex justify-content-between align-items-center mb-1">
-                <span class="fw-semibold small text-light">
-                  <i class="bi bi-speaker me-1 text-info"></i>Speaker Output Device
-                  <InfoTooltip label="Speaker Output Device" text="Chooses which physical speaker or audio output plays room audio on Chromium browsers." />
-                </span>
-                <span class="small text-secondary text-capitalize">
-                  {{ resolvedPlaybackProvider }}
-                </span>
-              </div>
-              <p class="small text-secondary mb-2">
-                Route room playback to a specific browser audio output where supported.
-              </p>
-            </div>
-
-            <div v-if="resolvedCanSelectSpeaker" class="d-flex align-items-center gap-2">
-              <select
-                aria-label="Speaker output device"
-                class="form-select form-select-sm bg-dark text-light border-secondary"
-                :value="draftSpeakerDeviceId"
-                :disabled="resolvedBusyAction"
-                @change="handleSpeakerDraftChange"
-              >
-                <option v-if="!hasDefaultSpeakerOption" value="default">
-                  System Default Speaker
-                </option>
-                <option
-                  v-for="device in resolvedOutputDevices"
-                  :key="device.deviceId"
-                  :value="device.deviceId"
-                >
-                  {{ device.label }}
-                </option>
-              </select>
-              <button
-                type="button"
-                class="btn btn-sm ms-btn-ghost flex-shrink-0"
-                title="Refresh audio devices"
-                @click="handleRefreshSpeakers"
-              >
-                <i class="bi bi-arrow-clockwise me-1"></i>Refresh
-              </button>
-            </div>
-            <div v-else class="small text-light">
-              <i class="bi bi-volume-up me-1 text-secondary"></i>Managed by OS
-              <span v-if="resolvedPlaybackProvider === 'spotify'" class="text-secondary">
-                (Spotify Connect routes through your active Spotify device)
+        <div class="ms-subcard p-3 h-full flex flex-col justify-between gap-2">
+          <div>
+            <div class="flex justify-between items-center mb-1">
+              <span class="font-semibold text-xs text-ink inline-flex items-center gap-1">
+                <Speaker :size="14" class="text-info shrink-0" aria-hidden="true" />
+                <span>Speaker Output Device</span>
+                <InfoTooltip label="Speaker Output Device" text="Chooses which physical speaker or audio output plays room audio on Chromium browsers." />
+              </span>
+              <span class="text-xs text-ink-muted capitalize">
+                {{ resolvedPlaybackProvider }}
               </span>
             </div>
+            <p class="text-xs text-ink-muted mb-2">
+              Route room playback to a specific browser audio output where supported.
+            </p>
+          </div>
+
+          <div v-if="resolvedCanSelectSpeaker" class="flex items-center gap-2">
+            <select
+              aria-label="Speaker output device"
+              class="ms-select ms-select-sm flex-1 min-w-0"
+              :value="draftSpeakerDeviceId"
+              :disabled="resolvedBusyAction"
+              @change="handleSpeakerDraftChange"
+            >
+              <option v-if="!hasDefaultSpeakerOption" value="default">
+                System Default Speaker
+              </option>
+              <option
+                v-for="device in resolvedOutputDevices"
+                :key="device.deviceId"
+                :value="device.deviceId"
+              >
+                {{ device.label }}
+              </option>
+            </select>
+            <button
+              type="button"
+              class="ms-btn ms-btn-sm ms-btn-ghost shrink-0"
+              title="Refresh audio devices"
+              @click="handleRefreshSpeakers"
+            >
+              <RefreshCw :size="13" aria-hidden="true" />
+              <span>Refresh</span>
+            </button>
+          </div>
+          <div v-else class="text-xs text-ink inline-flex items-center gap-1.5 flex-wrap">
+            <Volume2 :size="13" class="text-ink-muted shrink-0" aria-hidden="true" />
+            <span>Managed by OS</span>
+            <span v-if="resolvedPlaybackProvider === 'spotify'" class="text-ink-muted">
+              (Spotify Connect routes through your active Spotify device)
+            </span>
           </div>
         </div>
 
         <!-- Auto-Advance Summary + Hold Duration -->
-        <div class="col-12 col-lg-6">
-          <div class="ms-subcard p-3 h-100 d-flex flex-column justify-content-between gap-2">
-            <div>
-              <div class="form-check form-switch mb-1">
-                <input
-                  id="settingsAutoAdvance"
-                  v-model="draftAutoAdvance"
-                  class="form-check-input"
-                  type="checkbox"
-                  role="switch"
-                  :disabled="resolvedBusyAction || isFinished"
-                />
-                <label class="form-check-label fw-semibold text-light" for="settingsAutoAdvance">
-                  Auto-Advance Summary
-                  <InfoTooltip label="Auto-Advance Summary" text="Automatically moves to the next song or round after the summary screen finishes holding." />
-                </label>
-              </div>
-              <p class="small text-secondary mb-2">
-                Hold summary screens briefly after the Stage leaderboard finishes revealing, then
-                advance automatically.
-              </p>
-            </div>
-
-            <div v-if="draftAutoAdvance">
-              <label
-                for="settingsSummaryDelay"
-                class="small text-secondary d-flex justify-content-between mb-1"
-              >
-                <span>
-                  Summary Hold Duration
-                  <InfoTooltip label="Summary Hold Duration" text="How many seconds to stay on the summary screen after the Stage leaderboard finishes revealing before advancing." />
-                </span>
-                <span class="text-light fw-semibold">{{ draftSummaryDelaySeconds }}s</span>
-              </label>
+        <div class="ms-subcard p-3 h-full flex flex-col justify-between gap-2">
+          <div>
+            <label class="inline-flex items-center gap-2 font-semibold text-sm text-ink cursor-pointer mb-1" for="settingsAutoAdvance">
               <input
-                id="settingsSummaryDelay"
-                type="range"
-                :min="MIN_SUMMARY_DURATION_MS / 1000"
-                :max="MAX_SUMMARY_DURATION_MS / 1000"
-                step="1"
-                class="form-range"
-                :value="draftSummaryDelaySeconds"
+                id="settingsAutoAdvance"
+                v-model="draftAutoAdvance"
+                class="ms-checkbox"
+                type="checkbox"
+                role="switch"
                 :disabled="resolvedBusyAction || isFinished"
-                @input="handleSummaryDelayInput"
               />
-            </div>
-            <div v-else class="small text-secondary">
-              Manual advance active &mdash; click Next Song / Next Round in Live Console when ready.
-            </div>
+              <span class="inline-flex items-center">
+                Auto-Advance Summary
+                <InfoTooltip label="Auto-Advance Summary" text="Automatically moves to the next song or round after the summary screen finishes holding." />
+              </span>
+            </label>
+            <p class="text-xs text-ink-muted mb-2">
+              Hold summary screens briefly after the Stage leaderboard finishes revealing, then
+              advance automatically.
+            </p>
+          </div>
+
+          <div v-if="draftAutoAdvance">
+            <label
+              for="settingsSummaryDelay"
+              class="text-xs text-ink-muted flex justify-between items-center mb-1"
+            >
+              <span class="inline-flex items-center">
+                Summary Hold Duration
+                <InfoTooltip label="Summary Hold Duration" text="How many seconds to stay on the summary screen after the Stage leaderboard finishes revealing before advancing." />
+              </span>
+              <span class="text-ink font-semibold">{{ draftSummaryDelaySeconds }}s</span>
+            </label>
+            <input
+              id="settingsSummaryDelay"
+              type="range"
+              :min="MIN_SUMMARY_DURATION_MS / 1000"
+              :max="MAX_SUMMARY_DURATION_MS / 1000"
+              step="1"
+              class="w-full accent-accent"
+              :value="draftSummaryDelaySeconds"
+              :disabled="resolvedBusyAction || isFinished"
+              @input="handleSummaryDelayInput"
+            />
+          </div>
+          <div v-else class="text-xs text-ink-muted">
+            Manual advance active &mdash; click Next Song / Next Round in Live Console when ready.
           </div>
         </div>
 
         <!-- Stage Leaderboard Reveal Speed -->
-        <div class="col-12">
-          <div class="ms-subcard p-3">
-            <div class="fw-semibold small text-light mb-1">
-              <i class="bi bi-display me-1 text-warning"></i>Stage Leaderboard Reveal Speed
-              <InfoTooltip label="Stage Leaderboard Reveal Speed" text="Controls how fast rankings animate in from bottom to top on the Stage Display during summaries." />
-            </div>
-            <p class="small text-secondary mb-2">
-              Controls bottom-up reveal cadence on <code>/stage</code> for upcoming summaries.
-            </p>
-            <div class="d-grid gap-2" style="grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr))">
-              <button
-                v-for="preset in REVEAL_SPEED_PRESETS"
-                :key="preset.intervalMs"
-                type="button"
-                class="ms-choice-card text-start p-2"
-                :class="{ 'ms-choice-card--active': draftRevealIntervalMs === preset.intervalMs }"
-                :aria-pressed="draftRevealIntervalMs === preset.intervalMs"
-                :disabled="resolvedBusyAction || isFinished"
-                @click="draftRevealIntervalMs = preset.intervalMs"
-              >
-                <span class="d-flex justify-content-between align-items-center gap-1 mb-1">
-                  <span class="fw-semibold small">{{ preset.label }}</span>
-                  <i
-                    class="bi small"
-                    :class="
-                      draftRevealIntervalMs === preset.intervalMs
-                        ? 'bi-check-circle-fill text-warning'
-                        : 'bi-circle text-secondary'
-                    "
-                  ></i>
-                </span>
-                <span class="text-secondary d-block" style="font-size: 0.72rem">
-                  {{ preset.description }}
-                </span>
-              </button>
-            </div>
+        <div class="lg:col-span-2 ms-subcard p-3">
+          <div class="font-semibold text-xs text-ink mb-1 inline-flex items-center gap-1">
+            <Monitor :size="14" class="text-accent shrink-0" aria-hidden="true" />
+            <span>Stage Leaderboard Reveal Speed</span>
+            <InfoTooltip label="Stage Leaderboard Reveal Speed" text="Controls how fast rankings animate in from bottom to top on the Stage Display during summaries." />
+          </div>
+          <p class="text-xs text-ink-muted mb-2">
+            Controls bottom-up reveal cadence on <code class="font-mono text-accent">/stage</code> for upcoming summaries.
+          </p>
+          <div class="grid gap-2 grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]">
+            <button
+              v-for="preset in REVEAL_SPEED_PRESETS"
+              :key="preset.intervalMs"
+              type="button"
+              class="ms-choice-card text-left p-2"
+              :class="{ 'ms-choice-card--active': draftRevealIntervalMs === preset.intervalMs }"
+              :aria-pressed="draftRevealIntervalMs === preset.intervalMs"
+              :disabled="resolvedBusyAction || isFinished"
+              @click="draftRevealIntervalMs = preset.intervalMs"
+            >
+              <span class="flex justify-between items-center gap-1 mb-1">
+                <span class="font-semibold text-xs">{{ preset.label }}</span>
+                <CheckCircle2 v-if="draftRevealIntervalMs === preset.intervalMs" :size="14" class="text-accent shrink-0" aria-hidden="true" />
+                <Circle v-else :size="14" class="text-ink-muted shrink-0" aria-hidden="true" />
+              </span>
+              <span class="text-ink-muted block text-[0.72rem]">
+                {{ preset.description }}
+              </span>
+            </button>
           </div>
         </div>
 
         <!-- Room Chat & Direct-to-Host Controls (live-editable mid-game) -->
-        <div class="col-12" data-testid="settings-chat-section">
-          <div class="ms-subcard p-3">
-            <div class="fw-semibold small text-light mb-1">
-              <i class="bi bi-chat-dots me-1 text-info"></i>Room Chat &amp; Moderation
-            </div>
-            <p class="small text-secondary mb-3">
-              Public chat automatically screens active-song Title, Artist, and unrevealed Theme Round
-              answers regardless of matching strictness. Direct-to-Host stays private to you and the
-              sender.
-            </p>
-            <div class="d-flex flex-column gap-2">
-              <div class="form-check form-switch mb-0">
-                <input
-                  id="settingsChatEnabled"
-                  v-model="draftChatEnabled"
-                  class="form-check-input"
-                  type="checkbox"
-                  role="switch"
-                  :disabled="resolvedBusyAction || isFinished"
-                  data-testid="settings-chat-enabled"
-                />
-                <label class="form-check-label small fw-semibold text-light" for="settingsChatEnabled">
-                  Enable Room Chat &amp; Message Host
-                </label>
-              </div>
-              <div class="form-check form-switch mb-0">
-                <input
-                  id="settingsChatActivePlay"
-                  v-model="draftAllowPublicChatDuringActivePlay"
-                  class="form-check-input"
-                  type="checkbox"
-                  role="switch"
-                  :disabled="resolvedBusyAction || isFinished || !draftChatEnabled"
-                  data-testid="settings-chat-active-play"
-                />
-                <label class="form-check-label small fw-semibold text-light" for="settingsChatActivePlay">
-                  Allow Public Chat During Active Play
-                </label>
-              </div>
-              <div class="form-check form-switch mb-0">
-                <input
-                  id="settingsChatGlobalMute"
-                  v-model="draftGlobalChatMute"
-                  class="form-check-input"
-                  type="checkbox"
-                  role="switch"
-                  :disabled="resolvedBusyAction || isFinished || !draftChatEnabled"
-                  data-testid="settings-chat-global-mute"
-                />
-                <label class="form-check-label small fw-semibold text-light" for="settingsChatGlobalMute">
-                  Global Public Chat Mute (keeps Direct-to-Host open)
-                </label>
-              </div>
-            </div>
+        <div class="lg:col-span-2 ms-subcard p-3" data-testid="settings-chat-section">
+          <div class="font-semibold text-xs text-ink mb-1 inline-flex items-center gap-1">
+            <MessageSquare :size="14" class="text-info shrink-0" aria-hidden="true" />
+            <span>Room Chat &amp; Moderation</span>
+          </div>
+          <p class="text-xs text-ink-muted mb-3">
+            Public chat automatically screens active-song Title, Artist, and unrevealed Theme Round
+            answers regardless of matching strictness. Direct-to-Host stays private to you and the
+            sender.
+          </p>
+          <div class="flex flex-col gap-2">
+            <label class="inline-flex items-center gap-2 text-xs font-semibold text-ink cursor-pointer" for="settingsChatEnabled">
+              <input
+                id="settingsChatEnabled"
+                v-model="draftChatEnabled"
+                class="ms-checkbox"
+                type="checkbox"
+                role="switch"
+                :disabled="resolvedBusyAction || isFinished"
+                data-testid="settings-chat-enabled"
+              />
+              <span>Enable Room Chat &amp; Message Host</span>
+            </label>
+            <label class="inline-flex items-center gap-2 text-xs font-semibold text-ink cursor-pointer" for="settingsChatActivePlay">
+              <input
+                id="settingsChatActivePlay"
+                v-model="draftAllowPublicChatDuringActivePlay"
+                class="ms-checkbox"
+                type="checkbox"
+                role="switch"
+                :disabled="resolvedBusyAction || isFinished || !draftChatEnabled"
+                data-testid="settings-chat-active-play"
+              />
+              <span>Allow Public Chat During Active Play</span>
+            </label>
+            <label class="inline-flex items-center gap-2 text-xs font-semibold text-ink cursor-pointer" for="settingsChatGlobalMute">
+              <input
+                id="settingsChatGlobalMute"
+                v-model="draftGlobalChatMute"
+                class="ms-checkbox"
+                type="checkbox"
+                role="switch"
+                :disabled="resolvedBusyAction || isFinished || !draftChatEnabled"
+                data-testid="settings-chat-global-mute"
+              />
+              <span>Global Public Chat Mute (keeps Direct-to-Host open)</span>
+            </label>
           </div>
         </div>
 
         <!-- Match / Event Settings (bottom of Settings panel — editable in Lobby, read-only after Round 1) -->
-        <div class="col-12" data-testid="settings-match-event-slot">
+        <div class="lg:col-span-2" data-testid="settings-match-event-slot">
           <MatchEventSettingsSection
             v-model="resolvedMatchSettings"
             :locked="isMatchSettingsLocked"
@@ -429,19 +425,19 @@ defineExpose({
     <!-- Floating Bottom-Right Save Bar (visible only when changes are pending) -->
     <div
       v-if="hasUnsavedChanges"
-      class="position-fixed bottom-0 end-0 m-3 m-md-4 z-3 ms-card border-warning p-3 shadow-lg d-flex align-items-center gap-3 flex-wrap"
+      class="fixed bottom-0 right-0 m-3 md:m-4 z-30 ms-card border-accent p-3 shadow-lg flex items-center gap-3 flex-wrap"
       role="region"
       aria-label="Unsaved settings changes"
     >
-      <div class="small">
-        <span class="fw-bold text-warning">
+      <div class="text-xs">
+        <span class="font-bold text-accent">
           {{ dirtyChangeCount }} unsaved change{{ dirtyChangeCount === 1 ? '' : 's' }}
         </span>
       </div>
-      <div class="d-flex align-items-center gap-2">
+      <div class="flex items-center gap-2">
         <button
           type="button"
-          class="btn btn-sm ms-btn-ghost"
+          class="ms-btn ms-btn-sm ms-btn-ghost"
           :disabled="resolvedBusyAction"
           @click="discardChanges"
         >
@@ -449,12 +445,12 @@ defineExpose({
         </button>
         <button
           type="button"
-          class="btn btn-sm btn-warning fw-bold text-dark px-3"
+          class="ms-btn ms-btn-sm ms-btn-accent px-3"
           :disabled="resolvedBusyAction"
           @click="saveSettings"
         >
-          <span v-if="resolvedBusyAction" class="spinner-border spinner-border-sm me-1"></span>
-          Save Changes
+          <span v-if="resolvedBusyAction" class="ms-spinner w-3.5 h-3.5"></span>
+          <span>Save Changes</span>
         </button>
       </div>
     </div>

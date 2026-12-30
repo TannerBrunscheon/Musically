@@ -54,79 +54,77 @@ onMounted(load);
 </script>
 
 <template>
-  <div class="container py-4 text-light">
-    <div class="d-flex align-items-center justify-content-between mb-4">
+  <div class="w-full max-w-6xl mx-auto py-2 text-ink">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
       <div>
-        <h1 class="h3 mb-1">Weekly Leagues</h1>
-        <p class="text-light opacity-75 small mb-0">Recurring trivia series with persistent standings, rosters, and co-hosts.</p>
+        <h1 class="text-2xl font-bold mb-1">Weekly Leagues</h1>
+        <p class="text-ink-muted text-sm mb-0">Recurring trivia series with persistent standings, rosters, and co-hosts.</p>
       </div>
-      <button type="button" class="btn btn-warning fw-semibold" @click="showCreate = !showCreate">
+      <button type="button" class="ms-btn ms-btn-accent" @click="showCreate = !showCreate">
         {{ showCreate ? 'Cancel' : 'Create League' }}
       </button>
     </div>
 
-    <div v-if="error" class="alert alert-danger small">{{ error }}</div>
+    <div v-if="error" class="ms-alert ms-alert-danger text-sm mb-4">{{ error }}</div>
 
-    <form v-if="showCreate" class="ms-card border-warning p-3 p-md-4 mb-4 text-light" @submit.prevent="createLeague">
-      <h2 class="h6 fw-semibold text-light mb-3">New Weekly League</h2>
-      <div class="row g-2 align-items-end">
-        <div class="col-md-6">
-          <label class="form-label small text-light" for="new-league-name">League Name</label>
+    <form v-if="showCreate" class="ms-card border-accent p-4 mb-4 text-ink" @submit.prevent="createLeague">
+      <h2 class="text-base font-semibold text-ink mb-3">New Weekly League</h2>
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-2 items-end">
+        <div class="md:col-span-6">
+          <label class="block text-xs font-medium text-ink mb-1" for="new-league-name">League Name</label>
           <input
             id="new-league-name"
             v-model="newName"
             type="text"
             maxlength="80"
-            class="form-control form-control-sm bg-black text-light border-secondary"
+            class="ms-input ms-input-sm"
             placeholder="Taproom Tuesday Trivia"
             required
           />
         </div>
-        <div class="col-md-4">
-          <label class="form-label small text-light" for="new-league-format">Format</label>
+        <div class="md:col-span-4">
+          <label class="block text-xs font-medium text-ink mb-1" for="new-league-format">Format</label>
           <select
             id="new-league-format"
             v-model.number="newFormat"
-            class="form-select form-select-sm bg-black text-light border-secondary"
+            class="ms-select ms-select-sm"
           >
             <option :value="CompetitionFormat.Solo">Solo League</option>
             <option :value="CompetitionFormat.Teams">Team League</option>
           </select>
         </div>
-        <div class="col-md-2">
-          <button type="submit" class="btn btn-warning text-dark btn-sm w-100 fw-semibold" :disabled="creating">
+        <div class="md:col-span-2">
+          <button type="submit" class="ms-btn ms-btn-sm ms-btn-accent w-full" :disabled="creating">
             {{ creating ? 'Creating…' : 'Create' }}
           </button>
         </div>
       </div>
     </form>
 
-    <div v-if="loading" class="text-light opacity-75">Loading leagues…</div>
-    <div v-else-if="leagues.length === 0" class="ms-card p-4 text-center text-light opacity-75">
+    <div v-if="loading" class="text-ink-muted">Loading leagues…</div>
+    <div v-else-if="leagues.length === 0" class="ms-card p-4 text-center text-ink-muted">
       No leagues yet. Create one to get started.
     </div>
-    <div v-else class="row g-3">
-      <div v-for="league in leagues" :key="league.leagueId" class="col-md-6 col-lg-4">
-        <div class="ms-card h-100 p-3 text-light">
-          <div class="d-flex justify-content-between align-items-start mb-2">
-            <h2 class="h5 mb-0">{{ league.name }}</h2>
-            <span class="badge bg-secondary">
-              {{ league.settings.competitionFormat === CompetitionFormat.Teams ? 'Team' : 'Solo' }}
-            </span>
-          </div>
-          <div class="small text-secondary mb-3">/{{ league.slug }}</div>
-          <div class="d-flex gap-2 mt-auto">
-            <RouterLink :to="`/leagues/${league.slug}`" class="btn btn-outline-light btn-sm flex-grow-1">
-              Open
-            </RouterLink>
-            <RouterLink
-              v-if="league.currentUserRole === LeagueMemberRole.Admin"
-              :to="`/leagues/${league.slug}/manage`"
-              class="btn btn-outline-warning btn-sm"
-            >
-              Manage
-            </RouterLink>
-          </div>
+    <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+      <div v-for="league in leagues" :key="league.leagueId" class="ms-card h-full flex flex-col p-3.5 text-ink">
+        <div class="flex justify-between items-start gap-2 mb-2">
+          <h2 class="text-lg font-semibold mb-0">{{ league.name }}</h2>
+          <span class="ms-badge ms-badge-muted">
+            {{ league.settings.competitionFormat === CompetitionFormat.Teams ? 'Team' : 'Solo' }}
+          </span>
+        </div>
+        <div class="text-xs text-ink-muted mb-3">/{{ league.slug }}</div>
+        <div class="flex gap-2 mt-auto">
+          <RouterLink :to="`/leagues/${league.slug}`" class="ms-btn ms-btn-sm ms-btn-outline-light flex-1">
+            Open
+          </RouterLink>
+          <RouterLink
+            v-if="league.currentUserRole === LeagueMemberRole.Admin"
+            :to="`/leagues/${league.slug}/manage`"
+            class="ms-btn ms-btn-sm ms-btn-outline-accent"
+          >
+            Manage
+          </RouterLink>
         </div>
       </div>
     </div>

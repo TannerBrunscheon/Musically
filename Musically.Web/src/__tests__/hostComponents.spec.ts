@@ -158,7 +158,8 @@ describe('Host panel components SSR rendering', () => {
     expect(html).toContain('Next Up Track');
     expect(html).toContain('Swap');
     expect(html).toContain('Remove song 2 from Round 1');
-    expect(html).toContain('bi-trash3');
+    expect(html).toContain('lucide-trash-2');
+    expect(html).not.toContain('bi-trash3');
     expect(html).toContain('Each round must keep at least 1 song');
     expect(html).toContain('data-testid="round-theme-gear-1"');
     expect(html).toContain('data-testid="round-theme-gear-2"');
@@ -349,7 +350,7 @@ describe('Host panel components SSR rendering', () => {
       },
     });
     const dirtyHtml = await renderToString(dirtySettingsApp);
-    expect(dirtyHtml).toContain('position-fixed bottom-0 end-0');
+    expect(dirtyHtml).toContain('fixed bottom-0 right-0');
     expect(dirtyHtml).toContain('2 unsaved changes');
     expect(dirtyHtml).toContain('Discard');
     expect(dirtyHtml).toContain('Save Changes');

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Monitor, Volume2 } from '@lucide/vue';
 import QRCode from 'qrcode';
 import { computed, ref, watch } from 'vue';
 import PaginatedLobbyRoster from '@/components/PaginatedLobbyRoster.vue';
@@ -121,13 +122,13 @@ function handlePageUpdate(nextPage: number): void {
 </script>
 
 <template>
-  <div class="row g-3">
-    <div class="col-12 col-lg-5">
-      <section class="ms-card p-4 text-center h-100 d-flex flex-column justify-content-between gap-3">
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+    <div class="lg:col-span-5">
+      <section class="ms-card p-4 text-center h-full flex flex-col justify-between gap-3">
         <div>
-          <h2 class="h5 fw-bold mb-1">Invite Players</h2>
-          <p class="text-secondary small mb-3">
-            Scan the QR code or share <code>/play/{{ resolvedRoomCode }}</code>
+          <h2 class="text-lg font-bold mb-1">Invite Players</h2>
+          <p class="text-ink-muted text-xs mb-3">
+            Scan the QR code or share <code class="font-mono text-accent">/play/{{ resolvedRoomCode }}</code>
           </p>
           <div v-if="qrCodeDataUrl" class="ms-qr-frame mb-3">
             <img
@@ -137,33 +138,35 @@ function handlePageUpdate(nextPage: number): void {
               height="200"
             />
           </div>
-          <div class="small text-secondary text-break">{{ resolvedJoinUrl }}</div>
+          <div class="text-xs text-ink-muted break-all">{{ resolvedJoinUrl }}</div>
         </div>
 
-        <p class="small text-secondary mb-0">
+        <p class="text-xs text-ink-muted mb-0">
           Scoring rules, reveal speed, speaker output &amp; auto-advance live in
-          <strong>Settings</strong>.
+          <strong class="text-ink">Settings</strong>.
         </p>
 
-        <div v-if="!isStageConnected" class="alert alert-warning py-2 px-3 small mb-0" data-testid="stage-required-alert">
-          <i class="bi bi-display me-1"></i>Open the <strong>Stage Display</strong> before starting Round 1.
+        <div v-if="!isStageConnected" class="ms-alert ms-alert-warning py-2 px-3 text-xs mb-0 flex items-center justify-center gap-1.5" data-testid="stage-required-alert">
+          <Monitor :size="14" class="shrink-0" aria-hidden="true" />
+          <span>Open the <strong>Stage Display</strong> before starting Round 1.</span>
         </div>
 
         <button
           type="button"
-          class="btn btn-warning btn-lg fw-bold text-dark w-100"
+          class="ms-btn ms-btn-lg ms-btn-accent w-full"
           :disabled="resolvedBusyAction || !isStageConnected"
           data-testid="start-round-one-btn"
           @click="handleStartRoundOne"
         >
-          <span v-if="resolvedBusyAction" class="spinner-border spinner-border-sm me-2"></span>
-          <i v-else class="bi bi-volume-up-fill me-2"></i>Enable Audio &amp; Start Round 1
+          <span v-if="resolvedBusyAction" class="ms-spinner w-4 h-4"></span>
+          <Volume2 v-else :size="18" aria-hidden="true" />
+          <span>Enable Audio &amp; Start Round 1</span>
         </button>
       </section>
     </div>
 
-    <div class="col-12 col-lg-7">
-      <section class="ms-card p-4 h-100">
+    <div class="lg:col-span-7">
+      <section class="ms-card p-4 h-full">
         <PaginatedLobbyRoster
           :players="resolvedPlayers"
           :total-count="resolvedActivePlayerCount"

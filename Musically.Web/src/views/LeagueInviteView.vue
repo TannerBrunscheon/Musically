@@ -27,21 +27,21 @@ const loginUrl = computed(() => `/api/auth/login?returnUrl=${encodeURIComponent(
 </script>
 
 <template>
-  <div class="container py-5 text-light" style="max-width: 34rem;">
-    <div class="ms-card p-4 text-center text-light">
-      <h1 class="h4 mb-2">League Host Invite</h1>
-      <p class="text-light opacity-75 small mb-4">
+  <div class="w-full max-w-[34rem] mx-auto py-8 text-ink">
+    <div class="ms-card p-4 text-center text-ink">
+      <h1 class="text-xl font-bold mb-2">League Host Invite</h1>
+      <p class="text-ink-muted text-xs mb-4">
         Accept this invite to join as an authorized Host for this Weekly League.
       </p>
 
-      <div v-if="!token" class="alert alert-danger small">Missing invite token.</div>
-      <div v-if="error" class="alert alert-danger small">{{ error }}</div>
+      <div v-if="!token" class="ms-alert ms-alert-danger text-xs mb-3">Missing invite token.</div>
+      <div v-if="error" class="ms-alert ms-alert-danger text-xs mb-3">{{ error }}</div>
 
-      <div class="d-flex flex-column gap-2">
-        <button type="button" class="btn btn-warning fw-semibold" :disabled="busy || !token" @click="accept">
+      <div class="flex flex-col gap-2">
+        <button type="button" class="ms-btn ms-btn-accent w-full" :disabled="busy || !token" @click="accept">
           {{ busy ? 'Accepting…' : 'Accept Host Invite' }}
         </button>
-        <a :href="loginUrl" class="btn btn-outline-light btn-sm">Sign In / Sign Up First</a>
+        <a :href="loginUrl" class="ms-btn ms-btn-sm ms-btn-outline-light w-full">Sign In / Sign Up First</a>
       </div>
     </div>
   </div>

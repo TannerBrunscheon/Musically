@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { AlertTriangle, CheckCircle2, SlidersVertical, X } from '@lucide/vue';
 import { computed, onMounted, onServerPrefetch, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import HostActiveRoomConflictBanner from '@/components/host/setup/HostActiveRoomConflictBanner.vue';
@@ -298,19 +299,18 @@ defineExpose({
 </script>
 
 <template>
-  <div class="d-flex flex-column gap-4">
-    <section class="ms-card p-3 px-4 w-100">
-      <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+  <div class="flex flex-col gap-4">
+    <section class="ms-card p-3.5 px-4 w-full">
+      <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 class="h6 fw-bold mb-0">Rejoin Existing Room</h2>
-          <p class="text-secondary small mb-0">
+          <h2 class="text-sm font-bold mb-0">Rejoin Existing Room</h2>
+          <p class="text-ink-muted text-xs mb-0">
             Lost your tab or refreshed? Enter your room code to recover host control.
           </p>
         </div>
 
         <form
-          class="d-flex align-items-center gap-2 flex-grow-1 flex-sm-grow-0"
-          style="min-width: 18rem"
+          class="flex items-center gap-2 flex-1 sm:flex-initial min-w-[18rem]"
           @submit.prevent="emit('rejoin-room', rejoinCodeInput)"
         >
           <input
@@ -318,11 +318,11 @@ defineExpose({
             type="text"
             maxlength="12"
             placeholder="Room Code (e.g. ABCD)"
-            class="form-control form-control-sm bg-dark text-light border-secondary ms-room-code text-uppercase"
+            class="ms-input ms-input-sm ms-room-code uppercase"
           />
           <button
             type="submit"
-            class="btn btn-sm ms-btn-ghost fw-semibold text-nowrap"
+            class="ms-btn ms-btn-sm ms-btn-ghost shrink-0"
             :disabled="busyAction || !rejoinCodeInput.trim()"
           >
             Rejoin / Recover
@@ -331,297 +331,303 @@ defineExpose({
       </div>
     </section>
 
-    <section class="ms-card p-4 w-100">
-        <div class="d-flex justify-content-between align-items-baseline mb-3">
-          <h1 class="h4 fw-bold mb-0">Create a Game Room</h1>
+    <section class="ms-card p-4 w-full">
+      <div class="flex justify-between items-baseline mb-3">
+        <h1 class="text-xl font-bold mb-0">Create a Game Room</h1>
+      </div>
+
+      <div
+        v-if="boundLeague"
+        class="ms-subcard border-accent p-3 mb-3 flex flex-wrap items-center justify-between gap-2"
+        data-testid="league-match-banner"
+      >
+        <div>
+          <div class="text-xs text-accent font-bold uppercase">League Match</div>
+          <div class="font-semibold text-ink">{{ boundLeague.name }}</div>
         </div>
-
-        <div
-          v-if="boundLeague"
-          class="ms-subcard border-warning p-3 mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2"
-          data-testid="league-match-banner"
-        >
-          <div>
-            <div class="small text-warning fw-bold text-uppercase">League Match</div>
-            <div class="fw-semibold text-light">{{ boundLeague.name }}</div>
-          </div>
-          <div class="d-flex flex-wrap align-items-center gap-3">
-            <div class="form-check form-switch mb-0">
-              <input
-                id="league-counts-toward-standings"
-                v-model="countsTowardStandings"
-                class="form-check-input"
-                type="checkbox"
-              />
-              <label class="form-check-label small fw-semibold text-light" for="league-counts-toward-standings">
-                Counts Toward Standings
-                <InfoTooltip text="Uncheck for an Exhibition / Fun Night (scores won't affect League Standings; attendance still counts toward Regular if enabled)." />
-              </label>
-            </div>
-            <button
-              v-if="isLeagueAdmin && isLeagueRulesModified"
-              type="button"
-              class="btn btn-outline-warning btn-sm fw-semibold"
-              :disabled="savingLeagueDefault"
-              @click="saveAsLeagueDefault"
-            >
-              {{ savingLeagueDefault ? 'Saving…' : 'Save as League Default' }}
-            </button>
-          </div>
-          <div v-if="leagueDefaultNotice" class="w-100 small text-warning">{{ leagueDefaultNotice }}</div>
-        </div>
-
-        <div v-if="spotify.spotifyBannerSuccess.value" class="alert alert-success py-2 small d-flex justify-content-between align-items-center gap-2">
-          <span><i class="bi bi-check-circle-fill me-2"></i>{{ spotify.spotifyBannerSuccess.value }}</span>
-          <button type="button" class="btn-close btn-close-white btn-sm" aria-label="Dismiss Spotify notification" @click="spotify.spotifyBannerSuccess.value = null"></button>
-        </div>
-
-        <div v-if="spotify.spotifyBannerError.value" class="alert alert-warning py-2 small d-flex justify-content-between align-items-center gap-2">
-          <span><i class="bi bi-exclamation-triangle-fill me-2"></i>{{ spotify.spotifyBannerError.value }}</span>
-          <button type="button" class="btn-close btn-close-white btn-sm" aria-label="Dismiss Spotify error" @click="spotify.spotifyBannerError.value = null"></button>
-        </div>
-
-        <HostActiveRoomConflictBanner
-          v-if="activeHostConflict"
-          :conflict="activeHostConflict"
-          :busy-action="busyAction"
-          @open-room="emit('open-conflict-room')"
-          @replace-room="emit('replace-conflict-room')"
-          @dismiss="emit('clear-conflict')"
-        />
-
-        <div v-if="displayedError" class="alert alert-danger py-2 small">
-          <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ displayedError }}
-        </div>
-
-        <div class="ms-tab-bar mb-3" role="tablist" aria-label="Game Setup Sections">
-          <button
-            type="button"
-            role="tab"
-            class="ms-tab-btn"
-            :class="{ 'ms-tab-btn--active': activeSetupTab === 'setup' }"
-            :aria-selected="activeSetupTab === 'setup'"
-            @click="activeSetupTab = 'setup'"
-          >
-            Room Setup
-          </button>
-          <button
-            type="button"
-            role="tab"
-            class="ms-tab-btn"
-            :class="{ 'ms-tab-btn--active': activeSetupTab === 'rules' }"
-            :aria-selected="activeSetupTab === 'rules'"
-            @click="activeSetupTab = 'rules'"
-          >
-            <i class="bi bi-sliders2-vertical me-1"></i>Game Rules
-            <span class="badge bg-dark border border-secondary text-warning ms-1">
-              {{ activePresetLabel }}
-            </span>
-          </button>
-        </div>
-
-        <HostGameRulesPanel
-          v-if="activeSetupTab === 'rules'"
-          v-model="gameRulesOptions"
-          :busy="busyAction"
-          @apply-preset="handleApplyPreset"
-        />
-
-        <form v-else class="d-flex flex-column gap-3" @submit.prevent="handleCreateRoom">
-          <div>
-            <label for="hostDisplayNameInput" class="form-label small text-secondary fw-semibold">
-              Host Display Name
-            </label>
+        <div class="flex flex-wrap items-center gap-3">
+          <label class="inline-flex items-center gap-2 text-xs font-semibold text-ink cursor-pointer" for="league-counts-toward-standings">
             <input
-              id="hostDisplayNameInput"
-              v-model="hostDisplayName"
-              type="text"
-              maxlength="40"
-              required
-              class="form-control bg-dark text-light border-secondary"
+              id="league-counts-toward-standings"
+              v-model="countsTowardStandings"
+              class="ms-checkbox"
+              type="checkbox"
+            />
+            <span class="inline-flex items-center">
+              Counts Toward Standings
+              <InfoTooltip text="Uncheck for an Exhibition / Fun Night (scores won't affect League Standings; attendance still counts toward Regular if enabled)." />
+            </span>
+          </label>
+          <button
+            v-if="isLeagueAdmin && isLeagueRulesModified"
+            type="button"
+            class="ms-btn ms-btn-sm ms-btn-outline-accent"
+            :disabled="savingLeagueDefault"
+            @click="saveAsLeagueDefault"
+          >
+            {{ savingLeagueDefault ? 'Saving…' : 'Save as League Default' }}
+          </button>
+        </div>
+        <div v-if="leagueDefaultNotice" class="w-full text-xs text-accent">{{ leagueDefaultNotice }}</div>
+      </div>
+
+      <div v-if="spotify.spotifyBannerSuccess.value" class="ms-alert ms-alert-success py-2 text-xs mb-3 flex justify-between items-center gap-2">
+        <span class="inline-flex items-center gap-2">
+          <CheckCircle2 :size="15" class="shrink-0" aria-hidden="true" />
+          <span>{{ spotify.spotifyBannerSuccess.value }}</span>
+        </span>
+        <button type="button" class="ms-btn ms-btn-sm ms-btn-ghost p-1" aria-label="Dismiss Spotify notification" @click="spotify.spotifyBannerSuccess.value = null">
+          <X :size="14" aria-hidden="true" />
+        </button>
+      </div>
+
+      <div v-if="spotify.spotifyBannerError.value" class="ms-alert ms-alert-warning py-2 text-xs mb-3 flex justify-between items-center gap-2">
+        <span class="inline-flex items-center gap-2">
+          <AlertTriangle :size="15" class="shrink-0" aria-hidden="true" />
+          <span>{{ spotify.spotifyBannerError.value }}</span>
+        </span>
+        <button type="button" class="ms-btn ms-btn-sm ms-btn-ghost p-1" aria-label="Dismiss Spotify error" @click="spotify.spotifyBannerError.value = null">
+          <X :size="14" aria-hidden="true" />
+        </button>
+      </div>
+
+      <HostActiveRoomConflictBanner
+        v-if="activeHostConflict"
+        :conflict="activeHostConflict"
+        :busy-action="busyAction"
+        @open-room="emit('open-conflict-room')"
+        @replace-room="emit('replace-conflict-room')"
+        @dismiss="emit('clear-conflict')"
+      />
+
+      <div v-if="displayedError" class="ms-alert ms-alert-danger py-2 text-xs mb-3 flex items-center gap-2">
+        <AlertTriangle :size="15" class="shrink-0" aria-hidden="true" />
+        <span>{{ displayedError }}</span>
+      </div>
+
+      <div class="ms-tab-bar mb-3" role="tablist" aria-label="Game Setup Sections">
+        <button
+          type="button"
+          role="tab"
+          class="ms-tab-btn"
+          :class="{ 'ms-tab-btn--active': activeSetupTab === 'setup' }"
+          :aria-selected="activeSetupTab === 'setup'"
+          @click="activeSetupTab = 'setup'"
+        >
+          Room Setup
+        </button>
+        <button
+          type="button"
+          role="tab"
+          class="ms-tab-btn inline-flex items-center gap-1.5"
+          :class="{ 'ms-tab-btn--active': activeSetupTab === 'rules' }"
+          :aria-selected="activeSetupTab === 'rules'"
+          @click="activeSetupTab = 'rules'"
+        >
+          <SlidersVertical :size="14" aria-hidden="true" />
+          <span>Game Rules</span>
+          <span class="ms-badge bg-canvas border border-white/15 text-accent ml-1">
+            {{ activePresetLabel }}
+          </span>
+        </button>
+      </div>
+
+      <HostGameRulesPanel
+        v-if="activeSetupTab === 'rules'"
+        v-model="gameRulesOptions"
+        :busy="busyAction"
+        @apply-preset="handleApplyPreset"
+      />
+
+      <form v-else class="flex flex-col gap-3" @submit.prevent="handleCreateRoom">
+        <div>
+          <label for="hostDisplayNameInput" class="block text-xs text-ink-muted font-semibold mb-1">
+            Host Display Name
+          </label>
+          <input
+            id="hostDisplayNameInput"
+            v-model="hostDisplayName"
+            type="text"
+            maxlength="40"
+            required
+            class="ms-input"
+          />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <div class="flex justify-between items-center mb-1">
+              <label
+                for="totalRoundsRange"
+                class="text-xs text-ink font-semibold mb-0"
+              >
+                Game Rounds
+              </label>
+              <span class="text-xs font-semibold text-ink font-mono">{{ totalRoundsInput }}</span>
+            </div>
+            <input
+              id="totalRoundsRange"
+              v-model.number="totalRoundsInput"
+              type="range"
+              :min="MIN_GAME_ROUNDS"
+              :max="MAX_GAME_ROUNDS"
+              step="1"
+              class="w-full accent-accent"
             />
           </div>
 
-          <div class="row g-3">
-            <div class="col-12 col-sm-6">
-              <div class="d-flex justify-content-between align-items-center mb-1">
-                <label
-                  for="totalRoundsRange"
-                  class="form-label small text-light fw-semibold mb-0"
-                >
-                  Game Rounds
-                </label>
-                <span class="small fw-semibold text-light font-monospace">{{ totalRoundsInput }}</span>
-              </div>
-              <input
-                id="totalRoundsRange"
-                v-model.number="totalRoundsInput"
-                type="range"
-                :min="MIN_GAME_ROUNDS"
-                :max="MAX_GAME_ROUNDS"
-                step="1"
-                class="form-range"
-              />
-            </div>
-
-            <div class="col-12 col-sm-6">
-              <div class="d-flex justify-content-between align-items-center mb-1">
-                <label
-                  for="songsPerRoundRange"
-                  class="form-label small text-secondary fw-semibold mb-0"
-                >
-                  Songs per Round
-                </label>
-                <span class="small fw-semibold text-light font-monospace">{{ songsPerRoundInput }}</span>
-              </div>
-              <input
-                id="songsPerRoundRange"
-                v-model.number="songsPerRoundInput"
-                type="range"
-                :min="MIN_SONGS_PER_ROUND"
-                :max="MAX_SONGS_PER_ROUND"
-                step="1"
-                class="form-range"
-              />
-            </div>
-          </div>
-
-          <MatchEventSettingsSection
-            v-model="matchSettingsModel"
-            :disabled="busyAction"
-            id-prefix="setupMatch"
-          />
-
           <div>
-            <div id="scoring-rollup-label" class="form-label small text-light fw-semibold">
-              Scoring Rollup Mode
-            </div>
-            <div class="row g-2" role="group" aria-labelledby="scoring-rollup-label">
-              <div class="col-12 col-sm-6">
-                <button
-                  type="button"
-                  class="ms-choice-card"
-                  :class="{ 'ms-choice-card--active': scoringModeInput === ScoringMode.Absolute }"
-                  :aria-pressed="scoringModeInput === ScoringMode.Absolute"
-                  @click="scoringModeInput = ScoringMode.Absolute"
-                >
-                  <div class="fw-semibold small">Absolute Score</div>
-                  <div class="text-secondary mt-1" style="font-size: 0.78rem">
-                    Sum all Round points directly into Game total
-                  </div>
-                </button>
-              </div>
-              <div class="col-12 col-sm-6">
-                <button
-                  type="button"
-                  class="ms-choice-card"
-                  :class="{ 'ms-choice-card--active-info': scoringModeInput === ScoringMode.Relative }"
-                  :aria-pressed="scoringModeInput === ScoringMode.Relative"
-                  @click="scoringModeInput = ScoringMode.Relative"
-                >
-                  <div class="fw-semibold small">Relative (1,000 pts / Round)</div>
-                  <div class="text-secondary mt-1" style="font-size: 0.78rem">
-                    Round winners earn 1,000 Game pts; others scale
-                  </div>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <HostSpotifySection
-            v-model:provider-type-input="providerTypeInput"
-            v-model:selected-spotify-playlist-id="spotify.selectedSpotifyPlaylistId.value"
-            :spotify-configured="spotify.spotifyConfigured.value"
-            :spotify-connected="spotify.spotifyConnected.value"
-            :spotify-drm-available="spotify.spotifyDrmAvailable.value"
-            :spotify-playlists="spotify.spotifyPlaylists.value"
-            :loading-spotify-playlists="spotify.loadingSpotifyPlaylists.value"
-            :disconnecting-spotify="spotify.disconnectingSpotify.value"
-            :busy-action="busyAction"
-            @connect-spotify="spotify.handleConnectSpotify"
-            @disconnect-spotify="spotify.handleDisconnectSpotify"
-            @refresh-spotify-playlists="spotify.fetchSpotifyPlaylists"
-          />
-
-          <HostPerRoundPlaylists
-            v-model:customize-per-round="customizePerRound"
-            v-model:per-round-overrides="perRoundOverrides"
-            :total-rounds-count="totalRoundsInput"
-            :songs-per-round-count="songsPerRoundInput"
-            :default-provider="providerTypeInput"
-            :default-playlist-id="spotify.selectedSpotifyPlaylistId.value"
-            :default-song-duration-seconds="gameRulesOptions.pacing.songDurationSeconds"
-            :spotify-configured="spotify.spotifyConfigured.value"
-            :spotify-connected="spotify.spotifyConnected.value"
-            :spotify-playlists="spotify.spotifyPlaylists.value"
-          />
-
-          <div class="ms-subcard p-3">
-            <div class="form-check form-switch">
-              <input
-                id="setupAutoAdvance"
-                v-model="autoAdvanceEnabled"
-                class="form-check-input"
-                type="checkbox"
-                role="switch"
-              />
-              <label class="form-check-label fw-semibold" for="setupAutoAdvance">
-                Auto-advance after Summary
+            <div class="flex justify-between items-center mb-1">
+              <label
+                for="songsPerRoundRange"
+                class="text-xs text-ink-muted font-semibold mb-0"
+              >
+                Songs per Round
               </label>
+              <span class="text-xs font-semibold text-ink font-mono">{{ songsPerRoundInput }}</span>
             </div>
-            <div class="small text-secondary mt-1">
-              When disabled (default), you advance songs/rounds manually.
-            </div>
+            <input
+              id="songsPerRoundRange"
+              v-model.number="songsPerRoundInput"
+              type="range"
+              :min="MIN_SONGS_PER_ROUND"
+              :max="MAX_SONGS_PER_ROUND"
+              step="1"
+              class="w-full accent-accent"
+            />
+          </div>
+        </div>
 
-            <div v-if="autoAdvanceEnabled" class="mt-3">
-              <div class="d-flex justify-content-between small text-secondary mb-1">
-                <span>Summary Delay</span>
-                <span class="text-light fw-semibold">{{ summaryDelaySeconds }}s</span>
-              </div>
-              <input
-                v-model.number="summaryDelaySeconds"
-                type="range"
-                :min="MIN_SUMMARY_DURATION_MS / 1000"
-                :max="MAX_SUMMARY_DURATION_MS / 1000"
-                step="1"
-                class="form-range"
-              />
-            </div>
+        <MatchEventSettingsSection
+          v-model="matchSettingsModel"
+          :disabled="busyAction"
+          id-prefix="setupMatch"
+        />
 
-            <div class="border-top border-secondary-subtle mt-3 pt-3 d-flex flex-column gap-3">
-              <div>
-                <label
-                  for="setupRevealSpeedSelect"
-                  class="form-label small text-secondary fw-semibold mb-1"
-                >
-                  Stage Leaderboard Reveal Speed
-                </label>
-                <select
-                  id="setupRevealSpeedSelect"
-                  v-model.number="scoreboardRevealIntervalMs"
-                  class="form-select form-select-sm bg-dark text-light border-secondary"
-                >
-                  <option
-                    v-for="preset in REVEAL_SPEED_PRESETS"
-                    :key="preset.intervalMs"
-                    :value="preset.intervalMs"
-                  >
-                    {{ preset.label }} &mdash; {{ preset.description }}
-                  </option>
-                </select>
+        <div>
+          <div id="scoring-rollup-label" class="text-xs text-ink font-semibold mb-1.5">
+            Scoring Rollup Mode
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2" role="group" aria-labelledby="scoring-rollup-label">
+            <button
+              type="button"
+              class="ms-choice-card"
+              :class="{ 'ms-choice-card--active': scoringModeInput === ScoringMode.Absolute }"
+              :aria-pressed="scoringModeInput === ScoringMode.Absolute"
+              @click="scoringModeInput = ScoringMode.Absolute"
+            >
+              <div class="font-semibold text-xs">Absolute Score</div>
+              <div class="text-ink-muted mt-1 text-[0.78rem]">
+                Sum all Round points directly into Game total
               </div>
-            </div>
+            </button>
+            <button
+              type="button"
+              class="ms-choice-card"
+              :class="{ 'ms-choice-card--active-info': scoringModeInput === ScoringMode.Relative }"
+              :aria-pressed="scoringModeInput === ScoringMode.Relative"
+              @click="scoringModeInput = ScoringMode.Relative"
+            >
+              <div class="font-semibold text-xs">Relative (1,000 pts / Round)</div>
+              <div class="text-ink-muted mt-1 text-[0.78rem]">
+                Round winners earn 1,000 Game pts; others scale
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <HostSpotifySection
+          v-model:provider-type-input="providerTypeInput"
+          v-model:selected-spotify-playlist-id="spotify.selectedSpotifyPlaylistId.value"
+          :spotify-configured="spotify.spotifyConfigured.value"
+          :spotify-connected="spotify.spotifyConnected.value"
+          :spotify-drm-available="spotify.spotifyDrmAvailable.value"
+          :spotify-playlists="spotify.spotifyPlaylists.value"
+          :loading-spotify-playlists="spotify.loadingSpotifyPlaylists.value"
+          :disconnecting-spotify="spotify.disconnectingSpotify.value"
+          :busy-action="busyAction"
+          @connect-spotify="spotify.handleConnectSpotify"
+          @disconnect-spotify="spotify.handleDisconnectSpotify"
+          @refresh-spotify-playlists="spotify.fetchSpotifyPlaylists"
+        />
+
+        <HostPerRoundPlaylists
+          v-model:customize-per-round="customizePerRound"
+          v-model:per-round-overrides="perRoundOverrides"
+          :total-rounds-count="totalRoundsInput"
+          :songs-per-round-count="songsPerRoundInput"
+          :default-provider="providerTypeInput"
+          :default-playlist-id="spotify.selectedSpotifyPlaylistId.value"
+          :default-song-duration-seconds="gameRulesOptions.pacing.songDurationSeconds"
+          :spotify-configured="spotify.spotifyConfigured.value"
+          :spotify-connected="spotify.spotifyConnected.value"
+          :spotify-playlists="spotify.spotifyPlaylists.value"
+        />
+
+        <div class="ms-subcard p-3">
+          <label class="inline-flex items-center gap-2 font-semibold text-sm cursor-pointer" for="setupAutoAdvance">
+            <input
+              id="setupAutoAdvance"
+              v-model="autoAdvanceEnabled"
+              class="ms-checkbox"
+              type="checkbox"
+              role="switch"
+            />
+            <span>Auto-advance after Summary</span>
+          </label>
+          <div class="text-xs text-ink-muted mt-1">
+            When disabled (default), you advance songs/rounds manually.
           </div>
 
-          <button
-            type="submit"
-            class="btn btn-warning btn-lg fw-bold text-dark"
-            :disabled="busyAction || spotifySelectionMissing"
-          >
-            <span v-if="busyAction" class="spinner-border spinner-border-sm me-2"></span>
-            Create Room
-          </button>
-        </form>
-      </section>
+          <div v-if="autoAdvanceEnabled" class="mt-3">
+            <div class="flex justify-between text-xs text-ink-muted mb-1">
+              <span>Summary Delay</span>
+              <span class="text-ink font-semibold">{{ summaryDelaySeconds }}s</span>
+            </div>
+            <input
+              v-model.number="summaryDelaySeconds"
+              type="range"
+              :min="MIN_SUMMARY_DURATION_MS / 1000"
+              :max="MAX_SUMMARY_DURATION_MS / 1000"
+              step="1"
+              class="w-full accent-accent"
+            />
+          </div>
+
+          <div class="border-t border-white/10 mt-3 pt-3 flex flex-col gap-3">
+            <div>
+              <label
+                for="setupRevealSpeedSelect"
+                class="block text-xs text-ink-muted font-semibold mb-1"
+              >
+                Stage Leaderboard Reveal Speed
+              </label>
+              <select
+                id="setupRevealSpeedSelect"
+                v-model.number="scoreboardRevealIntervalMs"
+                class="ms-select ms-select-sm"
+              >
+                <option
+                  v-for="preset in REVEAL_SPEED_PRESETS"
+                  :key="preset.intervalMs"
+                  :value="preset.intervalMs"
+                >
+                  {{ preset.label }} &mdash; {{ preset.description }}
+                </option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <button
+          type="submit"
+          class="ms-btn ms-btn-lg ms-btn-accent"
+          :disabled="busyAction || spotifySelectionMissing"
+        >
+          <span v-if="busyAction" class="ms-spinner w-4 h-4"></span>
+          <span>Create Room</span>
+        </button>
+      </form>
+    </section>
   </div>
 </template>

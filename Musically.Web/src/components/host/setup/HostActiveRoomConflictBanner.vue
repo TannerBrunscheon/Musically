@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Radio, X } from '@lucide/vue';
 import type { ActiveHostConflict } from '@/composables/host/useHostRoomLifecycle';
 
 defineProps<{
@@ -15,33 +16,35 @@ const emit = defineEmits<{
 
 <template>
   <div
-    class="alert alert-warning border-warning-subtle bg-warning bg-opacity-10 text-light py-3 px-3 mb-3"
+    class="ms-alert ms-alert-warning text-ink p-3 mb-3"
     role="alert"
     aria-live="polite"
   >
-    <div class="d-flex justify-content-between align-items-start gap-2">
+    <div class="flex justify-between items-start gap-2">
       <div>
-        <div class="fw-bold d-flex align-items-center gap-2">
-          <i class="bi bi-broadcast-pin text-warning"></i>
+        <div class="font-bold flex items-center gap-2">
+          <Radio :size="16" class="text-accent shrink-0" aria-hidden="true" />
           <span>Active Room {{ conflict.roomCode }} Found</span>
         </div>
-        <p class="small text-secondary mb-2 mt-1">
+        <p class="text-xs text-ink-muted mb-2 mt-1">
           {{ conflict.message }}
         </p>
       </div>
       <button
         type="button"
-        class="btn-close btn-close-white btn-sm"
+        class="ms-btn ms-btn-sm ms-btn-ghost p-1"
         aria-label="Dismiss active room conflict"
         :disabled="busyAction"
         @click="emit('dismiss')"
-      ></button>
+      >
+        <X :size="15" aria-hidden="true" />
+      </button>
     </div>
 
-    <div class="d-flex flex-wrap gap-2">
+    <div class="flex flex-wrap gap-2">
       <button
         type="button"
-        class="btn btn-warning btn-sm fw-semibold text-dark"
+        class="ms-btn ms-btn-sm ms-btn-accent"
         :disabled="busyAction"
         @click="emit('open-room')"
       >
@@ -49,12 +52,12 @@ const emit = defineEmits<{
       </button>
       <button
         type="button"
-        class="btn btn-outline-danger btn-sm fw-semibold"
+        class="ms-btn ms-btn-sm ms-btn-outline-danger"
         :disabled="busyAction"
         @click="emit('replace-room')"
       >
-        <span v-if="busyAction" class="spinner-border spinner-border-sm me-1"></span>
-        {{ conflict.payload ? 'End Existing Room & Create New' : `Close Room ${conflict.roomCode}` }}
+        <span v-if="busyAction" class="ms-spinner w-3.5 h-3.5"></span>
+        <span>{{ conflict.payload ? 'End Existing Room & Create New' : `Close Room ${conflict.roomCode}` }}</span>
       </button>
     </div>
   </div>

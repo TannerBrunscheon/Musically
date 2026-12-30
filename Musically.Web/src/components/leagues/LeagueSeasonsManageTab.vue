@@ -222,68 +222,66 @@ onMounted(load);
 </script>
 
 <template>
-  <div class="d-flex flex-column gap-4">
-    <div v-if="error" class="alert alert-danger py-2 small mb-0">{{ error }}</div>
-    <div v-if="statusMessage" class="alert alert-success py-2 small mb-0">{{ statusMessage }}</div>
+  <div class="flex flex-col gap-4">
+    <div v-if="error" class="ms-alert ms-alert-danger py-2 text-xs mb-0">{{ error }}</div>
+    <div v-if="statusMessage" class="ms-alert ms-alert-success py-2 text-xs mb-0">{{ statusMessage }}</div>
 
     <!-- Opt-in Toggle -->
-    <div class="ms-card p-3 p-md-4 text-light">
-      <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+    <div class="ms-card p-3.5 md:p-4 text-ink">
+      <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 class="h5 mb-1">Seasons</h2>
-          <p class="small text-light opacity-75 mb-0">
+          <h2 class="text-lg font-bold mb-1">Seasons</h2>
+          <p class="text-xs text-ink-muted mb-0">
             Enable Seasons to run resettable seasonal leaderboards, placement points, drop-lowest-week rules, frozen rosters, and Champion trophies.
           </p>
         </div>
-        <div class="form-check form-switch m-0">
+        <label class="inline-flex items-center gap-2 cursor-pointer text-sm font-semibold text-ink">
           <input
             id="seasons-enabled-toggle"
-            class="form-check-input"
+            class="ms-checkbox"
             type="checkbox"
             role="switch"
             :checked="seasonsEnabled"
             :disabled="busy || loading"
             @change="toggleSeasonsEnabled(($event.target as HTMLInputElement).checked)"
           />
-          <label class="form-check-label fw-semibold text-light" for="seasons-enabled-toggle">
-            {{ seasonsEnabled ? 'Enabled' : 'Disabled' }}
-          </label>
-        </div>
+          <span>{{ seasonsEnabled ? 'Enabled' : 'Disabled' }}</span>
+        </label>
       </div>
     </div>
 
-    <div v-if="loading" class="text-light opacity-75">Loading season data…</div>
+    <div v-if="loading" class="text-ink-muted">Loading season data…</div>
 
     <template v-else-if="seasonsEnabled">
       <!-- Current Season Control Card -->
-      <div class="ms-card p-3 p-md-4 text-light">
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-          <h2 class="h5 mb-0">Current Season</h2>
-          <span v-if="openSeason" class="badge" :class="openSeason.season.status === SeasonStatus.Active ? 'bg-success' : 'bg-info text-dark'">
+      <div class="ms-card p-3.5 md:p-4 text-ink">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="text-lg font-bold mb-0">Current Season</h2>
+          <span v-if="openSeason" class="ms-badge" :class="openSeason.season.status === SeasonStatus.Active ? 'ms-badge-success' : 'ms-badge-info'">
             {{ openSeason.season.status === SeasonStatus.Active ? 'Active' : 'Registration Open' }}
           </span>
         </div>
 
         <template v-if="openSeason">
-          <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+          <div class="flex flex-wrap justify-between items-center gap-3 mb-3">
             <div>
-              <div class="fs-5 fw-semibold text-warning">
+              <div class="text-lg font-semibold text-accent">
                 Season {{ openSeason.season.seasonNumber }} — {{ openSeason.season.name }}
               </div>
-              <div class="small text-light opacity-75">
+              <div class="text-xs text-ink-muted">
                 {{ openSeason.season.countedMatches }} counted match{{ openSeason.season.countedMatches === 1 ? '' : 'es' }} ·
                 {{ openSeason.season.rosterCount }} on roster ·
                 Rules:
-                <span class="fw-semibold" :class="openSeason.season.rulesLocked ? 'text-warning' : 'text-info'">
+                <span class="font-semibold" :class="openSeason.season.rulesLocked ? 'text-accent' : 'text-info'">
                   {{ openSeason.season.rulesLocked ? 'Locked' : 'Editable until Week 1 completes' }}
                 </span>
               </div>
             </div>
-            <div class="d-flex gap-2">
+            <div class="flex gap-2">
               <button
                 v-if="openSeason.season.status === SeasonStatus.RegistrationOpen"
                 type="button"
-                class="btn btn-outline-info btn-sm fw-semibold"
+                class="ms-btn ms-btn-sm ms-btn-outline-info"
                 :disabled="busy"
                 @click="activateSeason"
               >
@@ -291,7 +289,7 @@ onMounted(load);
               </button>
               <button
                 type="button"
-                class="btn btn-warning btn-sm fw-semibold text-dark"
+                class="ms-btn ms-btn-sm ms-btn-accent"
                 :disabled="busy"
                 @click="archiveSeason"
               >
@@ -302,87 +300,85 @@ onMounted(load);
         </template>
 
         <template v-else>
-          <p class="small text-light opacity-75 mb-3">
+          <p class="text-xs text-ink-muted mb-3">
             No active season right now. Start a new season using your default Season Rules below.
           </p>
-          <form class="row g-3 align-items-end" @submit.prevent="startNewSeason">
-            <div class="col-md-5">
-              <label class="form-label small fw-semibold" for="new-season-name">Season Name</label>
+          <form class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end" @submit.prevent="startNewSeason">
+            <div class="md:col-span-5">
+              <label class="block text-xs font-semibold mb-1" for="new-season-name">Season Name</label>
               <input
                 id="new-season-name"
                 v-model="newSeasonName"
                 type="text"
                 maxlength="64"
-                class="form-control bg-black text-light border-secondary"
+                class="ms-input"
                 :placeholder="hasAnySeasons ? 'Winter 2027' : 'Season 1'"
               />
             </div>
-            <div class="col-md-3">
-              <label class="form-label small fw-semibold" for="new-season-weeks">Target Weeks (optional)</label>
+            <div class="md:col-span-3">
+              <label class="block text-xs font-semibold mb-1" for="new-season-weeks">Target Weeks (optional)</label>
               <input
                 id="new-season-weeks"
                 v-model.number="newTargetWeeks"
                 type="number"
                 min="1"
                 max="104"
-                class="form-control bg-black text-light border-secondary"
+                class="ms-input"
                 placeholder="8"
               />
             </div>
-            <div class="col-md-4">
-              <button type="submit" class="btn btn-warning fw-semibold text-dark w-100" :disabled="busy">
+            <div class="md:col-span-4">
+              <button type="submit" class="ms-btn ms-btn-accent w-full" :disabled="busy">
                 Start New Season
               </button>
             </div>
-            <div v-if="!hasAnySeasons && recentMatches.length > 0" class="col-12">
-              <div class="form-check">
+            <div v-if="!hasAnySeasons && recentMatches.length > 0" class="md:col-span-12">
+              <label class="inline-flex items-center gap-2 text-xs text-ink cursor-pointer">
                 <input
                   id="backfill-season-one"
                   v-model="backfillExisting"
-                  class="form-check-input"
+                  class="ms-checkbox"
                   type="checkbox"
                 />
-                <label class="form-check-label small text-light" for="backfill-season-one">
-                  Include existing prior League matches in Season 1 (otherwise start fresh from the next match)
-                </label>
-              </div>
+                <span>Include existing prior League matches in Season 1 (otherwise start fresh from the next match)</span>
+              </label>
             </div>
           </form>
         </template>
       </div>
 
       <!-- Default Season Rules -->
-      <div class="ms-card p-3 p-md-4 text-light">
-        <h2 class="h5 mb-3">League Default Season Rules</h2>
-        <div class="row g-3">
-          <div class="col-md-4">
-            <label class="form-label small fw-semibold" for="season-scoring-mode">Season Scoring Mode</label>
+      <div class="ms-card p-3.5 md:p-4 text-ink">
+        <h2 class="text-lg font-bold mb-3">League Default Season Rules</h2>
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+          <div class="md:col-span-4">
+            <label class="block text-xs font-semibold mb-1" for="season-scoring-mode">Season Scoring Mode</label>
             <select
               id="season-scoring-mode"
               v-model.number="defaultRules.scoringMode"
-              class="form-select bg-black text-light border-secondary"
+              class="ms-select"
             >
               <option :value="SeasonScoringMode.Cumulative">Cumulative (raw points)</option>
               <option :value="SeasonScoringMode.NightlyPlacementPoints">Nightly Placement Points</option>
             </select>
           </div>
-          <div class="col-md-4">
-            <label class="form-label small fw-semibold" for="season-drop-weeks">Drop Lowest Weeks</label>
+          <div class="md:col-span-4">
+            <label class="block text-xs font-semibold mb-1" for="season-drop-weeks">Drop Lowest Weeks</label>
             <input
               id="season-drop-weeks"
               v-model.number="defaultRules.dropLowestWeeks"
               type="number"
               min="0"
               max="20"
-              class="form-control bg-black text-light border-secondary"
+              class="ms-input"
             />
           </div>
-          <div class="col-md-4">
-            <label class="form-label small fw-semibold" for="season-carry-over">Default Roster Carry-Over</label>
+          <div class="md:col-span-4">
+            <label class="block text-xs font-semibold mb-1" for="season-carry-over">Default Roster Carry-Over</label>
             <select
               id="season-carry-over"
               v-model.number="defaultRules.defaultRosterCarryOver"
-              class="form-select bg-black text-light border-secondary"
+              class="ms-select"
             >
               <option :value="SeasonRosterCarryOver.CarryOver">Carry Over active teams</option>
               <option :value="SeasonRosterCarryOver.FreshRegistration">Fresh Registration</option>
@@ -390,45 +386,45 @@ onMounted(load);
           </div>
 
           <template v-if="defaultRules.scoringMode === SeasonScoringMode.NightlyPlacementPoints">
-            <div class="col-md-8">
-              <label class="form-label small fw-semibold" for="placement-points-table">
+            <div class="md:col-span-8">
+              <label class="block text-xs font-semibold mb-1" for="placement-points-table">
                 Placement Points Table (1st, 2nd, 3rd…)
               </label>
               <input
                 id="placement-points-table"
                 v-model="placementText"
                 type="text"
-                class="form-control bg-black text-light border-secondary"
+                class="ms-input"
                 placeholder="10, 7, 5, 4, 3, 2, 1"
               />
             </div>
-            <div class="col-md-4">
-              <label class="form-label small fw-semibold" for="beyond-table-points">Beyond Table Points</label>
+            <div class="md:col-span-4">
+              <label class="block text-xs font-semibold mb-1" for="beyond-table-points">Beyond Table Points</label>
               <input
                 id="beyond-table-points"
                 v-model.number="defaultRules.beyondTablePoints"
                 type="number"
                 min="0"
                 max="1000"
-                class="form-control bg-black text-light border-secondary"
+                class="ms-input"
               />
             </div>
           </template>
 
-          <div class="col-12">
-            <div class="form-label small fw-semibold mb-1">Tiebreaker Order</div>
-            <div class="d-flex flex-wrap gap-2">
+          <div class="md:col-span-12">
+            <div class="text-xs font-semibold mb-1">Tiebreaker Order</div>
+            <div class="flex flex-wrap gap-2">
               <div
                 v-for="(tb, idx) in defaultRules.tiebreakers"
                 :key="tb"
-                class="d-inline-flex align-items-center gap-1 px-2 py-1 rounded bg-black border border-secondary small"
+                class="inline-flex items-center gap-1 px-2 py-1 rounded bg-canvas border border-white/15 text-xs"
               >
-                <span class="text-warning fw-semibold">{{ idx + 1 }}.</span>
-                <span class="text-light">{{ tiebreakerLabels[tb] }}</span>
+                <span class="text-accent font-semibold">{{ idx + 1 }}.</span>
+                <span class="text-ink">{{ tiebreakerLabels[tb] }}</span>
                 <button
                   v-if="idx > 0"
                   type="button"
-                  class="btn btn-sm ms-btn-ghost py-0 px-1"
+                  class="ms-btn ms-btn-sm ms-btn-ghost py-0 px-1"
                   aria-label="Move tiebreaker earlier"
                   @click="moveTiebreaker(idx, -1)"
                 >
@@ -437,7 +433,7 @@ onMounted(load);
                 <button
                   v-if="idx < defaultRules.tiebreakers.length - 1"
                   type="button"
-                  class="btn btn-sm ms-btn-ghost py-0 px-1"
+                  class="ms-btn ms-btn-sm ms-btn-ghost py-0 px-1"
                   aria-label="Move tiebreaker later"
                   @click="moveTiebreaker(idx, 1)"
                 >
@@ -447,8 +443,8 @@ onMounted(load);
             </div>
           </div>
 
-          <div class="col-12">
-            <button type="button" class="btn btn-warning btn-sm fw-semibold text-dark" :disabled="busy" @click="saveDefaultRules">
+          <div class="md:col-span-12">
+            <button type="button" class="ms-btn ms-btn-sm ms-btn-accent" :disabled="busy" @click="saveDefaultRules">
               Save Default Season Rules
             </button>
           </div>
@@ -456,49 +452,48 @@ onMounted(load);
       </div>
 
       <!-- Admin Match Void / Restore Guardrails -->
-      <div class="ms-card p-3 p-md-4 text-light">
-        <h2 class="h5 mb-2">Match Audit (Void / Restore)</h2>
-        <p class="small text-light opacity-75 mb-3">
+      <div class="ms-card p-3.5 md:p-4 text-ink">
+        <h2 class="text-lg font-bold mb-2">Match Audit (Void / Restore)</h2>
+        <p class="text-xs text-ink-muted mb-3">
           Voiding excludes a match from both Season Standings and the rolling Regular window while keeping the underlying game replay intact.
         </p>
 
-        <div v-if="recentMatches.length === 0" class="small text-light opacity-75">
+        <div v-if="recentMatches.length === 0" class="text-xs text-ink-muted">
           No completed League matches yet.
         </div>
-        <div v-else class="table-responsive">
-          <table class="table table-dark table-sm align-middle mb-0">
+        <div v-else class="overflow-x-auto">
+          <table class="ms-table">
             <thead>
               <tr>
-                <th>Room</th>
-                <th>Winner</th>
-                <th>Status</th>
-                <th>Action</th>
+                <th class="text-left">Room</th>
+                <th class="text-left">Winner</th>
+                <th class="text-left">Status</th>
+                <th class="text-left">Action</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="m in recentMatches" :key="m.roomCode">
-                <td class="fw-semibold text-warning">{{ m.roomCode }}</td>
+                <td class="font-semibold text-accent">{{ m.roomCode }}</td>
                 <td>{{ m.winnerName || '—' }}</td>
                 <td>
-                  <span v-if="m.isVoided" class="badge bg-danger">
+                  <span v-if="m.isVoided" class="ms-badge ms-badge-danger">
                     Voided{{ m.voidReason ? `: ${m.voidReason}` : '' }}
                   </span>
-                  <span v-else class="badge" :class="m.countsTowardStandings ? 'bg-success' : 'bg-secondary'">
+                  <span v-else class="ms-badge" :class="m.countsTowardStandings ? 'ms-badge-success' : 'ms-badge-muted'">
                     {{ m.countsTowardStandings ? 'Standings' : 'Exhibition' }}
                   </span>
                 </td>
                 <td>
-                  <div v-if="!m.isVoided" class="d-flex gap-2 align-items-center">
+                  <div v-if="!m.isVoided" class="flex gap-2 items-center">
                     <input
                       v-model="voidReasonByRoom[m.roomCode]"
                       type="text"
-                      class="form-control form-control-sm bg-black text-light border-secondary"
+                      class="ms-input ms-input-sm max-w-[12rem]"
                       placeholder="Reason (optional)"
-                      style="max-width: 12rem"
                     />
                     <button
                       type="button"
-                      class="btn btn-outline-danger btn-sm"
+                      class="ms-btn ms-btn-sm ms-btn-outline-danger"
                       :disabled="busy"
                       @click="voidMatch(m.roomCode)"
                     >
@@ -508,7 +503,7 @@ onMounted(load);
                   <button
                     v-else
                     type="button"
-                    class="btn btn-outline-info btn-sm"
+                    class="ms-btn ms-btn-sm ms-btn-outline-info"
                     :disabled="busy"
                     @click="restoreMatch(m.roomCode)"
                   >

@@ -108,80 +108,80 @@ async function removeHost(userId: string) {
 </script>
 
 <template>
-  <div class="ms-card text-light p-3 p-md-4">
-    <h2 class="h5 mb-3">League Hosts &amp; Invites</h2>
+  <div class="ms-card text-ink p-3.5 md:p-4">
+    <h2 class="text-lg font-bold mb-3">League Hosts &amp; Invites</h2>
 
-    <div v-if="error" class="alert alert-danger py-2 small">{{ error }}</div>
+    <div v-if="error" class="ms-alert ms-alert-danger py-2 text-xs mb-3">{{ error }}</div>
 
-    <div class="row g-3 mb-4">
-      <div class="col-lg-6">
-        <label class="form-label small fw-semibold" for="host-invite-email">Generate Host Invite Link</label>
-        <div class="input-group input-group-sm">
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 mb-4">
+      <div>
+        <label class="block text-xs font-semibold mb-1" for="host-invite-email">Generate Host Invite Link</label>
+        <div class="flex items-stretch">
           <input
             id="host-invite-email"
             v-model="inviteEmail"
             type="email"
-            class="form-control bg-black text-light border-secondary"
+            class="ms-input ms-input-sm rounded-r-none border-r-0 flex-1 min-w-0"
             placeholder="Optional email label (for your records)"
             :disabled="busy"
           />
-          <button type="button" class="btn btn-warning fw-semibold" :disabled="busy" @click="createInvite">
+          <button type="button" class="ms-btn ms-btn-sm ms-btn-accent rounded-l-none shrink-0" :disabled="busy" @click="createInvite">
             Create Link
           </button>
         </div>
-        <div v-if="latestInviteLink" class="mt-2 p-2 rounded bg-black border border-warning">
-          <div class="small text-warning fw-semibold mb-1">One-time invite link (copy now):</div>
-          <div class="d-flex gap-2 align-items-center">
-            <code class="small text-light text-break flex-grow-1">{{ latestInviteLink }}</code>
-            <button type="button" class="btn btn-outline-warning btn-sm" @click="copyLatestLink">
+        <div v-if="latestInviteLink" class="mt-2 p-2.5 rounded bg-canvas border border-accent">
+          <div class="text-xs text-accent font-semibold mb-1">One-time invite link (copy now):</div>
+          <div class="flex gap-2 items-center">
+            <code class="text-xs font-mono text-ink break-all flex-1">{{ latestInviteLink }}</code>
+            <button type="button" class="ms-btn ms-btn-sm ms-btn-outline-accent shrink-0" @click="copyLatestLink">
               {{ copied ? 'Copied' : 'Copy' }}
             </button>
           </div>
         </div>
       </div>
 
-      <div class="col-lg-6">
-        <label class="form-label small fw-semibold" for="host-lookup-input">Connect Existing Account (Exact Match)</label>
-        <div class="input-group input-group-sm">
+      <div>
+        <label class="block text-xs font-semibold mb-1" for="host-lookup-input">Connect Existing Account (Exact Match)</label>
+        <div class="flex items-stretch">
           <input
             id="host-lookup-input"
             v-model="lookupQuery"
             type="text"
-            class="form-control bg-black text-light border-secondary"
+            class="ms-input ms-input-sm rounded-r-none border-r-0 flex-1 min-w-0"
             placeholder="Exact username or email"
             :disabled="busy"
             @keyup.enter="lookupHost"
           />
-          <button type="button" class="btn btn-outline-light" :disabled="busy" @click="lookupHost">
+          <button type="button" class="ms-btn ms-btn-sm ms-btn-outline-light rounded-l-none shrink-0" :disabled="busy" @click="lookupHost">
             Find
           </button>
         </div>
-        <div v-if="lookupResult" class="mt-2 d-flex align-items-center justify-content-between p-2 rounded bg-black border border-secondary">
-          <span class="small">{{ lookupResult.displayName }}</span>
-          <button type="button" class="btn btn-success btn-sm" :disabled="busy" @click="connectFoundHost">
+        <div v-if="lookupResult" class="mt-2 flex items-center justify-between gap-2 p-2 rounded bg-canvas border border-white/15">
+          <span class="text-xs">{{ lookupResult.displayName }}</span>
+          <button type="button" class="ms-btn ms-btn-sm ms-btn-success" :disabled="busy" @click="connectFoundHost">
             Add as Host
           </button>
         </div>
       </div>
     </div>
 
-    <h3 class="h6">Authorized Hosts ({{ members.length }})</h3>
-    <ul class="list-group list-group-flush mb-3">
+    <h3 class="text-sm font-semibold mb-2">Authorized Hosts ({{ members.length }})</h3>
+    <ul class="list-none m-0 p-0 divide-y divide-white/10 mb-3">
       <li
         v-for="m in members"
         :key="m.userId"
-        class="list-group-item bg-transparent text-light border-secondary d-flex align-items-center justify-content-between px-0"
+        class="py-2 flex items-center justify-between gap-2"
       >
-        <div>
-          <span class="fw-semibold">{{ m.displayName }}</span>
-          <span class="badge ms-2" :class="m.role === LeagueMemberRole.Admin ? 'bg-warning text-dark' : 'bg-secondary'">
+        <div class="flex items-center gap-2">
+          <span class="font-semibold text-sm">{{ m.displayName }}</span>
+          <span class="ms-badge" :class="m.role === LeagueMemberRole.Admin ? 'ms-badge-accent' : 'ms-badge-muted'">
             {{ m.role === LeagueMemberRole.Admin ? 'Admin' : 'Host' }}
           </span>
         </div>
         <button
           v-if="m.userId !== ownerUserId"
           type="button"
-          class="btn btn-outline-danger btn-sm"
+          class="ms-btn ms-btn-sm ms-btn-outline-danger"
           :disabled="busy"
           @click="removeHost(m.userId)"
         >
@@ -191,23 +191,23 @@ async function removeHost(userId: string) {
     </ul>
 
     <div v-if="invites.length > 0">
-      <h3 class="h6">Invite Links ({{ invites.length }})</h3>
-      <ul class="list-group list-group-flush">
+      <h3 class="text-sm font-semibold mb-2">Invite Links ({{ invites.length }})</h3>
+      <ul class="list-none m-0 p-0 divide-y divide-white/10">
         <li
           v-for="inv in invites"
           :key="inv.inviteId"
-          class="list-group-item bg-transparent text-light border-secondary d-flex align-items-center justify-content-between px-0 small"
+          class="py-2 flex items-center justify-between gap-2 text-xs"
         >
-          <div>
+          <div class="flex items-center gap-2">
             <span>{{ inv.email ?? 'Unlabeled link' }}</span>
-            <span v-if="inv.acceptedAtUtc" class="badge bg-success ms-2">Accepted</span>
-            <span v-else-if="inv.revokedAtUtc" class="badge bg-secondary ms-2">Revoked</span>
-            <span v-else class="badge bg-info text-dark ms-2">Pending</span>
+            <span v-if="inv.acceptedAtUtc" class="ms-badge ms-badge-success">Accepted</span>
+            <span v-else-if="inv.revokedAtUtc" class="ms-badge ms-badge-muted">Revoked</span>
+            <span v-else class="ms-badge ms-badge-info">Pending</span>
           </div>
           <button
             v-if="!inv.acceptedAtUtc && !inv.revokedAtUtc"
             type="button"
-            class="btn btn-outline-secondary btn-sm"
+            class="ms-btn ms-btn-sm ms-btn-ghost"
             :disabled="busy"
             @click="revokeInvite(inv.inviteId)"
           >

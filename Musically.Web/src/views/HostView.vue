@@ -1,4 +1,14 @@
 <script setup lang="ts">
+import {
+  AlertTriangle,
+  LogIn,
+  Play,
+  Radio,
+  Sliders,
+  SlidersVertical,
+  Volume2,
+  VolumeX,
+} from '@lucide/vue';
 import { onMounted, onScopeDispose, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import HostAdminMonitorPanel from '@/components/host/live/HostAdminMonitorPanel.vue';
@@ -160,37 +170,36 @@ defineExpose({
 </script>
 
 <template>
-  <div class="mx-auto w-100 d-flex flex-column gap-4" style="max-width: 68rem">
+  <div class="mx-auto w-full max-w-[68rem] flex flex-col gap-4">
     <section
       v-if="!authStore.initialized"
-      class="ms-card p-5 text-center mx-auto my-4"
-      style="max-width: 34rem"
+      class="ms-card p-6 text-center mx-auto my-4 max-w-[34rem]"
     >
-      <div class="spinner-border text-warning mb-3" role="status">
-        <span class="visually-hidden">Checking session...</span>
+      <div class="ms-spinner text-accent mb-3 w-7 h-7" role="status">
+        <span class="sr-only">Checking session...</span>
       </div>
-      <p class="text-secondary mb-0">Verifying your host session...</p>
+      <p class="text-ink-muted mb-0">Verifying your host session...</p>
     </section>
 
     <section
       v-else-if="!authStore.isAuthenticated"
-      class="ms-card p-4 p-md-5 text-center mx-auto my-4"
-      style="max-width: 36rem"
+      class="ms-card p-4 md:p-6 text-center mx-auto my-4 max-w-[36rem]"
     >
-      <div class="mb-3">
-        <i class="bi bi-broadcast-pin display-4 text-warning"></i>
+      <div class="mb-3 flex justify-center text-accent">
+        <Radio :size="48" aria-hidden="true" />
       </div>
-      <h1 class="h3 fw-bold mb-2">Sign In to Host a Room</h1>
-      <p class="text-secondary mb-4">
+      <h1 class="text-2xl font-bold mb-2">Sign In to Host a Room</h1>
+      <p class="text-ink-muted mb-4">
         Hosts sign in with Logto to create rooms, stream audio through venue speakers, and recover
         active rounds seamlessly across browser refreshes.
       </p>
       <button
         type="button"
-        class="btn btn-warning btn-lg fw-bold text-dark px-4"
+        class="ms-btn ms-btn-lg ms-btn-accent px-4"
         @click="authStore.login(route.fullPath || '/host')"
       >
-        <i class="bi bi-box-arrow-in-right me-2"></i>Sign In with Logto
+        <LogIn :size="18" aria-hidden="true" />
+        <span>Sign In with Logto</span>
       </button>
     </section>
 
@@ -209,16 +218,16 @@ defineExpose({
     />
 
     <template v-else>
-      <section class="ms-card p-3 p-md-4">
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
-          <div class="d-flex flex-wrap align-items-center gap-3">
+      <section class="ms-card p-3.5 md:p-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-3">
             <div>
-              <div class="small text-uppercase text-secondary">Room Code</div>
-              <div class="ms-room-code text-warning">{{ host.roomCode.value }}</div>
+              <div class="text-xs uppercase text-ink-muted">Room Code</div>
+              <div class="ms-room-code text-accent">{{ host.roomCode.value }}</div>
             </div>
-            <div class="vr d-none d-sm-block"></div>
+            <div class="hidden sm:block w-px h-8 bg-white/15" aria-hidden="true"></div>
             <div>
-              <div class="fs-5 fw-bold">
+              <div class="text-lg font-bold leading-snug">
                 <template v-if="host.status.value === RoomStatus.Lobby">
                   {{ host.totalRounds.value }} rounds &times; {{ host.songsPerRound.value }} songs
                 </template>
@@ -228,15 +237,15 @@ defineExpose({
                   {{ host.effectiveSongsInRound.value }}
                 </template>
               </div>
-              <div class="small text-secondary d-flex flex-wrap align-items-center gap-2">
-                <span class="d-inline-flex align-items-center gap-1 text-light fw-medium">
+              <div class="text-xs text-ink-muted flex flex-wrap items-center gap-2">
+                <span class="inline-flex items-center gap-1.5 text-ink font-medium">
                   <span
                     class="ms-status-dot"
                     :class="
                       host.status.value === RoomStatus.Playing
                         ? 'bg-success'
                         : host.status.value === RoomStatus.Paused
-                          ? 'bg-warning'
+                          ? 'bg-accent'
                           : 'bg-info'
                     "
                   ></span>
@@ -256,24 +265,24 @@ defineExpose({
                 <span>{{ host.activePlayerCount.value }} players</span>
                 <template v-if="host.roundPlaylistName.value">
                   <span>&middot;</span>
-                  <span class="text-light">{{ host.roundPlaylistName.value }}</span>
+                  <span class="text-ink">{{ host.roundPlaylistName.value }}</span>
                 </template>
                 <template v-if="host.reconnecting.value">
                   <span>&middot;</span>
-                  <span class="text-warning">Reconnecting...</span>
+                  <span class="text-accent">Reconnecting...</span>
                 </template>
               </div>
             </div>
           </div>
 
-          <div class="d-flex flex-wrap gap-2">
-            <button type="button" class="btn btn-sm ms-btn-ghost" @click="host.copyJoinLink">
+          <div class="flex flex-wrap gap-2">
+            <button type="button" class="ms-btn ms-btn-sm ms-btn-ghost" @click="host.copyJoinLink">
               {{ host.copiedJoinLink.value ? 'Copied Join Link' : 'Copy Join Link' }}
             </button>
             <button
               v-if="host.status.value !== RoomStatus.Finished"
               type="button"
-              class="btn btn-sm btn-outline-danger"
+              class="ms-btn ms-btn-sm ms-btn-outline-danger"
               :disabled="host.busyAction.value"
               @click="handleHeaderEndClick"
             >
@@ -286,20 +295,20 @@ defineExpose({
           v-if="confirmingEndGame && host.status.value !== RoomStatus.Finished"
           role="alertdialog"
           aria-labelledby="host-end-game-confirm-title"
-          class="ms-subcard border border-danger-subtle p-3 mt-3 d-flex flex-wrap align-items-center justify-content-between gap-2"
+          class="ms-subcard border border-danger/50 p-3 mt-3 flex flex-wrap items-center justify-between gap-2"
         >
           <div>
-            <strong id="host-end-game-confirm-title" class="text-danger-emphasis">
+            <strong id="host-end-game-confirm-title" class="text-red-300">
               End this game early?
             </strong>
-            <div class="small text-secondary">
+            <div class="text-xs text-ink-muted">
               Connected players and Stage will move to Final Standings immediately.
             </div>
           </div>
-          <div class="d-flex gap-2">
+          <div class="flex gap-2">
             <button
               type="button"
-              class="btn btn-sm ms-btn-ghost"
+              class="ms-btn ms-btn-sm ms-btn-ghost"
               :disabled="host.busyAction.value"
               @click="confirmingEndGame = false"
             >
@@ -307,7 +316,7 @@ defineExpose({
             </button>
             <button
               type="button"
-              class="btn btn-sm btn-danger fw-semibold"
+              class="ms-btn ms-btn-sm ms-btn-danger"
               :disabled="host.busyAction.value"
               @click="confirmEndGameNow"
             >
@@ -316,20 +325,22 @@ defineExpose({
           </div>
         </div>
 
-        <div v-if="host.errorMessage.value" class="alert alert-danger py-2 small mt-3 mb-0">
-          <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ host.errorMessage.value }}
+        <div v-if="host.errorMessage.value" class="ms-alert ms-alert-danger py-2 text-xs mt-3 mb-0 flex items-center gap-2">
+          <AlertTriangle :size="15" class="shrink-0" aria-hidden="true" />
+          <span>{{ host.errorMessage.value }}</span>
         </div>
         <div
           v-if="host.audioErrorMessage.value"
-          class="alert alert-warning py-2 small mt-3 mb-0 d-flex justify-content-between align-items-center"
+          class="ms-alert ms-alert-warning py-2 text-xs mt-3 mb-0 flex justify-between items-center gap-2 flex-wrap"
         >
-          <span>
-            <i class="bi bi-volume-mute-fill me-2"></i>{{ host.audioErrorMessage.value }}
+          <span class="inline-flex items-center gap-2">
+            <VolumeX :size="15" class="shrink-0" aria-hidden="true" />
+            <span>{{ host.audioErrorMessage.value }}</span>
           </span>
           <button
             v-if="host.needsAudioResume.value"
             type="button"
-            class="btn btn-sm btn-warning fw-semibold text-dark"
+            class="ms-btn ms-btn-sm ms-btn-accent"
             @click="host.handleResumeAudioClick"
           >
             Click to Resume Audio
@@ -342,23 +353,25 @@ defineExpose({
             !host.audioErrorMessage.value &&
             (host.status.value === RoomStatus.Paused || host.status.value === RoomStatus.Buffering)
           "
-          class="alert alert-warning py-3 mt-3 mb-0 d-flex flex-wrap align-items-center justify-content-between gap-2"
+          class="ms-alert ms-alert-warning py-3 mt-3 mb-0 flex flex-wrap items-center justify-between gap-2"
         >
           <div>
-            <strong>
-              <i class="bi bi-volume-up-fill me-1"></i>Host audio playback requires a click.
+            <strong class="inline-flex items-center gap-1.5">
+              <Volume2 :size="16" aria-hidden="true" />
+              <span>Host audio playback requires a click.</span>
             </strong>
-            <div class="small">
+            <div class="text-xs">
               The round timer is paused for all players until speaker playback begins.
             </div>
           </div>
           <button
             type="button"
-            class="btn btn-warning fw-bold text-dark"
+            class="ms-btn ms-btn-accent"
             :disabled="host.busyAction.value"
             @click="host.handleResumeAudioClick"
           >
-            <i class="bi bi-play-fill me-1"></i>Click to Resume Audio
+            <Play :size="16" aria-hidden="true" />
+            <span>Click to Resume Audio</span>
           </button>
         </div>
       </section>
@@ -366,7 +379,7 @@ defineExpose({
       <HostStageControlsBar />
 
       <!-- Console / Song Queue View Switcher -->
-      <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+      <div class="flex items-center justify-between flex-wrap gap-2">
         <div
           class="ms-tab-bar"
           role="tablist"
@@ -394,7 +407,7 @@ defineExpose({
             @click="activeConsoleTab = 'queue'"
           >
             Song Queue
-            <span v-if="upcomingSongCount > 0" class="text-secondary ms-1 font-monospace">
+            <span v-if="upcomingSongCount > 0" class="text-ink-muted ml-1 font-mono">
               ({{ upcomingSongCount }})
             </span>
           </button>
@@ -408,31 +421,33 @@ defineExpose({
             @click="activeConsoleTab = 'players'"
           >
             Players
-            <span class="text-secondary ms-1 font-monospace">
+            <span class="text-ink-muted ml-1 font-mono">
               ({{ host.activePlayerCount.value }})
             </span>
           </button>
           <button
             type="button"
             role="tab"
-            class="ms-tab-btn"
+            class="ms-tab-btn inline-flex items-center gap-1.5"
             :class="{ 'ms-tab-btn--active': activeConsoleTab === 'settings' }"
             :aria-selected="activeConsoleTab === 'settings'"
             :tabindex="activeConsoleTab === 'settings' ? 0 : -1"
             @click="activeConsoleTab = 'settings'"
           >
-            <i class="bi bi-sliders me-1"></i>Settings
+            <Sliders :size="14" aria-hidden="true" />
+            <span>Settings</span>
           </button>
           <button
             type="button"
             role="tab"
-            class="ms-tab-btn"
+            class="ms-tab-btn inline-flex items-center gap-1.5"
             :class="{ 'ms-tab-btn--active': activeConsoleTab === 'rules' }"
             :aria-selected="activeConsoleTab === 'rules'"
             :tabindex="activeConsoleTab === 'rules' ? 0 : -1"
             @click="activeConsoleTab = 'rules'"
           >
-            <i class="bi bi-sliders2-vertical me-1"></i>Game Rules
+            <SlidersVertical :size="14" aria-hidden="true" />
+            <span>Game Rules</span>
           </button>
         </div>
       </div>
