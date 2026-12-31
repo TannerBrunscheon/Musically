@@ -1,7 +1,7 @@
 services:
   # PostgreSQL 18 Database (primary persistence + PostgreSignalR LISTEN/NOTIFY backplane; matches Railway postgres-ssl:18)
   db:
-    image: postgres:18
+    image: postgres:19
     container_name: musically_db_local
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-musicallyuser}
