@@ -38,7 +38,7 @@ Before declaring any term, check whether `docs/domain/CONTEXT-MAP.md` exists. If
 
 ### Update docs/glossary.md and Domain Rules Inline
 When a new domain term or math/business rule is resolved, you MUST update the project's development documents IMMEDIATELY:
-- **Canonical Terms**: Append directly to `docs/glossary.md` (root) and `docs/domain/glossary.md` right there. Capture each as it happens rather than batching. Use the format in [CONTEXT-FORMAT.md](./CONTEXT-FORMAT.md).
+- **Canonical Terms**: Append directly to `docs/glossary.md` right there. Capture each as it happens rather than batching. Use the format in [CONTEXT-FORMAT.md](./CONTEXT-FORMAT.md).
 - **Logic, Rules, & Calculations**: Update `docs/domain/domain-knowledge.md`.
 
 Keep `docs/glossary.md` free of implementation details; include only terms meaningful to domain experts.

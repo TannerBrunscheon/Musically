@@ -155,7 +155,7 @@ Once focus is picked, identify the change category and announce all files that m
 | **A retention number** (15 / 7 / 5) | `GOVERNANCE.md` retention table, `lfe-hygiene/SKILL.md`, `lfe-archivist/SKILL.md` (CHANGELOG window rule), each archive pointer in hot files, README.md if mentioned, `.agents/pipeline_status.md` sweep schedule |
 | **An IDE adapter rule** | `AGENTS.md`, `kilo.jsonc`, `.agents/adapters/system_prompt.txt` — but the canonical edit goes in `.agents/GUIDE.md`; entrypoints are pointer stubs |
 | **A governance rule** | `GOVERNANCE.md`, every skill that enforces or references the rule, `.agents/GUIDE.md`, affected persona contract in `PERSONAS.md` |
-| **A domain term in `docs/glossary.md`** | `docs/glossary.md`, `docs/domain/glossary.md`, `docs/domain/CONTEXT-MAP.md` if multi-context, `lfe-grill-with-docs/CONTEXT-FORMAT.md` if format changes |
+| **A domain term in `docs/glossary.md`** | `docs/glossary.md`, `docs/domain/CONTEXT-MAP.md` if multi-context, `lfe-grill-with-docs/CONTEXT-FORMAT.md` if format changes |
 | **The ADR format** | `lfe-grill-with-docs/ADR-FORMAT.md`, `architecture-decisions.md` header instructions, `lfe-grill-with-docs/SKILL.md`, `GOVERNANCE.md` if rules around ADR creation change |
 | **A new file in `docs/`** | `docs/README.md` floor map, parent shelf index README.md if exists, atomic-doc check, retention-policy entry if managed |
 | **A new directory in `docs/`** | `docs/README.md` floor map, create shelf index if 3+ files expected |

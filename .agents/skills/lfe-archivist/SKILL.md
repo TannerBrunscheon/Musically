@@ -37,7 +37,7 @@ Keep the project's documentation and history perfectly in sync with the codebase
      - If Brain chose **Option C (Re-plan)**: wipe execution files (`plan_critique.md`, `active_plan.md`, `builder_done.md`, `tdd_report.md`, `.agents/plans/checks/`, `critique.md`, `inspection_report.md`, `diagnosis_report.md`, `rework_directive.md`), keep planning files (`01`/`02`/`03`), set `Active Persona: Architect`, and loop back to slice re-planning.
    - `status: failed` is not expected to reach Archivist on the mission path — Inspector either re-loops via diagnose (Cycle 1) or escalates (Cycle 2). If it does, halt and ask Brain for guidance.
 2. **Sync Docs**: You MUST explicitly apply updates depending on the changes made:
-   - **New domain terms or canonical definitions**: You MUST append them to `docs/glossary.md` and `docs/domain/glossary.md`.
+   - **New domain terms or canonical definitions**: You MUST append them to `docs/glossary.md`.
    - **New math or business rules**: You MUST record the exact formulas in `docs/domain/domain-knowledge.md`.
    - **New coding standards or conventions**: You MUST add them to `docs/architecture/engineering-standards.md`.
    - **New architectural/design decisions**: You MUST record them in `docs/architecture/architecture-decisions.md`.
