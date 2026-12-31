@@ -6,6 +6,10 @@ on:
   push:
     branches: [ "develop", "main" ]
 
+concurrency:
+  group: build-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # Detects whether .NET / Web projects exist and skips build/test jobs when a push to an
   # open PR changes only Markdown and the previous commit's run succeeded.
@@ -76,7 +80,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:19
+        image: postgres:18
         env:
           POSTGRES_USER: musicallyuser
           POSTGRES_PASSWORD: localdevpassword
@@ -145,14 +149,18 @@ jobs:
           node-version: "26"
           cache: "npm"
           cache-dependency-path: Musically.Web/package-lock.json
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
       - name: Install web runtime deps for SignalR smoke check
         working-directory: Musically.Web
         run: npm ci
       - name: Boot full Docker Compose stack & run smoke suite
+        env:
+          COMPOSE_BAKE: "true"
         run: |
           set -euo pipefail
           trap 'docker compose -f infra/docker/docker-compose.yaml logs --tail=80 || true; docker compose -f infra/docker/docker-compose.yaml down -v || true' EXIT
-          docker compose -f infra/docker/docker-compose.yaml up --build -d
+          docker compose -f infra/docker/docker-compose.yaml -f infra/docker/docker-compose.ci-cache.yaml up --build -d
           for i in $(seq 1 40); do
             if curl -fsS http://127.0.0.1:8080/api/health | grep -q '"database":"connected"'; then
               break

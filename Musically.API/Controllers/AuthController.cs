@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 using Musically.API.Auth;
 using Musically.API.Security;
@@ -33,6 +34,7 @@ public union AuthSessionOutcome(AnonymousAuthSession, AuthenticatedAuthSession);
 /// </summary>
 [ApiController]
 [Route("api/auth")]
+[EnableRateLimiting("auth")]
 public sealed class AuthController(IOptions<LogtoOptions> logtoOptions) : ControllerBase
 {
     [HttpGet("login")]

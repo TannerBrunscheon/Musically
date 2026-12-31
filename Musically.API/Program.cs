@@ -16,6 +16,11 @@ using PostgreSignalR;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
+if (!builder.Environment.IsDevelopment())
+{
+    builder.Logging.AddJsonConsole();
+}
+
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 
@@ -29,7 +34,9 @@ builder.Services.AddOpenTelemetry()
 
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
-    options.ForwardedHeaders = ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor
+        | ForwardedHeaders.XForwardedProto
+        | ForwardedHeaders.XForwardedHost;
     options.ForwardLimit = 2;
     options.KnownIPNetworks.Clear();
     options.KnownProxies.Clear();
@@ -100,10 +107,42 @@ builder.Services.AddRateLimiter(options =>
             new
             {
                 error = "rate_limit_exceeded",
-                message = "Too many guest-claim attempts. Please wait a minute before trying again."
+                message = "Too many requests. Please wait a minute before trying again."
             },
             cancellationToken);
     };
+
+    options.AddPolicy("health", httpContext =>
+    {
+        string partitionKey = $"health-ip:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey,
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 60,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
+
+    options.AddPolicy("auth", httpContext =>
+    {
+        string partitionKey = $"auth-ip:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey,
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 30,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
 
     options.AddPolicy("claim-guest", httpContext =>
     {
