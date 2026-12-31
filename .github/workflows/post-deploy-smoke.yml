@@ -1,4 +1,4 @@
-name: Post-Deploy Smoke (Test)
+name: Post-Deploy Smoke
 
 on:
   deployment_status:
@@ -18,7 +18,8 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.deployment_status.state == 'success' &&
-       github.event.deployment_status.environment == 'MusicallyGame / test')
+       (github.event.deployment_status.environment == 'MusicallyGame / test' ||
+        github.event.deployment_status.environment == 'MusicallyGame / production'))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -56,9 +57,34 @@ jobs:
           echo "api_changed=$api_changed" >> "$GITHUB_OUTPUT"
           echo "web_changed=$web_changed" >> "$GITHUB_OUTPUT"
 
-      - name: Wait briefly for live healthcheck & run smoke suite
+      - name: Resolve target URL
+        id: target
         env:
-          TARGET_URL: ${{ inputs.base_url || 'https://musically-test.northforty.dev' }}
+          EVENT_NAME: ${{ github.event_name }}
+          DEPLOY_ENV: ${{ github.event.deployment_status.environment }}
+          INPUT_URL: ${{ inputs.base_url }}
+          PROD_BASE_URL: ${{ vars.PROD_BASE_URL }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "url=${INPUT_URL:-https://musically-test.northforty.dev}" >> "$GITHUB_OUTPUT"
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          elif [ "$DEPLOY_ENV" = "MusicallyGame / production" ]; then
+            if [ -z "$PROD_BASE_URL" ]; then
+              echo "::notice::PROD_BASE_URL repository variable is not configured yet (tracked in #28); skipping production smoke test."
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "url=$PROD_BASE_URL" >> "$GITHUB_OUTPUT"
+              echo "skip=false" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "url=https://musically-test.northforty.dev" >> "$GITHUB_OUTPUT"
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Wait briefly for live healthcheck & run smoke suite
+        if: steps.target.outputs.skip != 'true'
+        env:
+          TARGET_URL: ${{ steps.target.outputs.url }}
           EXPECTED_SHA: ${{ github.event.deployment.sha || github.sha }}
           API_CHANGED: ${{ steps.detect.outputs.api_changed }}
           WEB_CHANGED: ${{ steps.detect.outputs.web_changed }}
@@ -79,9 +105,23 @@ jobs:
             if [ "$matched" != "true" ]; then
               echo "::warning::commitSha=$EXPECTED_SHA not observed on /api/health within 120s; running smoke suite against current live deployment anyway."
             fi
-          elif [ "$WEB_CHANGED" = "true" ]; then
-            echo "Web changed; allowing 20s for CDN/Caddy settle..."
-            sleep 20
+          fi
+
+          if [ "$WEB_CHANGED" = "true" ]; then
+            echo "Web changed; confirming $TARGET_URL/version.json reports commitSha=$EXPECTED_SHA..."
+            matched=false
+            for i in $(seq 1 24); do
+              body=$(curl -fsS -m 10 "$TARGET_URL/version.json" 2>/dev/null || true)
+              if printf '%s' "$body" | python3 -c "import json,sys; d=json.loads(sys.stdin.read()); sys.exit(0 if d.get('commitSha')=='$EXPECTED_SHA' else 1)" 2>/dev/null; then
+                echo "Live Web confirmed commitSha=$EXPECTED_SHA"
+                matched=true
+                break
+              fi
+              sleep 5
+            done
+            if [ "$matched" != "true" ]; then
+              echo "::warning::commitSha=$EXPECTED_SHA not observed on /version.json within 120s; running smoke suite against current live deployment anyway."
+            fi
           fi
 
           node scripts/smoke-test.mjs "$TARGET_URL"

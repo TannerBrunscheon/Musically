@@ -1,0 +1,20 @@
+# GitHub Actions Buildx layer cache override for CI compose-smoke runs.
+services:
+  flyway:
+    build:
+      cache_from:
+        - type=gha,scope=flyway
+      cache_to:
+        - type=gha,mode=max,scope=flyway
+  api:
+    build:
+      cache_from:
+        - type=gha,scope=api
+      cache_to:
+        - type=gha,mode=max,scope=api
+  web:
+    build:
+      cache_from:
+        - type=gha,scope=web
+      cache_to:
+        - type=gha,mode=max,scope=web

@@ -17,6 +17,13 @@
 	# Export OpenTelemetry spans when Railway OTEL_EXPORTER_OTLP_* env vars are present and propagate W3C traceparent to API.
 	tracing
 
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		Content-Security-Policy "default-src 'self'; script-src 'self' https://sdk.scdn.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' data: blob: https://*.scdn.co https://*.spotify.com; connect-src 'self' ws: wss: https://api.spotify.com https://*.scdn.co https://*.spotify.com; frame-src 'self' https://sdk.scdn.co; frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+	}
+
 	# Healthcheck endpoint for Railway Web service
 	handle /caddy-health {
 		respond "ok" 200
@@ -45,6 +52,9 @@
 
 		@assets path /assets/*
 		header @assets Cache-Control "public, max-age=31536000, immutable"
+
+		@nocache not path /assets/*
+		header @nocache Cache-Control "no-cache"
 
 		try_files {path} /index.html
 		file_server

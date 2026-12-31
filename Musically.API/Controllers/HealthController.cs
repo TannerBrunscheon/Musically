@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Musically.API.Health;
 using Npgsql;
 
@@ -8,6 +9,7 @@ namespace Musically.API.Controllers;
 /// Liveness and Postgres readiness probes for local Caddy and Railway healthchecks.
 /// </summary>
 [ApiController]
+[EnableRateLimiting("health")]
 public sealed class HealthController(
     IHostEnvironment environment,
     NpgsqlDataSource? db = null) : ControllerBase

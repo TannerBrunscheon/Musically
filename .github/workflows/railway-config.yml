@@ -17,6 +17,9 @@ permissions:
 
 jobs:
   plan-test:
+    concurrency:
+      group: railway-plan-test-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
     if: >-
       github.event.action != 'closed' &&
       github.base_ref == 'develop' &&
@@ -43,6 +46,9 @@ jobs:
           railway-token: ${{ secrets.RAILWAY_TEST_TOKEN }}
 
   apply-test:
+    concurrency:
+      group: railway-apply-test
+      cancel-in-progress: false
     if: >-
       github.event.action == 'closed' &&
       github.event.pull_request.merged &&
@@ -72,6 +78,9 @@ jobs:
           railway-token: ${{ secrets.RAILWAY_TEST_TOKEN }}
 
   plan-prod:
+    concurrency:
+      group: railway-plan-prod-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
     if: >-
       github.event.action != 'closed' &&
       github.base_ref == 'main' &&
@@ -98,6 +107,9 @@ jobs:
           railway-token: ${{ secrets.RAILWAY_PROD_TOKEN }}
 
   apply-prod:
+    concurrency:
+      group: railway-apply-prod
+      cancel-in-progress: false
     if: >-
       github.event.action == 'closed' &&
       github.event.pull_request.merged &&

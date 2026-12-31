@@ -19,11 +19,27 @@ updates:
     assignees:
       - "TannerBrunscheon"
 
+  - package-ecosystem: "dotnet-sdk"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      dotnet-sdk-updates:
+        patterns:
+          - "*"
+    assignees:
+      - "TannerBrunscheon"
+
   - package-ecosystem: "npm"
     directory: "/"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    groups:
+      root-infra-npm:
+        patterns:
+          - "*"
     assignees:
       - "TannerBrunscheon"
 
@@ -62,6 +78,10 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    groups:
+      docker-compose-images:
+        patterns:
+          - "*"
     assignees:
       - "TannerBrunscheon"
 
@@ -70,6 +90,10 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    groups:
+      docker-base-images:
+        patterns:
+          - "*"
     assignees:
       - "TannerBrunscheon"
 
@@ -78,5 +102,9 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    groups:
+      github-actions-updates:
+        patterns:
+          - "*"
     assignees:
       - "TannerBrunscheon"

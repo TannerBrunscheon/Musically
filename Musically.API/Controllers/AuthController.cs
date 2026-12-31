@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 using Musically.API.Auth;
 using Musically.API.Security;
@@ -35,6 +36,7 @@ public union AuthSessionOutcome(AnonymousAuthSession, AuthenticatedAuthSession);
 [Route("api/auth")]
 public sealed class AuthController(IOptions<LogtoOptions> logtoOptions) : ControllerBase
 {
+    [EnableRateLimiting("auth")]
     [HttpGet("login")]
     public IActionResult Login([FromQuery] string? returnUrl) =>
         ResolveLogin(returnUrl, logtoOptions.Value.IsConfigured) switch
@@ -57,6 +59,7 @@ public sealed class AuthController(IOptions<LogtoOptions> logtoOptions) : Contro
         };
 
     [Authorize]
+    [EnableRateLimiting("auth")]
     [HttpPost("logout")]
     public async Task<IActionResult> LogoutAsync(CancellationToken cancellationToken)
     {
@@ -77,9 +80,11 @@ public sealed class AuthController(IOptions<LogtoOptions> logtoOptions) : Contro
         return Ok(new { loggedOut = true, endSessionUrl });
     }
 
+    [EnableRateLimiting("auth")]
     [HttpGet("signout-callback")]
     public IActionResult SignoutCallback() => Redirect("/");
 
+    [EnableRateLimiting("auth-me")]
     [HttpGet("me")]
     public IActionResult Me() =>
         ResolveSession(User) switch

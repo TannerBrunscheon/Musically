@@ -10,7 +10,7 @@
 | **Active Mission** | (none) |
 | **Pipeline Phase** | Idle |
 | **Coordination Files** | (none) |
-| **Session Count** | 42 |
+| **Session Count** | 43 |
 | **Last Architecture Sweep** | 37 (2026-12-21) |
 | **Authorized Scope** | `(none)` |
 
@@ -27,9 +27,9 @@
 5. **Skill Authority:** Brain types `/lfe-boot`, `/lfe-whats-next`, `/lfe-scout`, `/lfe-extract-domain`, or `LFE-FORCE`.
 
 ## 📜 Recent Missions (max 3 — full history: [docs/quality/CHANGELOG.md](../docs/quality/CHANGELOG.md) → [docs/archive/changelog-history.md](../docs/archive/changelog-history.md))
+- `#200` — Infra, Security, CI/CD & Observability Hardening (`chore/200-infra-security-cicd-hardening`: root `.dockerignore`, Postgres `18` alignment across local/CI/docs matching Railway `postgres-ssl:18`, pure-bash `api` healthcheck + `service_healthy`, Caddy CSP/security headers & `no-cache` SPA vs `immutable` assets, `Web.Dockerfile` `/version.json`, `XForwardedFor` + `health`/`auth` per-IP rate limits + `AddJsonConsole()`, Actions `concurrency` + Buildx GHA cache + deterministic `/version.json` & gated prod smoke test, Dependabot `dotnet-sdk` + all 7 ecosystems grouped, Volume Backups & placeholder domain docs; `480/480` xUnit, `14/14` smoke, `N/A` visual) → `infra/docker/` (2026-12-31)
 - `#191` — Improve Host Setup, Game Rules, Show Controls & League Settings UX (2 stacked PRs: shared `SegmentedControl` & `UnsavedChangesBar`, 3-way Host split `Tonight's Show` / `Game Rules` / `Show Controls` + live `Show Team Members on Stage` + Lobby `Event Title` + header `Rejoin`, League Settings `ms-switch`/pills/hidden Regular sub-fields/floating save/single-card Default Rules, progressive disclosure w/ tweak badge & Reset, seconds cooldown, live SVG decay sparkline, interactive `"Don't Stop Me Now"` reveal preview; `142/142` Vitest, `VISUAL-OK`) → `Musically.Web/AGENTS.md` (2026-12-30)
 - `#189` — De-AI-ify `Musically.Web` Copy & Unify Secondary Views with Club Pop (`feat/189-club-pop-copy-unification`: scrubbed `Logto`/`SignalR`/`CountsTowardStandings`/`/stage`/`/{slug}` & LLM filler copy, extracted shared 6-slot `RoomCodeInput.vue` w/ focus & forced-colors styles, Club Pop `.cp-poster` gates & lobby/buffering states, flattened `ProfileView` w/ `Match Wins` hero & `PlayerSummaryPanel`, trimmed decorative icons, unified `cp-mono` numerals; `135/135` Vitest, `VISUAL-OK`) → `Musically.Web/src/` (2026-12-30)
-- `#185` — Frontend CSS Cleanup & Modularization (`refactor/185-css-cleanup`: `@layer base`/`@layer components`, `@theme` token unification w/ `--color-border*`, dead-selector pruning, `reveal-board.css` extracted, `host.css` deleted, 7 SFC `<style scoped>` co-locations, top-level `@keyframes`, global CSS `1,451` → `1,062` lines, `133/133` Vitest, `VISUAL-OK`) → `Musically.Web/src/styles/` (2026-12-30)
 
 ---
 

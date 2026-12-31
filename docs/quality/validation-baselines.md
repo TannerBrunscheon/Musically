@@ -3,7 +3,7 @@
 > Inspector verifies code and tests against these authoritative project gates and golden invariants before closing any slice.
 
 ## Automated Build & Test Gates
-- **Backend (with Postgres 19):**
+- **Backend (with Postgres 18):**
   ```bash
   docker compose -f infra/docker/docker-compose.yaml up -d db flyway
   dotnet test Musically.sln --verbosity normal
