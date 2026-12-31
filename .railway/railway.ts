@@ -29,10 +29,10 @@ export default defineRailway((ctx) => {
     source: repoSource,
     build: {
       builder: "DOCKERFILE",
-      dockerfilePath: "/build/Dockerfiles/Flyway.Dockerfile",
+      dockerfilePath: "/infra/docker/Dockerfiles/Flyway.Dockerfile",
       watchPatterns: [
         "/Musically.Database/migrations/**",
-        "/build/Dockerfiles/Flyway.Dockerfile",
+        "/infra/docker/Dockerfiles/Flyway.Dockerfile",
       ],
     },
     start: "flyway migrate",
@@ -58,11 +58,11 @@ export default defineRailway((ctx) => {
     source: repoSource,
     build: {
       builder: "DOCKERFILE",
-      dockerfilePath: "/build/Dockerfiles/API.Dockerfile",
+      dockerfilePath: "/infra/docker/Dockerfiles/API.Dockerfile",
       watchPatterns: [
         "/Musically.API/**",
         "/Directory.Packages.props",
-        "/build/Dockerfiles/API.Dockerfile",
+        "/infra/docker/Dockerfiles/API.Dockerfile",
       ],
     },
     healthcheck: "/health",
@@ -93,11 +93,11 @@ export default defineRailway((ctx) => {
     source: repoSource,
     build: {
       builder: "DOCKERFILE",
-      dockerfilePath: "/build/Dockerfiles/Web.Dockerfile",
+      dockerfilePath: "/infra/docker/Dockerfiles/Web.Dockerfile",
       watchPatterns: [
         "/Musically.Web/**",
-        "/build/Dockerfiles/Web.Dockerfile",
-        "/build/Dockerfiles/Caddyfile",
+        "/infra/docker/Dockerfiles/Web.Dockerfile",
+        "/infra/docker/Dockerfiles/Caddyfile",
       ],
     },
     healthcheck: "/caddy-health",

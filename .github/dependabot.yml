@@ -58,7 +58,7 @@ updates:
       - "TannerBrunscheon"
 
   - package-ecosystem: "docker-compose"
-    directory: "/build"
+    directory: "/infra/docker"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
@@ -66,7 +66,7 @@ updates:
       - "TannerBrunscheon"
 
   - package-ecosystem: "docker"
-    directory: "/build/Dockerfiles"
+    directory: "/infra/docker/Dockerfiles"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5

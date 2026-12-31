@@ -46,10 +46,10 @@ jobs:
             changed=$(git diff --name-only HEAD^ HEAD || true)
             echo "Changed files in deployed commit:"
             printf '%s\n' "$changed"
-            if printf '%s\n' "$changed" | grep -qE '^(Musically\.API/|Directory\.Packages\.props$|build/Dockerfiles/API\.Dockerfile$)'; then
+            if printf '%s\n' "$changed" | grep -qE '^(Musically\.API/|Directory\.Packages\.props$|infra/docker/Dockerfiles/API\.Dockerfile$)'; then
               api_changed=true
             fi
-            if printf '%s\n' "$changed" | grep -qE '^(Musically\.Web/|build/Dockerfiles/(Web\.Dockerfile|Caddyfile)$)'; then
+            if printf '%s\n' "$changed" | grep -qE '^(Musically\.Web/|infra/docker/Dockerfiles/(Web\.Dockerfile|Caddyfile)$)'; then
               web_changed=true
             fi
           fi

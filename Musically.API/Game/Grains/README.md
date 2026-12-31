@@ -12,4 +12,4 @@ Layer `3` (`EngineTier.Host`) Microsoft Orleans room virtual actors (`RoomGrain`
 | [`Contracts/`](Contracts/) | `IRoomGrain.cs`, `GrainGatewayPorts.cs`, `GrainGameplayContracts.cs`, `GrainEdgeContracts.cs`, `GrainRecoveryAndReplayContracts.cs`, `InitializeCreatedRoomRequest.cs` | Active |
 | [`RoomGrain/`](RoomGrain/) | `RoomGrain.cs` (`498`L), `RoomGrain.Raffles.cs`, `RoomGrainLifecycleHandler.cs`, `RoomGrainRoundHandler.cs`, `RoomGrainPlaybackHandler.cs`, `RoomGrainEdgeHandler.cs`, `RoomGrainRaffleHandler.cs` | Active |
 
-> **Note to AI**: This is a local index — the project holds more files than these, though these are the only items in this specific directory. For a file not listed here, consult the Master Floor Map at [`.docs/README.md`](../../../.docs/README.md).
+> **Note to AI**: This is a local index — the project holds more files than these, though these are the only items in this specific directory. For a file not listed here, consult the Master Floor Map at [`docs/README.md`](../../../docs/README.md).

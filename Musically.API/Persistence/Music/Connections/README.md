@@ -11,4 +11,4 @@ Encrypted Host OAuth token connection persistence (`user_music_connections`, `IM
 | `Postgres/` | `PostgresMusicConnectionStore.cs` (`Musically.API.Persistence.Music.Connections.Postgres`) | Active |
 | `InMemory/` | `InMemoryMusicConnectionStore.cs` (`Musically.API.Persistence.Music.Connections.InMemory`) | Active |
 
-> **Note to AI**: This is a local index — the project holds more files than these, though these are the only items in this specific directory. For a file not listed here, consult the Master Floor Map at [`.docs/README.md`](../../../../.docs/README.md).
+> **Note to AI**: This is a local index — the project holds more files than these, though these are the only items in this specific directory. For a file not listed here, consult the Master Floor Map at [`docs/README.md`](../../../../docs/README.md).

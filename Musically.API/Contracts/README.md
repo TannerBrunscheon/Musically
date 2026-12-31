@@ -16,4 +16,4 @@ Frozen SignalR wire contracts (`IGameClient` callbacks and DTO/enum definitions)
 | `Moderation/` | `ModerationPlayerDto`, `ModerationRosterPageDto` | Active |
 | `Replay/` | `GameTapeEventKind`, `GameTapeEventDto`, `GameTapeRoundDto`, `GameTapeReplayDto` (`Musically.API.Contracts.Replay`) | Active |
 
-> **Note to AI**: This is a local index — the project holds more files than these, though these cover all files under `Musically.API/Contracts/`. For a file not listed here, consult the Master Floor Map at [`.docs/README.md`](../../.docs/README.md).
+> **Note to AI**: This is a local index — the project holds more files than these, though these cover all files under `Musically.API/Contracts/`. For a file not listed here, consult the Master Floor Map at [`docs/README.md`](../../docs/README.md).

@@ -12,4 +12,4 @@ Track catalog persistence contracts, validation/sanitization helpers, C# 15 CRUD
 | `Postgres/` | `PostgresTrackCatalogService.cs` (`Musically.API.Persistence.Music.Catalog.Postgres`) | Active |
 | `InMemory/` | `InMemoryTrackCatalogService.cs` (`Musically.API.Persistence.Music.Catalog.InMemory`) | Active |
 
-> **Note to AI**: This is a local index — the project holds more files than these, though these are the only items in this specific directory. For a file not listed here, consult the Master Floor Map at [`.docs/README.md`](../../../../.docs/README.md).
+> **Note to AI**: This is a local index — the project holds more files than these, though these are the only items in this specific directory. For a file not listed here, consult the Master Floor Map at [`docs/README.md`](../../../../docs/README.md).

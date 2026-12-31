@@ -1,6 +1,6 @@
 ---
 name: lfe-mutation-verify
-description: Inspector sub-skill. Prompt-based mutation testing — reasons about whether existing tests would catch hypothetical code mutations. No test runner required. Writes .plans/checks/mutation_findings.md. Called by lfe-inspector when enabled in inspector-config.md. Enable only for critical or safety-sensitive modules.
+description: Inspector sub-skill. Prompt-based mutation testing — reasons about whether existing tests would catch hypothetical code mutations. No test runner required. Writes .agents/plans/checks/mutation_findings.md. Called by lfe-inspector when enabled in inspector-config.md. Enable only for critical or safety-sensitive modules.
 ---
 
 # LFE Mutation Verify — Prompt-Based Test Quality Reasoning
@@ -8,8 +8,8 @@ description: Inspector sub-skill. Prompt-based mutation testing — reasons abou
 ## Position in Pipeline
 - **Phase**: 3 (Inspector sub-skill)
 - **Persona**: Inspector (read-only; no src/ writes)
-- **Trigger**: Invoked by `/lfe-inspector` Sub-Skill Dispatch when `lfe-mutation-verify: true` in `.docs/quality/inspector-config.md`
-- **Output**: `.plans/checks/mutation_findings.md` — aggregated by Inspector into `critique.md`
+- **Trigger**: Invoked by `/lfe-inspector` Sub-Skill Dispatch when `lfe-mutation-verify: true` in `docs/quality/inspector-config.md`
+- **Output**: `.agents/plans/checks/mutation_findings.md` — aggregated by Inspector into `critique.md`
 
 ## Mission
 Reason about test quality by asking: "If we made this change to the production code, would the existing tests catch it?" This is the logical equivalent of a mutation testing tool, done entirely through LLM reasoning over the diff. It surfaces tests that pass for the wrong reason (coincidental correctness) and logic paths that have no discriminating test.
@@ -17,16 +17,16 @@ Reason about test quality by asking: "If we made this change to the production c
 This skill is expensive in reasoning tokens. Enable selectively — critical business logic, security-sensitive paths, and mission-critical calculations.
 
 ## Hard Rules
-0. **Dispatch Context Required (refuse direct invocation)**: This skill is dispatched by `/lfe-inspector` Step 6 — it is not a Brain-typeable skill (per `LLM_AGENT_GUIDE.md` §8.8 Skill Invocation Authority). If invoked without `.plans/builder_done.md` AND `.plans/tdd_report.md` for the current slice, halt immediately and reply: *"`/lfe-mutation-verify` is an Inspector sub-skill dispatched by `/lfe-inspector`. It cannot be run standalone. Run `/lfe-inspector` — the dispatcher will invoke this sub-skill if it is enabled in `.docs/quality/inspector-config.md` (or via an `## Inspector Overrides` section in `active_plan.md`)."* Direct invocation produces orphaned findings files and breaks the Inspector's aggregation logic.
+0. **Dispatch Context Required (refuse direct invocation)**: This skill is dispatched by `/lfe-inspector` Step 6 — it is not a Brain-typeable skill (per `.agents/GUIDE.md` §8.8 Skill Invocation Authority). If invoked without `.agents/plans/builder_done.md` AND `.agents/plans/tdd_report.md` for the current slice, halt immediately and reply: *"`/lfe-mutation-verify` is an Inspector sub-skill dispatched by `/lfe-inspector`. It cannot be run standalone. Run `/lfe-inspector` — the dispatcher will invoke this sub-skill if it is enabled in `docs/quality/inspector-config.md` (or via an `## Inspector Overrides` section in `active_plan.md`)."* Direct invocation produces orphaned findings files and breaks the Inspector's aggregation logic.
 1. **Prompt-Only**: No test runner, no mutation framework, no code execution.
 2. **Diff-Scoped**: Reason only over implementation + test files in `builder_done.md`.
 3. **Candidate Mutations**: For each production function changed, propose 3–5 plausible mutations; reason whether any test would catch them.
 4. **Severity**: Escaped (no test catches the mutation) / Covered (mutation is caught by ≥1 test) / Partial (mutation is caught only by an integration test, not a unit test).
 
 ## Inputs
-1. `.plans/builder_done.md` — list of changed implementation AND test files
-2. `.plans/tdd_report.md` — test summary
-3. `.plans/active_plan.md` — acceptance criteria (defines what "should be tested")
+1. `.agents/plans/builder_done.md` — list of changed implementation AND test files
+2. `.agents/plans/tdd_report.md` — test summary
+3. `.agents/plans/active_plan.md` — acceptance criteria (defines what "should be tested")
 
 ## Workflow
 
@@ -49,7 +49,7 @@ For each changed production function or method:
 
 ### Step 3: Write Findings File
 
-Path: `.plans/checks/mutation_findings.md`
+Path: `.agents/plans/checks/mutation_findings.md`
 
 Begin the file with a YAML frontmatter block — the Inspector's dispatcher relies on `status: complete` to detect successful runs and skip them on crash recovery.
 
@@ -60,7 +60,7 @@ step: mutation-verify
 kind: sub-skill
 status: complete
 timestamp: <ISO-8601>
-source: .plans/builder_done.md
+source: .agents/plans/builder_done.md
 slice: <copied from active_plan.md>
 ---
 ```

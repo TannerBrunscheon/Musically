@@ -1,6 +1,6 @@
 ---
 name: lfe-whats-next
-description: Pipeline navigator. Reads pipeline_status.md and coordination files to tell you exactly where you are and what to do next. Use at any point to orient.
+description: Pipeline navigator. Reads .agents/pipeline_status.md and coordination files to tell you exactly where you are and what to do next. Use at any point to orient.
 ---
 
 # LFE What's Next
@@ -11,14 +11,14 @@ Instant orientation. Read the pipeline state and tell the human exactly what ste
 ## Process
 
 ### 1. Read pipeline state
-Read `pipeline_status.md` and extract:
+Read `.agents/pipeline_status.md` and extract:
 - Active Persona
 - Active Mission
 - Pipeline Phase
 - Coordination Files status
 
 ### 2. Scan coordination files
-Check which files exist in `.plans/`:
+Check which files exist in `.agents/plans/`:
 - `01_grill_summary.md` — grill complete?
 - `02_prd.md` — PRD complete?
 - `03_slices.md` — slices approved?
@@ -26,7 +26,7 @@ Check which files exist in `.plans/`:
 - `plan_critique.md` — pre-build critique verdict? (PASS / WARN / BLOCK)
 - `builder_done.md` — implementation complete?
 - `tdd_report.md` — TDD pass complete?
-- `.plans/checks/*.md` — Inspector sub-skill findings (if enabled)?
+- `.agents/plans/checks/*.md` — Inspector sub-skill findings (if enabled)?
 - `critique.md` — Inspector 4-Eyes pass complete?
 - `inspection_report.md` — inspection verdict?
 - `diagnosis_report.md` — bug diagnosis (only on first inspection failure)?

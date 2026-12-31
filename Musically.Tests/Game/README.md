@@ -15,4 +15,4 @@ Focused unit and integration suites for Orleans `RoomGrain` turns/timers, extrac
 | [`Lifecycle/`](Lifecycle/) | `GameFlowServiceTests.cs`, `InMemoryRoomDirectoryTests.cs`, `RoomInactivityAndFinishTests.cs`, `RoomLifecycleServiceTests.cs`, `RoomPriorCleanupAndEvictionTests.cs`, `RoomRecoveryServiceTests.cs` | Active |
 | [`Rules/`](Rules/) | `ConfigurableMatchingTests.cs`, `ConfigurablePacingTests.cs`, `ConfigurableRevealsTests.cs`, `ConfigurableScoringTests.cs`, `GameRulesPresetsTests.cs`, `RoomDomainRulesTests.cs`, `RoomOptionsTests.cs` | Active |
 
-> **Note to AI**: This is a local index — the project holds more files than these, though these are the only items in this specific directory. For a file not listed here, consult the Master Floor Map at [`.docs/README.md`](../../.docs/README.md).
+> **Note to AI**: This is a local index — the project holds more files than these, though these are the only items in this specific directory. For a file not listed here, consult the Master Floor Map at [`docs/README.md`](../../docs/README.md).

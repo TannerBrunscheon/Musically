@@ -432,7 +432,7 @@ def cmd_release_rollup(args: argparse.Namespace) -> int:
         print(json.dumps(payload, indent=2))
         return 0
 
-    print("=== Suggested .docs/quality/CHANGELOG.md Section ===\n")
+    print("=== Suggested docs/quality/CHANGELOG.md Section ===\n")
     print(payload["changelog_section"])
     print("\n=== Suggested Release PR Body (gh pr create --base main --head develop) ===\n")
     print(payload["pr_body"])
@@ -468,8 +468,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_create.add_argument("--status", default="todo")
     p_create.set_defaults(func=cmd_create)
 
-    p_sync = sub.add_parser("sync-slices", help="Summarize/sync .plans/03_slices.md to parent issue")
-    p_sync.add_argument("--plan", default=".plans/03_slices.md")
+    p_sync = sub.add_parser("sync-slices", help="Summarize/sync .agents/plans/03_slices.md to parent issue")
+    p_sync.add_argument("--plan", default=".agents/plans/03_slices.md")
     p_sync.add_argument("--parent", type=int)
     p_sync.set_defaults(func=cmd_sync_slices)
 

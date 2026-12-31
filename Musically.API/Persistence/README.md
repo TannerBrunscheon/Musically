@@ -13,4 +13,4 @@ Role-segregated PostgreSQL persistence abstractions, records, reactive projector
 | [`Projectors/`](Projectors/) | `RoomEventPersistenceHostedService` & `RoomEventRelationalProjector` contracts/router at root, with [`Postgres/`](Projectors/Postgres/) implementation | Active |
 | [`Music/`](Music/) | Music persistence domain folders: [`Connections/`](Music/Connections/) (`user_music_connections`) and [`Catalog/`](Music/Catalog/) (`tracks`) | Active |
 
-> **Note to AI**: This is a local index — the project holds more files than these, though these cover all persistence modules under `Musically.API/Persistence/`. For project-wide documentation, consult the Master Floor Map at [`.docs/README.md`](../../.docs/README.md).
+> **Note to AI**: This is a local index — the project holds more files than these, though these cover all persistence modules under `Musically.API/Persistence/`. For project-wide documentation, consult the Master Floor Map at [`docs/README.md`](../../docs/README.md).

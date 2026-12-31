@@ -13,4 +13,4 @@ Provider-agnostic music provider interfaces, registry, shared resolution models/
 | [`Local/`](Local/) | Built-in local `/media/*` demo provider, track catalog, and startup seeder (`Musically.API.Music.Local`) | Active |
 | [`Spotify/`](Spotify/) | Spotify Premium OAuth, token encryption/refresh, API paging, options, and outcomes (`Musically.API.Music.Spotify`) | Active |
 
-> **Note to AI**: This is a local index — the project holds more files than these, though these cover everything under `Musically.API/Music/`. For a file not listed here, consult the Master Floor Map at [`.docs/README.md`](../../.docs/README.md).
+> **Note to AI**: This is a local index — the project holds more files than these, though these cover everything under `Musically.API/Music/`. For a file not listed here, consult the Master Floor Map at [`docs/README.md`](../../docs/README.md).

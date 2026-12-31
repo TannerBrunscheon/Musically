@@ -8,14 +8,14 @@ description: Break the PRD into independently-demoable vertical slice issues. Us
 ## Position in Pipeline
 - **Phase**: 1 (Architect sub-pipeline, Step 3)
 - **Persona**: Architect
-- **Input**: `.plans/02_prd.md`
-- **Output**: `.plans/03_slices.md`
+- **Input**: `.agents/plans/02_prd.md`
+- **Output**: `.agents/plans/03_slices.md`
 - **Gate**: 🛑 Human must approve slices before proceeding
 
 ## Process
 
 ### 1. Read input
-Read `.plans/02_prd.md` as the source of truth — it carries this step's inputs, not the conversation.
+Read `.agents/plans/02_prd.md` as the source of truth — it carries this step's inputs, not the conversation.
 
 ### 2. Draft vertical slices
 Break the PRD into **tracer bullet** slices. Each slice is a thin vertical cut through ALL integration layers end-to-end, NOT a horizontal slice of one layer.
@@ -48,7 +48,7 @@ Ask the human:
 **🛑 Iterate until the human approves the breakdown.**
 
 ### 4. Write coordination file
-Save approved slices to `.plans/03_slices.md`:
+Save approved slices to `.agents/plans/03_slices.md`:
 
 ```yaml
 ---
@@ -56,7 +56,7 @@ phase: architect
 step: 3_slices
 status: complete
 timestamp: <ISO-8601>
-source: .plans/02_prd.md
+source: .agents/plans/02_prd.md
 total_slices: <N>
 approved_by_human: true
 ---
@@ -80,9 +80,9 @@ approved_by_human: true
 ### AC-writing discipline
 Write each acceptance criterion as a falsifiable, prose statement of the observable end-state — not as a literal search/regex string (reproducing a pattern in an AC re-triggers that pattern's own check). For slices that **create, edit, or archive structured documentation**, draft the ACs with the doc-edit AC-design patterns the Architect's Plan-Composition Discipline enumerates — section-name conformance, cross-reference semantic-inversion anchoring, byte-identity sidecar fixtures, section-boundary extraction caveats (numeric-prefix collision + non-numeric headings), cross-file scope symmetry, edit-mechanism ACs, and archive-move ACs — so the downstream `active_plan.md` inherits them rather than rediscovering them at Inspector time.
 
-Update `pipeline_status.md` coordination tracker to mark step 03 as ✅.
+Update `.agents/pipeline_status.md` coordination tracker to mark step 03 as ✅.
 
 ### 5. GitHub Issue Board Sync (`lfe-github-project`)
 If this mission maps to a GitHub Issue `#<num>` (or needs a new issue created), run:
-- `python3 .agents/scripts/gh_project.py create --title "<Title>" --body-file .plans/02_prd.md --status todo` *(if no parent issue exists yet)*
+- `python3 .agents/scripts/gh_project.py create --title "<Title>" --body-file .agents/plans/02_prd.md --status todo` *(if no parent issue exists yet)*
 - `python3 .agents/scripts/gh_project.py sync-slices --parent <num>` *(records the approved slice checklist directly on the GitHub Issue)*

@@ -1,6 +1,6 @@
 # Shelf Index: `Musically.API/Game`
 
-> Canonical architectural reference for the 4-Layer Pure N-Level Kernel (`0..3`) & Storage/Flow Separation (`ADR 11`), Orleans Room Virtual Actors (`IRoomGrain`), Explicit Layer `0..3` hierarchy (enforced by [`EngineArchitectureDagTests.cs`](../../Musically.Tests/Game/Architecture/EngineArchitectureDagTests.cs)), and Explicit `7x7` Room Finite State Machine (enforced by [`RoomStateMachine.cs`](./State/RoomStateMachine.cs) & [`RoomStateMachineTests.cs`](../../Musically.Tests/Game/Grains/RoomStateMachineTests.cs)). See [`ADR 8`](../../.docs/architecture/architecture-decisions.md#adr-8-facade-free-engine-collaborators-role-segregated-stores--decide-then-dispatch) and [`ADR 10`](../../.docs/architecture/architecture-decisions.md#adr-10-single-threaded-orleans-room-grains-iroomgrain-over-75-event-log-sink).
+> Canonical architectural reference for the 4-Layer Pure N-Level Kernel (`0..3`) & Storage/Flow Separation (`ADR 11`), Orleans Room Virtual Actors (`IRoomGrain`), Explicit Layer `0..3` hierarchy (enforced by [`EngineArchitectureDagTests.cs`](../../Musically.Tests/Game/Architecture/EngineArchitectureDagTests.cs)), and Explicit `7x7` Room Finite State Machine (enforced by [`RoomStateMachine.cs`](./State/RoomStateMachine.cs) & [`RoomStateMachineTests.cs`](../../Musically.Tests/Game/Grains/RoomStateMachineTests.cs)). See [`ADR 8`](../../docs/architecture/architecture-decisions.md#adr-8-facade-free-engine-collaborators-role-segregated-stores--decide-then-dispatch) and [`ADR 10`](../../docs/architecture/architecture-decisions.md#adr-10-single-threaded-orleans-room-grains-iroomgrain-over-75-event-log-sink).
 
 ## Directory Mission
 Hosts the 4-layer pure engine kernel (`0..3`) cleanly separated from Edge `Gateways/` and `Persistence/`:
@@ -79,7 +79,7 @@ flowchart TD
 
 ### End-to-End Layer Call Walkthroughs
 
-Full `L0`–`L3` + Edge Shell rules, sequence diagrams (`SubmitGuess`, `UpdateRoundPlaylist`, `250 ms` `AutoAdvance`, and `RoomEvent` projection/recovery), and the contributor placement guide live in [`.docs/architecture/engine-layers.md`](../../.docs/architecture/engine-layers.md).
+Full `L0`–`L3` + Edge Shell rules, sequence diagrams (`SubmitGuess`, `UpdateRoundPlaylist`, `250 ms` `AutoAdvance`, and `RoomEvent` projection/recovery), and the contributor placement guide live in [`docs/architecture/engine-layers.md`](../../docs/architecture/engine-layers.md).
 
 ---
 
@@ -97,4 +97,4 @@ Full `L0`–`L3` + Edge Shell rules, sequence diagrams (`SubmitGuess`, `UpdateRo
 | **`RoundSummary`** | — | `BeginBufferingRound` | — | — | — | — | `FinishGame` |
 | **`Finished`** | — | — | — | — | — | — | — |
 
-> **Note to AI**: This is a local index — the project holds more files than these, though these are the only files in this specific directory. For a file not listed here, consult the Master Floor Map at [`.docs/README.md`](../../.docs/README.md).
+> **Note to AI**: This is a local index — the project holds more files than these, though these are the only files in this specific directory. For a file not listed here, consult the Master Floor Map at [`docs/README.md`](../../docs/README.md).

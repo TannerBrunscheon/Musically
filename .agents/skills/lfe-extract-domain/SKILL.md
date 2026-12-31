@@ -1,6 +1,6 @@
 ---
 name: lfe-extract-domain
-description: Conduct a "Day 0" interview with the founder to populate the project's domain-knowledge.md and CONTEXT.md. Use when the agent encounters an undocumented Black Box.
+description: Conduct a "Day 0" interview with the founder to populate the project's domain-knowledge.md and docs/glossary.md. Use when the agent encounters an undocumented Black Box.
 ---
 
 # LFE Domain Extraction (Day 0)
@@ -9,7 +9,7 @@ description: Conduct a "Day 0" interview with the founder to populate the projec
 - **Phase**: Any (Failure Recovery)
 - **Persona**: Architect
 - **Trigger**: Called when any persona encounters an undocumented "Black Box" in the code, or at project initialization
-- **Output**: `.docs/domain/domain-knowledge.md` + `CONTEXT.md`
+- **Output**: `docs/domain/domain-knowledge.md` + `docs/glossary.md`
 
 ## Mission
 Extract the project's core logic, math, and terminology from the founder's mind and formalize it into the Library System.
@@ -22,11 +22,11 @@ Extract the project's core logic, math, and terminology from the founder's mind 
 
 ## Output
 Produce a draft for:
-- `.docs/domain/domain-knowledge.md`
-- `CONTEXT.md` — using the format defined in [CONTEXT-FORMAT.md](../lfe-grill-with-docs/CONTEXT-FORMAT.md)
+- `docs/domain/domain-knowledge.md`
+- `docs/glossary.md` — using the format defined in [CONTEXT-FORMAT.md](../lfe-grill-with-docs/CONTEXT-FORMAT.md)
 
 ## Rules
 - Follow the `CONTEXT-FORMAT.md` standard for all glossary entries (one-sentence definitions, _Avoid_ aliases, relationships, example dialogue).
-- If `CONTEXT.md` already exists, merge new terms into it rather than overwriting.
+- If `docs/glossary.md` already exists, merge new terms into it rather than overwriting.
 - If an ADR is warranted by a decision made during extraction, use the format in [ADR-FORMAT.md](../lfe-grill-with-docs/ADR-FORMAT.md).
-- After extraction, update `pipeline_status.md` to reflect the new domain knowledge.
+- After extraction, update `.agents/pipeline_status.md` to reflect the new domain knowledge.

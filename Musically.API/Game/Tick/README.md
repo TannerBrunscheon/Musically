@@ -12,4 +12,4 @@ Pure Layer `2` (`EngineTier.Feature`) tick evaluators (`RoomTickDecisions`, `Sum
 | `SummaryTickOutcome.cs` | C# 15 `union SummaryTickOutcome` (`DeferSummaryAction`, `AdvanceRoundSummaryAction`, `FinishGameSummaryAction`) | Active |
 | `SummaryTickDecisions.cs` | Pure summary hold evaluator gating auto-advance on Stage reveal completion and hold expiration | Active |
 
-> **Note to AI**: This is a local index — the project holds more files than these, though these are the only files in this specific directory. For a file not listed here, consult the Master Floor Map at [`.docs/README.md`](../../../.docs/README.md).
+> **Note to AI**: This is a local index — the project holds more files than these, though these are the only files in this specific directory. For a file not listed here, consult the Master Floor Map at [`docs/README.md`](../../../docs/README.md).

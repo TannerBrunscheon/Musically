@@ -13,4 +13,4 @@ Spotify Premium `IMusicProvider` implementation, OAuth authorization/refresh flo
 | `SpotifyOptions.cs` | `Spotify` configuration section and dev loopback redirect helper (`127.0.0.1`) | Active |
 | [`Models/`](Models/) | `SpotifyApiModels.cs`, `SpotifyPlaylistSummary.cs`, `SpotifyConnectOutcome.cs`, `SpotifyCallbackOutcome.cs`, `SpotifyTokenOutcome.cs`, `SpotifyPlaylistsOutcome.cs` | Active |
 
-> **Note to AI**: This is a local index — the project holds more files than these, though these are the only items in this specific directory. For a file not listed here, consult the Master Floor Map at [`.docs/README.md`](../../../.docs/README.md).
+> **Note to AI**: This is a local index — the project holds more files than these, though these are the only items in this specific directory. For a file not listed here, consult the Master Floor Map at [`docs/README.md`](../../../docs/README.md).

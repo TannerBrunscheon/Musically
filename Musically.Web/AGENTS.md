@@ -1,6 +1,6 @@
 # Musically.Web Rules
 
-Full solution context lives in [../AGENTS.md](../AGENTS.md), [../LLM_AGENT_GUIDE.md](../LLM_AGENT_GUIDE.md), and [../.docs/README.md](../.docs/README.md).
+Full solution context lives in [../AGENTS.md](../AGENTS.md), [../.agents/GUIDE.md](../.agents/GUIDE.md), and [../docs/README.md](../docs/README.md).
 
 * **Stack:** Vue 3 (`<script setup lang="ts">`), TypeScript, Vite, Pinia, Tailwind CSS v4 + `@lucide/vue`, `@microsoft/signalr` (added in `#24`).
 * **Strict Quality Gate:** Every frontend change must pass both `npm run lint:oxlint` (0 warnings, 0 errors) and `npm run build` (`vue-tsc --build` + `vite build`).

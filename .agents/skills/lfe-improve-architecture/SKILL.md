@@ -8,7 +8,7 @@ description: Find deepening opportunities in the codebase — turn shallow modul
 ## Position in Pipeline
 - **Phase**: 5 (Hygiene sub-pipeline, Step 2)
 - **Persona**: Architect
-- **Trigger**: Scheduled every 5 sessions (tracked in `pipeline_status.md`)
+- **Trigger**: Scheduled every 5 sessions (tracked in `.agents/pipeline_status.md`)
 
 ## Vocabulary
 
@@ -32,7 +32,7 @@ Use these terms exactly; keep "component," "service," "API," and "boundary" out 
 ## Process
 
 ### 1. Explore
-Read the project's domain glossary (`CONTEXT.md`) and any ADRs first.
+Read the project's domain glossary (`docs/glossary.md`) and any ADRs first.
 
 Then walk the codebase organically and note friction:
 - Where does understanding one concept require bouncing between many small modules?
@@ -58,11 +58,11 @@ Hold interface proposals for now. Ask: "Which of these would you like to explore
 Once the user picks a candidate, drop into a grilling conversation. Walk the design tree — constraints, dependencies, the shape of the deepened module.
 
 Side effects inline:
-- **New concept?** Add to `CONTEXT.md`
-- **Fuzzy term?** Sharpen in `CONTEXT.md`
+- **New concept?** Add to `docs/glossary.md`
+- **Fuzzy term?** Sharpen in `docs/glossary.md`
 - **Candidate rejected with load-bearing reason?** Offer an ADR
 
 See [INTERFACE-DESIGN.md](./INTERFACE-DESIGN.md) for exploring alternative interfaces.
 
 ### 4. Close the hygiene cycle
-When the grilling loop ends (whether work was done or the human decided to skip), delete `.plans/hygiene_report.md`. Its informational purpose has been served — the human reviewed it, decided what to act on, and either acted or deferred. Leaving it in `.plans/` would cause the next hygiene sweep to flag it as orphaned per the Section 6.5 Coordination Contract Audit.
+When the grilling loop ends (whether work was done or the human decided to skip), delete `.agents/plans/hygiene_report.md`. Its informational purpose has been served — the human reviewed it, decided what to act on, and either acted or deferred. Leaving it in `.agents/plans/` would cause the next hygiene sweep to flag it as orphaned per the Section 6.5 Coordination Contract Audit.

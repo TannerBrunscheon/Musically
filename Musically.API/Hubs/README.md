@@ -13,4 +13,4 @@ Thin SignalR boundary (`GameHub/` partials), exception translation filter (`Game
 | `ConnectionBindingRegistry.cs` | Thread-safe SignalR connection-to-room binding registry for Edge hubs | Active |
 | `RoomBroadcaster.cs` | Semantic `IGameClient` group/client broadcaster and chunked reveal dispatcher | Active |
 
-> **Note to AI**: This is a local index — the project holds more files than these, though these are the only items in this specific directory. For a file not listed here, consult the Master Floor Map at [`.docs/README.md`](../../.docs/README.md).
+> **Note to AI**: This is a local index — the project holds more files than these, though these are the only items in this specific directory. For a file not listed here, consult the Master Floor Map at [`docs/README.md`](../../docs/README.md).

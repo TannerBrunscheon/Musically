@@ -11,4 +11,4 @@ Deterministic, seeded property/chaos simulation harness driving Musically's pure
 | `RoomSimulationRunner.cs` | Executes a single seeded room lifecycle to `Finished` and verifies full replay equivalence | Active |
 | `RoomDeterministicSimulationTests.cs` | CI tests verifying `1,000` seeded runs in `< 5 s`, bitwise same-seed determinism, and drift/disconnect storm stability | Active |
 
-> Architecture & future `#55`/`#56` extension guide: [`.docs/architecture/simulation-harness.md`](../../.docs/architecture/simulation-harness.md).
+> Architecture & future `#55`/`#56` extension guide: [`docs/architecture/simulation-harness.md`](../../docs/architecture/simulation-harness.md).
