@@ -34,9 +34,9 @@ public union AuthSessionOutcome(AnonymousAuthSession, AuthenticatedAuthSession);
 /// </summary>
 [ApiController]
 [Route("api/auth")]
-[EnableRateLimiting("auth")]
 public sealed class AuthController(IOptions<LogtoOptions> logtoOptions) : ControllerBase
 {
+    [EnableRateLimiting("auth")]
     [HttpGet("login")]
     public IActionResult Login([FromQuery] string? returnUrl) =>
         ResolveLogin(returnUrl, logtoOptions.Value.IsConfigured) switch
@@ -59,6 +59,7 @@ public sealed class AuthController(IOptions<LogtoOptions> logtoOptions) : Contro
         };
 
     [Authorize]
+    [EnableRateLimiting("auth")]
     [HttpPost("logout")]
     public async Task<IActionResult> LogoutAsync(CancellationToken cancellationToken)
     {
@@ -79,9 +80,11 @@ public sealed class AuthController(IOptions<LogtoOptions> logtoOptions) : Contro
         return Ok(new { loggedOut = true, endSessionUrl });
     }
 
+    [EnableRateLimiting("auth")]
     [HttpGet("signout-callback")]
     public IActionResult SignoutCallback() => Redirect("/");
 
+    [EnableRateLimiting("auth-me")]
     [HttpGet("me")]
     public IActionResult Me() =>
         ResolveSession(User) switch

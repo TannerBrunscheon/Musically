@@ -17,13 +17,13 @@ public sealed class SecurityHardeningIntegrationTests : ApiIntegrationTestBase
 
         for (int i = 0; i < 30; i++)
         {
-            using HttpRequestMessage req = new(HttpMethod.Get, "/api/auth/me");
+            using HttpRequestMessage req = new(HttpMethod.Get, "/api/auth/login");
             req.Headers.Add("X-Forwarded-For", ipA);
             HttpResponseMessage resp = await client.SendAsync(req);
-            Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, resp.StatusCode);
         }
 
-        using (HttpRequestMessage throttledReq = new(HttpMethod.Get, "/api/auth/me"))
+        using (HttpRequestMessage throttledReq = new(HttpMethod.Get, "/api/auth/login"))
         {
             throttledReq.Headers.Add("X-Forwarded-For", ipA);
             HttpResponseMessage throttledResp = await client.SendAsync(throttledReq);
@@ -32,11 +32,11 @@ public sealed class SecurityHardeningIntegrationTests : ApiIntegrationTestBase
             Assert.Equal("rate_limit_exceeded", json.RootElement.GetProperty("error").GetString());
         }
 
-        using (HttpRequestMessage otherIpReq = new(HttpMethod.Get, "/api/auth/me"))
+        using (HttpRequestMessage otherIpReq = new(HttpMethod.Get, "/api/auth/login"))
         {
             otherIpReq.Headers.Add("X-Forwarded-For", ipB);
             HttpResponseMessage otherIpResp = await client.SendAsync(otherIpReq);
-            Assert.Equal(HttpStatusCode.OK, otherIpResp.StatusCode);
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, otherIpResp.StatusCode);
         }
     }
 

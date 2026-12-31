@@ -144,6 +144,22 @@ builder.Services.AddRateLimiter(options =>
             });
     });
 
+    options.AddPolicy("auth-me", httpContext =>
+    {
+        string partitionKey = $"auth-me-ip:{httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown"}";
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey,
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 240,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                QueueLimit = 0,
+                AutoReplenishment = true
+            });
+    });
+
     options.AddPolicy("claim-guest", httpContext =>
     {
         string? userId = httpContext.User.FindFirstValue(MusicallyClaimTypes.UserId);
