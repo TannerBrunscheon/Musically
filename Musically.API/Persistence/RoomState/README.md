@@ -12,4 +12,4 @@ Authoritative room-state persistence role interfaces (`IRoundStore`, `IRoomLifec
 | `Postgres/` | 7 Postgres role stores + `PostgresRecoveryQueryHelpers` & `PostgresRoundStartHelper` (`Musically.API.Persistence.RoomState.Postgres`) | Active |
 | `Postgres/` | 6 PostgreSQL role stores (`Musically.API.Persistence.RoomState.Postgres`) | Active |
 
-> **Note to AI**: This is a local index — the project holds more files than these, though these are the only items in this specific directory. For a file not listed here, consult the Master Floor Map at [`.docs/README.md`](../../../.docs/README.md).
+> **Note to AI**: This is a local index — the project holds more files than these, though these are the only items in this specific directory. For a file not listed here, consult the Master Floor Map at [`docs/README.md`](../../../docs/README.md).

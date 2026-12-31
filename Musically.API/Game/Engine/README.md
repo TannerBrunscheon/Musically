@@ -12,4 +12,4 @@ Dependency-free Layer `0` engine kernel primitives (`EngineLayer`, `GameTimeProv
 | `IRoomEventSink.cs` | Layer `0` pure event sink interface (`NoOpRoomEventSink`, `#75` sink) decoupling `RoomRuntimeState` from downstream persistence projectors | Active |
 | `RoomStateHydration.cs` | Pure static Layer `0` helpers for grain state snapshot creation, music source hydration, round plans, and host binding | Active |
 
-> **Note to AI**: This is a local index — the project holds more files than these, though these are the only files in this specific directory. For a file not listed here, consult the Master Floor Map at [`.docs/README.md`](../../../.docs/README.md).
+> **Note to AI**: This is a local index — the project holds more files than these, though these are the only files in this specific directory. For a file not listed here, consult the Master Floor Map at [`docs/README.md`](../../../docs/README.md).

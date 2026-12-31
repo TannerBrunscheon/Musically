@@ -8,18 +8,18 @@ description: Synthesise the grill session output into a structured Product Requi
 ## Position in Pipeline
 - **Phase**: 1 (Architect sub-pipeline, Step 2)
 - **Persona**: Architect
-- **Input**: `.plans/01_grill_summary.md`
-- **Output**: `.plans/02_prd.md`
+- **Input**: `.agents/plans/01_grill_summary.md`
+- **Output**: `.agents/plans/02_prd.md`
 
 ## Process
 
-1. **Read input**: Read `.plans/01_grill_summary.md` as the source of truth — it carries this step's inputs, not the conversation.
+1. **Read input**: Read `.agents/plans/01_grill_summary.md` as the source of truth — it carries this step's inputs, not the conversation.
 
 2. **Explore the repo** to understand the current state of the codebase, if you haven't already. Use the project's domain glossary vocabulary throughout the PRD, and respect any ADRs in the area you're touching.
 
 3. **Sketch modules**: Identify the major modules you will need to build or modify. Actively look for opportunities to extract deep modules that can be tested in isolation. Check with the human that these modules match their expectations.
 
-4. **Write the PRD** using the template below and save it to `.plans/02_prd.md`.
+4. **Write the PRD** using the template below and save it to `.agents/plans/02_prd.md`.
 
 ## PRD Template
 
@@ -29,7 +29,7 @@ phase: architect
 step: 2_prd
 status: complete
 timestamp: <ISO-8601>
-source: .plans/01_grill_summary.md
+source: .agents/plans/01_grill_summary.md
 ---
 ```
 
@@ -61,4 +61,4 @@ Describe modules and interfaces generically; omit specific file paths or code sn
 What is explicitly NOT part of this work.
 ```
 
-Update `pipeline_status.md` coordination tracker to mark step 02 as ✅.
+Update `.agents/pipeline_status.md` coordination tracker to mark step 02 as ✅.

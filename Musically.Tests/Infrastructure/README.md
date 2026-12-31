@@ -26,4 +26,4 @@ Shared xUnit database fixtures, sequential collection definitions, store bundles
 | `InterceptingRoundStore.cs` | Single-role `IRoundStore` decorator for slow/failing `CompleteRoundAsync` tests | Active |
 | `InterceptingRecoveryStore.cs` | Single-role `IRoomRecoveryStore` decorator for recovery/tick isolation tests | Active |
 
-> **Note to AI**: This is a local index — the project holds more files than these, though these are the only files in this specific directory. For project-wide documentation, consult the Master Floor Map at [`.docs/README.md`](../../.docs/README.md).
+> **Note to AI**: This is a local index — the project holds more files than these, though these are the only files in this specific directory. For project-wide documentation, consult the Master Floor Map at [`docs/README.md`](../../docs/README.md).

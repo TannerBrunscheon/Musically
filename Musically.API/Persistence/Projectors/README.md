@@ -13,4 +13,4 @@ Asynchronous event-log writers and reactive relational SQL projectors (`Musicall
 | `Postgres/` | `PostgresRoomEventProjectorBackend` (`Musically.API.Persistence.Projectors.Postgres`) transactional batch SQL projector | Active |
 | `Postgres/` | `PostgresRoomEventProjectorBackend` (`Musically.API.Persistence.Projectors.Postgres`) | Active |
 
-> **Note to AI**: This is a local index — the project holds more files than these, though these are the only items in this specific directory. For a file not listed here, consult the Master Floor Map at [`.docs/README.md`](../../../.docs/README.md).
+> **Note to AI**: This is a local index — the project holds more files than these, though these are the only items in this specific directory. For a file not listed here, consult the Master Floor Map at [`docs/README.md`](../../../docs/README.md).

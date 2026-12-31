@@ -1,4 +1,4 @@
-# CONTEXT.md Format
+# docs/glossary.md Format
 
 ## Structure
 
@@ -48,11 +48,11 @@ _Avoid_: Client, buyer, account
 
 ## Single vs multi-context repos
 
-**Single context (most repos):** One `CONTEXT.md` at the repo root.
+**Single context (most repos):** One `docs/glossary.md` at the repo root.
 
 **Multiple contexts:** A `CONTEXT-MAP.md` at the repo root lists the contexts, where they live, and how they relate to each other.
 
 The skill infers which structure applies:
 - If `CONTEXT-MAP.md` exists, read it to find contexts
-- If only a root `CONTEXT.md` exists, single context
-- If neither exists, create a root `CONTEXT.md` lazily when the first term is resolved
+- If only a root `docs/glossary.md` exists, single context
+- If neither exists, create a root `docs/glossary.md` lazily when the first term is resolved

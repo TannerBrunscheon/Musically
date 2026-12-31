@@ -12,4 +12,4 @@ Focused unit and integration suites for Spotify OAuth/API paging, `/media/*` / `
 | `MusicProviderHubAndPostgresTests.cs` | Custom mock provider + Spotify WS hub E2E and full Postgres 17 seeder/encryption/catalog/recovery tests | Active |
 | `MusicCatalogAndDependencyInjectionTests.cs` | `InMemoryTrackCatalogService` validation CRUD and `AddMusicallyPersistence`/`MusicProviders`/`GameEngine` DI graph tests | Active |
 
-> **Note to AI**: This is a local index — the project holds more files than these, though these are the only files in this specific directory. For a file not listed here, consult the Master Floor Map at [`.docs/README.md`](../../.docs/README.md).
+> **Note to AI**: This is a local index — the project holds more files than these, though these are the only files in this specific directory. For a file not listed here, consult the Master Floor Map at [`docs/README.md`](../../docs/README.md).

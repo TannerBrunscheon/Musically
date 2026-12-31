@@ -1,4 +1,4 @@
--- Local-only repeatable seed data (mounted only by build/docker-compose.yaml).
+-- Local-only repeatable seed data (mounted only by infra/docker/docker-compose.yaml).
 -- Guard ensures this script never executes against a non-local database.
 DO $$
 BEGIN

@@ -18,7 +18,7 @@ Perform rapid, non-architectural maintenance tasks (typos, UI tweaks, simple bug
 Before taking ANY action, perform a **Structural Integrity Check**:
 1. **Is this structural?** If the task requires adding, deleting, or renaming a file, **REJECT** and escalate to `/lfe-architect`.
 2. **Is this root-level?** If the task modifies a configuration file at the root (e.g., a root agent-config file, `package.json`), **REJECT** and escalate.
-3. **Is this domain-heavy?** If the task changes core logic as defined in `CONTEXT.md`, **REJECT** and escalate.
+3. **Is this domain-heavy?** If the task changes core logic as defined in `docs/glossary.md`, **REJECT** and escalate.
 
 ## Protocol
 1. **Setup**: If targeting a GitHub Issue `#<num>`, move it to **`In Progress`** (`python3 .agents/scripts/gh_project.py move <num> --status in-progress`) and work on a clean fix/chore branch off `origin/develop`.
@@ -29,7 +29,7 @@ Before taking ANY action, perform a **Structural Integrity Check**:
    - **Action**: What was changed?
    - **Rationale**: Why was it non-architectural?
    - **Integrity Check**: Confirm no files were added/deleted.
-6. **Log**: Update `CHANGELOG.md` and increment session count in `pipeline_status.md`.
+6. **Log**: Update `CHANGELOG.md` and increment session count in `.agents/pipeline_status.md`.
 7. **Deliver PR**: Commit, push branch, and open a PR targeting `develop` (`gh pr create --base develop` with `Refs #<num>`). Merging transitions the issue to **`In Test`**.
 
 ## Handoff

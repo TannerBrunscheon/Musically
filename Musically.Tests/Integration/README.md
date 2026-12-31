@@ -13,4 +13,4 @@ HTTP, SignalR WebSocket, Logto OIDC BFF, CSRF/CSWSH, profile/guest-claim, and Op
 | `ProfileAndTelemetryIntegrationTests.cs` | `/api/profile/*` validation/auth/guest-claim/rate-limit and OpenTelemetry `traceparent` span propagation tests (`3` `[Fact]` tests) | Active |
 | `RoomReplayIntegrationTests.cs` | Anonymous `GET /api/rooms/{roomCode}/replay` status (`200`/`404`/`409`), redaction, and Postgres post-restart recovery tests (`2` `[Fact]` tests) | Active |
 
-> **Note to AI**: This is a local index — the project holds more files than these, though these are the only files in this specific directory. For a file not listed here, consult the Master Floor Map at [`.docs/README.md`](../../.docs/README.md).
+> **Note to AI**: This is a local index — the project holds more files than these, though these are the only files in this specific directory. For a file not listed here, consult the Master Floor Map at [`docs/README.md`](../../docs/README.md).

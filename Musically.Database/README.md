@@ -14,4 +14,4 @@ Flyway migrations and local development seeds for **Musically** (PostgreSQL 17+)
   - `V9__room_moderation_and_blocklist.sql` — Creates `room_kicked_players` and `room_score_adjustments`.
   - `V10__room_options_and_reveal_speed.sql` — Adds `end_song_early_enabled` and `scoreboard_reveal_interval_ms` to `rooms`.
   - `V11__room_events_and_snapshots.sql` — Creates append-only `room_events` (`(room_code, seq)`, `event_type`, `schema_version`, `payload_jsonb`, `occurred_at_utc`) and `room_snapshots` (`room_code`, `seq`, `schema_version`, `snapshot_jsonb`, `updated_at_utc`).
-- `seeds/` — Local-only repeatable seed (`R__local_seed.sql`) mounted by `build/docker-compose.yaml` (guarded to only execute when `current_database() = 'musicallydb'`). Railway never mounts `seeds/`.
+- `seeds/` — Local-only repeatable seed (`R__local_seed.sql`) mounted by `infra/docker/docker-compose.yaml` (guarded to only execute when `current_database() = 'musicallydb'`). Railway never mounts `seeds/`.

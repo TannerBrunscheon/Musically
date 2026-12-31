@@ -13,4 +13,4 @@ Authoritative Layer `0` room state models (`1` top-level type per file), explici
 | [`Projections/`](Projections/) | `RoomLeaderboardProjections.cs`, `RoomSyncProjections.cs`, `RoomProgressQueries.cs`, `RoomScoringExtensions.cs`, `RoomRelationalProjection.cs` | Active |
 | [`Rounds/`](Rounds/) | Per-round/song configs, plans, queue planner, selected/started track records, solve records, and score snapshots (`RoomRoundConfig`, `RoomRoundPlanSpec`, `RoomRoundPlanState`, `RoomQueuePlanner`, `SelectedTrack`, `StartedRoundRecord`, `RoundSolveRecord`, `PlayerScoreSnapshotRecord`) | Active |
 
-> **Note to AI**: This is a local index — the project holds more files than these, though these are the only items in this specific directory. For a file not listed here, consult the Master Floor Map at [`.docs/README.md`](../../../.docs/README.md).
+> **Note to AI**: This is a local index — the project holds more files than these, though these are the only items in this specific directory. For a file not listed here, consult the Master Floor Map at [`docs/README.md`](../../../docs/README.md).

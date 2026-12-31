@@ -151,8 +151,8 @@ jobs:
       - name: Boot full Docker Compose stack & run smoke suite
         run: |
           set -euo pipefail
-          trap 'docker compose -f build/docker-compose.yaml logs --tail=80 || true; docker compose -f build/docker-compose.yaml down -v || true' EXIT
-          docker compose -f build/docker-compose.yaml up --build -d
+          trap 'docker compose -f infra/docker/docker-compose.yaml logs --tail=80 || true; docker compose -f infra/docker/docker-compose.yaml down -v || true' EXIT
+          docker compose -f infra/docker/docker-compose.yaml up --build -d
           for i in $(seq 1 40); do
             if curl -fsS http://127.0.0.1:8080/api/health | grep -q '"database":"connected"'; then
               break

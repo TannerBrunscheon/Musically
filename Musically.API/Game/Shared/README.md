@@ -14,4 +14,4 @@ Pure, dependency-free Layer `1` (`EngineTier.Shared`) shared room rules consumed
 | `RoomCreationRuntimePlanner.cs` | Pure in-memory room creation planner constructing `RoomRuntimeState` and recording `RoomCreatedEvent` + `HostJoinedEvent` | Active |
 | `StartRoundPreparation.cs` | Shared next-round/song constraint payload handed between `GameFlowDecisions`, `IRoomGrain`, and `IRoundTrackPreparationGateway` | Active |
 
-> **Note to AI**: This is a local index — the project holds more files than these, though these are the only files in this specific directory. For a file not listed here, consult the Master Floor Map at [`.docs/README.md`](../../../.docs/README.md).
+> **Note to AI**: This is a local index — the project holds more files than these, though these are the only files in this specific directory. For a file not listed here, consult the Master Floor Map at [`docs/README.md`](../../../docs/README.md).

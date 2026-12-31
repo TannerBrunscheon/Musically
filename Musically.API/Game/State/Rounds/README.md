@@ -16,4 +16,4 @@ Layer `0` per-round, per-song, queue-planning, solve, and score-snapshot domain 
 | `RoundSolveRecord.cs` | Current-song solve record (`PublicPlayerId`, rank, solve time, points) | Active |
 | `PlayerScoreSnapshotRecord.cs` | Point-in-time per-player score snapshot for round/moderation projections | Active |
 
-> **Note to AI**: This is a local index — the project holds more files than these, though these are the only files in this specific directory. For a file not listed here, consult the Master Floor Map at [`.docs/README.md`](../../../../.docs/README.md).
+> **Note to AI**: This is a local index — the project holds more files than these, though these are the only files in this specific directory. For a file not listed here, consult the Master Floor Map at [`docs/README.md`](../../../../docs/README.md).

@@ -12,4 +12,4 @@ Room directory contracts and records (`IRoomCreationStore`, `IRoomMembershipStor
 | `Postgres/` | `PostgresRoomCreationStore`, `PostgresRoomMembershipStore`, `PostgresRoomRosterReader`, `PostgresRoomQueryHelpers` | Active |
 | `Postgres/` | `PostgresRoomCreationStore`, `PostgresRoomMembershipStore`, `PostgresRoomRosterReader`, `PostgresRoomQueryHelpers` | Active |
 
-> **Note to AI**: This is a local index — the project holds more files than these, though these are the only items in this specific directory. For a file not listed here, consult the Master Floor Map at [`.docs/README.md`](../../../.docs/README.md).
+> **Note to AI**: This is a local index — the project holds more files than these, though these are the only items in this specific directory. For a file not listed here, consult the Master Floor Map at [`docs/README.md`](../../../docs/README.md).

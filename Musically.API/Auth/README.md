@@ -15,4 +15,4 @@ Logto OIDC BFF cookie authentication setup, Postgres XML key ring persistence, g
 | `OidcClaimsMapper.cs` | Pure Logto claim extraction and managed-claim cookie principal enrichment | Active |
 | `UserSyncService.cs` | PostgreSQL user upsert, guest history claiming, and stats aggregation | Active |
 
-> **Note to AI**: This is a local index — the project holds more files than these, though these are the only files in this specific directory. For a file not listed here, consult the Master Floor Map at [`.docs/README.md`](../../.docs/README.md).
+> **Note to AI**: This is a local index — the project holds more files than these, though these are the only files in this specific directory. For a file not listed here, consult the Master Floor Map at [`docs/README.md`](../../docs/README.md).

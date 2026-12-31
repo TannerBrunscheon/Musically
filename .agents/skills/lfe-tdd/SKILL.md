@@ -8,8 +8,8 @@ description: Red-green-refactor quality pass on code the Builder just wrote. Use
 ## Position in Pipeline
 - **Phase**: 2 (Builder sub-pipeline, Step 2)
 - **Persona**: Builder
-- **Input**: `active_plan.md` + `.plans/builder_done.md` (resume marker — confirms implementation phase completed) + code written by lfe-builder
-- **Output**: `.plans/tdd_report.md`
+- **Input**: `active_plan.md` + `.agents/plans/builder_done.md` (resume marker — confirms implementation phase completed) + code written by lfe-builder
+- **Output**: `.agents/plans/tdd_report.md`
 
 ## Philosophy
 
@@ -88,7 +88,7 @@ After all tests pass, look for refactor candidates (see [refactoring.md](./refac
 
 ## Coordination File Output
 
-When TDD pass completes, write `.plans/tdd_report.md`:
+When TDD pass completes, write `.agents/plans/tdd_report.md`:
 
 ```yaml
 ---
@@ -96,7 +96,7 @@ phase: builder
 step: tdd
 status: complete
 timestamp: <ISO-8601>
-source: .plans/active_plan.md
+source: .agents/plans/active_plan.md
 slice: <copied from active_plan.md>
 tests_passed: <N>
 tests_failed: 0
@@ -115,7 +115,7 @@ tests_failed: 0
 - <any gaps or deferred items>
 ```
 
-Update `pipeline_status.md` coordination tracker to mark tdd step as ✅.
+Update `.agents/pipeline_status.md` coordination tracker to mark tdd step as ✅.
 
 ## Evidence Discipline
 

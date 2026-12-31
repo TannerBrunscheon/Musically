@@ -76,11 +76,11 @@ case "$SUBCMD" in
     shift || true
     cd "$REPO_ROOT"
     cleanup() {
-      docker compose -f build/docker-compose.yaml down -v >/dev/null 2>&1 || true
+      docker compose -f infra/docker/docker-compose.yaml down -v >/dev/null 2>&1 || true
     }
     trap cleanup EXIT
 
-    docker compose -f build/docker-compose.yaml up --build -d
+    docker compose -f infra/docker/docker-compose.yaml up --build -d
     for _ in $(seq 1 40); do
       if curl -fsS http://127.0.0.1:8080/api/health 2>/dev/null | grep -q '"database":"connected"'; then
         break

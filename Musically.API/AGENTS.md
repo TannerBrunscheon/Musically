@@ -1,6 +1,6 @@
 # Musically.API Rules
 
-Full solution context lives in [../AGENTS.md](../AGENTS.md), [../LLM_AGENT_GUIDE.md](../LLM_AGENT_GUIDE.md), and [../.docs/README.md](../.docs/README.md). Style enforced at build time by `.editorconfig` is not repeated here.
+Full solution context lives in [../AGENTS.md](../AGENTS.md), [../.agents/GUIDE.md](../.agents/GUIDE.md), and [../docs/README.md](../docs/README.md). Style enforced at build time by `.editorconfig` is not repeated here.
 
 * **Target & Packages:** `net11.0` (C# 15 with native discriminated `union`s), `<Nullable>enable</Nullable>`, `<TreatWarningsAsErrors>True</TreatWarningsAsErrors>`. Prefer attributed `[ApiController]` controllers (`Controllers/`) over Minimal API `Map*` routes, and keep all NuGet package versions in `Directory.Packages.props` — never put `Version="..."` in a `.csproj`.
 * **Hot-Path Discipline:** Zero synchronous database I/O inside SignalR Hub methods or `RoomGrain` `250 ms` ticks. Mutate `RoomRuntimeState` exclusively inside single-threaded `RoomGrain` FIFO turns (zero `SemaphoreSlim` room locks), dispatch `< 1 KB` delta payloads (Top-15 summaries `< 4 KB`), and persist causal timeline events plus reactive relational SQL projections asynchronously via `IRoomEventSink` (`RoomEventPersistenceHostedService` + `RoomEventRelationalProjector` with `ON CONFLICT DO NOTHING` solve deduplication and `GREATEST` score monotonicity).

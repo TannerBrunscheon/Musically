@@ -12,4 +12,4 @@ Edge pre-grain I/O gateways and Orleans grain outbound ports bridging transport/
 | [`Queue/`](Queue/) | `QueueTrackResolver.cs`, `RoundQueueService.cs`, `RoundTrackPreparationGateway.cs` — external playlist track resolution and queue mutation coordination | Active |
 | [`Edge/`](Edge/) | `RoomReplayService.cs`, `StageDisplayService.cs` — post-game replay assembly and Stage display join/roster coordination | Active |
 
-> **Note to AI**: This is a local index — the project holds more files than these, though these are the only items in this specific directory. For a file not listed here, consult the Master Floor Map at [`.docs/README.md`](../../.docs/README.md).
+> **Note to AI**: This is a local index — the project holds more files than these, though these are the only items in this specific directory. For a file not listed here, consult the Master Floor Map at [`docs/README.md`](../../docs/README.md).

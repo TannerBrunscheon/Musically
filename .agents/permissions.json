@@ -10,9 +10,9 @@
         "write_to_file",
         "run_command"
       ],
-      "write_constraints": [".docs/**", ".plans/**", "CONTEXT.md"],
+      "write_constraints": ["docs/**", ".agents/plans/**", "docs/glossary.md"],
       "sub_skills": {
-        "lfe-plan-critique": { "write_constraints": [".plans/plan_critique.md"] }
+        "lfe-plan-critique": { "write_constraints": [".agents/plans/plan_critique.md"] }
       }
     },
     "builder": {
@@ -30,11 +30,11 @@
         "Musically.Web/**",
         "Musically.Database/**",
         "Musically.LoadTest/**",
-        "build/**",
+        "infra/docker/**",
         "scripts/**",
         ".github/**",
         ".railway/**",
-        ".plans/**"
+        ".agents/plans/**"
       ]
     },
     "inspector": {
@@ -44,14 +44,14 @@
         "run_command",
         "write_to_file"
       ],
-      "write_constraints": [".plans/**", "Musically.Tests/**", "Musically.Web/src/__tests__/**"],
+      "write_constraints": [".agents/plans/**", "Musically.Tests/**", "Musically.Web/src/__tests__/**"],
       "sub_skills": {
-        "lfe-security-check": { "write_constraints": [".plans/checks/**"] },
-        "lfe-perf-check": { "write_constraints": [".plans/checks/**"] },
-        "lfe-complexity-check": { "write_constraints": [".plans/checks/**"] },
-        "lfe-dep-audit": { "write_constraints": [".plans/checks/**"] },
-        "lfe-mutation-verify": { "write_constraints": [".plans/checks/**"] },
-        "lfe-visual-check": { "write_constraints": [".plans/checks/**"] }
+        "lfe-security-check": { "write_constraints": [".agents/plans/checks/**"] },
+        "lfe-perf-check": { "write_constraints": [".agents/plans/checks/**"] },
+        "lfe-complexity-check": { "write_constraints": [".agents/plans/checks/**"] },
+        "lfe-dep-audit": { "write_constraints": [".agents/plans/checks/**"] },
+        "lfe-mutation-verify": { "write_constraints": [".agents/plans/checks/**"] },
+        "lfe-visual-check": { "write_constraints": [".agents/plans/checks/**"] }
       }
     },
     "archivist": {
@@ -63,7 +63,7 @@
         "write_to_file",
         "run_command"
       ],
-      "write_constraints": [".docs/**", "pipeline_status.md", "README.md", "LLM_AGENT_GUIDE.md", "AGENTS.md", ".plans/**"]
+      "write_constraints": ["docs/**", ".agents/pipeline_status.md", "README.md", ".agents/GUIDE.md", "AGENTS.md", ".agents/plans/**"]
     },
     "scout": {
       "allowed_tools": [

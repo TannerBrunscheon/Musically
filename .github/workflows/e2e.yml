@@ -5,8 +5,8 @@ on:
     branches: [ "develop", "main" ]
     paths-ignore:
       - "**.md"
-      - ".docs/**"
-      - ".plans/**"
+      - "docs/**"
+      - ".agents/plans/**"
   workflow_dispatch:
 
 jobs:
@@ -36,7 +36,7 @@ jobs:
           ENABLE_DEV_LOGIN: "true"
         run: |
           set -euo pipefail
-          docker compose -f build/docker-compose.yaml up --build -d
+          docker compose -f infra/docker/docker-compose.yaml up --build -d
           for i in $(seq 1 40); do
             if curl -fsS http://127.0.0.1:8080/ | grep -q 'id="app"' \
                && curl -fsS http://127.0.0.1:8080/api/health | grep -q '"database":"connected"'; then
@@ -46,7 +46,7 @@ jobs:
             sleep 3
           done
           echo "Timed out waiting for /api/health"
-          docker compose -f build/docker-compose.yaml logs --tail=120 || true
+          docker compose -f infra/docker/docker-compose.yaml logs --tail=120 || true
           exit 1
 
       - name: Run Playwright E2E suite
@@ -69,6 +69,6 @@ jobs:
         if: always()
         run: |
           if [ "${{ job.status }}" = "failure" ]; then
-            docker compose -f build/docker-compose.yaml logs --tail=120 || true
+            docker compose -f infra/docker/docker-compose.yaml logs --tail=120 || true
           fi
-          docker compose -f build/docker-compose.yaml down -v || true
+          docker compose -f infra/docker/docker-compose.yaml down -v || true

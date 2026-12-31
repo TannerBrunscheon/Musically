@@ -19,8 +19,8 @@ Monorepo for **Musically** — a real-time, multiplayer, host-led musical Wheel-
 - `Musically.Tests/` — `xUnit` test project for pure domain logic & Postgres integration
 - `Musically.Web/` — `Vue 3 + TypeScript + Vite + Pinia + Tailwind CSS v4 + @lucide/vue` SPA (served via `Caddy 2`)
 - `Musically.Database/` — `PostgreSQL 19` Flyway migrations (`migrations/`) and local-only seeds (`seeds/`)
-- `build/` — Dockerfiles (`API`, `Web` + `Caddyfile`, `Flyway`) and `docker-compose.yaml` (Railway infra in [`.railway/railway.ts`](.railway/railway.ts))
-- `.docs/` & `.plans/` — LFE [Documentation Library](.docs/README.md), [Domain Knowledge](.docs/domain/domain-knowledge.md), [SignalR Hub](.docs/domain/signalr-hub.md), [Architecture & ADRs](.docs/architecture/README.md), [Ops Runbooks](.docs/ops/README.md), and [Agent Guide](LLM_AGENT_GUIDE.md)
+- `infra/docker/` — Dockerfiles (`API`, `Web` + `Caddyfile`, `Flyway`) and `docker-compose.yaml` (Railway infra in [`.railway/railway.ts`](.railway/railway.ts))
+- `docs/` & `.agents/plans/` — LFE [Documentation Library](docs/README.md), [Domain Knowledge](docs/domain/domain-knowledge.md), [SignalR Hub](docs/domain/signalr-hub.md), [Architecture & ADRs](docs/architecture/README.md), [Ops Runbooks](docs/ops/README.md), and [Agent Guide](.agents/GUIDE.md)
 
 ## Branching Workflow
 
@@ -31,7 +31,7 @@ Monorepo for **Musically** — a real-time, multiplayer, host-led musical Wheel-
 
 ```bash
 # Full stack (Postgres 19 + Flyway + API on :5200 + Caddy Web on :8080)
-docker compose -f build/docker-compose.yaml up --build
+docker compose -f infra/docker/docker-compose.yaml up --build
 
 # Smoke test local Docker Compose or live test environment
 node scripts/smoke-test.mjs http://127.0.0.1:8080 --allow-unconfigured-auth

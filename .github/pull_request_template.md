@@ -9,7 +9,7 @@
 <!-- Exact commands run, pass/fail counts, and untouched-directory guarantees. -->
 - **Lint & Build:** <!-- e.g., `npm --prefix Musically.Web run lint:oxlint` (0 errors), `vue-tsc` + `vite build` clean -->
 - **Tests:** <!-- e.g., frontend 59/59 passed, backend 292/292 passed -->
-- **`.docs/` & Boundaries:** <!-- Tier 1/2/3 docs updated (or N/A) + untouched project boundaries -->
+- **`docs/` & Boundaries:** <!-- Tier 1/2/3 docs updated (or N/A) + untouched project boundaries -->
 - **Visual Sign-off:** <!-- Required when UI/UX files change: `VISUAL-OK <ISO-8601-timestamp>`; otherwise `N/A` -->
 
 ## Follow-ups & Notes

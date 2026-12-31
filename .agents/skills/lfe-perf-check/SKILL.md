@@ -1,6 +1,6 @@
 ---
 name: lfe-perf-check
-description: Inspector sub-skill. Analyses the implementation diff for common performance anti-patterns — resource leaks, N+1 queries, unbounded growth, algorithmic complexity. Pure LLM reasoning, no profilers. Writes .plans/checks/perf_findings.md. Called by lfe-inspector when enabled in inspector-config.md.
+description: Inspector sub-skill. Analyses the implementation diff for common performance anti-patterns — resource leaks, N+1 queries, unbounded growth, algorithmic complexity. Pure LLM reasoning, no profilers. Writes .agents/plans/checks/perf_findings.md. Called by lfe-inspector when enabled in inspector-config.md.
 ---
 
 # LFE Performance Check — Prompt-Based Anti-Pattern Analysis
@@ -8,23 +8,23 @@ description: Inspector sub-skill. Analyses the implementation diff for common pe
 ## Position in Pipeline
 - **Phase**: 3 (Inspector sub-skill)
 - **Persona**: Inspector (read-only; no src/ writes)
-- **Trigger**: Invoked by `/lfe-inspector` Sub-Skill Dispatch when `lfe-perf-check: true` in `.docs/quality/inspector-config.md`
-- **Output**: `.plans/checks/perf_findings.md` — aggregated by Inspector into `critique.md`
+- **Trigger**: Invoked by `/lfe-inspector` Sub-Skill Dispatch when `lfe-perf-check: true` in `docs/quality/inspector-config.md`
+- **Output**: `.agents/plans/checks/perf_findings.md` — aggregated by Inspector into `critique.md`
 
 ## Mission
 Detect performance anti-patterns introduced by the current implementation through structured LLM reasoning over the diff. Findings are advisory unless a pattern is provably unbounded (e.g. O(n²) in a hot path with no upper bound on n).
 
 ## Hard Rules
-0. **Dispatch Context Required (refuse direct invocation)**: This skill is dispatched by `/lfe-inspector` Step 6 — it is not a Brain-typeable skill (per `LLM_AGENT_GUIDE.md` §8.8 Skill Invocation Authority). If invoked without `.plans/builder_done.md` for the current slice, halt immediately and reply: *"`/lfe-perf-check` is an Inspector sub-skill dispatched by `/lfe-inspector`. It cannot be run standalone. Run `/lfe-inspector` — the dispatcher will invoke this sub-skill if it is enabled in `.docs/quality/inspector-config.md` (or via an `## Inspector Overrides` section in `active_plan.md`)."* Direct invocation produces orphaned findings files and breaks the Inspector's aggregation logic.
+0. **Dispatch Context Required (refuse direct invocation)**: This skill is dispatched by `/lfe-inspector` Step 6 — it is not a Brain-typeable skill (per `.agents/GUIDE.md` §8.8 Skill Invocation Authority). If invoked without `.agents/plans/builder_done.md` for the current slice, halt immediately and reply: *"`/lfe-perf-check` is an Inspector sub-skill dispatched by `/lfe-inspector`. It cannot be run standalone. Run `/lfe-inspector` — the dispatcher will invoke this sub-skill if it is enabled in `docs/quality/inspector-config.md` (or via an `## Inspector Overrides` section in `active_plan.md`)."* Direct invocation produces orphaned findings files and breaks the Inspector's aggregation logic.
 1. **Prompt-Only**: No profiling tools, no benchmarks, no execution. Reasoning over code only.
 2. **Diff-Scoped**: Analyse only files listed in `builder_done.md`; skip unchanged code.
 3. **Severity**: Critical (provably unbounded, certain production impact) / High (likely hot-path) / Medium (probable overhead) / Low (style concern).
 4. **Cite Line**: Every finding quotes the specific pattern from the code.
 
 ## Inputs
-1. `.plans/builder_done.md` — list of changed files
-2. `.plans/active_plan.md` — domain context and scope boundary
-3. `.docs/domain/` — domain rules that might imply expected data volumes
+1. `.agents/plans/builder_done.md` — list of changed files
+2. `.agents/plans/active_plan.md` — domain context and scope boundary
+3. `docs/domain/` — domain rules that might imply expected data volumes
 
 ## Workflow
 
@@ -46,7 +46,7 @@ Reason through each category against the changed code:
 
 ### Step 3: Write Findings File
 
-Path: `.plans/checks/perf_findings.md`
+Path: `.agents/plans/checks/perf_findings.md`
 
 Begin the file with a YAML frontmatter block — the Inspector's dispatcher relies on `status: complete` to detect successful runs and skip them on crash recovery.
 
@@ -57,7 +57,7 @@ step: perf-check
 kind: sub-skill
 status: complete
 timestamp: <ISO-8601>
-source: .plans/builder_done.md
+source: .agents/plans/builder_done.md
 slice: <copied from active_plan.md>
 ---
 ```
